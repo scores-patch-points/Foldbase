@@ -4,7 +4,7 @@
 //   anything sent to an address -> a row of that inbox's table, and an `auto-event` whose path is the address's label, so automations can act on it
 // A node that also runs automations says so on each visit (`runsEvery`, in seconds): a Cloudflare inbox then leaves its automations to this node.
 import { isSealed } from './owner-fields.mjs';
-import { collect as collectForm, openSealed, answerEvent, foldForms } from './forms.mjs';
+import { collect as collectForm, openSealed, answerEvent, foldForms, claimedTime } from './forms.mjs';
 import { inboxClient, addressSource, shareOwnerKeys } from './inbox/client.mjs';
 import * as M from './forms-matrix.mjs';
 import { materialize } from './relational.mjs';
@@ -48,8 +48,8 @@ async function takeArrivals(space, account, boundToForms, fetcher, runsEvery) {
     if (!got || (typeof got.text !== 'string' && typeof got.base64 !== 'string')) { unreadable++; continue; }
     const t = inboxTable(space, account), rid = `rsub_${item.name.slice(33)}`;
     if (!t.r.some((r) => r.id === rid)) {
-      const label = account.addresses?.[item.address]?.label || item.address.slice(0, 8), type = String(got.type || '').slice(0, 120);
-      const when = new Date(Number(got.at) || item.at), v = { [`${t.id}_at`]: when.toISOString().slice(0, 16).replace('T', ' '), [`${t.id}_to`]: label, [`${t.id}_type`]: type };
+      const label = account.addresses?.[item.address]?.label || item.address.slice(0, 8), type = typeof got.type === 'string' ? got.type.slice(0, 120) : '';
+      const when = new Date(claimedTime(got.at, item.at) || item.at), v = { [`${t.id}_at`]: when.toISOString().slice(0, 16).replace('T', ' '), [`${t.id}_to`]: label, [`${t.id}_type`]: type };
       if (typeof got.text === 'string' && got.text.length <= 20000) v[`${t.id}_text`] = got.text;
       else {
         const name = `${item.name.slice(33, 39)}-from-${[...label].map((ch) => (ch === '/' || ch === '\\' ? '_' : ch)).join('').slice(0, 60)}`;

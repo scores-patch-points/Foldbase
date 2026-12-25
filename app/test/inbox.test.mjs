@@ -103,6 +103,27 @@ test('a screenless node empties the inbox into the space: rows, a file, an event
   assert.equal((await addressSource(account, A).status()).inbox.length, 0);
 });
 
+test('a stranger’s bad value does not stop what arrives after it', async () => {
+  const { url, account, c } = await ready(), FORM = 'b7'.repeat(16), key = await F.newInboxKey();
+  const space = await openSpace({ name: 'eodb', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false }); opened.push(space);
+  account.addresses[FORM] = { label: 'RSVP' }; await c.on(FORM);
+  space.append('ws+', { id: 'w1', name: 'Home' }); space.append('tb+', { id: 't1', ws: 'w1', name: 'RSVP' });
+  space.append('fld+', { tb: 't1', id: 'f1', n: 'Name', t: 'text' }); space.append('fld+', { tb: 't1', id: 'f2', n: F.SUBMITTED, t: 'datetime' });
+  await space.appendSealed('form+', { id: FORM, tb: 't1', json: JSON.stringify({ ...F.defaultForm({ id: 't1', name: 'RSVP', f: [{ id: 'f1', n: 'Name', t: 'text' }], r: [] }), via: 'inbox', server: account.server, key }) });
+  await space.appendSealed('inbox+', { id: account.id, json: JSON.stringify(account) });
+  const answer = async (v) => post(url, await F.sealWith(key.pub, FORM, { sid: F.randomHex(12), answers: { f1: 'x' }, ...v }), { 'Content-Type': 'application/x-foldbase-sealed' }, FORM);
+  const plain = async (v) => post(url, await F.sealWith(account.pub, A, v), { 'Content-Type': 'application/x-foldbase-sealed' });
+  await answer({ at: 1e20, answers: { f1: 'far future' } });
+  await answer({ sid: { toString: 1 } });
+  await answer({ answers: { f1: 'honest' } });
+  await plain({ text: 'odd', at: 1e20, type: { toString: 1 } });
+  await plain({ text: 'fine' });
+  const got = await collectSpace(space);
+  assert.deepEqual(got.errors, []);
+  assert.equal(got.added, 4);
+  assert.deepEqual(materialize(space.view()).tables.find((t) => t.id === 't1').rows.map((r) => r.v.f1).sort(), ['far future', 'honest']);
+});
+
 /* ---- who may say where an inbox is: a founder space and linked devices ---- */
 let relayAt = null;
 const relay = async () => relayAt || (relayAt = await new Promise((r) => relayServer.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${relayServer.address().port}`))));
