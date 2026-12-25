@@ -215,6 +215,7 @@ class Daemon:
                 return
             log("dropped: message with an invalid signature from", RNS.prettyhexrep(m.source_hash)); return
         src = m.source_hash.hex()
+        self.last_heard = time.time()
         fields = m.fields or {}
         if self.args.verbose: log("received", fields.get(LXMF.FIELD_CUSTOM_TYPE, "text"), "from", src)
         kind = fields.get(LXMF.FIELD_CUSTOM_TYPE)
@@ -245,10 +246,24 @@ class Daemon:
             except OSError:
                 self.bots.discard(s)
 
+    def status(self):
+        """which interfaces, bytes each way, airtime and channel load where an RNode reports them, and when a message was last heard"""
+        out = []
+        for i in list(RNS.Transport.interfaces):
+            d = {"name": str(i), "online": bool(getattr(i, "online", False)), "bitrate": getattr(i, "bitrate", None), "rx": getattr(i, "rxb", 0), "tx": getattr(i, "txb", 0)}
+            for k in ("r_airtime_short", "r_airtime_long", "r_channel_load_short", "r_channel_load_long"):
+                v = getattr(i, k, None)
+                if isinstance(v, (int, float)):
+                    d[k[2:]] = v
+            out.append(d)
+        return {"t": "status", "address": self.address, "interfaces": out, "heard": getattr(self, "last_heard", None)}
+
     # ---- loopback clients ----
     def serve_client(self, sock):
         try:
             first = json.loads(read_frame(sock) or b"{}")
+            if first.get("t") == "status":
+                write_frame(sock, json.dumps(self.status()).encode()); return
             if first.get("t") == "bot":
                 self.bots.add(sock)
                 write_frame(sock, json.dumps({"t": "up", "address": self.address}).encode())
