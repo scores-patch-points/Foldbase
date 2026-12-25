@@ -9,7 +9,7 @@ const feedKey = (f, i) => f.id + '|' + i.id;
 const feedRead = () => new Set(feedMarks('eodb-feed-read'));
 function feedMarkRead(key) { const l = feedMarks('eodb-feed-read'); if (l.includes(key)) return; l.push(key); localStorage.setItem('eodb-feed-read', JSON.stringify(l.slice(-3000))); }
 const feedSaved = () => feedMarks('eodb-feed-saved');
-/** a page's words: the desktop app reads it itself; a browser asks the site, and where the site will not answer a browser, over the sealed pipe */
+/** a page's words: the desktop app reads it itself; a browser reads it over the sealed line and never the other way, since the site would then see this person's address. Only a copy with no line asks the site itself */
 const FEED_LINES = { max: 4, on: 0, wait: [] };   // the pipe holds eight for one address
 async function feedTurn(work) {
   if (FEED_LINES.on >= FEED_LINES.max) await new Promise((r) => FEED_LINES.wait.push(r)); else FEED_LINES.on++;
@@ -18,9 +18,9 @@ async function feedTurn(work) {
 async function feedPage(url) {
   const host = hostFetch(); if (host) { const r = await host(url); if (r && r.error) throw new Error(r.error); return typeof r === 'string' ? r : r.text; }
   if (navigator.onLine === false) throw new Error('No internet.');
+  if (window.EODB_PIPE_WIDE) return feedTurn(() => EODB_SEALED.sealedText(url));
   try { const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) }); if (r.ok) return await r.text(); } catch (e) { /* most sites do not answer a page from elsewhere */ }
-  if (!window.EODB_PIPE_WIDE) throw new Error('It does not let a browser read it.');
-  return feedTurn(() => EODB_SEALED.sealedText(url));
+  throw new Error('It does not let a browser read it.');
 }
 async function feedLoad(f) {
   if (FEEDS.busy.has(f.id)) return; FEEDS.busy.add(f.id);

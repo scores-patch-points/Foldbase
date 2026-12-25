@@ -473,11 +473,13 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     else if (t?.error && t.canSkipTor) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: t.error }),
       btn('Continue without Tor', 'Continue without Tor', () => skipTor(t.id), {}),
       btn('Turn Tor off: sites see this computer\u2019s own address', 'Turn Tor off', () => { mine.set('bz-tor', 'false'); configure(); return skipTor(t.id); }, {}), btn('Try again', 'Try again', () => act('reload'))));
+    else if (t?.error && t.homeOff) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: t.error === 'Your computer did not answer.' ? 'Your computer did not answer. Is it on?' : t.error }),
+      btn('Read it through our relay instead, this time', 'Use our relay', () => act('relay')), btn('Try again', 'Try again', () => act('reload'))));
     else if (t?.error && t.way === 'failed') bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: t.error }),
       btn('Try again', 'Try again', () => act('reload')), btn('Load it from the site, which then sees your address', 'Show directly', () => act('whole')), btn('Open in a normal tab', 'Normal tab', () => host.external?.(t.id))));
     else if (t?.error) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: `Could not load the page: ${t.error}` }), btn('Try again', 'Try again', () => act('reload'))));
     // how this page is being shown (browser-host-framed.mjs): always there, so nobody takes one way for the other
-    const WAY = { opening: ['Opening\u2026', ''], reading: ['Reading page', 'Address hidden'], reading2: ['Reading page', 'Two relays'], readingown: ['Reading page', 'Address shown'], direct: ['Full page', 'Address shown'], no: ['Not shown', ''] }[t?.way];
+    const WAY = { opening: ['Opening\u2026', ''], reading: ['Reading page', 'Address hidden'], reading2: ['Reading page', 'Two relays'], readingown: ['Reading page', 'Address shown'], readinghome: ['Reading page', 'Through your computer \u00b7 sites see its address'], direct: ['Full page', 'Address shown'], no: ['Not shown', ''] }[t?.way];
     if (WAY && !t.error) bars.push(el('div', { class: `bz-note bz-way${t.way.startsWith('reading') ? ' on' : ''}`, role: 'status' }, el('span', { class: 'grow' }, el('b', { text: WAY[0] }), t.say || WAY[1] ? ` \u00b7 ${t.say || WAY[1]}` : ''),
       t.way === 'direct' ? btn('Read it over the sealed line instead', 'Read sealed', () => act('seal')) : t.way === 'opening' ? null : t.framable ? btn('Load it whole from the site, which then sees your address', 'Full page', () => act('whole')) : btn('Open in a normal tab', 'Open in a normal tab', () => host.external?.(t.id))));
     for (const s of C.sentTo(folded, device, seen).slice(0, 1)) bars.push(el('div', { class: 'bz-note' }, el('span', { class: 'grow', text: `Sent to this device: ${s.title || host_of(s.url)}` }),
