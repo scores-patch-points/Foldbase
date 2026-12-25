@@ -13,6 +13,7 @@
 import { sealWith, openSealed, PAD_SIZES, SEALED_OVERHEAD } from './forms.mjs';
 import { PASS_HEADER, KEY_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER, boxOf, isFileName, isOwner, cloudOwnerKey, claimSent, noRemoving, NO_PASS, OWNER_ONLY } from './keys/def-ground/box.mjs';
 import { OTHERS_SHARE } from './limits.mjs';
+import { sourceOf } from './relay-pairs.mjs';
 import { runAutomation } from './automation.mjs';
 import { prepare, openStorage, checkStorage } from './inbox-storage.mjs';
 
@@ -192,7 +193,7 @@ async function tidy(env) {
 }
 
 function flooding(request, address, posts = LIMITS.posts) {
-  const who = `${address}|${request.headers.get('cf-connecting-ip') || ''}`, t = Date.now(), recent = (seen.get(who) || []).filter((x) => t - x < LIMITS.windowMs);
+  const who = `${address}|${sourceOf(request, { header: 'cf-connecting-ip' })}`, t = Date.now(), recent = (seen.get(who) || []).filter((x) => t - x < LIMITS.windowMs);
   if (recent.length >= posts) return true;
   recent.push(t); seen.set(who, recent);
   if (seen.size > 5000) seen.clear();

@@ -210,7 +210,7 @@ test('the public relay as shipped: one address that starts boxes without end is 
 });
 
 for (const [kind, start] of Object.entries(KINDS)) test(`${kind}: whoever has only a view-only link cannot fill a space's box; the device that made it still saves`, async () => {
-  const { url } = await start({ BOX_OBJECTS: '20' }), pass = PASS('e'), key = (await import('../vendor/pharos/identity.mjs')).generateKey(), claim = BX.claimFor(key.priv, key.pub, await BX.boxOf(pass));
+  const { url } = await start({ BOX_OBJECTS: '20' }), pass = PASS('e'), key = await (await import('../vendor/pharos/identity-pure.mjs')).provider.generate(), claim = BX.claimFor(key.priv, key.pub, await BX.boxOf(pass));
   const mine = { [BX.KEEPER_PUB_HEADER]: claim.pub, [BX.KEEPER_SIG_HEADER]: claim.sig };
   assert.equal((await put(url, pass, seg(0), 1, mine)).status, 201);
   let n = 1; while ((await put(url, pass, seg(n), 1)).status === 201) n++;
@@ -218,4 +218,18 @@ for (const [kind, start] of Object.entries(KINDS)) test(`${kind}: whoever has on
   for (let i = 0; i < 4; i++) assert.equal((await put(url, pass, seg(100 + i), 1, mine)).status, 201);
   assert.equal((await put(url, pass, seg(104), 1, mine)).status, 507, 'the box ends for everyone at its limit');
   const free = PASS('f'); for (let i = 0; i < 20; i++) assert.equal((await put(url, free, seg(i), 1)).status, 201, 'a box with no keeper is as it was');
+});
+
+test('the public relay: a put does not add up every box there is, and what it keeps count of stays right', async () => {
+  const DB = d1(), sums = [], prepare = DB.prepare, vars = { ...shipped(), WORK_BOX_BITS: '1' };
+  const seen = { ...DB, prepare: (sql) => { if (/^SELECT .*(SUM|COUNT)\(.*FROM box_use$/.test(sql)) sums.push(sql); return prepare(sql); } };   // regex-ok: SQL
+  const ask = (method, pass, at, body, h = {}) => worker.fetch(new Request(`https://relay.test/o${at}`, { method, body, headers: { 'cf-connecting-ip': '192.0.2.1', [BX.PASS_HEADER]: pass, ...h } }), { DB: seen, ...vars });
+  const save = (pass, name, n) => paying((h) => ask('PUT', pass, `/${encodeURIComponent(name)}`, new Uint8Array(n), h), async () => ({ box: await BX.boxOf(pass), name, size: n }));
+  const right = () => { const real = DB.db.prepare('SELECT COALESCE(SUM(bytes), 0) AS bytes, COUNT(*) AS boxes FROM box_use').get(), kept = DB.db.prepare('SELECT bytes, boxes FROM box_total').get(); assert.deepEqual({ ...kept }, { ...real }); return real; };
+  for (const p of ['1', '2', '3']) for (let i = 0; i < 4; i++) assert.equal((await save(PASS(p), i ? seg(i) : `key/${'a'.repeat(64)}`, 100 + i)).status, 201);
+  assert.deepEqual({ ...right() }, { bytes: 1218, boxes: 3 }); assert.ok(sums.length <= 1, `added up ${sums.length} times`);
+  await ask('DELETE', PASS('1'), `/key%2F${'a'.repeat(64)}`); right();
+  await ask('DELETE', PASS('2'), '?files=keep'); right();
+  await ask('DELETE', PASS('3'), ''); assert.equal(right().boxes, 2);
+  await ask('DELETE', PASS('4'), ''); right(); assert.ok(sums.length <= 1);
 });

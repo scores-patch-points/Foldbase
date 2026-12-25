@@ -393,3 +393,17 @@ test('every relay a browser may use allows each header the app sends, so none is
   for (const [name, w] of Object.entries({ cloudflare: worker, 'own cloud': own })) answers[name] = await w.fetch(new Request('https://relay.test/o', { method: 'OPTIONS' }), { DB: null, APP_COMMIT: '0'.repeat(40) }, {});
   for (const [name, a] of Object.entries(answers)) { const said = String(a.headers.get('access-control-allow-headers')).toLowerCase().split(/,\s*/); for (const h of sent) assert.ok(said.includes('*') || said.includes(h), `${name} does not allow ${h}`); }   // regex-ok: a header's list
 });
+
+test('a cloud of your own counts an IPv6 line as one visitor, whichever of its addresses it uses', async () => {
+  const own = (await import('../inbox-worker.mjs')).default, env = { DB: d1('0000'), OPERATOR_TOKEN: 'op' }, owner = await BX.cloudOwnerKey('op');
+  const ask = async (i, line) => (await own.fetch(new Request(`https://cloud.test/pair/${i.toString(16).padStart(32, '0')}`, { method: 'PUT', body: 'x', headers: { [BX.KEY_HEADER]: owner, 'cf-connecting-ip': `2001:db8:1:${line}::${i.toString(16)}` } }), env, {})).status;
+  const said = []; for (let i = 1; i <= 32; i++) said.push(await ask(i, 2)); assert.equal(said.at(-1), 429); assert.notEqual(said[0], 429); assert.notEqual(await ask(99, 3), 429);
+});
+
+test('a cloud of your own keeps its last fifth for the device that made the space, not for whoever holds its link', async () => {
+  const { url, cloudDb, ownersKey } = await myCloud(), pass = 'e'.repeat(64), box = await BX.boxOf(pass), key = await (await import('../vendor/pharos/identity-pure.mjs')).provider.generate(), claim = BX.claimFor(key.priv, key.pub, box);
+  const save = async (n, h) => (await fetch(`${url}/o/w${n}`, { method: 'PUT', body: 'x', headers: { [BX.PASS_HEADER]: pass, ...h } })).status, mine = { [BX.KEEPER_PUB_HEADER]: claim.pub, [BX.KEEPER_SIG_HEADER]: claim.sig };
+  assert.equal(await save(1, { ...mine, [BX.KEY_HEADER]: ownersKey }), 201); assert.equal(await save(2), 201);
+  const { LIMITS } = await import('../inbox-worker.mjs'); cloudDb.prepare("UPDATE objects SET size = ? WHERE name LIKE '%w1'").run(Math.floor(LIMITS.relayBytes * 0.85));
+  assert.equal(await save(3), 413); assert.equal(await save(4, mine), 201);
+});
