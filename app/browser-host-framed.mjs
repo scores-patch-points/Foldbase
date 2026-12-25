@@ -1,8 +1,8 @@
 // browser-host-framed.mjs: the browser's host for a page that is itself only a web page (the PWA, or any browser tab with Foldbase open). A web page may show
-// another site only in a frame, and many sites refuse. So, where this copy has a sealed line (sealed-net.mjs), each address is asked for over it first:
-//   - a site that refuses a frame is shown as a READING page (sealed-page.mjs): its own words, styles and pictures, no scripts, everything over the sealed line.
+// another site only in a frame, and many sites refuse. So, where this copy has a sealed line (sealed-net.mjs), every address is asked for over it, and nowhere else:
+//   - it is shown as a READING page (sealed-page.mjs): its own words, styles and pictures, no scripts, everything over the sealed line.
 //     The site never sees this person's address. No sign-ins, and nothing that needs a script: the tab says so and offers a tab of the browser around us (`external`).
-//   - a site that allows it is shown in a sandboxed frame, whole, and does see this person's address. The tab says that too, and offers the reading page.
+//   - only when the person presses "Full page" (offered where the site allows a frame) is it shown whole in a sandboxed frame, and then the site does see this person's address. The tab says so.
 //   - if the line fails, the tab says so. It never goes on without it unless asked.
 // What a frame shows from another site cannot be asked its title or address after a link was followed, nor searched, zoomed or printed: back and forward there follow the
 // addresses opened from here. In a reading page links are followed by us, so they are in the trail.
@@ -44,16 +44,15 @@ export function framedHost({ line = ownLine, doc = globalThis.document, origin =
   async function read(id, t, url) {
     const stop = t.stop = new AbortController(), mine = () => tabs.get(id) === t && t.stop === stop && !stop.signal.aborted;
     t.reading = true; swap(id, t, '');
-    patch(id, { url, title: new URL(url).host, loading: true, error: null, way: 'opening', say: null, ...nav(id) });
+    patch(id, { url, title: new URL(url).host, loading: true, error: null, way: 'opening', say: null, framable: false, ...nav(id) });
     try {
       const L = await line(); if (!mine()) return; if (!L) throw new Error('The relay\u2019s address is not one.');
-      const page = await L.open(url, { session: L.siteSession, signal: stop.signal, frames: !t.sealed && !over.has(url) }); if (!mine()) return;
+      const page = await L.open(url, { session: L.siteSession, signal: stop.signal }); if (!mine()) return;
       if (over.has(url)) over.add(page.url); t.trail[t.at] = page.url;
       if (new URL(page.url).origin === origin) { leave(t); return patch(id, { url: page.url, loading: false, way: null, error: OWN }); }   // a site that sends us here
-      if (page.how === 'frame') return direct(id, t, page.url);
       if (page.how === 'no') { leave(t); return patch(id, { url: page.url, loading: false, way: 'no', say: page.why }); }
       const way = L.pipes() === 2 ? 'reading2' : L.ownPipe() ? 'readingown' : 'reading';
-      patch(id, { url: page.url, title: new URL(page.url).host, way, say: null });
+      patch(id, { url: page.url, title: new URL(page.url).host, way, say: null, framable: !!page.framable });
       await L.show(swap(id, t, ''), page, (m) => {
         if (!mine()) return;
         if ('title' in m) patch(id, { title: m.title || new URL(page.url).host, say: page.status === 401 || page.status === 403 || page.status === 429 || page.status === 503 ? `The site turned this away (${page.status}).` : m.empty ? 'This page needs scripts.' : m.secret ? 'You cannot sign in here.' : page.cut ? 'Only the start: the page is too long.' : null });
@@ -65,20 +64,21 @@ export function framedHost({ line = ownLine, doc = globalThis.document, origin =
     } catch (e) { if (mine()) { leave(t); patch(id, { loading: false, error: e?.message || 'It could not be reached.', way: 'failed' }); } }
   }
   function direct(id, t, url) {
-    leave(t); if (sealed) swap(id, t); t.asked = true; t.frame.src = url;
+    leave(t); if (sealed) swap(id, t); t.asked = true; t.whole = url; t.frame.src = url;
     patch(id, { url, title: new URL(url).host, loading: true, error: null, say: null, ...(sealed ? { way: 'direct' } : {}), ...nav(id) });
   }
 
   function load(id, url, { straight = false } = {}) {
     const t = tabs.get(id);
     if (!t) return;
-    leave(t);
+    leave(t); t.whole = null;
     const c = classify(url);
     if (c.kind !== 'web') return patch(id, { loading: false, way: null, error: c.why || 'not a web address' });
     if (new URL(c.url).origin === origin) return patch(id, { url: c.url, loading: false, way: null, error: OWN });
     const u = new URL(c.url);
     if (sealed && u.protocol === 'https:' && !u.port && !isLocalHost(u.hostname) && !straight) return void read(id, t, c.url);
-    if (over.has(c.url) && !straight) { swap(id, t, ''); return patch(id, { url: c.url, title: u.host, loading: false, error: null, way: 'no', say: 'The sealed line does not go there.', ...nav(id) }); }
+    if ((over.has(c.url) || (sealed && u.protocol === 'https:' && !isLocalHost(u.hostname))) && !straight) {   // a port the relay does not go to
+      swap(id, t, ''); return patch(id, { url: c.url, title: u.host, loading: false, error: null, way: 'no', say: 'The sealed line does not go there.', ...nav(id) }); }
     if (sealed && u.protocol === 'http:' && !String(origin).startsWith('http:')) { swap(id, t, ''); return patch(id, { url: c.url, loading: false, way: 'no', say: 'This site has no secure connection.' }); }
     direct(id, t, c.url);
   }
@@ -102,8 +102,9 @@ export function framedHost({ line = ownLine, doc = globalThis.document, origin =
   const api = {
     features: ['tabs', 'bookmarks', 'send'],
     surface: true,
+    engineFor: (name) => (sealed && name === 'startpage' ? 'brave' : name),   // Startpage turns the relay away and Brave answers it (tried 25 Dec 2026)
     note: extension || sealed ? '' : 'A page shown here is inside a frame, so a site that refuses to be framed stays blank: open it in a browser tab from the menu. The desktop app shows every site.',
-    about: extension ? ['Sites show here through the Foldbase extension.', 'Sites treat you as signed out here: open one in a browser tab to sign in.'] : sealed ? ['A site that refuses to be shown here opens as a reading page: no scripts, no sign-in, no cookies kept. It sees the relay\u2019s address, not yours.', 'The relay sees your address and the site\u2019s name, never the page. It keeps no log. With two relays, neither sees both.', 'On a copy that runs on your own computer there is no relay between: every site sees your address.', 'A full page comes straight from the site, which sees your address.'] : ['Pages are shown in sandboxed frames: no downloads, no camera, microphone or location, no top-level navigation.', 'Cookies and sign-ins are your browser\'s, not this app\'s. Find, zoom, printing and private tabs need the desktop app.'],
+    about: extension ? ['Sites show here through the Foldbase extension.', 'Sites treat you as signed out here: open one in a browser tab to sign in.'] : sealed ? ['Sites open as reading pages: no scripts, no sign-in, no cookies kept. A site sees the relay\u2019s address, not yours.', 'Startpage turns the relay away, so searches here go to Brave.', 'The sealed line is libcurl.js by ading2210 (GNU LGPL v3).', 'The relay sees your address and the site\u2019s name, never the page. It keeps no log. With two relays, neither sees both.', 'On a copy that runs on your own computer there is no relay between: every site sees your address.', 'A full page comes straight from the site, which sees your address.'] : ['Pages are shown in sandboxed frames: no downloads, no camera, microphone or location, no top-level navigation.', 'Cookies and sign-ins are your browser\'s, not this app\'s. Find, zoom, printing and private tabs need the desktop app.'],
     mount(el) { hole = el; for (const t of tabs.values()) hole.append(t.frame); },
     open({ id, url, sealed: was }) {
       const frame = newFrame(id);
@@ -120,8 +121,8 @@ export function framedHost({ line = ownLine, doc = globalThis.document, origin =
       if (!t) return;
       if (what === 'back' && t.at > 0) { t.at--; load(id, here(t)); }
       else if (what === 'forward' && t.at < t.trail.length - 1) { t.at++; load(id, here(t)); }
-      else if (what === 'reload' || what === 'hardReload') { if (here(t)) load(id, here(t)); }
-      else if (what === 'seal' || what === 'whole') { t.sealed = what === 'seal'; if (here(t)) load(id, here(t), { straight: what === 'whole' }); }   // this tab reads every site over the line, or goes back to what each site allows
+      else if (what === 'reload' || what === 'hardReload') { if (here(t)) load(id, here(t), { straight: !!t.whole && t.whole === here(t) }); }   // a page shown whole is reloaded whole
+      else if (what === 'seal' || what === 'whole') { if (here(t)) load(id, here(t), { straight: what === 'whole' }); }   // this page only: the next address is asked for over the line again
       else if (what === 'stop') { leave(t); if (sealed) swap(id, t); t.frame.src = 'about:blank'; patch(id, { loading: false, ...(sealed ? { way: 'no', say: 'Stopped.' } : {}) }); }
     },
     external(id) { const t = tabs.get(id); if (t && here(t)) openWindow(here(t)); },
