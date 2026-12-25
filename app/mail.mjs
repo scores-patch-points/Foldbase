@@ -142,7 +142,8 @@ export async function imapFetch({ host, port = 993, user, pass, folder = 'INBOX'
     for (const uid of uids) {   // one at a time: a big message cannot hold the others up
       const got = await run(`UID FETCH ${uid} (UID BODY.PEEK[])`);
       const lit = got.flatMap((p) => p.lits)[0]; if (!lit) continue;
-      messages.push({ uid, ...parseMessage(lit, { keepFiles }) });
+      let m; try { m = parseMessage(lit, { keepFiles }); } catch (e) { m = { messageId: '', inReplyTo: '', from: '', to: [], cc: [], subject: '(this message could not be read)', date: '', text: '', attachments: [] }; }   // one bad message must not hold back the ones after it
+      messages.push({ uid, ...m });
     }
     r.write('a' + (++tag) + ' LOGOUT\r\n');
     return { uidValidity, messages };
