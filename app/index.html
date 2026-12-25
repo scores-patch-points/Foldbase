@@ -17,6 +17,7 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 <script src="./fileedit.js"></script>
 <script src="./people.js"></script>
 <script src="./gmail-ui.js"></script>
+<script src="./feeds-ui.js"></script>
 <script src="./gdrive-ui.js"></script>
 <script src="./drive.js"></script>
 <script src="./big-ui.js"></script>
@@ -63,6 +64,7 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 import {openSpace,parseJoin,sha} from './engine.mjs';window.EODB_SHA=sha;
 import './buffer-shim.mjs';   // Node's Buffer, for mime.mjs below, on pages that have no Node
 import * as MIME from './mime.mjs';window.EODB_MIME=MIME;
+import * as Feeds from './feeds.mjs';window.EODB_FEEDS=Feeds;import * as GmailImap from './gmail-imap.mjs';window.EODB_GMAIL_IMAP=GmailImap;import * as SealedNet from './sealed-net.mjs';window.EODB_SEALED=SealedNet;
 import * as Gmail from './gmail-read.mjs';window.EODB_GMAIL=Gmail;   // reading Gmail in Mail (gmail-ui.js)
 import * as OwnApp from './setup/own-app.mjs';window.EODB_OWNAPP=OwnApp;   // how a person makes their own Google app (gmail-ui.js)
 import {browserCache} from './cache.mjs';
@@ -350,7 +352,7 @@ function foldDead(L){const dead=new Set();let tomb=false;   // newest first, so 
 // By-id indexes, kept BESIDE the state and never in it (nothing outside fold sees them), so that finding a table, a row, a field, a document or a block does not scan an array: a cell edit used to cost the number
 // of rows in its table. The first one added is the one a scan would have found; where block ids repeat in a document the scan is still used there. test/page-fold.test.mjs holds the old fold as the oracle.
 function foldBegin(dead,tomb,L){return {dead,tomb,ents:L,
- S:{filen:'',forms:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],chats:[],reads:{},maps:{},mapLog:[]},
+ S:{filen:'',forms:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],feeds:[],chats:[],reads:{},maps:{},mapLog:[]},
  WSI:new Map(),TBI:new Map(),DI:new Map(),RI:new WeakMap(),FI:new WeakMap(),BI:new WeakMap(),BDUP:new WeakSet(),
  ALL:new WeakMap(),   // a document -> all its blocks in order, the dead ones too; the document's own blocks list is the visible ones (foldShow)
  SHOW:new Set()};}   // the documents whose blocks changed since foldShow last made their visible list
@@ -366,6 +368,8 @@ function foldRun(K,L,from){const {S,dead,WSI,TBI,DI,RI,FI,BI,BDUP,ALL,SHOW}=K;
     case 'tb=':{const x=TBI.get(b.id);if(x&&b.name)x.name=String(b.name);break;}
     case 'ws+':{const w={id:b.id,name:b.name,eid:e.id};S.ws.push(w);first(WSI,b.id,w);break;}
     case 'chat+':case 'chatmsg+':case 'chat=':Chat.foldEntry(S,e);break;
+    case 'feed+':if(!S.feeds.some(x=>x.id===b.id))S.feeds.push({...b,eid:e.id});break;
+    case 'feed=':{const i=S.feeds.findIndex(x=>x.id===b.id);if(i>=0){if(b.off)S.feeds.splice(i,1);else S.feeds[i]={...S.feeds[i],...b};}break;}
     case 'project+':S.projects.push({id:b.id,name:b.name,eid:e.id});break;
    case 'tb+':{const t={id:b.id,ws:b.ws,name:b.name,std:b.std,...(b.projectId?{projectId:b.projectId}:{}),f:[],r:[],eid:e.id};S.tb.push(t);first(TBI,b.id,t);break;}
    case 'fld+':{const t=tb();if(t){const x={id:b.id,n:b.n,t:b.t,m:b.m,to:b.to,x:b.x};t.f.push(x);first(idx(FI,t),b.id,x);}break;}
@@ -398,7 +402,7 @@ function foldRun(K,L,from){const {S,dead,WSI,TBI,DI,RI,FI,BI,BDUP,ALL,SHOW}=K;
 // the last phase, again on every call: blocks marked dead are left out, a table whose workspace is gone is taken out of view, a reply stops showing words of anything since deleted for good
 function foldShow(K,whole){const R=K.S;
  for(const d of K.SHOW)d.blocks=K.ALL.get(d).filter(x=>!x.dead);K.SHOW.clear();
- const S={...R,forms:R.forms.slice(),ws:R.ws.slice(),files:R.files.slice(),docs:R.docs.slice(),media:R.media.slice(),projects:R.projects.slice(),mapLog:R.mapLog.slice()};
+ const S={...R,forms:R.forms.slice(),ws:R.ws.slice(),files:R.files.slice(),docs:R.docs.slice(),media:R.media.slice(),projects:R.projects.slice(),feeds:R.feeds.slice(),mapLog:R.mapLog.slice()};
  S.tb=R.tb.filter(t=>S.ws.some(w=>w.id===t.ws));   // a database that is gone takes its tables out of view
  S.chats=R.chats;
  if(R.views)S.views=R.views.slice();
@@ -1092,6 +1096,8 @@ document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('asi
 addEventListener('resize',()=>{if(document.querySelector('aside'))narrowNav();
  const m=document.getElementById('modal');if(m&&m.classList.contains('bottom')&&!matchMedia('(max-width:800px)').matches)closeM();});   // the New sheet belongs to the phone layout
 function render0(){
+ // the sign-in screen stays through a redraw, and going anywhere else leaves it: left waiting, nothing could be saved again
+ if(GATE){if(GATE.at===gateAt()&&document.querySelector('#main .bootcard')){side();tabbar();return;}const g=GATE;GATE=null;g.leave();}
  if(U.sel==='logins'){U.sel='profile';U.setsec='conn';}   // the page Logins was, as a history entry from before still names it
  // the open editor's page is not rebuilt under the person typing: only what surrounds it
  if(ED&&ED.key&&ED.key===edKey()&&ED.el.isConnected&&!document.getElementById('modal').dataset.force){side();tabbar();ED.refresh();contestedPaint();return;}
@@ -1105,7 +1111,7 @@ function render0(){
  if(U.sel.startsWith('doc:')){if(U.lastSel&&!U.lastSel.startsWith('doc:'))U.docFrom=U.lastSel;}U.lastSel=U.sel;   // back from a document returns to where it was opened from
  if(U.full&&U.sel!=='doc:'+U.full)U.full=null;document.body.classList.toggle('immersive',!!U.full||!!(U.view&&(U.vfull===U.view||U.vedit===U.view)));
  document.body.dataset.at=U.sel.startsWith('doc:')?'doc':TB(U.sel)?'table':U.sel;cacheLabel();side();tabbar();const m=document.getElementById('main');
- const view=U.sel==='browser'?'<h1>Browse</h1>':U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='shared'?vShared():U.sel==='storage'?vStorage():String(U.sel).startsWith('fork:')?vFork():U.sel==='project'?vProject():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='cloud'?vCloud():/^(portals|seat)(:|$)/.test(U.sel)?vPortals():/^site(:|$)/.test(U.sel)?vSite():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='branches'?vBranches():U.sel==='home'?vHome():vTable();
+ const view=U.sel==='browser'?'<h1>Browse</h1>':U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='shared'?vShared():U.sel==='storage'?vStorage():String(U.sel).startsWith('fork:')?vFork():U.sel==='project'?vProject():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='feeds'?vFeeds():U.sel==='cloud'?vCloud():/^(portals|seat)(:|$)/.test(U.sel)?vPortals():/^site(:|$)/.test(U.sel)?vSite():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='branches'?vBranches():U.sel==='home'?vHome():vTable();
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
@@ -1115,8 +1121,8 @@ function render0(){
   if(U.sel==='net')renderNetwork();
   docFocus();voiceButtons();
  const ed=document.getElementById('ed');if(ed){ed.focus();ed.select&&ed.select();}}
-function fab(){if(!D)return;let f=document.getElementById('fab');if(!f){f=document.createElement('button');f.id='fab';f.type='button';f.setAttribute('aria-label','New');f.innerHTML=ic('plus');document.body.appendChild(f);f.onclick=()=>{if(U.sel==='videos')document.getElementById('vadd').click();else if(U.sel==='sheets')newSheetDoc();else if(U.sel==='mail')compose();else if(U.sel==='calendar')newEvent();else if(U.sel==='contacts')newContact();else newSheet();};}
- const on=['home','notes','files','docs','ws','videos','audio','sheets','mail','calendar','contacts'].includes(U.sel);f.style.display=on&&!NAVOPEN&&!U.view&&ENGINE&&!ENGINE.mirror?'':'none';f.setAttribute('aria-label',TB(U.sel)?'New record':'New');}
+function fab(){if(!D)return;let f=document.getElementById('fab');if(!f){f=document.createElement('button');f.id='fab';f.type='button';f.setAttribute('aria-label','New');f.innerHTML=ic('plus');document.body.appendChild(f);f.onclick=()=>{if(U.sel==='videos')document.getElementById('vadd').click();else if(U.sel==='sheets')newSheetDoc();else if(U.sel==='mail')compose();else if(U.sel==='calendar')newEvent();else if(U.sel==='contacts')newContact();else if(U.sel==='feeds')feedFollow();else newSheet();};}
+ const on=['home','notes','files','docs','ws','videos','audio','sheets','mail','calendar','contacts','feeds'].includes(U.sel)&&!(U.sel==='feeds'&&U.feed);f.style.display=on&&!NAVOPEN&&!U.view&&ENGINE&&!ENGINE.mirror?'':'none';f.setAttribute('aria-label',TB(U.sel)?'New record':'New');}
 function tabbar(){const t=document.getElementById('tabbar');if(!t)return;try{refreshInvites();}catch(e){}
  t.innerHTML=placesNow().map(([k,i,n,go])=>{const on=!NAVOPEN&&placeHere(k),ask=k==='shared'&&NETINV.length>0?'a private conversation is waiting':'';
   return '<button class="t'+(on?' on':'')+'"'+(on?' aria-current="page"':'')+(ask?' aria-label="'+n+', '+ask+'"':'')+' onclick="'+go+'">'+ic(i)+(ask?'<i class="tdot" aria-hidden="true"></i>':'')+'<span>'+n+'</span></button>';}).join('');}
@@ -1177,13 +1183,14 @@ function renameSpace(){document.querySelectorAll('#side .menu.on').forEach(x=>x.
  document.getElementById('modal').classList.add('on');focusId('rsn');}
 function renameDone(){const v=document.getElementById('rsn').value;closeM();saveSpaceName(v);}
 /* ---- which sections the menus show: a choice made on each device ---- */
-const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Tables'],['chat','chat-circle-text','Chat'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts'],['browser','globe','Browser']];
-function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true},p);}   // Settings > Appearance can hide one on this device
+const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Tables'],['chat','chat-circle-text','Chat'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts'],['browser','globe','Browser'],['feeds','rss','Feeds']];
+function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true,feeds:true},p);}   // Settings > Appearance can hide one on this device
 const shows=k=>menuPrefs()[k];
 function setShown(k,on){const p=menuPrefs();p[k]=on;localStorage.setItem('eodb-menu',JSON.stringify(p));render();}
 function goSection(k){if(k==='logins'){k='profile';U.setsec='conn';}U.view=null;U.open=null;NAVOPEN=false;U.sel=k==='tables'?'ws':k;render();window.scrollTo(0,0);}
-/* the profile button: with nothing saved yet there is no profile to show, so it is the way in */
-function openProfile(){if(UNSAVED){keepNow(true);return;}openSettings();}
+/* the profile button always opens Settings. With nothing saved yet, signing in is the first thing there (signInCard) */
+function openProfile(){openSettings();}
+const signInCard=()=>UNSAVED?'<div class="card u-mb12"><div class="mrow">'+ic('key')+'<span><b>Nothing is saved yet</b></span><button class="b p" onclick="keepNow(true)">Sign in</button></div></div>':'';
 function newSheet(){NAVOPEN=false;render();const items=[['note','note-pencil','Note','notes'],['list','list-checks','List','notes'],['scribble','sparkle','Snap','notes'],['file','upload-simple','Upload file','files'],['doc','file-text','Document','docs'],['sheet','grid-nine','Spreadsheet','sheets'],['table','table','Table','tables'],['database','database','Database','tables'],['chat','chat-circle-text','Chat','chat'],['voice','microphone','Voice note','notes'],['audio','file-audio','Audio file','notes'],['event','calendar-blank','Event','calendar'],['contact','users-three','Contact','contacts']].filter(x=>shows(x[3])).concat(ENGINE.mirror?[]:[['folder','folder-plus','Folder'],['project','folder-open','Project']]);
  openCenter('<div class="fh u-mb10"><h2>New</h2><button class="b g u-push" aria-label="Close" onclick="closeM()">'+ic('x')+'</button></div><div class="newgrid">'+items.map(x=>'<button class="b" onclick="closeM();newItem(\''+x[0]+'\')">'+ic(x[1])+' '+x[2]+'</button>').join('')+(ENGINE.mirror?'':'<button class="b" onclick="closeM();openPortals()">'+ic('user')+' Portal</button>')+'<button class="b" onclick="closeM();widgetSheet()">'+ic('square')+' Widget</button></div>');}
 function topH(){const t=document.querySelector('.topwrap');document.documentElement.style.setProperty('--topH',(t?t.offsetHeight:0)+'px');}
@@ -1223,7 +1230,7 @@ function crumbSegs(){
  else if(U.sel==='where'){push('Automations');push('What goes where');}
  else if(U.sel==='videos')push('Videos');
  else if(U.sel==='audio')push('Audio');
- else if(U.sel==='sheets')push('Spreadsheets');else if(U.sel==='mail')push('Mail');else if(U.sel==='calendar')push('Calendar');else if(U.sel==='contacts')push('Contacts');
+ else if(U.sel==='sheets')push('Spreadsheets');else if(U.sel==='mail')push('Mail');else if(U.sel==='calendar')push('Calendar');else if(U.sel==='contacts')push('Contacts');else if(U.sel==='feeds')push('Feeds');
  else if(U.sel==='net'){push('Settings',"openSettings()");push('Devices',"U.setsec='devices';goSection('profile')");push('Connection details');}
  else if(U.sel==='profile')push('Settings');
  else if({storage:1,log:1,cloud:1,bin:1,branches:1,actions:1,auto:1,sql:1}[U.sel]){push('Settings',"openSettings()");push('Tools and history',"U.setsec='tools';goSection('profile')");push({storage:'Storage and resources',log:'Activity log',cloud:'My cloud',bin:'Recycle bin',branches:'Branches',actions:'Actions',auto:'Automations',sql:'SQL'}[U.sel]);}
@@ -1309,7 +1316,7 @@ function spaceHead(){let init='';try{const p=ENGINE.profile();init=String(p.user
 /* ---- the simple shell: five places, the kinds of thing as filters on Home, one status line under the person's name, and Shared. Everything else is a part of Settings. ---- */
 const mailOn=()=>{if(U.sel==='mail')return true;try{const P=PIM();return P.accts.size>0||P.mail.length>0||(typeof gmailOn==='function'&&!!gmailOn());}catch(e){return false;}};   // Mail is a place once there is mail to read; until then it is set up from Settings, Connected apps
 /** the places, as [key, icon, name, what a tap does]; the sidebar and the phone's bottom bar both draw this list */
-function placesNow(){return [['home','house','Home',"goSection('home')"],['shared','users-three','Shared',"goSection('shared')"],['chat','chat-circle-text','Chat',"goSection('chat')"],['mail','envelope','Mail',"U.mid=null;goSection('mail')"],['browser','globe','Browser','openBrowser()']]
+function placesNow(){return [['home','house','Home',"goSection('home')"],['shared','users-three','Shared',"goSection('shared')"],['chat','chat-circle-text','Chat',"goSection('chat')"],['mail','envelope','Mail',"U.mid=null;goSection('mail')"],['browser','globe','Browser','openBrowser()'],['feeds','rss','Feeds',"goSection('feeds')"]]
  .filter(([k])=>k==='home'||k==='shared'||(k==='mail'?shows('mail')&&mailOn():shows(k)));}
 const HOME_KINDS=[['home','Everything'],['notes','Notes'],['docs','Documents'],['tables','Tables'],['sheets','Spreadsheets'],['files','Files'],['videos','Videos'],['audio','Audio']];
 /** which filter the open page belongs to, or null when it is not one of Home's */
@@ -2321,7 +2328,8 @@ function bootAnim(variant){const steps=BOOT_STEPS[variant]||[];
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+MARK+'</div><h2>'+BOOT_TITLE[variant]+'</h2><div class="bsteps">'+steps.map((s,i)=>'<div class="bstep"><span class="bdot" id="bd'+i+'"></span>'+s+'</div>').join('')+'</div><div class="bstatus" id="bst">&#8230;</div></div></div>');}
 function bootDone(msg){document.querySelectorAll('.bstep .bdot').forEach(x=>x.classList.add('done'));const st=document.getElementById('bst');if(st)st.textContent=msg||'';}
 const openingSpace=()=>window.__SPACE||currentSpace();
-function askPassphrase(kind,premsg,spare){return new Promise(resolve=>{
+function askPassphrase(kind,premsg,spare,leave){return new Promise(resolve=>{
+ if(leave)GATE={at:gateAt(),leave:()=>resolve({left:true})};
  const isSet=kind==='set';
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+MARK+'</div><h2>'+(isSet?'Protect your Foldbase':'Unlock your Foldbase')+'</h2><p class="sub">'+(isSet?setScreenNote():'Enter your password to decrypt this Foldbase.')+'</p>'+(isSet?'<input id="bname" type="text" placeholder="Name your Foldbase (optional)"><input id="bpw" type="password" placeholder="Password" autocomplete="new-password"><input id="bpw2" type="password" placeholder="Confirm password" autocomplete="new-password">':'<input id="bpw" type="password" placeholder="Password" autocomplete="current-password">')+'<div class="berr" id="berr" style="display:none"></div><div class="acts"><button class="b p" id="bgo">'+(isSet?'Create my Foldbase':'Unlock')+'</button>'+(isSet?'<button class="b" id="bskip">Use this device only</button>':'')+'</div></div></div>');
  if(premsg){const e=document.getElementById('berr');e.style.display='block';e.textContent=premsg;}
@@ -2583,7 +2591,7 @@ addEventListener('beforeunload',e=>{const onlyHere=window.EODB_TEMPORARY&&(r=>!r
 /** what "Protect your space" says: where nothing can be saved, a password protects only the page that is open */
 function setScreenNote(){return window.EODB_CANT_SAVE?'This browser cannot save, so this Foldbase will not be here next time. A password only protects it while this page stays open.':'Choose a password. It encrypts everything on this device and is never stored \u2014 without it, your data is unreadable.';}
 /* ---- not signed in yet: nothing is kept. Anything that would have to be kept (a new item, a link, a route) asks first. ---- */
-let UNSAVED=false,SAVING=null,WAITING=[];
+let UNSAVED=false,SAVING=null,WAITING=[],GATE=null;   // GATE: the sign-in screen is up: where it was opened, and how to leave it
 function guardUnsaved(){
  ENGINE.append=(op,body,of,opts)=>{WAITING.push([op,body,of,opts]);keepNow();return {id:null,body};};   // `opts` (which branch a write belongs to) is kept for the replay
  for(const k of ['share','ownLink','deviceLink','mirrorLink','assistantLink','addRoute','shareFile','exportFile','besideStart'])if(ENGINE[k])ENGINE[k]=async(...a)=>{if(!await keepNow())throw new Error('Nothing was saved.');return ENGINE[k](...a);};
@@ -2591,11 +2599,13 @@ function guardUnsaved(){
 }
 /** true once there is a real space to keep things in; false if the person chose not to */
 // `ask`: the person pressed to sign in, so show the screen (password, or a link or file from another device). Saving alone never does.
+const gateAt=()=>[U.sel,U.setsec,U.view,U.open].join('|');
 function keepNow(ask){if(!UNSAVED)return Promise.resolve(true);
  return SAVING||(SAVING=(async()=>{
   if(ask){closeM();document.getElementById('formui')?.remove();}
-  const r=ask?await askPassphrase('set'):{skip:true};
-  if(r.cancel){WAITING=[];SAVING=null;render();return false;}
+  const r=ask?await askPassphrase('set',null,null,true):{skip:true};GATE=null;
+  if(r.left&&WAITING.length)r.skip=true;   // left by making something: that is kept on this device, as it is without the screen
+  else if(r.cancel||r.left){WAITING=[];SAVING=null;render();return false;}
   const look=ENGINE,files=look.blobs.all(),was=U.sel;if(ask)bootAnim('setup');
   const B=await waitBoot();const real=await B.open(r.skip?{}:{passphrase:r.passphrase});if(!real)failOpen();if(r.passphrase)unlocked(openingSpace(),r.passphrase);
   look.close();ENGINE=real;UNSAVED=false;document.getElementById('unsaved')?.remove();
@@ -3093,7 +3103,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  P.state='<div class="card"><div class="mrow">'+ic('broadcast')+'<span><b class="mestat '+st.tone+'">'+esc(st.say)+'</b></span><button class="b" onclick="goSection(\'net\')">Connection details</button></div></div>';
 const body={profile:P.you+P.access+P.passkey+P.name+spacesCard(),conn:vLogins()+'<div class="gt">SERVICES</div>'+vConnections(),devices:P.state+P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.journal+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),recovery:vRecoveryKey()+recoveryCard(),security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,backup:keepingCard()+(typeof outliveCard==='function'?outliveCard():'')+P.routes+bigCard()+vBridge()+vSharing()+P.byfile,tools:toolsHtml(),more:P.assistant+P.voice+P.cover+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():''),who:vWhoSees()}[sec]||'';
   const LEAD={profile:'Who you are here, and how you sign in.',conn:'Where you are signed in on this device. A sign-in here stays on this device.',devices:'Your devices, how to add one, and how to remove one.',recovery:'It opens your Foldbase when nothing else can. Keep it somewhere private.',security:'What protects this Foldbase, and what this browser can do.',look:'How Foldbase looks, and what the menus show.',backup:'Where copies are kept, and how to save or open one as a file.',tools:'Everything that is not a place of its own.',more:'Assistants, voice notes, the app version and the extension.',who:'Who can read, change or keep what is here, in plain words.'}[sec];
-  return '<h1>Settings</h1>'+'<div class="setwrap'+(U.setsec?' open':'')+'">'+nav+'<section class="setpane"><button class="setback" onclick="setBack()">'+ic('arrow-left')+' Settings</button><h2 class="settitle">'+SECS.find(x=>x[0]===sec)[1]+'</h2>'+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body+'</section></div>';}
+  return '<h1>Settings</h1>'+signInCard()+'<div class="setwrap'+(U.setsec?' open':'')+'">'+nav+'<section class="setpane"><button class="setback" onclick="setBack()">'+ic('arrow-left')+' Settings</button><h2 class="settitle">'+SECS.find(x=>x[0]===sec)[1]+'</h2>'+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body+'</section></div>';}
 /* this Foldbase among the others on this device. With several, the switcher at the top of the sidebar does the same; with one, this is where another is made or opened. */
 function spacesCard(){const l=listSpaces(),cur=currentSpace(),row=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="'+run+'">'+ic(icon)+'<span>'+label+'</span></button>';
  return '<div class="gt">'+(l.length>1?'YOUR FOLDBASES':'ANOTHER FOLDBASE')+'</div><div class="card stlinks">'+(l.length>1?l.map((x,i)=>'<button class="srow'+(x===cur?' cur':'')+'" onclick="'+(x===cur?'void 0':'switchSpace(listSpaces()['+i+'])')+'">'+ic(x===cur?'check':'archive')+'<span>'+esc(spaceLabel(x))+'</span></button>').join(''):'')
@@ -5091,7 +5101,8 @@ async function openBrowser(){
 /** where the Browser's layer sits: right of the sidebar on a computer, above the tab bar on a phone */
 function browserPlace(){const l=document.getElementById('bz-layer');if(!l)return;const side=document.getElementById('side'),tb=document.getElementById('tabbar');
  // the sidebar is a column on the left, or, in a narrow window, a bar across the top: room is left on whichever side it is
- const r=side&&side.offsetParent!==null&&side.offsetWidth>0&&getComputedStyle(side).position!=='fixed'?side.getBoundingClientRect():null,across=!!r&&r.width>=document.documentElement.clientWidth,bv=tb&&tb.offsetParent!==null?tb.offsetHeight:0;
+ const r=side&&side.offsetParent!==null&&side.offsetWidth>0&&getComputedStyle(side).position!=='fixed'?side.getBoundingClientRect():null,across=!!r&&r.width>=document.documentElement.clientWidth,bv=tb?tb.offsetHeight:0;   // 0 when it is not shown. Not offsetParent: that is always null for a fixed bar, so the Browser covered it
+
  l.style.left=(r&&!across?r.right:0)+'px';l.style.top=(across?r.bottom:0)+'px';l.style.bottom=bv+'px';}
 /** after every render: the layer shows when Browse is where you are (and the phone's Menu is not open), and is put away when you are anywhere else */
 function browserSync(){const l=document.getElementById('bz-layer');document.body.classList.toggle('in-browse',U.sel==='browser'&&!NAVOPEN);
