@@ -145,6 +145,35 @@ test('a deeply nested arrival or answer does not stop the others', async () => {
   assert.deepEqual(await collectSpace(space), { added: 0, unreadable: 2, errors: [] });
 });
 
+test('a full disk loses nothing: no arrival leaves the server until it is saved', async () => {
+  const { url, account, c } = await ready(), FORM = 'b9'.repeat(16), key = await F.newInboxKey();
+  let full = false;
+  const disk = () => { const b = B.memoryBackend(); for (const k of ['putChunk', 'putMeta']) { const real = b[k].bind(b); b[k] = async (...a) => { if (full) throw new Error('disk full'); return real(...a); }; } return b; };
+  const backend = disk(), blobBackend = disk(), open = async () => { const x = await openSpace({ name: 'eodb', backend, blobBackend, cells, autosync: false }); opened.push(x); return x; };
+  let space = await open();
+  account.addresses[FORM] = { label: 'RSVP' }; await c.on(FORM);
+  space.append('ws+', { id: 'w1', name: 'Home' }); space.append('tb+', { id: 't1', ws: 'w1', name: 'RSVP' }); space.append('fld+', { tb: 't1', id: 'f1', n: 'Name', t: 'text' });
+  await space.appendSealed('form+', { id: FORM, tb: 't1', json: JSON.stringify({ ...F.defaultForm({ id: 't1', name: 'RSVP', f: [{ id: 'f1', n: 'Name', t: 'text' }], r: [] }), via: 'inbox', server: account.server, key }) });
+  await space.appendSealed('inbox+', { id: account.id, json: JSON.stringify(account) });
+  await space.settle();
+  for (const f1 of ['Ada', 'Bo']) await post(url, await F.sealWith(key.pub, FORM, { sid: F.randomHex(12), answers: { f1 } }), { 'Content-Type': 'application/x-foldbase-sealed' }, FORM);
+  await post(url, 'x'.repeat(30000));
+  full = true;
+  for (let visit = 0; visit < 2; visit++) {
+    const got = await collectSpace(space);
+    assert.deepEqual([got.added, got.unreadable, got.errors.length], [0, 0, 2]);
+    for (const e of got.errors) assert.match(e, /disk full/);
+    assert.equal((await c.items()).length, 3);
+  }
+  space.close(); full = false; space = await open();
+  assert.deepEqual(await collectSpace(space), { added: 3, unreadable: 0, errors: [] });
+  space.close(); space = await open();
+  const tables = materialize(space.view()).tables;
+  assert.deepEqual(tables.find((t) => t.id === 't1').rows.map((r) => r.v.f1).sort(), ['Ada', 'Bo']);
+  assert.equal(tables.find((t) => t.name === 'Inbox').rows.length, 1);
+  assert.equal((await c.items()).length, 0);
+});
+
 /* ---- who may say where an inbox is: a founder space and linked devices ---- */
 let relayAt = null;
 const relay = async () => relayAt || (relayAt = await new Promise((r) => relayServer.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${relayServer.address().port}`))));

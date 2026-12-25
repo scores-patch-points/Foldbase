@@ -286,10 +286,11 @@ export function answerEvent(formId, conf, item, reply) {
 }
 
 /**
- * Take every waiting reply off the server. `keep(row, item, reply)` must store the row durably before it resolves: only then is the reply removed from the server.
- * A reply that cannot be opened is left there and counted.
+ * Take every waiting reply off the server. `keep(row, item, reply)` adds the row; `saved()` resolves once everything added is stored durably and throws if it
+ * is not. A reply is removed from the server only after `saved()`, also when its row is already here (it may be in memory only). A reply that cannot be opened
+ * or added is left there and counted; a failure to save is thrown.
  */
-export async function collect({ server, id, privateKey, table, conf, keep }) {
+export async function collect({ server, id, privateKey, table, conf, keep, saved = async () => {} }) {
   const { inbox = [] } = await server.status(id), have = new Set(table.r.map((r) => r.id));
   let added = 0, unreadable = 0;
   for (const item of inbox) {
@@ -302,6 +303,7 @@ export async function collect({ server, id, privateKey, table, conf, keep }) {
       if (!row) { unreadable++; continue; }
       if (!have.has(row.id)) { await keep(row, item, reply); have.add(row.id); added++; }
     } catch { unreadable++; continue; }
+    await saved();   // outside the catch above: a full disk is this device's failure, not the sender's
     await server.remove(id, item.name);
   }
   return { added, unreadable };
