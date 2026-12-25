@@ -296,10 +296,12 @@ export async function collect({ server, id, privateKey, table, conf, keep }) {
     let bytes;
     try { bytes = await server.get(id, item.name); } catch (e) { if (e.status === 404) continue; throw e; }   // another device took it first
     const reply = await openReply(privateKey, id, bytes);
-    let row = null;
-    try { row = reply && replyToRow(table, conf, reply, item.at); } catch { /* a stranger's value: counted below, and the rest still come */ }
-    if (!row) { unreadable++; continue; }
-    if (!have.has(row.id)) { await keep(row, item, reply); have.add(row.id); added++; }
+    // a stranger wrote this: whatever it breaks, here or in `keep`, it is counted and left on the server, and the rest still come
+    try {
+      const row = reply && replyToRow(table, conf, reply, item.at);
+      if (!row) { unreadable++; continue; }
+      if (!have.has(row.id)) { await keep(row, item, reply); have.add(row.id); added++; }
+    } catch { unreadable++; continue; }
     await server.remove(id, item.name);
   }
   return { added, unreadable };
