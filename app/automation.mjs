@@ -12,6 +12,7 @@
 
 import { DAFTHUNK_NODES, DAFTHUNK_RUNNERS } from './dafthunk.mjs';
 import * as Places from './places.mjs';
+import { element, tagsNamed, untagged } from './mime.mjs';
 import { parse as parseTable } from './tabular.mjs';
 
 export const NODE_TYPES = {
@@ -97,15 +98,19 @@ export function transform(data, { op = 'flatten', arg = '' } = {}) {
 }
 
 // ---- RSS/Atom (regex-based; no XML dependency) -----------------------------------------------------------------
-const tag = (block, name) => { const m = block.match(new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)<\\/${name}>`, 'i')); return m ? m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim() : ''; };
-const inner = (block, ...names) => { for (const n of names) { const m = block.match(new RegExp(`<${n}\\b[^>]*>([\\s\\S]*?)<\\/${n}>`, 'i')); if (m) return /<!\[CDATA\[/.test(m[1]) ? m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1') : m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'); } return ''; };   // regex-ok: XML element, its markup kept
-const enclosed = (block) => { const t = (block.match(/<(enclosure|link)\b[^>]*\btype=["']audio\/[^>]*>/i) || [])[0] || ''; return ((t.match(/\b(?:url|href)=["']([^"']+)/i) || [])[1] || '').replace(/&amp;/g, '&'); };   // regex-ok: XML attributes
-const blocks = (xml, name) => { const out = []; const re = new RegExp(`<${name}\\b[\\s\\S]*?<\\/${name}>`, 'gi'); let m; while ((m = re.exec(xml))) out.push(m[0]); return out; };
+const small = (s) => s.replace(/[A-Z]+/g, (x) => x.toLowerCase());   // regex-ok: tag names
+const inside = (block, name) => { const e = element(block, small(block), name.toLowerCase()); return e ? e.inner : null; };
+const OPEN = '<![CDATA[', CLOSE = ']]>';
+const uncdata = (s) => { const out = []; let at = 0; for (let i = s.indexOf(OPEN); i >= 0; i = s.indexOf(OPEN, at)) { const end = s.indexOf(CLOSE, i); if (end < 0) break; out.push(s.slice(at, i), s.slice(i + OPEN.length, end)); at = end + CLOSE.length; } return out.join('') + s.slice(at); };
+const tag = (block, name) => { const m = inside(block, name); return m !== null ? untagged(uncdata(m)).replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim() : ''; };
+const inner = (block, ...names) => { for (const n of names) { const m = inside(block, n); if (m !== null) return m.includes(OPEN) ? uncdata(m) : m.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'); } return ''; };   // regex-ok: XML element, its markup kept
+const enclosed = (block) => { const t = [...tagsNamed(block, 'enclosure'), ...tagsNamed(block, 'link')].find((x) => /\btype=["']audio\//i.test(x)) || ''; return ((t.match(/\b(?:url|href)=["']([^"']+)/i) || [])[1] || '').replace(/&amp;/g, '&'); };   // regex-ok: XML attributes
+const blocks = (xml, name) => { const out = [], low = small(xml); for (let e = element(xml, low, name); e; e = element(xml, low, name, e.to)) out.push(xml.slice(e.from, e.to)); return out; };
 
 export function parseRss(xml) {
   const title = tag(xml, 'title'), description = tag(xml, 'description');
   const items = [...blocks(xml, 'item'), ...blocks(xml, 'entry')].map((b) => ({
-    title: tag(b, 'title'), link: tag(b, 'link') || (b.match(/<link[^>]*href="([^"]+)"/i) || [])[1] || '',
+    title: tag(b, 'title'), link: tag(b, 'link') || tagsNamed(b, 'link').map((t) => (t.match(/\shref="([^"]+)"/i) || [])[1]).find(Boolean) || '',
     description: tag(b, 'description') || tag(b, 'summary') || tag(b, 'content'),
     date: tag(b, 'pubDate') || tag(b, 'updated') || tag(b, 'published') || '',
     guid: tag(b, 'guid') || tag(b, 'id') || '',
