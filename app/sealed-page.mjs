@@ -21,18 +21,30 @@ export function decode(bytes, type = '', css = false) {
   const own = css ? /^@charset "([^"]+)"/ : /<meta[^>]+charset\s*=\s*["']?\s*([\w-]+)/i, set = bom || /charset\s*=\s*["']?([\w-]+)/i.exec(type)?.[1] || own.exec(head)?.[1] || 'utf-8';   // regex-ok: how a page names its character set
   try { return new TextDecoder(!bom && /^utf-16/i.test(set) && own.exec(head) ? 'utf-8' : set).decode(bytes); } catch { return new TextDecoder().decode(bytes); }   // regex-ok: a character set's name
 }
-/** a style's addresses made whole, each passed through `give`. Also runs inside the frame, so it names nothing outside itself */
+/** has this page no doctype? Read a step at a time: one pattern for "comments, then doctype" takes twice as long for every comment */
+export function quirky(html) {
+  for (let i = 0; ;) { while (i < html.length && html[i].trim() === '') i++; if (!html.startsWith('<!--', i)) return html.slice(i, i + 9).toLowerCase() !== '<!doctype'; const end = html.indexOf('-->', i + 4); if (end < 0) return true; i = end + 3; }
+}
+/** a style's addresses made whole, each passed through `give`. Also runs inside the frame, so it names nothing outside itself.
+ *  A site writes this text and it is read on Foldbase's own page, so the pattern never looks at a character more than a few times, and what the addresses may grow to is limited (typed in) */
 export function cssAt(text, base, give = (u) => u) {
   const whole = (u) => { try { const x = new URL(u.replace(/\\(.)/g, '$1'), base); return x.protocol === 'https:' || x.protocol === 'http:' ? x.href : ''; } catch { return ''; } };
-  return text.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)/gi, (all, a, b, c) => {   // regex-ok: CSS syntax
+  let left = 8e6;
+  return text.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^()"'\s]+))\s*\)/gi, (all, a, b, c) => {   // regex-ok: CSS syntax
     const u = (a ?? b ?? c ?? '').trim(); if (!u || u[0] === '#' || /^data:/i.test(u)) return all;
-    const w = whole(u); return w ? `url("${give(w).replace(/["\\\n]/g, encodeURIComponent)}")` : 'url("data:,")';
+    const w = left > 0 ? whole(u) : ''; left -= w.length; return w ? `url("${give(w).replace(/["\\\n]/g, encodeURIComponent)}")` : 'url("data:,")';
   });
 }
 /** the styles a style asks for first -> [{ url, media }], and the rest of its text */
 export function importsOf(text, base) {
-  const found = [], rest = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@import\s+(?:url\(\s*)?["']?([^"'()\s;]+)["']?\s*\)?([^;]*);/gi, (_, u, media) => { try { found.push({ url: new URL(u, base).href, media: media.trim() }); } catch { /* not an address */ } return ''; });   // regex-ok: CSS syntax
-  return { found, rest };
+  const found = [], kept = [], step = /\s+|\/\*|(@charset|@layer)[^;{}]*;|@import\s+(?:url\(\s*)?(?:"([^"]*)"|'([^']*)'|([^"'()\s;]{1,4000}))\s*\)?([^;{}]{0,1000});/iy;   // regex-ok: CSS syntax; they come first or not at all
+  let i = 0;
+  for (let m; (step.lastIndex = i, m = step.exec(text));) {
+    if (m[0] === '/*') { const end = text.indexOf('*/', i + 2); if (end < 0) { i = text.length; break; } i = end + 2; continue; }
+    i = step.lastIndex; if (m[1]) kept.push(m[0]);
+    const u = m[2] ?? m[3] ?? m[4]; if (u) try { found.push({ url: new URL(u, base).href, media: m[5].trim() }); } catch { /* not an address */ }
+  }
+  return { found, rest: kept.join('') + text.slice(i) };
 }
 
 /** This runs in the frame, and is the only script that can. It parses the page where nothing runs or loads, takes out what could act or reach out, and puts it in place. It never makes
@@ -40,10 +52,10 @@ export function importsOf(text, base) {
 function inside(cssAt, HOLD, load) {
   const d = document, up = window.parent, on = EventTarget.prototype.addEventListener, attr = Element.prototype.getAttribute, near = Element.prototype.closest, attrsOf = Object.getOwnPropertyDescriptor(Element.prototype, 'attributes').get, tagOf = Object.getOwnPropertyDescriptor(Element.prototype, 'localName').get, setA = Element.prototype.setAttribute, delA = Element.prototype.removeAttributeNode, all = (n, q) => [...Element.prototype.querySelectorAll.call(n, q)];   // taken before the page is here: its names could stand in their place
   const say = (m) => up.postMessage({ sealed: load, ...m }, '*');
-  const held = [], have = new Map(), links = new WeakMap(), forms = new WeakMap(), pics = new WeakMap(), sheets = new Map();
+  const held = [], heldAt = new Map(), have = new Map(), links = new WeakMap(), forms = new WeakMap(), pics = new WeakMap(), sheets = new Map();
   let base = '', at = '', root = null, later = 0;
   const abs = (u) => { try { const x = new URL(String(u).trim(), base); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
-  const hold = (u) => { let i = held.indexOf(u); if (i < 0) i = held.push(u) - 1; return have.get(i) || HOLD + i; };
+  const hold = (u) => { let i = heldAt.get(u); if (i === undefined) heldAt.set(u, i = held.push(u) - 1); return have.get(i) || HOLD + i; };
   const css = (t, from) => cssAt(t, from, hold);
   const want = new Set(), need = (u, img) => { if (want.has(u) && !img) return; want.add(u); say({ need: u }); };
   // a style asks for a picture or a font only when it is drawn: the policy stops it, tells us which, and we fetch that one
@@ -93,7 +105,7 @@ function inside(cssAt, HOLD, load) {
       const m = attr.call(l, 'onload') ? '' : attr.call(l, 'media') || ''; if (/^\s*print\s*$/i.test(m)) continue;
       const s = doc.createElement('style'); if (m) s.setAttribute('media', m); l.replaceWith(s); ask.push({ k: ++k, url: abs(attr.call(l, 'href')) }); sheets.set(k, s);
     } else if (/\bstyle\b/i.test(attr.call(l, 'as') || '') && attr.call(l, 'onload') && abs(attr.call(l, 'href') || '')) { const s = doc.createElement('style'); l.replaceWith(s); ask.push({ k: ++k, url: abs(attr.call(l, 'href')) }); sheets.set(k, s); }
-    for (const s of all(root, 'style')) if (![...sheets.values()].includes(s)) { const t = s.textContent; if (/@import/i.test(t)) { ask.push({ k: ++k, url: base, text: t }); sheets.set(k, s); s.textContent = ''; } else s.textContent = css(t, base); }
+    const linked = new Set(sheets.values()); for (const s of all(root, 'style')) if (!linked.has(s)) { const t = s.textContent; if (/@import/i.test(t)) { ask.push({ k: ++k, url: base, text: t }); sheets.set(k, s); s.textContent = ''; } else s.textContent = css(t, base); }
     for (const f of all(root, 'iframe,video,audio')) { const u = abs(attr.call(f, 'src') || attr.call(f, 'data-src') || attr.call(f.querySelector('source') || f, 'src') || ''); if (!u || attr.call(f, 'width') === '1' || attr.call(f, 'height') === '0' || /display:\s*none/.test(attr.call(f, 'style') || '')) f.remove(); else f.replaceWith(box('p', u, (f.localName === 'iframe' ? '' : '\u25b6 ') + new URL(u).host)); }
     const shown = new Map(); for (const i of all(root, 'img')) shown.set(i, picture(i));
     for (const n of all(root, GONE)) n.remove();
@@ -124,7 +136,7 @@ function inside(cssAt, HOLD, load) {
     if (m.put) put(m.put);
     else if (m.sheet) { const s = sheets.get(m.sheet); if (s) s.textContent = css(m.text, base); }   // its addresses are whole already
     else if (m.draw) put.draw?.();
-    else if (m.got) { const u = URL.createObjectURL(new Blob([m.bytes], { type: m.type })), n = held.indexOf(m.got); if (n >= 0) { const set = (x) => { have.set(n, x); later ||= setTimeout(fill, 200); }; if (/^(wOF[F2]|OTTO|true|\0\x01\0\0)/.test(String.fromCharCode(...new Uint8Array(m.bytes.slice(0, 4))))) { const r = new FileReader(); r.onload = () => set(String(r.result)); r.readAsDataURL(new Blob([m.bytes], { type: 'font/woff2' })); } else set(u); } for (const i of all(d.documentElement, 'img')) if (pics.get(i) === m.got) { i.removeAttribute('srcset'); i.src = u; } }
+    else if (m.got) { const u = URL.createObjectURL(new Blob([m.bytes], { type: m.type })), n = heldAt.get(m.got) ?? -1; if (n >= 0) { const set = (x) => { have.set(n, x); later ||= setTimeout(fill, 200); }; if (/^(wOF[F2]|OTTO|true|\0\x01\0\0)/.test(String.fromCharCode(...new Uint8Array(m.bytes.slice(0, 4))))) { const r = new FileReader(); r.onload = () => set(String(r.result)); r.readAsDataURL(new Blob([m.bytes], { type: 'font/woff2' })); } else set(u); } for (const i of all(d.documentElement, 'img')) if (pics.get(i) === m.got) { i.removeAttribute('srcset'); i.src = u; } }
   });
   const press = (e) => { const a = e.target instanceof Element && near.call(e.target, 'a,area'); if (!a || e.type === 'auxclick' && e.button !== 1) return; e.preventDefault(); const u = links.get(a); if (!u) return;
     const x = new URL(u), y = new URL(at); if (x.href.includes('#') && x.href.split('#')[0] === y.href.split('#')[0]) return jump(x.hash); say({ go: u, fresh: e.ctrlKey || e.metaKey || e.type === 'auxclick' }); };
@@ -234,6 +246,6 @@ export async function show(frame, page, tell, view = globalThis) {
   };
   view.addEventListener('message', hear);
   const stop = () => { view.removeEventListener('message', hear); page.close(); }; page.signal.addEventListener('abort', stop, { once: true });
-  frame.setAttribute('sandbox', SANDBOX); frame.srcdoc = await shell(load, !/^\s*(?:<!--[\s\S]*?-->\s*)*<!doctype/i.test(page.html));   // regex-ok: a page's first word
+  frame.setAttribute('sandbox', SANDBOX); frame.srcdoc = await shell(load, quirky(page.html));
   return { stop };
 }

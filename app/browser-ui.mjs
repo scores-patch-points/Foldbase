@@ -476,7 +476,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       btn('Try again', 'Try again', () => act('reload')), btn('Load it from the site, which then sees your address', 'Show directly', () => act('whole')), btn('Open in a normal tab', 'Normal tab', () => host.external?.(t.id))));
     else if (t?.error) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: `Could not load the page: ${t.error}` }), btn('Try again', 'Try again', () => act('reload'))));
     // how this page is being shown (browser-host-framed.mjs): always there, so nobody takes one way for the other
-    const WAY = { opening: ['Opening\u2026', ''], reading: ['Reading page', 'Address hidden'], reading2: ['Reading page', 'Two relays'], direct: ['Full page', 'Address shown'], no: ['Not shown', ''] }[t?.way];
+    const WAY = { opening: ['Opening\u2026', ''], reading: ['Reading page', 'Address hidden'], reading2: ['Reading page', 'Two relays'], readingown: ['Reading page', 'Address shown'], direct: ['Full page', 'Address shown'], no: ['Not shown', ''] }[t?.way];
     if (WAY && !t.error) bars.push(el('div', { class: `bz-note bz-way${t.way.startsWith('reading') ? ' on' : ''}`, role: 'status' }, el('span', { class: 'grow' }, el('b', { text: WAY[0] }), t.say || WAY[1] ? ` \u00b7 ${t.say || WAY[1]}` : ''),
       t.way === 'direct' ? btn('Read it over the sealed line instead', 'Read sealed', () => act('seal')) : t.way === 'opening' ? null : btn('Open in a normal tab', 'Open in a normal tab', () => host.external?.(t.id))));
     for (const s of C.sentTo(folded, device, seen).slice(0, 1)) bars.push(el('div', { class: 'bz-note' }, el('span', { class: 'grow', text: `Sent to this device: ${s.title || host_of(s.url)}` }),
@@ -643,7 +643,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   }
 
   // ---- what carries over a restart, and what the space is told ---------------------------------------------------------------------------------
-  function saveSession() { if (settings().startup === 'restore' && settings().keep) mine.set('bz-session', JSON.stringify({ tabs: b.tabs.filter((t) => !t.private && t.url).map((t) => ({ url: t.url, pinned: t.pinned, ...(t.jar ? { jar: t.jar } : {}), ...(t.signin?.state === 'using' ? { using: true } : t.signin?.state === 'ask' || t.signin?.state === 'temp' ? { lost: t.signin.site } : {}) })), active: b.tabs.findIndex((t) => t.id === b.active) })); }
+  function saveSession() { if (settings().startup === 'restore' && settings().keep) mine.set('bz-session', JSON.stringify({ tabs: b.tabs.filter((t) => !t.private && t.url).map((t) => ({ url: t.url, pinned: t.pinned, ...(t.way && t.way !== 'direct' ? { sealed: true } : {}), ...(t.jar ? { jar: t.jar } : {}), ...(t.signin?.state === 'using' ? { using: true } : t.signin?.state === 'ask' || t.signin?.state === 'temp' ? { lost: t.signin.site } : {}) })), active: b.tabs.findIndex((t) => t.id === b.active) })); }
   let lastAnnounced = '';
   function announce() {
     if (!settings().sendTabs || !device || !space) return;
@@ -661,7 +661,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       const homes = new Map(), lost = [...new Set(session.tabs.map((t) => t.lost).filter((x) => typeof x === 'string' && x))];   // tabs that shared a jar share one again; a sign-in that was kept and in use is used again
       for (const t of session.tabs) { const id = `t${b.next}`; b = C.reduce(b, { t: 'open', url: t.url, pinned: t.pinned, background: true, at: b.tabs.length, from: homes.get(t.jar), using: t.using === true }); if (t.jar && !homes.has(t.jar)) homes.set(t.jar, id); }
       if (lost.length) notice = { text: `Not kept, so you are signed out: ${lost.map(siteName).join(', ')}.` };
-      b = C.reduce(b, { t: 'select', id: b.tabs[Math.max(0, session.active)]?.id ?? b.tabs[0].id }); for (const t of b.tabs) host.open({ id: t.id, url: loadable(t.url).url, private: false, from: t.from, using: t.using }); }
+      b = C.reduce(b, { t: 'select', id: b.tabs[Math.max(0, session.active)]?.id ?? b.tabs[0].id }); b.tabs.forEach((t, i) => host.open({ id: t.id, url: loadable(t.url).url, private: false, from: t.from, using: t.using, sealed: session.tabs[i]?.sealed === true })); }
     else apply({ t: 'open', url: settings().startup === 'home' ? settings().home : '' });
   }
   // the first time in a version where a tab has its own cookies: say so, to a person who had sign-ins, before they find themselves signed out
