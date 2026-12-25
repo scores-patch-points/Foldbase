@@ -12,7 +12,7 @@ import { spawn } from 'node:child_process';
 import net from 'node:net';
 import { canSeal, openDoor, doorProfile, sealTunnel } from '../reach-box.mjs';
 import { startRelay } from '../relay.mjs';
-import { openSpace } from '../engine.mjs';
+import { openSpace, parseJoin } from '../engine.mjs';
 import { PASS_HEADER, boxOf } from '../keys/def-ground/box.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 
@@ -107,4 +107,24 @@ test('THE TUNNEL: a program run as one can read no file of the person\u2019s, wr
   for (const f of [path.join(os.homedir(), '.ssh'), path.join(os.homedir(), 'Library')]) assert.match((await run('/bin/ls', [f])).out, /not permitted/, f);
   assert.match((await run('/usr/bin/touch', [path.join(dir, 'left')])).out, /not permitted/); assert.ok(!(await run('/usr/bin/nc', ['-w', '2', '127.0.0.1', port])).out.includes('hello'), 'no port of this computer');
   const began = Date.now(); await run('/bin/sleep', ['30'], 300); assert.ok(Date.now() - began < 5000, 'its input ended, and so did it');
+});
+
+test('A CODE ON A SCREEN leads to this computer first, with the relays behind it: it joins with every relay gone, joins with this computer gone, and the ended address is forgotten', async () => {
+  const open = async (x = {}) => { const s = await openSpace({ name: 'code' + (++n), backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, syncMs: 3_600_000, holdEverything: true, ...x }); bye.push(() => s.close()); return s; };
+  const real = globalThis.fetch; globalThis.fetch = (u, o) => (/\.test$/.test(new URL(u).hostname) ? fetcher(u, o) : real(u, o)); bye.push(() => { globalThis.fetch = real; });
+  const relay = await startRelay({ port: 0 }), boxes = new Set(), home = async (host) => { const r = await startRelay({ port: 0, onlyBoxes: boxes, pull: false }); ports.set(host, r.server.address().port); bye.push(() => r.close()); return `relay:https://${host}`; };
+  const pass = async (...all) => { for (let i = 0; i < 4; i++) for (const s of all) { await s.settle(); await s.syncOnce(); } }, has = (s, id) => s.viewAll().some((e) => e.op === 'ws+' && e.body.id === id), says = (s, id) => s.append('ws+', { id, name: id });
+  const far = `relay:${relay.url}`, ways = (l) => parseJoin(l).routes, A = await open(); await A.besideReady({ routes: [far] }); says(A, 'here'); await pass(A);
+  const move = async (at, o) => { for (const b of await A.boxesAt(at)) boxes.add(b); await A.setReach(at, { near: `http://127.0.0.1:${ports.get(new URL(at.slice(6)).hostname)}`, ...o }); await pass(A); };
+  assert.equal(ways(await A.deviceLink({ name: 'none yet' })).some((u) => u.includes('.test')), false, 'no address yet: the relays alone');
+  const one = await home('code-one.test'); await move(one); const link = await A.deviceLink({ name: 'phone' }); await pass(A);
+  assert.equal(ways(link)[0], one); assert.ok(ways(link).includes(far)); assert.ok(!ways(await A.share({})).includes(one), 'not in a link that lasts'); assert.ok(!ways(await A.ownLink({})).includes(one));
+  // this computer gone, the relay there
+  const at = ports.get('code-one.test'); ports.delete('code-one.test'); const G = await open({ join: link }); await pass(G, A); assert.ok(has(G, 'here'), 'the relay behind it was enough'); ports.set('code-one.test', at);
+  // every relay gone, this computer there
+  const second = await A.deviceLink({ name: 'tablet' }); await pass(A); await relay.close(); const H = await open({ join: second }); await pass(H, A, H); assert.ok(has(H, 'here'), 'no relay but this computer'); says(H, 'back'); await pass(H, A); assert.ok(has(A, 'back'));
+  // the address changes while everyone is there: the old one is let go
+  const two = await home('code-two.test'); await move(two); await pass(H, A); ports.delete('code-one.test'); says(A, 'moved'); await pass(A, H); assert.ok(has(H, 'moved')); assert.ok(!H.routeList().some((r) => r.uri === one) && H.routeList().some((r) => r.uri === two));
+  // a slow one goes last
+  const slow = await home('code-slow.test'); await move(slow, { slow: true }); assert.equal(ways(await A.deviceLink({ name: 'x' })).at(-1), slow);
 });

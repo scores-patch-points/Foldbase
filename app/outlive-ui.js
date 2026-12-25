@@ -2,18 +2,27 @@
 // public address (desktop/reach.cjs) told to the space's other devices. Nothing here is a secret: the addresses go in the sealed log.
 'use strict';
 let OUTLIVE = null; import('./outlive.mjs').then((m) => { OUTLIVE = m; if (U && U.setsec === 'backup') render(); }).catch((e) => console.warn('outlive:', e && e.message || e));
-const REACH = { now: null, told: '', busy: false, places: [], error: '' };
+const REACH = { warm: 0, now: null, told: '', busy: false, places: [], error: '' };
 const reachHost = () => (window.foldbaseHost && window.foldbaseHost.reach) || null;
 const placesHost = () => (window.foldbaseHost && window.foldbaseHost.places) || null;
 const outliveMaker = () => !!ENGINE && ENGINE.role !== 'guest' && !ENGINE.mirror;
 /** on by itself in the desktop app once the space is shared with anything, until the person turns it off or uses no outside services */
-const reachWanted = () => !!reachHost() && !!ENGINE && !UNSAVED && outliveMaker() && !!ENGINE.report().share && !guard('private') && localStorage.getItem('eodb-reach') !== 'off';
+const reachMay = () => !!reachHost() && !!ENGINE && !UNSAVED && outliveMaker() && !guard('private') && localStorage.getItem('eodb-reach') !== 'off';
+const reachWanted = () => reachMay() && !!ENGINE.report().share;
+/** A code to scan leads here first. So the address is started when "Add a device" opens, and waited for a moment before the code is drawn; without it the code names the relays alone. */
+const reachWarm = () => { if (reachMay() && navigator.onLine) REACH.warm = Date.now(), reachHost().start().catch(() => {}); };
+async function reachReady(ms = 10_000) {   // typed gap: how long a person waits for a code that leads here before one that does not is shown
+  if (!reachWanted() || !navigator.onLine) return;
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 300))) { if (REACH.now && REACH.now.can === false) return; reachKeep(); if (REACH.now && REACH.now.url && REACH.told === 'relay:' + REACH.now.url) return; }
+}
+/** before a code is made: `share` makes the network ready for one. Does nothing where there is no address to wait for */
+async function codeReady(share) { if (!reachMay()) return; reachWarm(); await share(); await reachReady(); }
 
 async function reachKeep() {
   const host = reachHost(); if (!host || !window.ENGINE || REACH.busy) return; REACH.busy = true; const e = ENGINE;
   try {
     const want = reachWanted(), was = JSON.stringify(REACH.now); REACH.now = want ? await host.start() : await host.status();
-    if (!want && REACH.now.on && (guard('private') || localStorage.getItem('eodb-reach') === 'off')) REACH.now = await host.stop();
+    if (!want && REACH.now.on && (guard('private') || (REACH.warm && Date.now() - REACH.warm > 300_000 && !e.report().share) || localStorage.getItem('eodb-reach') === 'off')) REACH.now = await host.stop();
     if (e !== ENGINE || !outliveMaker() || !e.report().share) return;
     const uri = want && REACH.now.url ? 'relay:' + REACH.now.url : '';
     if (uri) await host.allow(await e.boxesAt(uri), openingSpace());   // the boxes first: an address told before this computer takes them would answer no
@@ -51,16 +60,16 @@ function outliveCard() {
   let h = '<div class="gt">WILL IT STILL SYNC?</div><div class="card" id="outlive">' + row('If Foldbase disappears', o.ours) + row('If any one company goes down', o.company) + row('If the internet goes down', o.internet) + '</div>';
   if (!outliveMaker()) return h;
   const priv = guard('private'), ways = []; h += '<div class="gt">MORE WAYS TO STAY IN STEP</div><div class="card" id="outliveways">';
-  if (priv) h += '<div class="note u-mb8">\u201cUse no outside services\u201d is on, so public relays and a public address are not offered.</div>';
+  if (priv) h += '<div class="note u-mb8">\u201cUse no outside services\u201d is on.</div>';
   else {
-    ways.push(sw('Public relays', 'Locked copies of small changes, on ' + OUTLIVE.PUBLIC_RELAYS.length + ' relays run by other people, so it syncs without Foldbase. They cannot read them. They can see your network address, and how much there is and when. Turning this off asks them to empty it.', publicOn(), 'publicSet'));
-    if (reachHost() && (!REACH.now || REACH.now.can !== false)) { const n = REACH.now || {}; ways.push(sw('This computer as a server', localStorage.getItem('eodb-reach') === 'off' ? 'Your other devices could reach this computer from anywhere while Foldbase is open here.' : n.url ? 'On, at ' + esc(n.url.replace('https://', '')) + ', through ' + esc(n.by) + (n.slow ? ' (slow, so it is used only when nothing else answers)' : '') + '. It answers while this computer is awake and Foldbase is open. Only locked data goes through it, and it is shut off from everything else on this computer.' : n.error ? 'Trying again. ' + esc(n.error) + '.' : 'Setting up\u2026', localStorage.getItem('eodb-reach') !== 'off', 'reachSet')); }
+    ways.push(sw('Public relays', 'Run by other people. They see your network address, never your content.', publicOn(), 'publicSet'));
+    if (reachHost() && (!REACH.now || REACH.now.can !== false)) { const n = REACH.now || {}, off = localStorage.getItem('eodb-reach') === 'off'; ways.push(sw('This computer as a server', off ? 'Off.' : n.url ? esc(n.url.replace('https://', '')) + (n.slow ? ' (slow)' : '') : n.error ? 'Trying again. ' + esc(n.error) + '.' : 'Setting up\u2026', !off, 'reachSet')); }
   }
-  const add = (title, say, kind) => '<div class="mrow"><span class="u-grow"><b>' + title + '</b><div class="note">' + say + '</div></span><button class="b" onclick="placeAdd(\'' + kind + '\')">' + (kind === 'folder' ? 'Choose a folder' : 'Connect') + '</button></div>';
+  const add = (title, say, kind) => '<div class="mrow"><span class="u-grow"><b>' + title + '</b><div class="note">' + say + '</div></span><button class="b" onclick="placeAdd(\'' + kind + '\')">' + (kind === 'folder' ? 'Choose' : 'Connect') + '</button></div>';
   if (placesHost()) {
-    ways.push(add('A folder that syncs', 'Syncthing, Dropbox, iCloud Drive, a NAS or a memory stick. Choose the same folder on each computer that is already linked.', 'folder'));
-    if (!priv) ways.push(add('IPFS', 'For computers that run IPFS Desktop. Connect each one that is already linked. After you remove a device, connect again.', 'ipfs'));
+    ways.push(add('A folder that syncs', 'The same one on each linked computer.', 'folder'));
+    if (!priv) ways.push(add('IPFS', 'Needs IPFS Desktop. Connect again after removing a device.', 'ipfs'));
   }
-  return h + ways.join('') + '<div class="mrow"><span class="u-grow"><b>The app itself</b><div class="note">One file that opens with no website. Keep it with a backup.</div></span><button class="b" onclick="saveApp()">' + ic('download-simple') + ' Save the app</button></div></div>';
+  return h + ways.join('') + '<div class="mrow"><span class="u-grow"><b>The app itself</b><div class="note">One file. Opens with no website.</div></span><button class="b" onclick="saveApp()">' + ic('download-simple') + ' Save the app</button></div></div>';
 }
 const OUTLIVE_HOST = (uri) => { try { return new URL(uri.slice(uri.indexOf(':') + 1)).hostname; } catch { return ''; } };

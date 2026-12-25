@@ -551,7 +551,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   };
   // only the device that made the space can have a relay remove anything of it (keys/def-ground/box.mjs): its claim for a box, made from this device's own root key
   const keeperOf = (base, keyHex) => (root && keyHex ? (async () => BX.claimFor(root.priv, root.pub, await BX.boxOf(await BX.passFor(keyHex, base))))() : null);
-  const nearHere = { uri: '', at: null };   // this computer's own public address, and the way to it that does not leave this computer (setReach)
+  const nearHere = { uri: '', at: null, slow: false };   // this computer's own public address, and the way to it that does not leave this computer (setReach)
   const viaRelay = (uri, keyHex = share && share.key) => {
     const base = boxedBase(uri), plain = N.httpCarrier(base, { spaceKey: keyHex, ownerKey: () => relayKeys[BX.relayOrigin(base)], keeper: () => keeperOf(base, keyHex), waitMs: waitFor(uri), near: () => (nearHere.uri === uri ? nearHere.at : null) });
     if (!uri.startsWith('lora:')) return plain;
@@ -1525,6 +1525,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (autosync) await endOver();   // a link whose time is over: the key changes before this pass sends anything
       const peers = direct(); if (peers) peers.tick(canIntroduce());   // meet devices not yet connected; they are used from the pass after
       if (ladder) ladder.begin(!!(opts && opts.paced));   // the ladder counts every timer-driven pass, including one pacing skips, so a wait is never longer than its passes; a pass someone asked for is let through whole
+      forgetEnded();
       const everyRs = lastResort(memory.order(await routes({ buffered: !!pulse }), (r) => r.direct || r.live)); let rs = everyRs;   // `rs` is what this pass visits; `everyRs` is every route there is
       // PACING (commons-pace.mjs). Only a timer-driven pass (`syncOnce({ paced: true })`) may skip a route that is not due, and never while this device has entries nobody holds yet
       // (a write is never paced) or a live link is up. A pass asked for with no options is always full. A quiet route is still visited at least every `ceiling` passes.
@@ -2052,7 +2053,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const inv = A.createInvite(h, root, { scope: '*', rights: mirror ? ['read'] : [...Rules.LET_IN], writer: 'guest.*', until: soonFromNow() });
       // what this link was called when it was made, so that the device that comes in by it is called that here (kept with this device's secrets)
       share.named = { ...share.named, [inv.pub]: nm }; await saveShare();
-      return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: inv.link, name: nm, pin: inv.entryId, keys: share.oldKeys || [], eras: era.forLink() });
+      return joinLink({ space: logName, routes: codeRoutes(), key: share.key, root: share.root, invite: inv.link, name: nm, pin: inv.entryId, keys: share.oldKeys || [], eras: era.forLink() });
     },
     /** is there no way to this space but a file passed by hand? Then a link alone opens nothing: it goes with a file. */
     get byHandOnly() { return handOnly(); },
@@ -2259,6 +2260,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const code = await handSeal('answer', await a.answer);
       return { code, sas: await Beside.sasOf(code), done: a.done, from: a.from };
     },
+    /** a network another device can be added to, before its code is made (besideStart does it too): this computer's own address can then be told first */
+    async besideReady({ routes = [] } = {}) {
+      // `routes`: where the two can still meet when they cannot connect straight (a VPN, two networks). Taken only by a network that has no such place yet: one that has keeps the ones it chose.
+      const placed = !!share && share.routes.some((r) => !isHand(r) && !isDirect(r));
+      await makeShare([...(share && share.routes.some((r) => !isHand(r)) ? [] : [DIRECT]), ...(placed ? [] : routes.filter((r) => !isHand(r) && !isDirect(r)))]);
+    },
     /**
      * ADD A DEVICE BESIDE THIS ONE, no relay, nothing synced before (peers.mjs, inviteBeside; beside.mjs). Returns `code`, the text to show (a QR code), `sas` (its 16-letter fingerprint
      * to read aloud), `reply(text, { expect })` for the code the new device shows back, `done` (settles when the two are connected, or says why not) and `cancel`. `expect` checks the
@@ -2267,15 +2274,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
      */
     async besideStart({ routes = [] } = {}) {
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made a network can add a device to it');
-      // `routes`: where the two can still meet when they cannot connect straight (a VPN, two networks). Taken only by a network that has no such place yet: one that has keeps the ones it chose.
-      const placed = !!share && share.routes.some((r) => !isHand(r) && !isDirect(r));
-      await makeShare([...(share && share.routes.some((r) => !isHand(r)) ? [] : [DIRECT]), ...(placed ? [] : routes.filter((r) => !isHand(r) && !isDirect(r)))]); startSync(syncMs);   // as share() does, without its first pass: a network with nothing but this device has nothing to reach
+      await this.besideReady({ routes }); startSync(syncMs);   // as share() does, without its first pass: a network with nothing but this device has nothing to reach
       // A device held up beside this one is being added to work on, as by the sign-in link (deviceLink): its own ten-minute invitation that reads and writes. Not `share.invite`, which is the link for
       // other people and carries only what the rules give them: a new space's rules say read only, so the added device arrived as a mirror.
       const own = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*', until: soonFromNow() }); signNow();
       // One QR code holds only so much: the first few ways in travel in it, and the new device learns the rest from the log (makeShare announces them).
-      const ways = linkRoutes(), few = ways.filter((u) => !u.startsWith('nostr:')).slice(0, 3);
-      const link = joinLink({ space: logName, routes: few.length ? few : ways, key: share.key, root: share.root, invite: own.link, pin: own.entryId, keys: share.oldKeys || [], eras: era.forLink() });
+      const link = joinLink({ space: logName, routes: codeRoutes(3), key: share.key, root: share.root, invite: own.link, pin: own.entryId, keys: share.oldKeys || [], eras: era.forLink() });
       if (!directOn()) await space.setDirect(true);
       const peers = direct(); if (!peers) throw new core.PharosError('DIRECT_OFF', 'this browser cannot make direct connections');
       const secret = hex(globalThis.crypto.getRandomValues(new Uint8Array(16))), inv = peers.inviteBeside(secret), offer = await inv.offer;
@@ -2401,10 +2405,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       }
       await saveShare(); await syncOnce(); startSync(syncMs); return failed;
     },
-    /** this computer's own public address (reach.mjs), which is a new one each time: `uri` is announced and every earlier one is taken back, or all of them when `uri` is ''. In the log only, never in a link.
+    /** this computer's own public address (reach.mjs), which is a new one each time: `uri` is announced and every earlier one is taken back, or all of them when `uri` is ''. In the log, and in a code shown on a screen (codeRoutes): never in a link that lasts.
      *  `near`: the way to it on this computer. `slow`: it goes over a slow tunnel, and is a last resort for the others. */
     async setReach(uri, { near = null, slow = false } = {}) {
-      if (guest || !share) return false; nearHere.uri = uri; nearHere.at = near;
+      if (guest || !share) return false; nearHere.uri = uri; nearHere.at = near; nearHere.slow = slow;
       const old = Loc.locators(h, 'space').filter((l) => l.caps && l.caps.added === 'reach' && l.uri !== uri);
       const fresh = !!uri && !learned().includes(uri);
       if (fresh) { Loc.announce(h, { scope: 'space', uri, caps: { added: 'reach', ...(slow ? { slow: true } : {}) } }); share.dropped = (share.dropped || []).filter((u) => u !== uri); signNow(); if (old.length) await syncOnce(); }   // told at the old address too, while it still answers
@@ -3623,6 +3627,18 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (pf) pf.release();   // a link is being made or handed out: whoever opens it may arrive while every member is away, so what has waited goes to the places now
     for (const r of share.routes) if (!isHand(r) && !learned().includes(r)) Loc.announce(h, { scope: 'space', uri: r });   // the routes become data in the log: any device that has one learns the rest
     await store.putSecret('share', te.encode(JSON.stringify(share))); signNow();
+  }
+  /** what a code on a screen names: this computer's own address first (setReach), then the places that stay. Only for a link that ends in minutes, since that address is a new one each time. A slow one goes last. */
+  function codeRoutes(most = 0) {   // `most`: how many fit; introducers carry nothing, so they give way first
+    const own = nearHere.uri && learned().includes(nearHere.uri) ? [nearHere.uri] : [], ways = linkRoutes().filter((u) => u !== nearHere.uri && !(own.length && isHand(u))), places = ways.filter((u) => !u.startsWith('nostr:'));
+    const rest = most && (places.length || own.length) ? places.slice(0, most - own.length) : ways;
+    return nearHere.slow ? [...rest, ...own] : [...own, ...rest];
+  }
+  /** such an address ends: once its maker's word in the log says so, a device that came in by it forgets it. Only a verified owner's word: a guest's could take any place away */
+  function forgetEnded() {
+    if (!guest) return; const now = new Set(learned()), told = new Set(core.entries(h).filter((e) => e.kind === 'locator' && e.body && e.body.caps && e.body.caps.added === 'reach' && share.routes.includes(e.body.uri) && space.authors(e).some((k) => ownerState().keys.has(k))).map((e) => e.body.uri));   // `authors`, since a withdrawn entry is no longer among the counted
+    const gone = share.routes.filter((u) => told.has(u) && !now.has(u)), left = share.routes.filter((u) => !gone.includes(u)); if (!gone.length || (!left.length && !learnedVetted().length)) return;
+    share.routes = left; for (const u of gone) { made.delete(u); routeHealth.delete(u); memory.drop(u); } saveShare().catch(() => {});
   }
   // what a link names: the ways to dial, or else that it goes with a file
   function linkRoutes() { share.linkAt = Date.now(); saveShare().catch(() => {}); const real = share.routes.filter((r) => !isHand(r)); return real.length ? real : [BY_HAND]; }

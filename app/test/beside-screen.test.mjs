@@ -17,12 +17,13 @@ const text = (h) => h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();   //
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function el(extra = {}) { return { innerHTML: '', textContent: '', hidden: false, src: '', value: '', focus() { this.focused = true; }, ...extra }; }
-function app({ direct = { ok: true }, scan = true, startFails = null, replyFails = null, cameraFails = null, usable = (t) => t.startsWith('FBQ1.') } = {}) {
+function app({ direct = { ok: true }, scan = true, startFails = null, wait = null, replyFails = null, cameraFails = null, usable = (t) => t.startsWith('FBQ1.') } = {}) {
   const calls = [], alerts = [], els = {}, sheets = []; let closed = 0, cameraOnText = null, cameraStopped = 0, doneOk, doneNo, networkOpened = 0, shown = [];
   const get = (id) => (els[id] ||= el());
   const handle = { code: 'FBQ1.CODE', cancel: () => calls.push(['cancel']), reply: async (t) => { calls.push(['reply', t]); if (replyFails) throw new Error(replyFails); }, done: new Promise((ok, no) => { doneOk = ok; doneNo = no; }) };
   const ctx = vm.createContext({
     DEFAULT_ROUTES: [],
+    codeReady: async () => { if (wait) await wait; },
     ENGINE: { besideStart: async () => { calls.push(['start']); if (startFails) throw new Error(startFails); return handle; } },
     EODB_NETUI: NetUI, EODB_SCAN: { canScan: () => scan, startScan: async (video, onText) => { calls.push(['camera']); if (cameraFails) throw Object.assign(new Error('no'), { name: cameraFails }); cameraOnText = onText; return { stop: () => { cameraStopped++; } }; } },
     esc, ic: () => '', feat: () => ({ direct }), qrUrl: async (t, o) => `qr:${t}:${o.errorCorrectionLevel}`, NETC: { x: 1 }, usePasted: (t) => { calls.push(['usePasted', t]); return usable(t); },
@@ -50,6 +51,9 @@ test('opening: the code is drawn as a picture, closing the sheet any way stops i
   const c = app(); await c.ctx.besideOpen(); vm.runInContext('window.KEEP_CLOSE()', c.ctx); assert.deepEqual(c.calls, [['start'], ['cancel']], 'closing the sheet by the backdrop stops it too');
 });
 
+test('closing the sheet while this computer\u2019s own address is waited for ends it: no code comes up afterwards', async () => {
+  let go; const a = app({ wait: new Promise((r) => { go = r; }) }), opening = a.ctx.besideOpen(); a.ctx.besideClose(); go(); await opening; assert.deepEqual(a.calls, []); assert.equal(a.sheets.length, 1, 'only the first line'); assert.equal(a.alerts.length, 0);
+});
 test('a code too dense at the usual correction is drawn at the lower one; failing to start says so and leaves nothing open', async () => {
   const a = app(); a.ctx.qrUrl = async (t, o) => { if (o.errorCorrectionLevel === 'M') throw new Error('too big'); return `qr:${o.errorCorrectionLevel}`; };
   await a.ctx.besideOpen(); assert.equal(a.get('besideqr').src, 'qr:L');
