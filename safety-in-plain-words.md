@@ -35,7 +35,7 @@ Here's who the design *does* stand up to, because these are the problems real pe
 - **The nosy middleman.** The relay operator who wonders what's passing through: they get locked boxes and nothing else.
 - **The stolen laptop.** Your things on it are locked; your other devices still have everything; you cut the stolen one off.
 - **The flaky connection.** Half a sync, a dropped relay, a device offline for a month: everything catches up, and "behind" is treated as behind — never as guilty.
-- **The bad update.** The parts of the program we didn't write ourselves are pinned down by fingerprint, checked automatically, and watched against public lists of known-bad software.
+- **The bad update.** The parts of the program we didn't write ourselves are pinned down by fingerprint, checked automatically, and watched against public lists of known-bad software. What this does not cover is us: the desktop app fetches our new versions by itself and does not yet check a signature on them, and the website shows the newest version at once. So whoever could publish in our name could put code on your device. Signed updates are built but not switched on yet.
 - **The friend who goes rogue.** They can only ever touch what was shared with them, they can't forge anyone else's changes, and cutting them off is one action.
 
 And here's what it does *not* cover, stated plainly:

@@ -11,3 +11,11 @@ directory = "../app"
 binding = "DB"
 database_name = "eodb"
 database_id = "7bd16bba-a962-4f6c-bf4c-6e5bbd21d025"
+
+# What this relay takes from strangers (app/limits.mjs, app/relay-work.mjs). Starting a box costs work, more for one address the more it starts. The whole stops short of the 500 MB a free database holds.
+# IDLE_DAYS is left out on purpose: nothing a space keeps here is let go for being old.
+[vars]
+WORK = "1"
+RELAY_MB = "400"
+BOX_MB = "128"
+MAX_BOXES = "100000"

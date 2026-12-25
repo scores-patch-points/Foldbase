@@ -78,6 +78,8 @@
     "app/net.mjs",
     "app/relay-work.mjs",
     "app/limits.mjs",
+    "app/relay-pairs.mjs",
+    "app/gate.mjs",
     "app/veil.mjs",
     "app/keys/seg-figure/sealed.mjs",
     "app/keys/seg-figure/file-record.mjs",
