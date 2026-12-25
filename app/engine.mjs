@@ -22,7 +22,7 @@ import { routeMemory, unreachable } from './route-memory.mjs';
 import { routeActivity } from './route-activity.mjs';
 import * as Sw from './sweep.mjs';
 import { makePlaceCare } from './place-care.mjs';
-import { makeReaper, deleteLines } from './place-delete.mjs';
+import { makeReaper, deleteLines, blobNameUnder } from './place-delete.mjs';
 import * as Nostr from './nostr.mjs';
 import { nostrShelf } from './nostr-shelf.mjs';
 import * as Ap from './ap.mjs';
@@ -1655,7 +1655,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       // were boxes and this one cannot learn the new one. Said, not left looking in step.
       if (rs.length === everyRs.length) syncState.alone = guest && reached.length > 0 && !heard;   // only a pass that looked everywhere can say nobody is there
       await rememberSegments(); await rememberListed();
-      emptyShelves().catch(() => {});   // beside the pass: nothing waits for it
+      emptyShelves().catch(() => {}); tendFileLinks().catch(() => {});   // beside the pass: nothing waits for it
       if (!sendError) await scrubOld();   // only once what is here has gone to the places under the new key
       const ringed = []; for (const r of rs.filter((x) => !x.direct)) ringed.push(...await ringFor(r));
       const reading = witness.watch(ringed.length ? T.union([...rs.filter((r) => !r.direct).map((r) => r.carrier), ...ringed], { minOk: 1 }) : all, syncState.known);
@@ -2115,7 +2115,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const was = share.linkAt; if (quiet) queueMicrotask(() => { share.linkAt = was; saveShare().catch(() => {}); });
       if (!sc) {
         if (until === null) return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: await openInvite(), keys: share.oldKeys || [], eras: era.forLink() });
-        const d = await doorFor(edit ? 'edit' : 'share', until, quiet);
+        const d = await handOut(await doorFor(edit ? 'edit' : 'share', until, quiet));
         return d && joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: d.invite, ends: d.until, keys: share.oldKeys || [], eras: era.forLink() });
       }
       var inv = await this.scopedInvite('share', sc, Rules.linkRights(rulesNow()), until);
@@ -2146,7 +2146,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       await setUp(rs);
       const inv = A.createInvite(h, root, { scope: '*', rights: mirror ? ['read'] : [...Rules.LET_IN], writer: 'guest.*', until: soonFromNow() });
       // what this link was called when it was made, so that the device that comes in by it is called that here (kept with this device's secrets)
-      share.named = { ...share.named, [inv.pub]: nm }; await saveShare();
+      await rememberCode(inv, nm, !mirror);
       return joinLink({ space: logName, routes: codeRoutes(), key: share.key, root: share.root, invite: inv.link, name: nm, pin: inv.entryId, keys: share.oldKeys || [], eras: era.forLink() });
     },
     /** is there no way to this space but a file passed by hand? Then a link alone opens nothing: it goes with a file. */
@@ -2279,7 +2279,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       this.refuseNarrow(msc, readsAll);
       await setUp(rs);
       if (msc) return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: (await this.scopedInvite('mirror', msc, ['read'])).link, keys: share.oldKeys || [], eras: era.forLink() });
-      const d = await doorFor('mirror');
+      const d = await handOut(await doorFor('mirror'));
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: d.invite, ends: d.until, keys: share.oldKeys || [], eras: era.forLink() });
     },
     /** pack the loose messages in each mailbox route into one pack now (`force`: even when it would not save messages). One entry per route: { uri, packed, trashed } or { uri, error } */
@@ -2366,14 +2366,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
      * reply against the new device's spoken fingerprint before it is opened. Pressing this is the choice to let devices connect straight (they see each other's network address), so it
      * turns that on for this device. A network with no other way in gets the direct route in its link, so that the new device can open it at all.
      */
-    async besideStart({ routes = [] } = {}) {
+    async besideStart({ routes = [], name = '' } = {}) {   // `name`: what the person showing the code calls the new device
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made a network can add a device to it');
       await this.besideReady({ routes }); startSync(syncMs);   // as share() does, without its first pass: a network with nothing but this device has nothing to reach
       // A device held up beside this one is being added to work on, as by the sign-in link (deviceLink): its own ten-minute invitation that reads and writes. Not `share.invite`, which is the link for
       // other people and carries only what the rules give them: a new space's rules say read only, so the added device arrived as a mirror.
-      const own = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*', until: soonFromNow() }); signNow();
+      const own = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*', until: soonFromNow() }), nm = String(name || '').trim().slice(0, 60); signNow();
+      await rememberCode(own, nm);
       // One QR code holds only so much: the first few ways in travel in it, and the new device learns the rest from the log (makeShare announces them).
-      const link = joinLink({ space: logName, routes: codeRoutes(3), key: share.key, root: share.root, invite: own.link, pin: own.entryId, keys: share.oldKeys || [], eras: era.forLink() });
+      const link = joinLink({ space: logName, routes: codeRoutes(3), key: share.key, root: share.root, invite: own.link, ...(nm ? { name: nm } : {}), pin: own.entryId, keys: share.oldKeys || [], eras: era.forLink() });
       if (!directOn()) await space.setDirect(true);
       const peers = direct(); if (!peers) throw new core.PharosError('DIRECT_OFF', 'this browser cannot make direct connections');
       const secret = hex(globalThis.crypto.getRandomValues(new Uint8Array(16))), inv = peers.inviteBeside(secret), offer = await inv.offer;
@@ -2639,6 +2640,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
      */
     async eraseFrom(uri) {
       if (!share) return { erased: false, why: 'there is no space here' };
+      await endFileLinks((x) => x.uri === uri);
       const r = (await routes()).find((x) => x.uri === uri);
       if (!r || !r.raw || typeof r.raw.erase !== 'function') return { erased: false, why: 'this kind of place cannot be asked to forget' };
       try { await r.raw.erase(); return { erased: true }; } catch (e) { return { erased: false, why: e && e.status === 405 ? 'this relay is on older code and keeps it until it is updated' : e && e.status === 403 ? BX.KEEPER_ONLY : String(e && e.message || e) }; }
@@ -2655,6 +2657,40 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async relayHeaders(url) { const key = relayKeys[BX.relayOrigin(url)]; return { [BX.PASS_HEADER]: await BX.passFor(await spaceKeyHexOf(), url), ...(key ? { [BX.KEY_HEADER]: key } : {}) }; },
     /** is there a link that currently admits devices? (false after sharing was stopped: nothing re-creates it by itself) */
     get sharing() { return !!(share && !guest && share.inviteEntry); },
+    /**
+     * every link that is out: the ones that let somebody in, and the ones that open one file (shareFile). [{ id, kind, name, until, write }], kind: share | edit | mirror | member | device | assistant | file.
+     * The device that made the space knows; anybody else gets none. A link made before the key changed lets nobody in and is not listed.
+     */
+    openLinks() {
+      if (guest || !share) return [];
+      const now = new Date().toISOString(), on = keyId(share.key), cap = (pub) => capsNow.find((c) => c.subject === pub), writes = (pub) => { const c = cap(pub); return !!c && c.rights.includes('write'); };
+      const open = (x) => x.until > now && (!x.key || x.key === on) && (!!cap(x.pub) || x.write !== undefined), row = (x, kind, name = '') => ({ id: x.pub, kind, name, until: x.until || null, write: x.write ?? writes(x.pub) });   // a code says itself what it lets a device do
+      return [
+        ...(share.doors || []).filter(open).map((d) => row(d, d.kind)),
+        ...Object.entries((share.sponsors || {}).links || {}).filter(([, x]) => x.until && open(x)).map(([pub, x]) => row(x, 'member', pub.slice(0, 8))),
+        ...(share.codes || []).filter(open).map((x) => row(x, 'device', x.name)),
+        ...Object.values(share.assistant || {}).filter((x) => cap(x.pub)).map((x) => row(x, 'assistant')),
+        ...(share.fileLinks || []).map((x) => ({ id: x.id, kind: 'file', name: x.name, until: null, write: false, ...(x.ended ? { ending: true } : {}) })),
+      ];
+    },
+    /**
+     * end one of openLinks(). A link that lets people in is closed as one whose week is over is (closeDoors): whoever came in stays, and the key changes, so every other link that lets people in stops too. A file's
+     * link is ended by emptying the box its copy is in. -> { ended, waiting }: `waiting` when the server did not answer; it is asked again at each pass.
+     */
+    async endLink(id) {
+      if (guest || !share) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can end its links');
+      if ((share.fileLinks || []).some((x) => x.id === id)) return endFileLinks((x) => x.id === id);
+      mustWrite();
+      await syncOnce(); recompute();   // whoever came in lately is known before the key moves
+      const now = new Date().toISOString(), code = (share.codes || []).find((x) => x.pub === id);
+      if (code) share.doors = [...(share.doors || []), { ...code, kind: 'device', asked: null }];
+      if (!doorList().some((d) => d.pub === id)) return { ended: false, waiting: false };
+      // one at a time with a pass that ends links by itself (endOver): two changes of key at once would trip over each other
+      const work = async () => { const door = doorList().find((d) => d.pub === id); if (door) { door.until = now; await closeDoors(now); } }, locks = globalThis.navigator && globalThis.navigator.locks;
+      if (locks) await locks.request(`foldbase-ended:${share.root}`, work); else await work();
+      startSync(syncMs); await syncOnce(); changed();
+      return { ended: true, waiting: false };
+    },
     /** when the link `share()` last gave stops letting people in (an ISO date), or null */
     get shareEnds() { const now = new Date().toISOString(); const d = !guest && share && (share.doors || []).find((x) => x.kind === 'share' && x.asked === null && x.until > now); return d ? d.until : null; },
     /** what this device has handed out, by capability id only — the account reads it to record who and when, so the
@@ -3148,7 +3184,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return { evicted: true, hash };
     },
     /** stop sharing: every other device is removed, and no link is made again until one is asked for */
-    async stopSharing() { return space.removeDevices(space.devices().map((d) => d.pub)); },
+    async stopSharing() { await endFileLinks(() => true); return space.removeDevices(space.devices().map((d) => d.pub)); },
     /** stop admitting new devices through the link (devices already admitted stay until their grant is revoked) */
     async unshare() { if (!share || guest || !share.inviteEntry) return false; for (const x of Object.values(share.assistant || {})) retract(x.entry, 'assistant link revoked'); share.assistant = null; for (const x of Object.values((share.sponsors || {}).links || {})) retract(x.entry, 'member link revoked'); if (share.sponsors) share.sponsors.links = {}; retract(share.inviteEntry, 'share link revoked'); for (const x of share.doors || []) if (x.entry !== share.inviteEntry) retract(x.entry, 'share link revoked'); share.inviteEntry = null; share.doors = []; share.dated = false; if (share.own) { retract(share.own.entry, 'own-device link revoked'); share.own = null; } if (share.mirrorEntry) { retract(share.mirrorEntry, 'mirror link revoked'); share.mirrorEntry = share.mirrorInvite = null; } for (const x of Object.values(share.scoped || {})) { if (x.entryId) retract(x.entryId, 'scoped link revoked'); } share.scoped = null; await store.putSecret('share', te.encode(JSON.stringify(share))); signNow(); await syncOnce(); return true; },
     /** a link made for an AI assistant or another program (app/connect): view only unless `write`. It is an invitation of its own, so the devices that came
@@ -3156,7 +3192,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async assistantLink({ routes: rs = [], write = false } = {}) {
       await setUp(rs);
       const slot = write ? 'write' : 'read'; share.assistant ||= {};
-      if (!share.assistant[slot]) { const inv = A.createInvite(h, root, { scope: '*', rights: write ? ['read', 'write'] : ['read'], writer: 'guest.*' }); share.assistant[slot] = { invite: inv.link, entry: inv.entryId, pub: inv.pub }; await saveShare(); signNow(); await syncOnce(); }
+      if (!share.assistant[slot]) { const inv = A.createInvite(h, root, { scope: '*', rights: write ? ['read', 'write'] : ['read'], writer: 'guest.*' }); share.assistant[slot] = { invite: inv.link, entry: inv.entryId, pub: inv.pub }; await saveShare(); signNow(); recompute(); await syncOnce(); }
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.assistant[slot].invite, eras: era.forLink() });
     },
     /** a view-only link for ONE device of a network this one is joined to (splice-keys.mjs seals it to that device). It is an invitation of its own, so whoever comes in by it can be found and taken out again.
@@ -3185,9 +3221,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!space.devices().some((d) => d.pub === sponsor)) throw new core.PharosError('NO_SUCH_MEMBER', 'that device is not in this space, so a link cannot be made for it');
       share.sponsors ||= { links: {}, entered: {} }; share.sponsors.links ||= {};
       const had = share.sponsors.links[sponsor];
-      if (!had) { const inv = A.createInvite(h, root, { scope: '*', rights: Rules.linkRights(rulesNow()), writer: 'guest.*' }); share.sponsors.links[sponsor] = { invite: inv.link, entry: inv.entryId, pub: inv.pub, until: weekFromNow() }; await saveShare(); signNow(); await syncOnce(); }
+      if (!had) { const inv = A.createInvite(h, root, { scope: '*', rights: Rules.linkRights(rulesNow()), writer: 'guest.*' }); share.sponsors.links[sponsor] = { invite: inv.link, entry: inv.entryId, pub: inv.pub, until: weekFromNow() }; await saveShare(); signNow(); recompute(); await syncOnce(); }
       else if (!had.until) { had.until = weekFromNow(); await saveShare(); }   // made before links ended: it ends from now on like any other
-      const l = share.sponsors.links[sponsor];
+      const l = await handOut(share.sponsors.links[sponsor]);
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: l.invite, ends: l.until, keys: share.oldKeys || [], eras: era.forLink() });
     },
     /** the founder says a device that came in on a link that carries read only may change things too: a grant from the account itself, which a link's key cannot sign, and which carries no right to hand it on (hyphae/rules.mjs) */
@@ -3254,8 +3290,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     fileProblems, fileTrail, fileStates,
     /** the object name a file is stored under on routes (a keyed hash: opaque to the server, unique per space) */
     blobName: (hash) => blobName(hash),
-    /** share ONE file as a short, read-only link. It carries only that file's key, never the space key, so the recipient can read this file and nothing else. */
-    async shareFile(hash, { name, routes: rs = [] } = {}) {
+    /** share ONE file as a short, read-only link. What it opens is a copy of the file in a box of its own on the relay, under a key of its own, never the space's: so the recipient can read this file and nothing else,
+     *  and the link can be ended (openLinks, endLink). It ends by itself when the file is deleted. `bytes`: send these in place of the file as it is kept (a photo without its place). */
+    async shareFile(hash, { name, routes: rs = [], bytes = null } = {}) {
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can share files');
       if (!share) throw new core.PharosError('NOT_SHARED', 'share the space first, then share files');
       const b = blobs.get(hash); if (!b) throw new core.PharosError('NO_FILE', 'no such file: add it to a workspace first');
@@ -3267,8 +3304,20 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const problems = fileProblems().filter((p) => p.hash === hash), via = kept.filter((r) => !problems.some((p) => p.uri === r));
       if (!via.length) throw new core.PharosError('NOT_STORED', `the file could not be stored on ${problems[0].where}: ${problems[0].why}`);
       const nm = name || (space.viewAll().find((e) => e.op === 'file+' && e.body && e.body.hash === hash) || {}).body?.name || hash.slice(0, 8);
-      const at = boxedBase(via[0]), keyHex = await spaceKeyHexOf(), place = (await routes()).find((r) => r.uri === via[0]);   // a place with an address has names of its own for files, so the link carries the key to them
-      return N.fileShareLink({ routes: via.map((r) => r.replace(/^relay:/, '')), blob: (await blobName(hash)).slice(5), hash, key: await records.forLink(place && place.raw, keyHex, hash), names: at === null ? '' : N.nameSealer(keyHex).placeKey(N.routeSalt(at)), type: b.type || '', name: nm });
+      const uri = via.find((r) => boxedBase(r) !== null); if (!uri) throw new core.PharosError('NOT_STORED', 'a link to one file needs a relay, and this file is stored on none');
+      const sent = bytes || b.bytes, what = bytes ? hex(core.sha256(bytes)) : hash;
+      let x = (share.fileLinks || []).find((l) => l.hash === what && l.uri === uri && !l.ended); const fresh = !x;
+      // written down before anything is sent: a copy must never be out there with no record of how to take it down
+      if (fresh) { x = { id: globalThis.crypto.randomUUID(), of: hash, hash: what, uri, box: N.newSpaceKey(), name: nm, kept: namesOf(hash).length > 0, at: Date.now() }; share.fileLinks = [...(share.fileLinks || []), x]; await saveShare(); }
+      const blob = await blobNameUnder(x.box, what), key = await N.deriveFileKeyHex(x.box, what), sealer = N.nameSealer(x.box), raw = N.sealedBlobNames(underKey(uri, x.box), sealer);
+      try {
+        const held = new Set(await raw.list());
+        if (!held.has(blob)) {
+          const t = te.encode(b.type || ''), out = new Uint8Array(1 + t.length + sent.length); out[0] = t.length; out.set(t, 1); out.set(sent, 1 + t.length);
+          await N.putFile(raw, await N.importKey(key), blob, out, { pieceName: (size, i) => blobNameUnder(x.box, `piece|${what}|${size}|${i}`), held, pad: !!veil });
+        }
+      } catch (e) { if (fresh) await endFileLinks((l) => l.id === x.id); throw new core.PharosError('NOT_STORED', `the link was not made: ${e && e.message || e}`); }
+      return N.fileShareLink({ routes: [uri.replace(/^relay:/, '')], blob: blob.slice(5), hash: what, key, names: sealer.placeKey(N.routeSalt(boxedBase(uri))), type: b.type || '', name: nm });
     },
     /** the current causal frontier (heads) of the log — what any new entry will `see`, i.e. the lightcone of whoever acts now. */
     frontier() { return core.fold(h).frontier; },
@@ -3574,7 +3623,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     for (const r of await routes()) { if (r.direct) continue; try { for (const n of await r.carrier.list()) if (n.endsWith('.seg')) old.add(n); } catch (e) { /* a route that is down */ } }
     const { pendingKey, pendingRemoval, ...full } = share;
     // a removal cut off here also ends every link made before, as takeOut does: their invitations are already taken back in the log
-    const was = pendingRemoval ? { role: 'founder', routes: full.routes, dropped: full.dropped, root: full.root, space: full.space, box: 1, skip: full.skip, handover: full.handover, oldKeys: full.oldKeys, added: full.added, scrub: [...(full.oldKeys || []), oldKey].slice(-KEY_RING).map((key) => ({ key, done: [] })), eras: full.eras || [], assistants: full.assistants, sponsors: { links: {}, entered: (full.sponsors || {}).entered || {} } } : full;
+    const was = pendingRemoval ? { role: 'founder', routes: full.routes, dropped: full.dropped, root: full.root, space: full.space, box: 1, skip: full.skip, handover: full.handover, oldKeys: full.oldKeys, added: full.added, scrub: [...(full.oldKeys || []), oldKey].slice(-KEY_RING).map((key) => ({ key, done: [] })), eras: full.eras || [], assistants: full.assistants, fileLinks: full.fileLinks, sponsors: { links: {}, entered: (full.sponsors || {}).entered || {} } } : full;
     share = { ...was, key: next, keyAt: Date.now(), rotated: true, ...(was.own ? { own: { ...was.own, loose: false } } : {}), ...waysOld(), skip: [...old], handover: [...(was.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(was.oldKeys || []), oldKey].slice(-KEY_RING) };
     await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
     signNow(); recompute();
@@ -3672,7 +3721,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const handed = core.entries(h).filter((e) => String(e.by).startsWith(MINE) && (!had.has(e.id) || INFRA.has(e.kind) || (e.of || []).some((id) => capIds.has(id)))).map((e) => e.id);
     const old = new Set(share.skip || []);
     for (const r of await routes()) { if (r.direct) continue; try { for (const n of await r.carrier.list()) if (n.endsWith('.seg')) old.add(n); } catch (e) { /* a route that is down */ } }
-    share = { role: 'founder', routes: share.routes, dropped: share.dropped, added: share.added, root: share.root, space: share.space, key: next, keyAt: Date.now(), box: 1, rotated: true, ...waysOld(), stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(share.oldKeys || []), oldKey].slice(-KEY_RING), scrub: [...(share.oldKeys || []), oldKey].slice(-KEY_RING).map((key) => ({ key, done: [] })), eras: share.eras || [], assistants: keep.filter((d) => d.assistant).map((d) => d.pub), sponsors: { links: {}, entered } };
+    share = { role: 'founder', routes: share.routes, dropped: share.dropped, added: share.added, root: share.root, space: share.space, key: next, keyAt: Date.now(), box: 1, rotated: true, ...waysOld(), stopped: !keep.length, skip: [...old], handover: [...(share.handover || []), { key: oldKey, ids: handed }], oldKeys: [...(share.oldKeys || []), oldKey].slice(-KEY_RING), scrub: [...(share.oldKeys || []), oldKey].slice(-KEY_RING).map((key) => ({ key, done: [] })), eras: share.eras || [], assistants: keep.filter((d) => d.assistant).map((d) => d.pub), fileLinks: share.fileLinks, sponsors: { links: {}, entered } };
     await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
     let relock = { relocked: [], skipped: planned.skipped };
     try { const a = await space.applyRelock(planned.plans); relock = { relocked: a.relocked, skipped: [...planned.skipped, ...a.skipped] }; } catch (e) { relock.skipped.push({ name: '*', why: String((e && e.message) || e).slice(0, 80) }); }
@@ -3704,6 +3753,32 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       share.doors = [...(share.doors || []).filter((x) => x.pub !== d.pub), d]; await saveShare(); signNow(); recompute(); await syncOnce();
     }
     return d;
+  }
+  /** a link is going out now, under the key of now: what openLinks goes by */
+  async function handOut(d) { const key = keyId(share.key); if (d && d.key !== key) { d.key = key; await saveShare(); } return d; }
+  /** a code for one device, good for ten minutes: what the device that comes in by it is called here, and that the code is out */
+  async function rememberCode(inv, name, write = true) {
+    const until = soonFromNow(), now = new Date().toISOString(); if (name) share.named = { ...share.named, [inv.pub]: name };
+    share.codes = [...(share.codes || []).filter((x) => x.until > now), { pub: inv.pub, entry: inv.entryId, name, until, write, key: keyId(share.key) }]; await saveShare();
+  }
+  /* LINKS TO ONE FILE (shareFile). share.fileLinks: [{ id, of, hash, uri, box, name, kept, at, ended }]; `box` is the secret that opens the copy's own box, kept on this device and never in the link. */
+  const namesOf = (hash) => space.viewAll().filter((e) => !e.br && e.body && BK.named(e) === hash);
+  async function endFileLinks(which) {
+    if (guest || !share) return { ended: false, waiting: false };
+    const list = (share.fileLinks || []).filter(which); if (!list.length) return { ended: false, waiting: false };
+    for (const x of list) x.ended ||= Date.now(); await saveShare(); await eraseFileLinks();
+    return { ended: true, waiting: (share.fileLinks || []).some(which) };
+  }
+  async function eraseFileLinks() {
+    for (const x of (share.fileLinks || []).filter((l) => l.ended)) try { await underKey(x.uri, x.box).erase(); share.fileLinks = share.fileLinks.filter((l) => l.id !== x.id); await saveShare(); } catch (e) { /* asked again at the next pass */ }
+  }
+  /** behind a sync pass: the link of a file that was deleted ends for good, and one that could not be ended is tried again */
+  async function tendFileLinks() {
+    if (guest || dead || mirror || hiding || !share || !(share.fileLinks || []).length) return;
+    const L = space.viewAll().filter((e) => !e.br), gone = deadSet(L), next = new Map(L.filter((e) => e.body && e.body.prev).map((e) => [e.body.prev, e]));
+    // an edit puts a new version in the old one's place: the link goes on opening the one it was made for, until the file itself is deleted
+    const there = (e, seen = new Set()) => !!e && !seen.has(e.id) && (!gone.has(e.id) || there(next.get(e.id), seen.add(e.id))), over = (x) => x.kept && !namesOf(x.of).some((e) => there(e));
+    if (share.fileLinks.some((x) => x.ended || over(x))) await endFileLinks((x) => x.ended || over(x));
   }
   /** an invitation with no date, for what is sealed to the people it is for (a conversation, an administrator) or locked in a file under a password: never one that was handed out as a link */
   async function openInvite() {

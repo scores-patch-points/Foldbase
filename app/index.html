@@ -1380,20 +1380,45 @@ function vShared(){refreshInvites();const guest=ENGINE.role==='guest';let h='<h1
  if(guest||ENGINE.mirror){h+='<div class="card rowcard"><div class="mrow">'+ic(ENGINE.mirror?'eye':'users-three')+'<span><b>'+(ENGINE.mirror?'You can view this':'You can edit this')+'</b><div class="note">'+(ENGINE.mirror?'This device can see everything here and change nothing.':'You see everything here, and so does everyone else with access. What you change reaches all of them.')+'</div></span></div></div>';}
  else{let mine=new Set(),L=[];try{mine=new Set(ENGINE.members().filter(m=>m.mine).map(m=>m.pub));}catch(e){}try{L=ENGINE.devices();}catch(e){}
   const theirs=L.filter(d=>!mine.has(d.pub)),own=L.length-theirs.length;
-  h+='<div class="card"><div class="fh"><b>Let someone in</b></div><p class="u-m0 sharewarn">Whoever opens your link <b>can see everything in this Foldbase</b>, not just one thing, and with the editing link they can change all of it. Sharing a single note, table or folder isn\u2019t possible yet.</p>'
+  h+='<div class="card rowcard"><div class="mrow">'+ic('broadcast')+'<span><b>Add my device</b><div class="note">Your own phone or computer. Nobody else gets in.</div></span><button class="b" onclick="addDeviceSheet()">'+ic('plus')+' Add my device</button></div></div>';
+  h+='<div class="card"><div class="fh">'+ic('users-three')+'<b>Invite a person</b></div><p class="u-m0 sharewarn">Whoever opens your link <b>can see everything in this Foldbase</b>, '+OLDTOO+'. With the editing link they can change all of it.</p>'
    +'<div class="acts"><button class="b p" onclick="shareInvite(false)">'+ic('note-pencil')+' Link that can edit</button><button class="b" onclick="shareInvite(true)">'+ic('eye')+' Link that can only view</button></div>'+(inviteNow()?inviteBox(inviteNow()):'<div class="note u-mt8">A link lasts a week.</div>')
    +'<div class="note u-mt10">To keep things apart, make another Foldbase and share that one.</div><button class="b g" onclick="openNewSpace()">'+ic('plus')+' New Foldbase</button></div>';
-  h+='<div class="gt">WHO HAS ACCESS</div><div class="card rowcard">'+(theirs.map(d=>'<div class="mrow">'+ic(d.mirror?'eye':'user')+'<span><b>'+(personName(d)===d.id?'No name given yet':esc(personName(d)))+'</b><div class="note">'+(d.mirror?'Can view':'Can edit')+(personName(d)===d.id?' &middot; '+esc(d.id):'')+deviceScopeSuffix(d)+'</div></span><button class="b" onclick="removeAsk(\''+d.pub+'\')">Stop sharing</button></div>').join('')||'<div class="note">Nobody else has access.</div>')
+  const out=linksOut(),yes=d=>d.mirror&&!d.assistant&&!d.alwaysOn?'<button class="b p" onclick="letItEdit(\''+d.pub+'\')">Let it edit</button>':'';
+  h+=linksHtml(out);
+  h+='<div class="gt">WHO HAS ACCESS</div><div class="card rowcard">'+(theirs.map(d=>'<div class="mrow">'+ic(d.mirror?'eye':'user')+'<span><b>'+(personName(d)===d.id?'No name given yet':esc(personName(d)))+'</b><div class="note">'+(d.mirror?'Can view':'Can edit')+(personName(d)===d.id?' &middot; '+esc(d.id):'')+deviceScopeSuffix(d)+'</div></span>'+yes(d)+'<button class="b" onclick="removeAsk(\''+d.pub+'\')">Stop sharing</button></div>').join('')||'<div class="note">'+(out.some(x=>x.door)?'Nobody else is in yet. Whoever opens a link above gets in.':'Nobody else has access.')+'</div>')
+   +L.filter(d=>mine.has(d.pub)&&yes(d)).map(d=>'<div class="mrow">'+ic('eye')+'<span><b>'+esc(personName(d))+'</b><div class="note">Yours &middot; Can view</div></span>'+yes(d)+'</div>').join('')
    +(theirs.length?'<div class="note u-mt8">A device of your own is listed here until you mark it as yours.</div>':'')
    +'<div class="mrow u-mt8">'+ic('broadcast')+'<span>'+(own?own+' device'+(own===1?'':'s')+' marked as yours':'Your devices')+'</span><button class="b g" onclick="U.setsec=\'devices\';goSection(\'profile\')">Open</button></div></div>';}
+ h+=(ENGINE.mirror?'':'<div class="gt">SHARE ONE THING</div><div class="card stlinks"><button class="srow" onclick="shareOne(true)">'+ic('file-text')+'<span>One document<small>Anyone with its link can read it, and nothing else</small></span>'+ic('caret-right')+'</button>'+(guest?'':'<button class="srow" onclick="shareOne(false)">'+ic('archive')+'<span>One file<small>The person gets that file and nothing else</small></span>'+ic('caret-right')+'</button>')+'</div>');
+ if(guest&&!ENGINE.mirror)h+=linksHtml(linksOut());
  h+='<div class="gt">OTHER WAYS</div><div class="card stlinks"><button class="srow" onclick="pasteLink()">'+ic('link')+'<span>Open a link someone sent you</span>'+ic('caret-right')+'</button>'
-  +'<button class="srow" onclick="goSection(\'files\')">'+ic('archive')+'<span>Send one file<small>Open a file and choose Share a link: the person gets that file and nothing else</small></span>'+ic('caret-right')+'</button>'
   +(ENGINE.mirror?'':'<button class="srow" onclick="openPortals()">'+ic('user')+'<span>Portals<small>Give one person a page of their own records</small></span>'+ic('caret-right')+'</button>')
   +'<button class="srow" onclick="U.setsec=\'who\';goSection(\'profile\')">'+ic('eye')+'<span>Who can see what<small>Every person, device and service, in full</small></span>'+ic('caret-right')+'</button></div>';
  return h;}
+const OLDTOO='including earlier versions and deleted things';
+/** every link that is out (engine openLinks) and every document with one (site-ui.js), as rows: { name, sub, door: it lets somebody in, end } */
+function linksOut(){let L=[],docs=[];try{L=ENGINE.openLinks?ENGINE.openLinks():[];docs=typeof docLinksOut==='function'?docLinksOut()||[]:[];}catch(e){console.warn('links:',e&&e.message||e);}
+ const day=x=>{const d=new Date(x);return d-Date.now()<36e5?d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}):d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});};
+ const NAME={mirror:()=>'Link that can only view',device:x=>'Code for '+(x.name?'\u201c'+x.name+'\u201d':'a new device'),assistant:()=>'Link for an assistant',file:x=>'File: '+x.name};
+ return [...L.map(x=>({name:(NAME[x.kind]||(()=>x.write?'Link that can edit':'Link that can only view'))(x),sub:x.ending?'Ending. Waiting for the server':x.kind==='file'?'Opens this one file':'Opens everything'+(x.until?' until '+day(x.until):''),door:x.kind!=='file',write:x.write,icon:x.kind==='file'?'archive':'link',
+   end:x.ending?'':x.kind==='assistant'?"U.setsec='more';goSection('profile')":"endLinkAsk('"+x.id+"')",word:x.kind==='assistant'?'Open':'End'})),
+  ...docs.map(d=>({name:'Document: '+d.name,sub:'Anyone with the link can read it',door:false,write:false,icon:'file-text',end:ENGINE.mirror?'':'docLinkOff('+JSON.stringify(d.id)+')',word:'End'}))];}
+function linksHtml(L){return L.length?'<div class="gt">OPEN LINKS</div><div class="card rowcard">'+L.map(x=>'<div class="mrow">'+ic(x.icon)+'<span><b>'+esc(x.name)+'</b><div class="note">'+esc(x.sub)+'</div></span>'+(x.end?'<button class="b" onclick="'+esc(x.end)+'">'+x.word+'</button>':'')+'</div>').join('')+'</div>':'';}
+async function endLinkAsk(id){const L=ENGINE.openLinks(),x=L.find(l=>l.id===id);if(!x)return render();const file=x.kind==='file',others=!file&&L.some(l=>l.id!==id&&l.kind!=='file'),late=file?[]:ENGINE.devices().filter(d=>!d.ready);
+ if(!confirm(file?'End this link? The file stops opening. A copy someone saved stays with them.':'End this link? Nobody new gets in by it. Whoever is in stays in.'+(others?' Your other links that let people in stop too.':'')+(late.length?'\n\nCut off, because they have not opened the updated app yet: '+late.map(personName).join(', '):'')))return;
+ try{const r=await ENGINE.endLink(id);if(!file){U.invite=null;U.shareLink=null;U.codeLink=null;U.codeFor=null;U.qr=false;}snack(r.waiting?'Not ended yet: the server did not answer. It is asked again by itself.':'Link ended');}catch(e){alert('The link was not ended: '+(e&&e.message||e));}
+ refreshLog();D=fold();render();}
+/** a device that came in view only may change things too: the maker's yes (engine letIn) */
+function letItEdit(pub){const d=ENGINE.devices().find(x=>x.pub===pub);if(!d||!confirm('Let \u201c'+personName(d)+'\u201d change everything here?'))return;return rulesDo(()=>ENGINE.letIn(pub));}
+/** one document or one file, chosen from a list */
+let SHARE_ONE=[];
+function shareOne(doc){SHARE_ONE=(doc?D.docs.filter(d=>d.kind!=='sheet'&&!d.archived).map(d=>({id:d.id,name:d.title||'Untitled'})):D.files.map(f=>({id:f.hash,name:f.name}))).reverse();
+ openSheet('<div class="fh u-mb6"><h2>'+(doc?'Share one document':'Share one file')+'</h2><button class="b g u-push" aria-label="Close" onclick="closeM()">'+ic('x')+'</button></div><div class="note">Anyone with the link can open it. End it any time under Shared.</div>'
+  +(SHARE_ONE.length?'<div class="stlinks" style="max-height:60vh;overflow:auto">'+SHARE_ONE.map((x,i)=>'<button class="srow" onclick="closeM();'+(doc?'docLinkCopy':'shareFile')+'(SHARE_ONE['+i+'].id)">'+ic(doc?'file-text':'archive')+'<span>'+esc(x.name)+'</span>'+ic('link')+'</button>').join('')+'</div>':'<div class="note u-mt8">'+(doc?'No documents yet.':'No files yet.')+'</div>'));}
 /** a link for other people, shown on this page. It ends after a week (engine.mjs, doorFor). ENGINE.share and mirrorLink, never deviceLink: those are what refuse to hand on an Airtable copy (airtable-ui.js) */
 async function shareInvite(view){if(!window.EODB_SHELL&&!linkBase()){alert(NO_LINK);return;}if(!mailShareOk())return;
- if(guard('ask')&&!confirm('Make the link? Whoever opens it can '+(view?'see':'see and change')+' everything in this Foldbase.'))return;
+ if(guard('ask')&&!confirm('Make the link? Whoever opens it can '+(view?'see':'see and change')+' everything in this Foldbase, '+OLDTOO+'.'))return;
  try{const l=view?await ENGINE.mirrorLink({routes:DEFAULT_ROUTES}):await ENGINE.share({routes:DEFAULT_ROUTES,edit:true});U.invite={url:joinUrl(l),view:!!view,ends:window.__EODB_BOOT.endsOf(l),of:ENGINE.name};}catch(e){alert('The link was not made: '+(e&&e.message||e));return;}render();storebar();}
 /** the link just made, until it ends or another Foldbase is opened */
 function inviteNow(){const i=U.invite;return i&&i.of===ENGINE.name&&(!i.ends||i.ends>new Date().toISOString())?i:null;}
@@ -1766,12 +1791,23 @@ function readWav(b){let p=12,ch=0,rate=0,bits=0,dsz=0;while(p+8<=b.length){const
 function readMp4(b){const find=(s,e,t)=>{let p=s;while(p+8<=e){let sz=u32(b,p,false);const ty=String.fromCharCode(...b.slice(p+4,p+8));if(sz===1){sz=u32(b,p+12,false);}if(ty===t)return [p+8,p+sz];if(!sz)break;p+=sz;}return null;};
  const moov=find(0,b.length,'moov');if(!moov)return {tier:'described',facts:{note:'no moov box in the bytes read'}};const mv=find(moov[0],moov[1],'mvhd');const f={};if(mv){const v=b[mv[0]];const ts=u32(b,mv[0]+(v?20:12),false),du=u32(b,mv[0]+(v?28:16),false);f.seconds=ts?Math.round(du/ts*100)/100:null;}
  let tr=0,p=moov[0];while(p+8<=moov[1]){const sz=u32(b,p,false);if(String.fromCharCode(...b.slice(p+4,p+8))==='trak')tr++;if(!sz)break;p+=sz;}f.tracks=tr;return {tier:'described',facts:f};}
+/* where a photo says it was taken: every latitude and longitude its camera data (EXIF, wherever the format keeps it: JPEG, HEIC, WebP) or its XMP text holds, as [start, length, what to put there instead] */
+function photoPlaces(b){const at4=o=>String.fromCharCode(...b.slice(o,o+4));if(!((b[0]===0xFF&&b[1]===0xD8)||at4(0)==='RIFF'||at4(0)==='\u0089PNG'||at4(4)==='ftyp'))return [];
+ const out=[],SIZE=[0,1,1,2,4,8,1,1,2,4,8,4,8];
+ for(let t=0;t+8<b.length;t++){const le=b[t]===0x49;if(!((le&&b[t+1]===0x49&&b[t+2]===0x2A&&!b[t+3])||(b[t]===0x4D&&b[t+1]===0x4D&&!b[t+2]&&b[t+3]===0x2A)))continue;
+  const rows=at=>{if(at+2>b.length)return [];const n=u16(b,at,le);return n<1||n>200||at+2+n*12>b.length?[]:Array.from({length:n},(_,i)=>at+2+i*12);};
+  for(const e of rows(t+u32(b,t+4,le)))if(u16(b,e,le)===0x8825){const G=rows(t+u32(b,e+8,le));if(!G.some(g=>[2,4].includes(u16(b,g,le))&&u16(b,g+2,le)===5))continue;
+   for(const g of G){const len=(SIZE[u16(b,g+2,le)]||0)*u32(b,g+4,le),at=t+u32(b,g+8,le);if(len>4&&at+len<=b.length)out.push([at,len,0]);}out.push([G[0]-2,2+G.length*12,0]);}}
+ for(const m of new TextDecoder('latin1').decode(b).matchAll(/GPS(?:Latitude|Longitude|Dest\w+|Altitude)\w*(?:=["']|>)([^"'<]+)/g))if(/\d/.test(m[1]))out.push([m.index+m[0].length-m[1].length,m[1].length,0x20]);   // regex-ok: XMP field names
+ return out;}
+/** the same photo with those bytes emptied: nothing moves, so the picture and which way up it is stay as they were */
+function withoutPlace(b){const out=b.slice();for(const [at,len,x] of photoPlaces(b))out.fill(x,at,at+len);return out;}
 function readImageHeader(b,kind){const f={};if(kind==='png'){f.width=u32(b,16,false);f.height=u32(b,20,false);}
  else if(kind==='gif'){f.width=u16(b,6);f.height=u16(b,8);}
  else if(kind==='bmp'){f.width=u32(b,18);f.height=Math.abs(u32(b,22)|0);}
  else if(kind==='jpeg'){let p=2;while(p+9<b.length){if(b[p]!==0xFF){p++;continue;}const m=b[p+1];if(m>=0xC0&&m<=0xCF&&m!==0xC4&&m!==0xC8&&m!==0xCC){f.height=u16(b,p+5,false);f.width=u16(b,p+7,false);break;}if(m===0xD8||m===0x01||(m>=0xD0&&m<=0xD7)){p+=2;continue;}p+=2+u16(b,p+2,false);}
   for(let i=2;i<Math.min(b.length-6,70000);i++)if(b[i]===0x45&&b[i+1]===0x78&&b[i+2]===0x69&&b[i+3]===0x66){f.exif=true;break;}
-  f.gps=false;if(f.exif){const s=new TextDecoder('latin1').decode(b.slice(0,Math.min(b.length,70000)));f.gps=/GPS\0/.test(s)||b.slice(0,70000).some((x,i,a)=>x===0x25&&a[i+1]===0x88);}}
+  f.gps=photoPlaces(b).length>0;}
  else if(kind==='webp'){const t=String.fromCharCode(...b.slice(12,16));if(t==='VP8X'){f.width=1+(b[24]|b[25]<<8|b[26]<<16);f.height=1+(b[27]|b[28]<<8|b[29]<<16);}else if(t==='VP8 '){f.width=u16(b,26)&0x3fff;f.height=u16(b,28)&0x3fff;}else if(t==='VP8L'){const v=u32(b,21);f.width=1+(v&0x3fff);f.height=1+(v>>14&0x3fff);}}
  return f;}
 function pdfFacts(b){const s=new TextDecoder('latin1').decode(b);const ver=(s.match(/^%PDF-(\d\.\d)/)||[])[1]||null;const pages=(s.match(/\/Type\s*\/Page(?![s\w])/g)||[]).length;return {version:ver,pages,encrypted:/\/Encrypt\b/.test(s),images:(s.match(/\/Subtype\s*\/Image/g)||[]).length,forms:/\/AcroForm/.test(s)};}
@@ -2275,7 +2311,7 @@ function histPanel(d){const L=LOG.filter(e=>e.body&&(e.body.doc===d.id||e.body.i
 async function restoreVer(){const id=U.sel.slice(4),old=fold(U.hist).docs.find(x=>x.id===id),cur=DOC(id);if(!old)return;
  for(const b of cur.blocks)await appendQ('retract',{of:b.eid});let a=null;for(const b of old.blocks){const nid=uid('b');await appendQ('blk+',{doc:id,id:nid,after:a,t:b.t,x:b.x,h:b.h||null});if(b.done)await appendQ('blk=',{doc:id,id:nid,done:true});a=nid;}
  await appendQ('doc=',{id,title:old.title});U.hist=null;D=fold();render();}
-function sharePop(d){return '<div class="pop"><b>Share “'+esc(d.title)+'”</b><div class="note" style="margin:4px 0 8px">Everyone with access to this Foldbase can open it. Sharing just this one isn\u2019t possible yet.</div>'+
+function sharePop(d){return '<div class="pop"><b>Share “'+esc(d.title)+'”</b><div class="note" style="margin:4px 0 8px">Everyone with access to this Foldbase can open it. To share just this one, copy its link: anyone with the link can read it.</div>'+
  (d.shares.length?'<div class="note u-mb8">Names added here before were only written down. They gave nobody access: '+d.shares.map(s=>esc(s.who)).join(', ')+'.</div>':'')+
  '<button class="b p" onclick="U.share=false;goSection(\'shared\')">'+ic('users-three')+' Who has access</button> <button class="b" onclick="U.share=false;render()">Done</button></div>';}
 /* voice */
@@ -3027,14 +3063,14 @@ function vShare(){const r=ENGINE.report().share;const up=r&&r.routesUp>0&&!r.err
  else if(ENGINE.role==='guest')h+='<div class="fh"><b>'+ic('users-three')+' You joined a shared Foldbase</b>'+conn+'</div><div class="note u-mt6">What you change reaches everyone in this Foldbase, and what they change arrives here. '+ENGINE.peers().length+' device'+(ENGINE.peers().length===1?'':'s')+' so far.</div>';
  else if(ENGINE.role==='founder'){h+='<div class="fh"><b>'+ic('users-three')+' This Foldbase is shared</b>'+conn+'</div>';
   const ends=ENGINE.shareEnds,by=ends?' before '+new Date(ends).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}):'';
-  if(U.shareLink)h+='<div class="note u-my6">Anyone who gets this link'+by+' can join, see everything and change it. What they receive stays with them, even after the link ends or you stop sharing.</div><input readonly class="u-wide" value="'+esc(U.shareLink)+'" onclick="this.select()"><div class="fh u-mt8"><button class="b p" onclick="copyLink()">Copy link</button><button class="b" onclick="sendSpace()">'+ic('envelope')+' Send</button><button class="b" onclick="stopSharing()">Stop sharing</button></div>';
-  else h+='<div class="note u-mt6">'+(ENGINE.sharing?'No link is open now. People already in stay in.':'Sharing was stopped.')+' <button class="b p" onclick="shareSpace()">Create a new link</button></div>';}
- else h+='<div class="fh"><b>'+ic('users-three')+' Share this Foldbase</b></div><div class="note u-my6">Make a link. Anyone who gets it within a week can join, see everything and change it, and keeps what they receive. Everything is encrypted before it leaves this device.</div><button class="b p" onclick="shareSpace()">Create a share link</button>';
+  if(U.shareLink)h+='<div class="note u-my6">Anyone who gets this link'+by+' can join, see everything, '+OLDTOO+', and change it. What they receive stays with them, even after the link ends or you stop sharing.</div><input readonly class="u-wide" value="'+esc(U.shareLink)+'" onclick="this.select()"><div class="fh u-mt8"><button class="b p" onclick="copyLink()">Copy link</button><button class="b" onclick="sendSpace()">'+ic('envelope')+' Send</button><button class="b" onclick="stopSharing()">Stop sharing</button></div>';
+  else h+='<div class="note u-mt6">'+(linksOut().some(x=>x.door)?'A link is open. See it under Shared.':ENGINE.sharing?'No link is open now. People already in stay in.':'Sharing was stopped.')+' <button class="b p" onclick="shareSpace()">Create a new link</button></div>';}
+ else h+='<div class="fh"><b>'+ic('users-three')+' Share this Foldbase</b></div><div class="note u-my6">Make a link. Anyone who gets it within a week can join, see everything, '+OLDTOO+', and change it, and keeps what they receive. Everything is encrypted before it leaves this device.</div><button class="b p" onclick="shareSpace()">Create a share link</button>';
  return h+'</div>';}
 async function shareSpace(){if(!window.EODB_SHELL&&!linkBase()){alert(NO_LINK);return;}if(!mailShareOk())return;const l=await ENGINE.share({routes:DEFAULT_ROUTES});U.shareLink=joinUrl(l);render();storebar();}
-async function stopSharing(){if(!confirm('Stop sharing? Every other device is cut off: nothing new reaches them and nothing they send is accepted. They keep what they already have.'+nearbyRemovalNote()))return;await removeNow(null);}
+async function stopSharing(){if(!confirm('Stop sharing? Every other device is cut off: nothing new reaches them and nothing they send is accepted. They keep what they already have. Links to single files end too.'+nearbyRemovalNote()))return;await removeNow(null);}
 async function removeNow(pub){if(U.removing)return;U.removing=true;U.livemsg='';render();
- try{await(pub?ENGINE.removeDevices([].concat(pub)):ENGINE.stopSharing());U.shareLink=null;U.codeLink=null;U.codeFor=null;U.qr=false;}catch(e){alert('Could not remove: '+(e&&e.message||e));}
+ try{await(pub?ENGINE.removeDevices([].concat(pub)):ENGINE.stopSharing());U.invite=null;U.shareLink=null;U.codeLink=null;U.codeFor=null;U.qr=false;}catch(e){alert('Could not remove: '+(e&&e.message||e));}
  U.removing=false;refreshLog();D=fold();render();}
 function removeAsk(pub){const L=ENGINE.devices(),x=L.find(d=>d.pub===pub);if(!x)return;let via=[];try{via=ENGINE.letInBy?ENGINE.letInBy(pub):[];}catch(e){}const also=L.filter(d=>!d.ready&&d.pub!==pub&&!via.some(v=>v.pub===d.pub));
  if(!confirm('Remove "'+personName(x)+'"? It gets nothing new and nothing it sends is accepted. It keeps what it already has. Old codes and links stop working.'+(via.length?'\n\nAlso cut off, because this one let them in: '+via.map(personName).join(', '):'')+(also.length?'\n\nAlso cut off, because they have not opened the updated app yet: '+also.map(personName).join(', '):'')+nearbyRemovalNote()))return;
@@ -3060,8 +3096,12 @@ function copyLink(){ENGINE.linkHandedOut?.();try{navigator.clipboard.writeText(U
 /* ---- sending links to people: the OS share sheet (messages, mail, AirDrop, contacts) with a clipboard fallback ---- */
 async function sendShare(title,url){if(navigator.share){try{await navigator.share({title,url});return true;}catch(e){if(e&&e.name==='AbortError')return true;}}try{await navigator.clipboard.writeText(url);return true;}catch(e){return false;}}
 async function sendSpace(){ENGINE.linkHandedOut?.();await sendShare(spaceLabel(),U.shareLink);}
-async function shareFileLink(hash){if(window.EODB_SHELL)throw new Error('A link to one file cannot be made in the Android app yet.');if(!linkBase())throw new Error(NO_LINK);const f=D.files.find(x=>x.hash===hash);const link=await ENGINE.shareFile(hash,{name:f&&f.name});return linkBase()+'#file='+encodeURIComponent(link);}
-async function shareFile(hash){try{const f=D.files.find(x=>x.hash===hash);const url=await shareFileLink(hash);const sent=await sendShare(f?f.name:'Shared file',url);U.msg=sent?'Share sheet opened — pick a person or app.':'Link copied to the clipboard.';render();}catch(e){U.msg=String(e&&e.message||e);render();}}
+async function shareFileLink(hash,bytes){if(window.EODB_SHELL)throw new Error('A link to one file cannot be made in the Android app yet.');if(!linkBase())throw new Error(NO_LINK);const f=D.files.find(x=>x.hash===hash);const link=await ENGINE.shareFile(hash,{name:f&&f.name,...(bytes?{bytes}:{})});return linkBase()+'#file='+encodeURIComponent(link);}
+async function shareFile(hash,place){const kept=BLOBS.get(hash);   // place: 'off' sends the photo without where it was taken, 'on' as it is
+ if(!place&&kept&&photoPlaces(kept.bytes).length)return openSheet('<div class="fh u-mb6"><h2>This photo says where it was taken</h2><button class="b g u-push" aria-label="Close" onclick="closeM()">'+ic('x')+'</button></div><div class="acts"><button class="b p" onclick="closeM();shareFile(\''+hash+'\',\'off\')">Remove the place and send</button><button class="b" onclick="closeM();shareFile(\''+hash+'\',\'on\')">Send anyway</button></div>');
+ const say=m=>{if(U.view===hash)U.msg=m;else snack(m);render();};   // on the file's own page, or wherever the list was opened from
+ if(U.view!==hash)snack('Making the link\u2026');
+ try{const f=D.files.find(x=>x.hash===hash);const url=await shareFileLink(hash,place==='off'?withoutPlace(kept.bytes):null);const name=f?f.name:'Shared file',sent=await sendShare(name,url);if(sent)say('Link '+(navigator.share?'made':'copied')+'. Anyone with it can open this file.');else snack('Link ready','Share',()=>sendShare(name,url));}catch(e){say(String(e&&e.message||e));}}
 /* ---- opening a shared file: no space, no account — fetch, decrypt, verify, download ---- */
 async function openSharedFile(link){
  const fail=m=>document.body.innerHTML='<div style="max-width:520px;margin:12vh auto;padding:0 18px;font:15px/1.5 system-ui"><h2>Couldn\'t open this shared file</h2><p>'+esc(m)+'</p><p>Ask whoever shared it to send the link again.</p></div>';
@@ -3071,7 +3111,7 @@ async function openSharedFile(link){
   document.body.innerHTML='<div style="max-width:560px;margin:10vh auto;font:15px/1.5 system-ui;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px"><div style="display:flex;align-items:center;gap:12px"><span style="font-size:36px">'+ic('file')+'</span><div><h2 class="u-m0">'+esc(f.name||'Shared file')+'</h2><div style="color:var(--mut)">'+fmtSize(f.bytes.length)+' · '+esc(f.type||'unknown type')+'</div></div></div><p style="color:var(--mut)">Fetched and decrypted on this device, then verified against its fingerprint. The person who shared it cannot see whether you opened it.</p><a class="b p" style="text-decoration:none;margin-top:8px" href="'+url+'" download="'+esc(f.name||'file')+'">'+ic('download-simple')+' Download</a></div>';
  }catch(e){fail(String(e&&e.message||e));}
 }
-async function showSignIn(mirror){if(guard('ask')&&!confirm('Show the sign-in code? Whoever scans it can read and change everything in this Foldbase.'))return;var nm=(await askFor('Who or what is it for? This name shows in your list, for example \u201cMy phone\u201d or \u201cAna\u201d.','')||'').trim();if(!nm)return;var l=await makeSignInLink(mirror,nm);if(!l)return;U.codeFor=nm;U.shareLink=joinUrl(l);
+async function showSignIn(mirror){if(guard('ask')&&!confirm('Show the sign-in code? Whoever scans it can read and change everything in this Foldbase.'))return;var nm=(await askFor('Who or what is it for? They will see this name too, for example \u201cMy phone\u201d.','')||'').trim();if(!nm)return;var l=await makeSignInLink(mirror,nm);if(!l)return;U.codeFor=nm;U.shareLink=joinUrl(l);
  // the app has no server to leave a one-time code on: the code is the link itself, read from this screen by the other phone (the screen says so)
  if(window.EODB_SHELL||U.shareLink.startsWith('https://foldbase.org/'))U.codeLink=U.shareLink;else try{U.codeLink=linkBase()+'#p='+await EODB_LINK.offerCode(l,relayAt(new URL(linkBase()).origin),await ENGINE.relayHeaders(relayAt(new URL(linkBase()).origin)));}catch(e){alert(e.message);return;}U.qr=true;render();storebar();}
 // drawn as SVG, not on a canvas: Tor Browser will not let a canvas be read back, so a code drawn on one comes out as noise
@@ -3168,13 +3208,17 @@ if(!window.EODB_NET_TIMER){window.EODB_NET_TIMER=setInterval(netStripTick,5000);
 /* shared traffic (cover.mjs): off by default, its cost said, changed here. It takes effect when the page is loaded again. */
 function vCover(){const C=window.EODB_COVER;if(!C||(!C.ready()&&C.choice()==='off'))return '';const now=C.choice();
  return '<div class="gt">SHARED TRAFFIC</div><div class="card">'+['off','normal','metered','full'].map(k=>'<label class="mrow"><input type="radio" name="cover" '+(now===k?'checked':'')+' onchange="localStorage.setItem(\'eodb-chatter\',\''+k+'\');location.reload()"><span><b>'+C.words(k).name+'</b><div class="note">'+esc(C.words(k).says)+'</div></span></label>').join('')+'<div class="note u-mb8">While this is on you also pass along sealed pieces for people you do not know, in memory only. You cannot open them or tell whose they are. '+esc(C.meter())+'</div><div class="note">It only runs while Foldbase is open. It does not hide that you use Foldbase, or your network address, from the relays. A relay that keeps your Foldbase can still tell which devices share it, and a relay sees which address first posted each sealed piece.</div></div>';}
+/** what is out beyond the devices, for exposure.mjs: links, public pages, forms and portals */
+function exposedLinks(){const read=f=>{try{return typeof window[f]==='function'?window[f]()||[]:[];}catch(e){return [];}};
+ const forms=[];for(const f of D.forms||[])try{const c=JSON.parse(f.json);if(c.server||(c.matrix&&c.matrix.room))forms.push({name:'Form: '+((D.tb.find(t=>t.id===f.tb)||{}).name||'a table'),kind:'form'});}catch(e){/* a form that cannot be read is not published */}
+ return [...linksOut().map(x=>({name:x.name,kind:x.door?'door':'thing',write:x.write,sub:x.sub})),...read('sitePagesOut').map(x=>({name:'Web page: '+x.name,kind:'page'})),...forms,...read('portalSeatsOut').map(x=>({name:x.name+', '+x.portal,kind:'portal'}))];}
 function vWhoSees(){
   if(!EXPO)return '<div class="note">Loading\u2026</div>';
   try{
-    const devices=(ENGINE.role==='founder'?ENGINE.devices():[]).map(d=>({name:personName(d)||d.device||d.name,mirror:d.mirror,assistant:d.assistant}));
+    const devices=(ENGINE.role==='founder'?ENGINE.devices():ENGINE.nodes().filter(n=>n.kind==='device').map(n=>({id:n.dev,name:n.name,device:n.device,mirror:n.mirror}))).map(d=>({name:personName(d)||d.device||d.name,mirror:d.mirror,assistant:d.assistant}));
     const routes=ENGINE.routeList().map(r=>({uri:r.uri}));
     if(window.foldbaseHost&&window.foldbaseHost.browser&&window.foldbaseHost.browser.net&&!window.EODB_NET)netStripTick();
-    return netStripHtml()+EXPO.exposureCard({role:ENGINE.role,mirror:ENGINE.mirror,devices,routes},{esc,ic});
+    return netStripHtml()+EXPO.exposureCard({role:ENGINE.role,mirror:ENGINE.mirror,devices,routes,links:exposedLinks()},{esc,ic});
   }catch(e){return '<div class="note">Could not show who sees what: '+esc(e&&e.message||e)+'</div>';}
 }
 /* ---- connections (logins.mjs): which services this device has logged into, and what each login may do ----
@@ -3491,7 +3535,7 @@ async function turnCheck(){if(!window.ENGINE||ENGINE.role==='solo'||!ENGINE.rota
    for(const {old,...k} of s.refresh.filter(k=>k.place)){let done=false;try{done=!!await EODB_RECOVERY.saveEntryInEvery(routePlaces(k.place),{link,label:k.label,role:k.role},k.lock);}catch(e){console.warn('a saved copy:',e&&e.message||e);}   // signed out there: tried again, and the person is told
     if(!done||old)await ENGINE.rememberKept({...k,old:!done&&(old||true)});}
    await ENGINE.keptRefreshed(left);s=await ENGINE.rotationState();}
-  if(U.keyAt&&s&&s.keyAt!==U.keyAt){U.shareLink=null;U.codeLink=null;}U.keyAt=s&&s.keyAt;   // a link on screen from before a change no longer lets anyone in
+  if(U.keyAt&&s&&s.keyAt!==U.keyAt){U.invite=null;U.shareLink=null;U.codeLink=null;}U.keyAt=s&&s.keyAt;   // a link on screen from before a change no longer lets anyone in
   U.turn=s;}catch(e){console.warn('saved ways back in:',e&&e.message||e);}}
 setInterval(turnCheck,60000);
 function vTurn(){const s=U.turn;if(!s||!s.due||!s.held)return '';
@@ -3881,9 +3925,10 @@ async function besideWait(h){
 async function besideOpen(){
   const C=EODB_NETUI.COPY.beside,fd=feat().direct;
   if(!fd.ok){alert(fd.why+' '+fd.instead);return;}
+  const name=await askFor('Name the new device, for example \u201cMy phone\u201d.','');if(name===null)return;
   try{
     besideStop();openSheet('<div class="note">'+esc(C.making)+'</div>');window.KEEP_CLOSE=besideStop;
-    const run=++BESIDE_RUN;await codeReady(()=>ENGINE.besideReady({routes:DEFAULT_ROUTES}));if(run!==BESIDE_RUN)return;const h=await ENGINE.besideStart({routes:DEFAULT_ROUTES});if(run!==BESIDE_RUN){h.cancel();return;}BESIDE=h;   // the relay is where the two meet if they cannot connect straight
+    const run=++BESIDE_RUN;await codeReady(()=>ENGINE.besideReady({routes:DEFAULT_ROUTES}));if(run!==BESIDE_RUN)return;const h=await ENGINE.besideStart({routes:DEFAULT_ROUTES,name});if(run!==BESIDE_RUN){h.cancel();return;}BESIDE=h;   // the relay is where the two meet if they cannot connect straight
     h.short=await besideShort(h.code);if(BESIDE!==h)return;
     openSheet(EODB_NETUI.besideHtml({short:!!h.short,canScan:EODB_SCAN.canScan(),canNfc:('NDEFReader' in window),canChirp:!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=besideStop;
     try{const q=document.getElementById('besidesas');if(q&&window.EODB_BESIDE)q.textContent=await window.EODB_BESIDE.sasOf(h.code);}catch{}
@@ -5221,7 +5266,7 @@ function closeBrowser(){const l=document.getElementById('bz-layer');if(l)l.hidde
 let BZC=null;import('./browser-core.mjs').then(m=>{BZC=m;}).catch(()=>{});
 /** "Read as a page": a Wikipedia article by title or address, opened as a page that is clickable everywhere (pageread.js). Only the title is sent, and only on Enter. */
 /** a setting of the Browser (its search engine, its home page), as the space has it: the same ones its own Settings panel changes */
-function bzSetting(k){try{return BZC.fold(ENGINE.view()).settings[k];}catch(e){try{return BZC.settingsOf({})[k];}catch(e2){return undefined;}}}
+function bzSetting(k){try{return BZC.fold(ENGINE.view(),BZC.chosenHere(ENGINE)).settings[k];}catch(e){try{return BZC.settingsOf({})[k];}catch(e2){return undefined;}}}
 const bzOpts=()=>{const s=bzSetting('search');return s?{search:s}:{};};
 /** an address of a stream (rtsp, rtmp, udp, or a .m3u8 or .mpd playlist): played in VLC, since a browser cannot show most of them; offered first, so Enter plays it */
 function streamRow(q){const a=typeof vlcStreamAddress==='function'?vlcStreamAddress(q):null;if(!a)return null;let host='stream';try{host=new URL(a).host;}catch(e){}

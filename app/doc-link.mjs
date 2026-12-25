@@ -119,7 +119,7 @@ export async function turnOff(link, relay, { headers = {}, fetcher = (...a) => f
 
 /* ---- what the log says about links ---- */
 // Like the website's marks, and by the same rule about who wrote them (publish-site.mjs): anyone can turn a link off, and a device sends a document only to a link that the owner made or that it
-// made itself. Every doubt is resolved toward off: an undone "copy link", a "turn off" the copy had not heard of, a deleted document.
+// made itself. Every doubt is resolved toward off: an undone "copy link", a "turn off" the copy had not heard of, a deleted document. A delete ends the link for good: bringing the document back does not.
 const marksOf = (entries) => {
   const marks = new Map();
   for (const e of entries) if (e.op === 'link=' && e.body && typeof e.body.doc === 'string') { if (!marks.has(e.body.doc)) marks.set(e.body.doc, []); marks.get(e.body.doc).push(e); }
@@ -140,11 +140,13 @@ export function foldLinks(entries, { owns, wrote } = {}) {
   for (const e of entries) if (e.op === 'doc+' && e.body) { made.add(e.body.id); if (!dead.has(e.id)) exists.add(e.body.id); }
   const exposed = new Set();
   for (const list of marks.values()) for (const e of list) if (e.body.on === true && inTheOpen(e.body)) exposed.add(e.body.reader);
-  const live = new Map(), out = new Map(), off = new Map(), keep = new Set();
+  const live = new Map(), out = new Map(), off = new Map(), keep = new Set(), taken = new Map();   // taken: every deletion of an entry, undone since or not
+  for (const e of entries) if (e.op === 'retract' && e.body) taken.set(e.body.of, [...(taken.get(e.body.of) || []), e.id]);
+  const deletedSince = (b) => (taken.get(b.made) || []).some((id) => !(Array.isArray(b.over) && b.over.includes(id)));
   for (const [doc, list] of marks) {
     const offs = list.filter((e) => e.body.on !== true), ons = list.filter((e) => e.body.on === true);
     const counts = (e) => {
-      if (!e || dead.has(e.id) || !there(e) || exposed.has(e.body.reader)) return false;
+      if (!e || dead.has(e.id) || !there(e) || deletedSince(e.body) || exposed.has(e.body.reader)) return false;
       const saw = new Set(Array.isArray(e.body.saw) ? e.body.saw : []);
       return offs.every((x) => saw.has(x.id));
     };
@@ -155,7 +157,7 @@ export function foldLinks(entries, { owns, wrote } = {}) {
       if (!ons.some((e) => wrote(e) && e.body.reader === any.body.reader)) keep.add(any.body.reader);   // somebody else's link is left to them; ours is not kept up by their saying it is on
     }
     const gone = made.has(doc) && !exists.has(doc), unmade = !made.has(doc);   // a document that has not arrived yet is not one that was deleted
-    if (!unmade) for (const e of ons) if (!off.has(e.body.reader) || wrote(e)) off.set(e.body.reader, { ...e.body, deleted: gone });   // taken down where its maker put it, not where a later mark says
+    if (!unmade) for (const e of ons) if (!off.has(e.body.reader) || wrote(e)) off.set(e.body.reader, { ...e.body, deleted: gone || deletedSince(e.body) });   // taken down where its maker put it, not where a later mark says
   }
   return { live, out, off: [...off.values()].filter((m) => !keep.has(m.reader)), marks };
 }
