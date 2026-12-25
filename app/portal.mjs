@@ -162,6 +162,12 @@ export function foldPortals(entries, { owns } = {}) {
 }
 export const seatId = (portal, row) => `${portal}:${row}`;
 
+/** does the row name nobody now, or somebody else in the people table? Then it is not sent to the person it was tied to. A name that is in the table no more is one that was changed, and the tie stands. */
+export function namesAnother(people, rec, row, person) {
+  if (!rec.link || !people) return false;
+  const nameAt = people.columns[0]?.id, says = String(row.v[rec.link] ?? ''), named = people.rows.filter((r) => String(r.v[nameAt] ?? '') === says);
+  return says === '' || (named.length > 0 && !named.some((r) => r.id === person));
+}
 /** the person's own row and the rows tied to them, shared columns only. `db` is materialize(entries). */
 export function recordsFor(db, portal, person, ties) {
   const table = (id) => db.tables.find((t) => t.id === id);
@@ -174,16 +180,23 @@ export function recordsFor(db, portal, person, ties) {
   const tables = [pick(people, portal.people.fields, [me])];
   for (const rec of portal.records) {
     const t = table(rec.table);
-    if (t) tables.push(pick(t, rec.fields, t.rows.filter((r) => ties.get(`${t.id}:${r.id}`) === person)));
+    if (t) tables.push(pick(t, rec.fields, t.rows.filter((r) => ties.get(`${t.id}:${r.id}`) === person && !namesAnother(people, rec, r, person))));
   }
   return { tables };
 }
-/** rows that name this person in their link column and are not tied to anyone: offered to be shared, never shared by themselves */
+/** rows that name this person in their link column and are not shared with anyone (tied to nobody, or to somebody the row no longer names): offered to be shared, never shared by themselves. And `moved`: rows tied to this
+ *  person that no longer name them, so they are not sent. */
 export function untiedFor(db, portal, person, ties) {
   const people = db.tables.find((t) => t.id === portal.people.table), me = people?.rows.find((r) => r.id === person);
   const name = me && String(me.v[people.columns[0]?.id] ?? '');
   if (!name) return [];
-  return portal.records.flatMap((rec) => { const t = db.tables.find((x) => x.id === rec.table); return t && rec.link ? t.rows.filter((r) => String(r.v[rec.link] ?? '') === name && !ties.has(`${t.id}:${r.id}`)).map((r) => ({ tb: t.id, rid: r.id, tableName: t.name, title: String(r.v[t.columns[0]?.id] ?? '') })) : []; });
+  return portal.records.flatMap((rec) => {
+    const t = db.tables.find((x) => x.id === rec.table); if (!t || !rec.link) return [];
+    return t.rows.flatMap((r) => {
+      const tied = ties.get(`${t.id}:${r.id}`), free = !tied || namesAnother(people, rec, r, tied), moved = tied === me.id && free;
+      return moved || (free && String(r.v[rec.link] ?? '') === name) ? [{ tb: t.id, rid: r.id, tableName: t.name, title: String(r.v[t.columns[0]?.id] ?? ''), ...(moved ? { moved: String(r.v[rec.link] ?? '') || 'nobody' } : {}) }] : [];
+    });
+  });
 }
 
 /* ---- examples: invented people, to see it work ---- */

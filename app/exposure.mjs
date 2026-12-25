@@ -23,9 +23,19 @@ function placeOf(uri) {
   return { id: 'relay', name: host || 'A relay', icon: 'broadcast', sees: 'Sees when you sync and how big each change is, and your network address. It holds only locked bytes and has no key, and it knows no names.' };
 }
 
+/** what somebody holding each kind of link reads, and what it is */
+const LINKS = {
+  door: (l) => ({ read: 'Everything in this Foldbase, earlier versions and deleted things too', about: `${l.sub || 'Open'}. Whoever opens it gets in.` }),
+  thing: (l) => ({ read: 'This one thing', about: `${l.sub || 'Anyone with the link can read it'}.` }),
+  page: () => ({ read: 'This one page', about: 'Made public for your website.' }),
+  form: () => ({ change: 'Can send answers', read: 'The questions, not the answers', about: 'Anyone with its link can fill it in.' }),
+  portal: () => ({ change: 'Can send messages', read: 'Their own records', about: 'One person, by their own page.' }),
+};
+
 /**
  * the exposure of a space, computed from the facts the engine holds.
- * `facts`: { role: 'solo'|'founder'|'guest', mirror: boolean, devices: [{ name, mirror, assistant }], routes: [{ uri }] }
+ * `facts`: { role: 'solo'|'founder'|'guest', mirror: boolean, devices: [{ name, mirror, assistant }], routes: [{ uri }],
+ *            links: [{ name, kind: 'door'|'thing'|'page'|'form'|'portal', write, sub }] }
  */
 export function exposure(facts = {}) {
   const role = facts.role || 'solo';
@@ -38,7 +48,7 @@ export function exposure(facts = {}) {
   const selfAbout = role === 'guest'
     ? 'Joined this Foldbase: it holds the key, so it can read everything in it.'
     : role === 'solo'
-      ? 'The only place this Foldbase lives. Nothing leaves this device.'
+      ? (routes.length ? 'The only device with the key.' : 'The only place this Foldbase lives. Nothing leaves this device.')
       : 'Made this Foldbase and holds its key.';
   const self = { name: 'This device', icon: 'key', read: 'Everything in this Foldbase', level: 'everything', change: mirror ? 'View only' : 'Can change', chip: mirror ? 'c-b' : 'c-w', about: selfAbout };
   (mirror ? readonly : full).push(self);
@@ -64,20 +74,23 @@ export function exposure(facts = {}) {
     providers.push({ name: r.name, icon: r.icon, read: 'Nothing readable (locked bytes, no key)', level: 'locked', change: 'Nothing', chip: 'c-ok', about: r.sees });
   }
 
+  const links = (facts.links || []).map((l) => ({ name: l.name, icon: l.kind === 'door' ? 'link' : 'globe', level: l.kind === 'door' ? 'everything' : 'one', change: l.write ? 'Can change' : 'View only', chip: l.write ? 'c-w' : 'c-b', ...LINKS[l.kind](l) }));
+
   // this device and every other device all hold the key: all read everything
   const holders = 1 + devices.length;
   const headline = role === 'solo'
-    ? { tone: 'off', icon: 'lock-simple', title: 'Only this device can see this Foldbase', detail: 'Nothing is shared yet, so nothing leaves it. Add a device to use it on your phone or another computer.' }
-    : { tone: 'ok', icon: 'eye', title: `${holders} ${holders === 1 ? 'holder' : 'holders'} can read everything in it`, detail: 'Whoever holds the key reads it all. The places below keep only locked copies, and can read nothing.' };
+    ? { tone: 'off', icon: 'lock-simple', title: 'Only this device can see this Foldbase', detail: routes.length ? 'Nobody else has the key. The places below keep only locked copies, and can read nothing.' : 'Nothing is shared yet, so nothing leaves it. Add a device to use it on your phone or another computer.' }
+    : { tone: 'ok', icon: 'eye', title: role === 'guest' && !devices.length ? 'You and everyone else in it can read everything' : `${holders} ${holders === 1 ? 'holder' : 'holders'} can read everything in it`, detail: 'Whoever holds the key reads it all. The places below keep only locked copies, and can read nothing.' };
 
   const groups = [
     { title: 'READS AND CHANGES EVERYTHING', actors: full },
     { title: 'READS EVERYTHING, CHANGES NOTHING', actors: readonly },
+    { title: 'LINKS AND PUBLIC PAGES', actors: links },
     { title: 'PROVIDERS THAT KEEP A LOCKED COPY', actors: providers },
   ].filter((g) => g.actors.length);
 
   const notes = [
-    'A file you share by link carries only that file\u2019s own key: it opens one file and nothing else, and the sharer cannot see whether it was opened.',
+    'A file you share by link carries only that file\u2019s own key: it opens one file and nothing else, and the sharer cannot see whether it was opened. The device that made this Foldbase can end it, under Shared.',
     'A sealed copy you share is locked with a password. Whoever carries it sees only locked bytes; with the password, everything inside opens. Send the password a different way from the link.',
     'What this screen cannot promise: a holder that already received a key keeps what it saw; cutting one off stops the future, not the past. A provider can change what it does.',
   ];
