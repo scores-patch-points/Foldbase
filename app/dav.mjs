@@ -55,6 +55,12 @@ export function parseEvents(ics) {
   }
   return out;
 }
+/** at most `max` of a calendar's events, and how many there were: what repeats is kept first (one entry stands for years), then the latest. The order they came in stays. */
+export function keepNewest(events, max) {
+  if (events.length <= max) return { kept: events, found: events.length };
+  const at = (e) => Date.parse(e.start) || 0, chosen = new Set([...events].sort((a, b) => (b.repeats ? 1 : 0) - (a.repeats ? 1 : 0) || at(b) - at(a)).slice(0, max));
+  return { kept: events.filter((e) => chosen.has(e)), found: events.length };
+}
 const stamp = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');   // regex-ok: iCalendar date
 export function buildEvent({ uid, title, start, end, allDay, place, notes }) {
   const day = (s) => s.replace(/-/g, '').slice(0, 8);

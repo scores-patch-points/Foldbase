@@ -66,7 +66,7 @@ for (const [how, descriptor] of [['missing', null], ['throwing', { get() { throw
     await b.firstVisit();
     assert.match(b.text(), WARNING);
     assert.match(b.text(), /Sign in/, 'there is still a way to sign in or link a device');
-    assert.doesNotMatch(b.text(), /Nothing is saved yet/, 'it is not offered as something that can be saved');
+    assert.doesNotMatch(b.text(), /Nothing here yet/, 'it is not offered as something that can be saved');
     assert.equal(await b.run('keepNow(true)'), true);
     assert.equal(b.run('UNSAVED'), false);
     assert.match(b.text(), WARNING, 'setting a password saves nothing here, so it stays');
@@ -90,8 +90,7 @@ test('a browser that can save gets no such warning', () => withIndexedDB({ value
   assert.equal(b.shown.size, 0, 'and nothing floats over the page to say so: it covered what was being read');
   assert.doesNotMatch(b.text(), /cannot save/);
   const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(page.includes("if(f.unsaved)return say('Nothing is saved yet');") && page.includes("UNSAVED?'<span class=\"chip c-w\">Save</span>'"), 'it is said in the sidebar\'s foot, with a way to save');
-  assert.ok(page.includes("UNSAVED?', nothing is saved yet':''"), 'and on a phone by a dot on the person\'s picture');
+  assert.ok(page.includes("if(f.unsaved)return say('Nothing here yet','off');") && page.includes("await askPassphrase('set',null,null,true,ask==='mine')"), 'it is said in the sidebar\'s foot');
   assert.ok(!page.includes("b.id='unsaved'"), 'the floating button is gone');
   await b.run('keepNow(true)');
   assert.equal(b.shown.size, 0, 'once there is a password, nothing is left to say');

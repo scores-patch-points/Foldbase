@@ -31,8 +31,13 @@ function safeBlock(v, depth = 0) {
 const TYPE_OF = { p: 'paragraph', h1: 'heading', h2: 'heading', li: 'bulletListItem', ol: 'numberedListItem', todo: 'checkListItem', quote: 'quote' };
 const inText = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((i) => i.text != null ? i.text : inText(i.content)).join('') : c && c.rows ? c.rows.map((r) => r.cells.map((x) => inText(x.content || x)).join(' ')).join('\n') : '');
 /** a stored block as the editor's block */
+const KNOWN = new Set(['paragraph', 'heading', 'bulletListItem', 'numberedListItem', 'checkListItem', 'toggleListItem', 'quote', 'codeBlock', 'table', 'divider']);   // what tools/editors/docs.jsx can draw
+const drawable = (n) => !!n && typeof n === 'object' && KNOWN.has(n.type);
+/** one the editor has no way to draw is shown as its words: one such block would otherwise keep the whole document shut */
+const asDrawn = (n) => (drawable(n) ? (Array.isArray(n.children) && !n.children.every(drawable) ? { ...n, children: n.children.map(asDrawn) } : n) : { type: 'paragraph', props: {}, content: wordsIn(n) });
+const wordsIn = (n) => { try { return String((n && inText(n.content)) || ''); } catch (e) { return ''; } };
 function toEditor(b) {
-  if (b.bn) return { ...b.bn, id: b.id };
+  if (b.bn) return { ...asDrawn(b.bn), id: b.id };
   const type = TYPE_OF[b.t] || 'paragraph', props = b.t === 'h1' ? { level: 2 } : b.t === 'h2' ? { level: 3 } : b.t === 'todo' ? { checked: !!b.done } : {};
   return { id: b.id, type, props, content: b.x || '' };
 }
@@ -85,11 +90,12 @@ async function mountEditor() {
 function startDoc(me, lib, changed, ro) {
   const stored = () => { const d = DOC(me.id); return d ? d.blocks.map(toEditor) : []; };
   const first = stored();
-  me.api = lib.mount(me.el, { blocks: first.length ? first : undefined, theme: me.dark ? 'dark' : 'light', editable: !ro, onChange: changed });
+  const mount = (blocks, editable) => lib.mount(me.el, { blocks: blocks.length ? blocks : undefined, theme: me.dark ? 'dark' : 'light', editable, onChange: changed });
+  try { me.api = mount(first, !ro); } catch (e) { me.el.textContent = ''; me.plain = true; me.api = mount(first.map((b) => ({ id: b.id, type: 'paragraph', props: {}, content: wordsIn(b) })), false); }   // its words, to read: writing them back would lose the rest
   me.seen = stableText(first);
   let saving = Promise.resolve();
   me.save = () => { me.dirty = false; const blocks = me.api.blocks().slice(); saving = saving.then(() => saveDoc(me, blocks)).catch((e) => console.error(e)); return saving; };
-  me.refresh = () => { if (me.dirty) return; const now = stored(), sig = stableText(now); if (sig === me.seen) return; me.seen = sig; if (now.length) me.api.replace(now); };
+  me.refresh = () => { if (me.dirty || me.plain) return; const now = stored(), sig = stableText(now); if (sig === me.seen) return; me.seen = sig; if (now.length) me.api.replace(now); };
 }
 async function saveDoc(me, blocks) {
   D = fold(); const d = DOC(me.id); if (!d) return;
@@ -103,6 +109,7 @@ async function saveDoc(me, blocks) {
     if (!old) { await appendQ('blk+', { ...body, after: prev }); order.splice(at, 0, n.id); wrote = true; }
     else {
       if (order[at] !== n.id) { await appendQ('blkm=', { doc: me.id, id: n.id, after: prev }); order.splice(order.indexOf(n.id), 1); order.splice(at, 0, n.id); wrote = true; }
+      if (old.bn && !drawable(old.bn) && s.x === wordsIn(old.bn)) { prev = n.id; at++; continue; }   // drawn as its words and not touched: it stays what it was
       if (stableText(toEditor(old)) !== stableText(n)) { await appendQ('blk=', body); wrote = true; }
     }
     prev = n.id; at++;
