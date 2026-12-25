@@ -42,6 +42,7 @@ const CSS = `
 .bz-find input{height:26px;padding:0 8px;background:var(--bg);border:1px solid var(--line);border-radius:6px;outline:0}
 .bz-note .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.bz-note button,.bz-find button{padding:3px 10px;border:1px solid var(--line)}
 .bz-note.warn{border-left:3px solid var(--bad)}
+.bz-way{padding:0 12px;min-height:30px;font-size:12.5px;color:var(--mut)}.bz-way.on{border-left:3px solid var(--acc)}.bz-way b{color:var(--fg)}@media (max-width:760px){.bz-way{padding:0 4px 0 12px}.bz-way button{min-height:44px;border:0;color:var(--acc)}}
 .bz-bm{display:flex;gap:2px;padding:3px 8px;overflow:hidden;background:var(--s);border-bottom:1px solid var(--line);font-size:13px}
 .bz-bm button{flex:none;max-width:170px;padding:3px 9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bz-body{position:relative;flex:1;min-height:0;overflow:auto}
@@ -471,7 +472,13 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     else if (t?.error && t.canSkipTor) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: t.error }),
       btn('Continue without Tor', 'Continue without Tor', () => skipTor(t.id), {}),
       btn('Turn Tor off: sites see this computer\u2019s own address', 'Turn Tor off', () => { mine.set('bz-tor', 'false'); configure(); return skipTor(t.id); }, {}), btn('Try again', 'Try again', () => act('reload'))));
+    else if (t?.error && t.way === 'failed') bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: t.error }),
+      btn('Try again', 'Try again', () => act('reload')), btn('Load it from the site, which then sees your address', 'Show directly', () => act('whole')), btn('Open in a normal tab', 'Normal tab', () => host.external?.(t.id))));
     else if (t?.error) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: `Could not load the page: ${t.error}` }), btn('Try again', 'Try again', () => act('reload'))));
+    // how this page is being shown (browser-host-framed.mjs): always there, so nobody takes one way for the other
+    const WAY = { opening: ['Opening\u2026', ''], reading: ['Reading page', 'Address hidden'], reading2: ['Reading page', 'Two relays'], direct: ['Full page', 'Address shown'], no: ['Not shown', ''] }[t?.way];
+    if (WAY && !t.error) bars.push(el('div', { class: `bz-note bz-way${t.way.startsWith('reading') ? ' on' : ''}`, role: 'status' }, el('span', { class: 'grow' }, el('b', { text: WAY[0] }), t.say || WAY[1] ? ` \u00b7 ${t.say || WAY[1]}` : ''),
+      t.way === 'direct' ? btn('Read it over the sealed line instead', 'Read sealed', () => act('seal')) : t.way === 'opening' ? null : btn('Open in a normal tab', 'Open in a normal tab', () => host.external?.(t.id))));
     for (const s of C.sentTo(folded, device, seen).slice(0, 1)) bars.push(el('div', { class: 'bz-note' }, el('span', { class: 'grow', text: `Sent to this device: ${s.title || host_of(s.url)}` }),
       btn('Open', 'Open', () => { seen.add(s.id); mine.set('bz-seen', JSON.stringify([...seen])); go(s.url, { fresh: true }); }), btn('Dismiss', 'Dismiss', () => { seen.add(s.id); mine.set('bz-seen', JSON.stringify([...seen])); paint(); })));
     const i = t?.signin, site = i && siteName(i.site);

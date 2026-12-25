@@ -3,7 +3,8 @@
 // (libcurl.js) and this program only moves the sealed bytes: it cannot read the account key or the claim link, or change what is installed.
 // It goes to two named places, and with --sites to public web sites (port 443 only), for reading feeds. It keeps no log and no record.
 // What it can see: a visitor's address, which host they asked for, when, and how many bytes.
-//   node app/pipe/server.mjs [--port 8794] [--origin https://your.app] [--sites]          then put  window.EODB_PIPE='wss://your.host/'  in app/config.js
+// Two of them in a row (deploy/pipe/README.md): --to second.pipe:443 on the first, --from <the first's address> on the second, which then answers nobody else.
+//   node app/pipe/server.mjs [--port 8794] [--origin https://your.app] [--sites] [--to host:443] [--from address]          then put  window.EODB_PIPE='wss://your.host/'  in app/config.js
 // It cannot run as a Cloudflare Worker: Workers may not open raw connections to Cloudflare's own addresses.
 import http from 'node:http';
 import net from 'node:net';
@@ -26,6 +27,8 @@ export async function publicSite(where, look = ask) {
 }
 // typed in, not measured: enough for a setup, too little to be worth borrowing
 export const LIMITS = { bytes: 2 * 1024 * 1024, ms: 3 * 60_000, open: 400, openPerAddress: 16, perAddress: 60, windowMs: 10 * 60_000 };
+/** web pages, not only feeds: a page with its pictures. Typed in */
+export const SITES = { bytes: 16 * 1024 * 1024, perAddress: 300 };
 /** a mailbox is also a place to keep a Foldbase (gmail-store.mjs), in pieces of a megabyte: more bytes and a longer line, and fewer of them, so that nobody uses this to knock on Google's door */
 export const MAILBOX = { where: 'imap.gmail.com:993', bytes: 64 * 1024 * 1024, ms: 30 * 60_000, perAddress: 90 };
 const FRAME = 256 * 1024;   // a browser seals 16 KB at a time; held for each line until the whole of it is here, so 400 lines hold 100 MB at the very most
@@ -43,8 +46,9 @@ const frame = (opcode, payload) => {
 
 /** what answers a page that asks for a line: { upgrade(req, ws, where), close() }. serve() is this with a server of its own; a copy of Foldbase on this computer has it on its own (serve.mjs) */
 export function piping(opts = {}) {
-  const limits = { ...LIMITS, ...(opts.sites ? { perAddress: 300 } : {}), ...(opts.limits || {}) }, origins = opts.origins?.length ? new Set(opts.origins) : null;
+  const limits = { ...LIMITS, ...(opts.sites || opts.to?.length ? SITES : {}), ...(opts.limits || {}) }, origins = opts.origins?.length ? new Set(opts.origins) : null;
   const dial = opts.dial || ((where, ip) => { const [host, port] = where.split(':'); return net.connect({ host: ip || host, port: Number(port) }); });
+  const named = new Set([...DESTINATIONS, ...(opts.to || [])]), from = opts.from?.length ? new Set(opts.from.map(sourceOf)) : null;   // from: the first of two pipes, whose people cannot be told apart here
   const open = new Map(), recent = new Map(), sockets = new Set();   // memory only
   const why = opts.why ? (reason) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${reason}\n`) : () => {};   // for trying it out: never who
   let total = 0;
@@ -54,17 +58,18 @@ export function piping(opts = {}) {
     const key = req.headers['sec-websocket-key'], mail = where === MAILBOX.where, most = { ...limits, ...(mail ? { bytes: MAILBOX.bytes, ms: MAILBOX.ms, ...(opts.limits || {}) } : {}) };
     if (!key || String(req.headers.upgrade).toLowerCase() !== 'websocket') return refuse(400, 'Bad Request');
     if (origins && !origins.has(req.headers.origin)) return refuse(403, 'Forbidden');
-    if (!DESTINATIONS.has(where) && !opts.sites) return refuse(403, 'Forbidden');
+    if (!named.has(where) && !opts.sites) return refuse(403, 'Forbidden');
     const direct = req.socket.remoteAddress || '', who = sourceOf(/^(::1|127\.|::ffff:127\.)/.test(direct) ? String(req.headers['x-real-ip'] || direct) : direct);
+    if (from && !from.has(who)) return refuse(403, 'Forbidden');
     const now = Date.now(), line = mail ? `mail ${who}` : who, lately = (recent.get(line) || []).filter((t) => now - t < limits.windowMs);
-    if (total >= limits.open || (open.get(who) || 0) >= limits.openPerAddress || lately.length >= (mail ? Math.min(limits.perAddress, MAILBOX.perAddress) : limits.perAddress)) return refuse(429, 'Too Many Requests');
-    lately.push(now); recent.set(line, lately);
+    if (total >= limits.open || !from && ((open.get(who) || 0) >= limits.openPerAddress || lately.length >= (mail ? Math.min(limits.perAddress, MAILBOX.perAddress) : limits.perAddress))) return refuse(429, 'Too Many Requests');
+    if (!from) { lately.push(now); recent.set(line, lately); }
     if (recent.size > 10000) recent.clear();
 
     total++; open.set(who, (open.get(who) || 0) + 1); sockets.add(ws);   // a place is taken before the name is looked up, so waiting look-ups are counted too
     const leave = () => { total--; sockets.delete(ws); const left = (open.get(who) || 1) - 1; if (left) open.set(who, left); else open.delete(who); };
     let ip = null;
-    if (!DESTINATIONS.has(where)) { ip = await publicSite(where, opts.look); if (!ip || ws.destroyed) { leave(); return ip ? undefined : refuse(403, 'Forbidden'); } }
+    if (!named.has(where)) { ip = await publicSite(where, opts.look); if (!ip || ws.destroyed) { leave(); return ip ? undefined : refuse(403, 'Forbidden'); } }
     const tcp = dial(where, ip);
     let moved = 0, held = Buffer.alloc(0), over = false;
     const end = () => {
@@ -112,6 +117,6 @@ export function serve(opts = {}) {
 
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const argv = process.argv.slice(2), value = (f) => argv.flatMap((a, i) => (a === f && argv[i + 1] ? [argv[i + 1]] : []));
-  const s = await serve({ port: Number(value('--port')[0]) || 8794, origins: value('--origin'), sites: argv.includes('--sites'), why: argv.includes('--why') });
-  process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, to: [...DESTINATIONS], sites: argv.includes('--sites') }) + '\n');
+  const s = await serve({ port: Number(value('--port')[0]) || 8794, origins: value('--origin'), sites: argv.includes('--sites'), to: value('--to'), from: value('--from'), why: argv.includes('--why') });
+  process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, to: [...DESTINATIONS, ...value('--to')], sites: argv.includes('--sites') }) + '\n');
 }

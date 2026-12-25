@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { publicSite, serve, sourceOf } from '../pipe/server.mjs';
 
 const closers = [];
@@ -67,3 +69,19 @@ test('a far end that does not read makes the page wait: nothing piles up in the 
 });
 
 test('one huge frame is refused', { skip }, async () => { const e = await echo(), c = await connect(await start({ dial: e.dial })); c.ws.send(new Uint8Array(400 * 1024)); await c.closed; assert.equal(e.got.length, 0); });
+
+test('two in a row: the first goes to the second and not to sites; the second answers only the first, without counting its people as one', { skip }, async () => {
+  const e = await echo(), look = async () => ({ address: '93.184.216.34' });
+  const first = await start({ dial: e.dial, to: ['second.example:443'], look }), c = await connect(first, 'second.example:443'); c.ws.close(); await c.closed;
+  await assert.rejects(connect(first, 'a.example.com:443'), /refused/, 'a fault in the page cannot show the first a site');
+  await assert.rejects(connect(await start({ dial: e.dial, sites: true, look, from: ['198.51.100.7'] }), 'a.example.com:443'), /refused/, 'somebody who is not the first');
+  const second = await start({ dial: e.dial, sites: true, look, from: ['127.0.0.1'], limits: { openPerAddress: 1, perAddress: 1 } });
+  const many = await Promise.all([1, 2, 3].map(() => connect(second, 'a.example.com:443'))); for (const m of many) m.ws.close();
+});
+
+test('it says nothing of who asked or for what', { skip }, async () => {
+  const p = spawn(process.execPath, [fileURLToPath(new URL('../pipe/server.mjs', import.meta.url)), '--port', '18794', '--sites', '--why']); let said = ''; p.stdout.on('data', (d) => { said += d; }); p.stderr.on('data', (d) => { said += d; }); closers.push(() => p.kill());
+  for (let i = 0; i < 100 && !said; i++) await wait(100);
+  await assert.rejects(connect('ws://127.0.0.1:18794/', 'secret-reading.invalid:443'), /refused/); await wait(200);
+  assert.ok(said.includes('refused: 403')); assert.ok(!said.split('\n').slice(1).join('').match(/secret|invalid|127\.0/), said);   // regex-ok: what must not be there
+});
