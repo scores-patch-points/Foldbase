@@ -2370,6 +2370,9 @@ function askPassphrase(kind,premsg,spare,leave,mine){return new Promise(resolve=
  }
  if(spare){const s=document.createElement('button');s.className='b g';s.id='bspare';s.style.marginTop='10px';s.textContent='Open with the copy kept on this device';s.onclick=()=>resolve({passphrase:spare});document.querySelector('.bootcard').appendChild(s);}
  document.getElementById('bpw').addEventListener('keydown',e=>{if(e.key==='Enter')submit();});
+ if(!isSet&&window.EODB_KEYLOGIN){const k=document.createElement('button');k.className='b g';k.id='brec';k.type='button';k.style.marginTop='10px';k.textContent=keyOnly?'Use your account\u2019s recovery key':'Use a recovery key';document.querySelector('.bootcard').appendChild(k);
+  k.onclick=async()=>{const text=await askKey();if(!text)return;const s=await EODB_KEYLOGIN.secretFromKey(text);if(!s)return err('That does not look like a recovery key.');
+   try{const k=await klOpen(s,true);if(k==='none')err('Nothing was found for that key.');if(k==='locked')err(KL_LOCKED);}catch(e){err('The key did not work: '+(e&&e.message||e));}};}
  if(isSet){const p=document.createElement('button');p.className='b g';p.style.marginTop='10px';p.textContent='I have a link from another device';p.onclick=pasteLink;document.querySelector('.bootcard').appendChild(p);
   const q=document.createElement('label');q.className='b g';q.style.cssText='margin-top:4px;cursor:pointer';q.textContent='I have a file from another device';const fi=document.createElement('input');fi.type='file';fi.id='bootfile';fi.hidden=true;fi.onchange=()=>{const f=fi.files[0];fi.value='';if(f)bootFromFile(f);};q.appendChild(fi);document.querySelector('.bootcard').appendChild(q);
   const sg=document.createElement('div');sg.style.cssText='margin-top:14px;padding-top:12px;border-top:1px solid var(--line);text-align:center';sg.innerHTML='<div class="note u-mb6">Other ways to sign in</div>';
@@ -2436,29 +2439,30 @@ const canLetNew=()=>ENGINE.role!=='guest'&&!guard('ask');   // the same rule as 
 const plural=(n,w,many)=>n+' '+(n===1?w:many||w+'s');
 function fileSays(t){U.filemsg=t;const e=document.getElementById('filemsg');if(e)e.textContent=t;}
 function fileState(){const r=ENGINE.report().share;return r&&r.byHand&&r.pending?plural(r.pending,'change')+' not in a saved file yet.':'';}
-function vByFile(){return '<div class="gt">MOVE BY FILE</div><div class="card"><div class="note u-mb10">Everything in this Foldbase as one sealed file, to carry by USB stick, AirDrop or email. Nothing in it can be read without this Foldbase\u2019s key, or the password you give it.'+sbadge('file')+'</div><div class="fh">'+(window.EODB_SHELL?'':'<button class="b p" onclick="saveFileSheet()">'+ic('download-simple')+' Save a sealed file</button>')+'<label class="b" style="cursor:pointer">'+ic('upload-simple')+' Open a sealed file<input id="openfile" type="file" hidden onchange="openSealedFile(this.files[0]);this.value=\'\'"></label></div>'+'<div class="fh u-mt8"><button class="b" id="savephr" onclick="savePhr()">'+ic('download-simple')+' Save my data (.phr)</button><button class="b" id="saveapp" onclick="saveApp()">'+ic('download-simple')+' Get the app as one file</button></div><div class="note u-mt6">The one file opens with no server and no network. It holds no data: open your .phr in it.</div>'+(window.EODB_SHELL?'<div class="note u-mt8">Saving a file out of the Android app does not work yet.</div>':'')+'<div class="note u-mt8" id="filestate">'+esc(fileState())+'</div><div class="note" id="filemsg" role="status">'+esc(U.filemsg||'')+'</div></div>';}
+function vByFile(){return '<div class="gt">MOVE BY FILE</div><div class="card"><div class="note u-mb10">Everything in this Foldbase as one sealed file, to carry by USB stick, AirDrop or email. Nothing in it can be read without this Foldbase\u2019s key, or the password you give it.'+sbadge('file')+'</div><div class="fh">'+(window.EODB_SHELL?'':'<button class="b p" onclick="saveFileSheet()">'+ic('download-simple')+' Save a sealed file</button>')+'<label class="b" style="cursor:pointer">'+ic('upload-simple')+' Open a sealed file<input id="openfile" type="file" hidden onchange="openSealedFile(this.files[0]);this.value=\'\'"></label></div>' +(window.EODB_SHELL?'':'<div class="fh u-mt8"><button class="b" id="savephr" onclick="savePhr()">'+ic('download-simple')+' Save my data (.phr)</button><button class="b" id="saveapp" onclick="saveApp()">'+ic('download-simple')+' Get the app as one file</button></div><div class="note u-mt6">The one file opens with no server and no network. It holds no data: open your .phr in it.</div>')+(window.EODB_SHELL?'<div class="note u-mt8">'+NO_FILES+'</div>':'')+'<div class="note u-mt8" id="filestate">'+esc(fileState())+'</div><div class="note" id="filemsg" role="status">'+esc(U.filemsg||'')+'</div></div>';}
 /* WILL THIS STAY (keeping.mjs): the browser is asked, what it can still do is said, and a backup is one tap away */
 let KEPT_BY_BROWSER=null;
 async function keepingCheck(pressed){if(UNSAVED||window.EODB_CANT_SAVE)return;KEPT_BY_BROWSER=await EODB_KEEPING.askToKeep({pressed});keepingBar();if(pressed)render();}
 function keepingSaid(){return EODB_KEEPING.says({persisted:KEPT_BY_BROWSER,temporary:!!window.EODB_TEMPORARY,cantSave:!!window.EODB_CANT_SAVE,file:location.protocol==='file:'});}
-function keepingCard(){const k=keepingSaid();return '<div class="gt">WILL THIS STAY?</div><div class="card" id="keeping" data-level="'+k.level+'"><div class="note u-mb8">'+esc(k.text)+'</div><div class="fh"><button class="b p" id="backupnow" onclick="backupNow()">'+ic('download-simple')+' Back up now</button>'+(KEPT_BY_BROWSER===false?'<button class="b" onclick="keepingCheck(true)">Ask the browser to keep it</button>':'')+'</div></div>';}
+function keepingCard(){const k=keepingSaid();return '<div class="gt">WILL THIS STAY?</div><div class="card" id="keeping" data-level="'+k.level+'"><div class="note u-mb8">'+esc(k.text)+'</div><div class="fh">'+(window.EODB_SHELL?'<div class="note">'+NO_FILES+'</div>':'<button class="b p" id="backupnow" onclick="backupNow()">'+ic('download-simple')+' Back up now</button>')+(KEPT_BY_BROWSER===false?'<button class="b" onclick="keepingCheck(true)">Ask the browser to keep it</button>':'')+'</div></div>';}
 /* said without being looked for only where the browser deletes on its own clock (Safari, not installed), and put away for a week when closed */
 function keepingBar(){const had=document.getElementById('keepbar');const w=EODB_KEEPING.kind(),off=Number(localStorage.getItem('eodb-keepbar')||0);
  if(!(w.safari&&!w.installed&&location.protocol!=='file:'&&!UNSAVED&&!window.EODB_TEMPORARY&&!window.EODB_CANT_SAVE&&Date.now()-off>6048e5&&D&&D.docs.length+D.files.length)){had&&had.remove();return;}
  if(had)return;const b=document.createElement('div');b.id='keepbar';b.setAttribute('role','status');b.style.cssText='position:fixed;left:8px;right:8px;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:50;display:flex;gap:8px;align-items:center;background:var(--s2);color:var(--ink);border-radius:10px;padding:8px 10px;font-size:12px;box-shadow:0 2px 12px #0004';
  b.innerHTML='<span style="flex:1">Safari may delete what is kept here after 7 days unused.</span><button class="b p" onclick="backupNow()">Back up</button><button class="b g" aria-label="Close" onclick="localStorage.setItem(\'eodb-keepbar\',Date.now());this.parentNode.remove()">'+ic('x')+'</button>';document.body.appendChild(b);}
 /** one press: the file is made and given to the person, with its key where one opens it */
-async function backupNow(){if(UNSAVED&&!await keepNow())return;const sheet=(t)=>handSheet('BACKUP',t+'<div class="u-mt10"><button class="b" onclick="closeM()">Done</button></div>');
+const NO_FILES='The Android app cannot save a file yet. Link another device to keep a copy.';
+async function backupNow(){if(window.EODB_SHELL){alert(NO_FILES);return;}if(UNSAVED&&!await keepNow())return;const sheet=(t)=>handSheet('BACKUP',t+'<div class="u-mt10"><button class="b" onclick="closeM()">Done</button></div>');
  sheet('<div class="note">Sealing\u2026</div>');
  try{const M=await import('./portable/open.mjs');let r;
   try{r=await M.save(ENGINE);}
   catch(e){if(!e||e.code!=='NOT_FOUNDER')throw e;   // a device that was linked cannot let a new one in: its file opens on linked devices only, and it says so
    const f=await ENGINE.exportFile({}),name='foldbase-'+new Date().toISOString().slice(0,10)+'.foldbase',url=URL.createObjectURL(f.blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-   sheet('<div class="note" id="backupsaid">Saved '+esc(name)+'. It opens only on a device already linked to this Foldbase: this device was linked from another, so it cannot make a file that lets a new one in. For that, back up on the device that made this Foldbase.</div>');return;}
+   sheet('<div class="note" id="backupsaid">Saved '+esc(name)+'. It opens only on a device already linked to this Foldbase: this device was linked from another, so it cannot make a file that lets a new one in. For that, back up on the device that made this Foldbase, or on one opened with your recovery key.</div>');return;}
   const out=[...r.leftOut,...r.missing];
   sheet('<div class="note" id="backupsaid">Saved '+esc(r.name)+'.'+(out.length?' Not in it: '+esc(out.map(x=>x.name).join(', '))+'.':'')+' Its recovery key, keep it apart from the file. Without it the file cannot be opened, and it is not kept here once this page closes.</div>'+handBox('backupkey',r.key,true)+'<div class="u-mt6">'+handCopy('backupkey')+'</div>');
  }catch(e){sheet('<div class="note" id="backupsaid">No backup was made: '+esc(e&&e.message||String(e))+'</div>');}}
-async function savePhr(){if(UNSAVED&&!await keepNow())return;fileSays('Sealing\u2026');try{const r=await (await import('./portable/open.mjs')).save(ENGINE);refreshLog();D=fold();fileSays('Saved '+r.name+'.'+(r.fresh?' Its recovery key, shown once, keep it apart from the file: '+r.key:''));}catch(e){fileSays(e&&e.message||String(e));}}
+async function savePhr(){if(window.EODB_SHELL){fileSays(NO_FILES);return;}if(UNSAVED&&!await keepNow())return;fileSays('Sealing\u2026');try{const r=await (await import('./portable/open.mjs')).save(ENGINE);refreshLog();D=fold();fileSays('Saved '+r.name+'.'+(r.fresh?' Its recovery key, shown once, keep it apart from the file: '+r.key:''));}catch(e){fileSays(e&&e.message||String(e));}}
 async function saveApp(){fileSays('Putting the app together\u2026');try{const r=await (await import('./portable/open.mjs')).downloadApp();fileSays('Saved foldbase.html, version '+r.version.slice(0,12)+'.');}catch(e){fileSays(e&&e.message||String(e));}}
 function saveFileSheet(){
  if(UNSAVED){keepNow().then(ok=>{if(ok)saveFileSheet();});return;}
@@ -2613,7 +2617,8 @@ function warnCantSave(){if(!window.EODB_CANT_SAVE&&!(window.EODB_TEMPORARY&&!UNS
 /* Closing or reloading would erase all of it, so the browser is asked to check first. Not for a lock: erasing is what locking does here. */
 let LOCKING=false;
 function lockNow(){LOCKING=true;try{localStorage.setItem('eodb-locked:'+window.__SPACE,'1');}catch{}location.reload();}
-addEventListener('beforeunload',e=>{const onlyHere=window.EODB_TEMPORARY&&(r=>!r.share||r.share.pending)(ENGINE.report());if((window.EODB_CANT_SAVE||onlyHere)&&!UNSAVED&&!LOCKING){e.preventDefault();e.returnValue='';}});
+const cantStore=()=>{if(!ENGINE)return false;const r=ENGINE.report();return r.unpersisted>0&&!!r.lastError;};   // a full disk: what is not saved goes with the page. A save still on its way is not asked about
+addEventListener('beforeunload',e=>{const onlyHere=window.EODB_TEMPORARY&&(r=>!r.share||r.share.pending)(ENGINE.report());if((window.EODB_CANT_SAVE||onlyHere||cantStore())&&!UNSAVED&&!LOCKING){e.preventDefault();e.returnValue='';}});
 /** what "Protect your space" says: where nothing can be saved, a password protects only the page that is open */
 function setScreenNote(){return window.EODB_CANT_SAVE?'This browser cannot save, so this Foldbase will not be here next time. A password only protects it while this page stays open.':'Choose a password. It encrypts everything on this device. If you lose it, nobody can get it back.';}
 /* ---- not signed in yet: nothing is kept. Anything that would have to be kept (a new item, a link, a route) asks first. ---- */
@@ -3085,7 +3090,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  if(r.share&&r.share.pin&&r.share.pin.state!=='verified')h+='<div class="note u-mb8" id="pinnote"><b>Waiting to confirm this Foldbase.</b> This device has not yet been shown the history its link was made from ('+esc(r.share.pin.state)+'), so it will not change anything or share it on until it has. Leave it open to finish syncing. If it stays like this, the link or a place it reads from may not be genuine.</div>';
  if(r.share&&r.share.alone)h+='<div class="note u-mb8"><b>Nothing from the first device has arrived here.</b> Open the app there. If it has removed a device since this one last synced, link this one again.</div>';
  if(ENGINE.mirror)h+='<div class="note">This device can view everything here and change nothing.</div>';
- else if(role==='guest')h+='<div class="note">Someone shared this with you. To open it on another device, ask them for a new link.</div>';
+ else if(role==='guest')h+='<div class="note" id="notmaker">'+(ENGINE.ownWay?'To open this on another device, sign in there with your recovery key or passkey, or make a new recovery key here.':'To open this on another device, use a recovery key or passkey, or a new link from the device that made this Foldbase.')+' Only the device that made it can remove devices or change its key.</div>';
  else if(U.qr)h+='<div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap"><img id="qrimg" alt="Sign-in code" style="width:min(360px,100%);aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:#fff;image-rendering:pixelated"><div class="u-minw260 u-grow"><div class="note"><b>'+(U.codeKind==='mirror'?'View-only code for ':'Sign-in code for ')+esc(U.codeFor||'this device')+'.'+'</b> <b>Whoever opens it '+(U.codeKind==='mirror'?'can see':'can see and change')+' everything in this Foldbase.</b> '+(window.EODB_SHELL?'Point the other phone\'s camera at it, or copy the link and paste it there. Use it within ten minutes, and show it to nobody else.':'Point your other device\'s camera at it, or open this link there. Use it within ten minutes, and show it to nobody else.')+'</div><input readonly class="u-mt8 u-wide" value="'+esc(U.codeLink)+'" onclick="this.select()"><div class="fh u-mt8"><button class="b p" onclick="navigator.clipboard.writeText(U.codeLink)">Copy link</button><button class="b" onclick="showSignIn(U.codeKind===\'mirror\')">New code</button><button class="b" onclick="stopSharing()">Stop sharing</button></div></div></div>';
  else h+='<div class="note" style="margin:0 0 10px">Open this Foldbase on another device: beside you, with a link, or by file.</div><button class="b p" onclick="addDeviceSheet()">'+ic('link')+' Add a device</button>';
  // the one way in is "Add a device"; the rest are folded away
@@ -3465,8 +3470,10 @@ function vAccess(){const KL=window.EODB_KEYLOGIN;if(!KL)return '';
   +(KL.supported()?'<div class="mrow">'+ic('fingerprint')+'<span><b>Passkey</b><div class="note">Your fingerprint, face or screen lock, instead of typing anything.</div></span><button class="b" onclick="addAccountPasskey()">Set up</button></div>':'<div class="note u-mt6">'+esc(feat().passkey.why+' '+feat().passkey.instead)+'</div>')
   +'<div class="mrow">'+ic('key')+'<span><b>Recovery key</b><div class="note">The way back in if you lose your passkey.</div></span><button class="b" onclick="setSec(\'recovery\')">Open</button></div></div>';}
 function vRecoveryKey(){if(!window.EODB_KEYLOGIN)return '';
+ if(ENGINE.role==='guest'&&!ENGINE.ownWay)return '<div class="card"><div class="note">Make a recovery key on the device that made this Foldbase, or on one opened with a recovery key.</div></div>';
+ if(!keepRelay())return '<div class="card"><div class="note">'+esc(NO_KEEP)+'</div></div>';
  return '<div class="card"><div class="mrow">'+ic('key')+'<span><b>Your recovery key</b><div class="note">Download it and keep it somewhere private: anyone who has it can open your Foldbase. It is not kept anywhere else.</div></span><button class="b p" onclick="downloadRecoveryKey()">'+ic('download-simple')+' Download</button></div></div>';}
-async function downloadRecoveryKey(){try{await newRecoveryKeyFile((D&&D.name)||'');alert('Your recovery key was downloaded as \u201cFoldbase recovery key.txt\u201d. Put it somewhere private. It is not kept anywhere else, so if you lose it you cannot get it again (you can make a new one).');}catch(e){alert('The recovery key was not made: '+(e&&e.message||e));}}
+async function downloadRecoveryKey(){try{await newRecoveryKeyFile((D&&D.name)||'');if(!window.EODB_SHELL)alert('Your recovery key was downloaded as \u201cFoldbase recovery key.txt\u201d. Put it somewhere private. It is not kept anywhere else, so if you lose it you cannot get it again (you can make a new one).');}catch(e){alert('The recovery key was not made: '+(e&&e.message||e));}}
 async function addAccountPasskey(){try{const secret=await EODB_KEYLOGIN.passkeyCreate();await keepUnder([secret]);alert('Passkey added. On a new device, choose Continue with a passkey.');}
  catch(e){alert(e&&e.name==='NotAllowedError'?'No passkey was made. This device may have no app that keeps passkeys. A password works everywhere.':e&&e.code==='NO_PRF'?e.message:'The passkey was not set up: '+(e&&e.message||e));}}
 /* how this device's keys are kept at rest, said plainly. Only a passkey's secret is held by the device's secure hardware; a browser cannot put any other key there. */
@@ -3476,14 +3483,14 @@ function keysAtRest(){const pk=window.EODB_PASSKEY,space=openingSpace();if(!pk||
  return (canLock()?'This device may keep a copy of your password, and someone who copies the browser\u2019s files can use it.':'This Foldbase\u2019s keys are locked only by a key kept in the browser\u2019s own files, so a copy of those files opens them.')+(hw?' Add a passkey to lock them with this device\u2019s secure hardware.':' This browser cannot lock them with secure hardware.'+(canLock()?' Turn on \u201cAsk for my password every time\u201d.':' Add a password.'));}
 /* no lock sheet opens by itself: the Home card and Settings offer a password or a passkey. Signing in with a passkey must not lead straight into making a second one. */
 /* ---- the key changes by itself (keys/sig-pattern/auto-rotate.mjs): what holds it, and writing saved ways back in again afterwards ---- */
-async function turnCheck(){if(!window.ENGINE||ENGINE.role!=='founder'||!ENGINE.rotationState)return;
- try{let s=await ENGINE.rotationState();
+async function turnCheck(){if(!window.ENGINE||ENGINE.role==='solo'||!ENGINE.rotationState)return;
+ try{if(ENGINE.lookAtKept&&keepRelay())await ENGINE.lookAtKept(keptThere);
+  let s=await ENGINE.rotationState();
   if(s&&s.refresh.length){const link=await ENGINE.ownLink({routes:DEFAULT_ROUTES,refreshable:true});
-   for(const k of s.refresh.filter(k=>k.google))await googleRefresh(k,link);
-   for(const k of s.refresh.filter(k=>k.seed))await EODB_KEYLOGIN.saveSpace(EODB_HTTP(relayOfPage(),{spaceKey:k.seed}),{link,label:k.label,role:k.role},k.lock);
+   const left=[];for(const k of s.refresh.filter(k=>!k.place))try{if(k.google)await googleRefresh(k,link);else await EODB_KEYLOGIN.saveSpace(keptBox(k),{link,label:k.label,role:k.role},k.lock);}catch(e){left.push(k);console.warn('saved way back in:',e&&e.message||e);}
    for(const {old,...k} of s.refresh.filter(k=>k.place)){let done=false;try{done=!!await EODB_RECOVERY.saveEntryInEvery(routePlaces(k.place),{link,label:k.label,role:k.role},k.lock);}catch(e){console.warn('a saved copy:',e&&e.message||e);}   // signed out there: tried again, and the person is told
     if(!done||old)await ENGINE.rememberKept({...k,old:!done&&(old||true)});}
-   await ENGINE.keptRefreshed();s=await ENGINE.rotationState();}
+   await ENGINE.keptRefreshed(left);s=await ENGINE.rotationState();}
   if(U.keyAt&&s&&s.keyAt!==U.keyAt){U.shareLink=null;U.codeLink=null;}U.keyAt=s&&s.keyAt;   // a link on screen from before a change no longer lets anyone in
   U.turn=s;}catch(e){console.warn('saved ways back in:',e&&e.message||e);}}
 setInterval(turnCheck,60000);
@@ -4080,22 +4087,34 @@ async function tidyUp(i){const r=ENGINE.routeList()[i];if(!r)return;
 /* open one of the spaces kept in an account: its passphrase, then which one */
 /* ---- sign in with a key (keylogin.mjs): no account anywhere. The person's list of spaces is kept on the relay, in a box only their passkey or recovery key can find, locked so that only it opens. ---- */
 const relayOfPage=()=>{const r=(DEFAULT_ROUTES||[]).find(u=>u.startsWith('relay:'));return r?r.slice(6):location.origin;};
-const klBox=async secret=>{const a=await EODB_KEYLOGIN.accountOf(secret);return {car:EODB_HTTP(relayOfPage(),{spaceKey:a.seedHex}),lock:a.lock};};
-function downloadText(name,text){const url=URL.createObjectURL(new Blob([text],{type:'text/plain'})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);}
+/* where a box that opens a Foldbase elsewhere can be kept: this page's relay, else an online one the person added. A copy on this computer has neither at first, and its own memory is no place for it. A page served from elsewhere falls back to its own address, as opening does: if that keeps nothing, the write fails and no key is made */
+const keepRelay=()=>{const own=(DEFAULT_ROUTES||[]).find(u=>u.startsWith('relay:')),added=own?null:ENGINE&&ENGINE.routeList?ENGINE.routeList().map(r=>r.uri).find(u=>u.startsWith('relay:https://')):null;return (own||added||'').slice(6)||(window.EODB_SHELL||onThisComputer()||location.protocol==='file:'?null:relayOfPage());};
+const NO_KEEP='Add a backup place first: a relay, in Settings, Devices.';
+const keptBox=k=>{const at=keepRelay();if(!at)throw new Error(NO_KEEP);return EODB_HTTP(at,{spaceKey:k.seed});};
+/** is this Foldbase still in that box? Throws where it cannot be told */
+const keptThere=async k=>{const r=await EODB_KEYLOGIN.openSpaces(keptBox(k),k.lock);if(r.entries.some(e=>spaceIdOf(e.link)===ENGINE.rootPub))return true;if(r.failed)throw new Error('it could not be read');return false;};
+const klBox=async secret=>{const a=await EODB_KEYLOGIN.accountOf(secret);return {seed:a.seedHex,car:EODB_HTTP(keepRelay()||relayOfPage(),{spaceKey:a.seedHex}),lock:a.lock};};
+/* the Android app cannot save a file: the text is shown, to be copied */
+function downloadText(name,text){if(window.EODB_SHELL){handSheet(esc(name),handBox('madetext',text,true)+'<div class="u-mt6">'+handCopy('madetext')+'</div><div class="note u-mt6">Copy it somewhere private. It is not shown again.</div>');return;}
+ const url=URL.createObjectURL(new Blob([text],{type:'text/plain'})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);}
 /* open a space from what a secret keeps: 'opened', 'none' if it keeps nothing, 'locked' if what it keeps could not be read, 'cancelled' if none was chosen. Only 'none' is a first time */
 const KL_LOCKED='Your Foldbases are there, but they could not be read. Try again.';
 /* two copies are the same space when their links hold the same space key; a copy kept again is newer than the first */
 const spaceIdOf=link=>{try{return window.__EODB_BOOT.rootOf(link);}catch{return link;}};
-async function klOpen(secret){const {car,lock}=await klBox(secret),kept=await EODB_KEYLOGIN.openSpaces(car,lock),all=kept.entries,entries=all.filter((e,i)=>all.findIndex(o=>spaceIdOf(o.link)===spaceIdOf(e.link))===i);if(!entries.length)return kept.locked?'locked':'none';
+/* `beside`: on the screen of a Foldbase that will not unlock, its copy is added next to it. As a link it would lead straight back to the locked one, which is already on this device */
+async function klOpen(secret,beside){const {car,lock}=await klBox(secret),got=await EODB_KEYLOGIN.openSpaces(car,lock),all=got.entries,entries=all.filter((e,i)=>all.findIndex(o=>spaceIdOf(o.link)===spaceIdOf(e.link))===i);
+ if(!entries.length){return got.locked?'locked':'none';}
  const pick=entries.length===1?entries[0]:entries[+(await askPick('Which Foldbase do you want to open?',entries.map((e,i)=>[String(i),(e.label||'A Foldbase')+(e.role?' ('+e.role+')':'')]),'database')||-1)];
- if(!pick)return 'cancelled';if(!usePasted(pick.link))alert('That Foldbase opened, but its link could not be used here.');return 'opened';}
+ if(!pick)return 'cancelled';if(beside)await openKeptSpace(pick.link);else if(!usePasted(pick.link))alert('That Foldbase opened, but its link could not be used here.');return 'opened';}
 /* keep this space under each secret given (the entry is locked under each; the relay sees none of it) */
-async function keepUnder(secrets,label){const link=await ENGINE.ownLink({routes:DEFAULT_ROUTES,refreshable:true}),entry={link,label:(label||'').trim()||(D&&D.name)||'My space',role:ENGINE.role==='guest'?'Member':'Administrator'};
- for(const s of secrets){const {car,lock}=await klBox(s),a=await EODB_KEYLOGIN.accountOf(s);await ENGINE.rememberKept({seed:a.seedHex,lock,label:entry.label,role:entry.role});await EODB_KEYLOGIN.saveSpace(car,entry,lock);}}
+async function keepUnder(secrets,label,{retry=false}={}){if(!keepRelay())throw new Error(NO_KEEP);const link=await ENGINE.ownLink({routes:DEFAULT_ROUTES,refreshable:true}),entry={link,label:(label||'').trim()||(D&&D.name)||'My space',role:ENGINE.role==='guest'?'Member':'Administrator'};
+ // `retry`: the person already holds the secret (a passkey), so a box that could not be written is written later (turnCheck). A recovery key is handed over only once it opens something
+ for(const s of secrets){const {car,lock,seed}=await klBox(s),kept={seed,lock,label:entry.label,role:entry.role};if(retry)await ENGINE.rememberKept({...kept,due:true});await EODB_KEYLOGIN.saveSpace(car,entry,lock);await ENGINE.rememberKept(kept);}}
 /* a recovery key: made, this space kept under it, and the file downloaded. The key is nowhere else. */
-async function newRecoveryKeyFile(label){const key=EODB_RECOVERY.newRecoveryKey();await keepUnder([await EODB_KEYLOGIN.secretFromKey(key)],label);downloadText('Foldbase recovery key.txt',EODB_RECOVERY.recoveryKeyFile(key,{label:label||(D&&D.name)||''}));return key;}
+async function newRecoveryKeyFile(label){const key=EODB_RECOVERY.newRecoveryKey();await keepUnder([await EODB_KEYLOGIN.secretFromKey(key)],label);downloadText('Foldbase recovery key.txt',EODB_RECOVERY.recoveryKeyFile(key,{label:label||(D&&D.name)||'',at:linkBase()||keepRelay()}));return key;}
 /* a space just made by signing in: kept under the passkey (and, for a passkey, a recovery key too, so that losing the passkey is not the end) */
-async function attachKeyLogin(k){await keepUnder([k.secret],window.NEW_NAME);
+async function attachKeyLogin(k){if(k.secret)await keepUnder([k.secret],window.NEW_NAME,{retry:true});
+ if(!k.secret){await newRecoveryKeyFile(window.NEW_NAME);if(!window.EODB_SHELL)alert('Your recovery key was downloaded as \u201cFoldbase recovery key.txt\u201d. It is the only way into your account. Put it somewhere private: it cannot be shown again or recovered.');}
  if(k.passkey){await newRecoveryKeyFile(window.NEW_NAME);alert('Your passkey is set up, and a recovery key was downloaded as \u201cFoldbase recovery key.txt\u201d. Keep that file somewhere private: it opens your account if you lose the passkey, and it cannot be shown again.');}}
 /* a small box for a recovery key: typed, pasted, or read from the file */
 function askKey(){return new Promise(resolve=>{const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:2500;background:rgba(0,0,0,.5);display:flex;padding:18px;overflow:auto';
@@ -4128,10 +4147,10 @@ async function signInAccount(kind){
 /* open a space found in an account: joined while the sign-in is still held, then switched to */
 async function openKeptSpace(link,google){
  const B=await waitBoot();
- if(!UNSAVED&&B.rootOf(link)===ENGINE.rootPub){alert('That Foldbase is already open.');return true;}
+ if(ENGINE&&!UNSAVED&&B.rootOf(link)===ENGINE.rootPub){alert('That Foldbase is already open.');return true;}
  const base=B.spaceOf(link)||'Shared';let n=base,i=1;while(listSpaces().includes(n)||(await B.keymodeFor(n))!=null)n=base+(i++===1?' (shared)':' (shared '+i+')');
  const prev=currentSpace(),hadPrev=(await B.keymodeFor(prev))!=null;
- await B.addFromAccount(n,link,google);rememberSpace(n,hadPrev?prev:null);
+ await B.addFromAccount(n,link,google);rememberSpace(n,hadPrev?prev:null);if(window.EODB_AT)EODB_AT.show(n);   // the address still names the one that was open
  if(FRAMED)switchSpace(n);else location.reload();return true;}
 const spaceChoice=(entries)=>entries.map((e,i)=>[String(i),(e.label||'A space')+(e.role?' ('+e.role+')':'')]);
 /* what an account keeps: nothing found is said and nothing asked; otherwise its password is what opens it, and more than one is chosen from */
@@ -4380,7 +4399,7 @@ function safetyCard(){if(!window.EODB_NUDGE||!window.ENGINE)return '';const r=EN
  const google=!!(window.EODB_GOOGLE&&window.EODB_PIPE_WIDE&&ENGINE.role!=='guest'&&ENGINE.google&&!ENGINE.google());   // one thing at a time, the one that matters most first
  const row=(icon,text,btn,act)=>'<div class="mrow">'+ic(icon)+'<span>'+text+'</span><button class="b" onclick="'+act+'">'+btn+'</button></div>';
  return '<div class="card u-mt12" id="safetynote"><div class="fh"><b>Keep this Foldbase safe</b></div>'+
-  (n.copy?row('warning','A copy you saved no longer opens this Foldbase. Save it again.','Save again','keepWithAccount()')
+  (n.copy&&ENGINE.role==='guest'&&!ENGINE.ownWay?'<div class="mrow">'+ic('warning')+'<span>The recovery key you saved here no longer opens this Foldbase. Make a new one on the device that made it.</span></div>':n.copy?row('warning','A copy you saved no longer opens this Foldbase. Save it again.','Save again',ENGINE.role==='guest'?'backupNow()':'keepWithAccount()')
   :n.backup||n.key?'<p class="note">If you lose this device, this is gone.</p><div class="fh">'+(google?'<button class="b p" onclick="googleSet()">'+ic('envelope')+' Back up to Google</button>':'')+(n.key?'<button class="b'+(google?'':' p')+'" onclick="downloadRecoveryKey()">'+ic('key')+' Save a recovery key</button>':'<button class="b'+(google?'':' p')+'" onclick="U.sel=\'profile\';U.setsec=\'backup\';render()">'+(google?'Another way':ic('upload-simple')+' Add a backup')+'</button>')+'</div>'
   :row('key','Anyone using this device can open this.','Add a password','addPasswordSheet()'))+
   '<div class="u-mt6"><button class="b g" onclick="safetyLater()">Not now</button></div></div>';}

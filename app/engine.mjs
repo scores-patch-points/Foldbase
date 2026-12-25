@@ -1537,7 +1537,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const next = await openWrap(w, rekeyAad(h.name, e.body.from));
     // only what this device actually read or wrote under the old key is known to be old: the list may already hold segments under the new one
     const old = new Set([...(share.skip || []), ...syncState.known, ...[...segmentIds.keys()].filter((n) => !fleeting.has(n))]);
-    share = { ...share, key: next, oldKeys: [...(share.oldKeys || []), share.key].slice(-KEY_RING), skip: [...old] }; await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
+    share = { ...share, key: next, oldKeys: [...(share.oldKeys || []), share.key].slice(-KEY_RING), skip: [...old], refreshDue: true, ...(share.copyMade ? { copyOld: true } : {}) }; await saveShare(); resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(old); syncState.policy = null;
     return true;
   }
   async function rememberSegments() {
@@ -2125,6 +2125,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** `refreshable`: the caller remembers where it saves this link (rememberKept) and writes it again after a change of key. Any other use holds the automatic change (auto-rotate.mjs). */
     async ownLink({ routes: rs = [], refreshable = false } = {}) {
       pinHold();
+      if (guest) {   // a device that came in by the person's own way in passes on that same way in: no new grant, no new key (two devices that could each make one would part the Foldbase in two)
+        if (!ownWay()) throw new core.PharosError('NOT_FOUNDER', 'only the device that made this Foldbase can make another way in');
+        if (!refreshable) { share.copyMade = true; delete share.copyOld; await saveShare(); }   // a copy it cannot write again: a change of key makes it old (followRekey)
+        return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.invite, pin: share.pin, keys: share.oldKeys || [], eras: era.forLink() });
+      }
       await setUp(rs);
       if (!share.own) { const inv = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*' }); share.own = { invite: inv.link, entry: inv.entryId, loose: !refreshable }; await saveShare(); signNow(); await syncOnce(); }
       else if (!refreshable && share.own.loose === false) { share.own.loose = true; await saveShare(); }
@@ -2152,8 +2157,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (share && share.removed) throw new core.PharosError('REMOVED', 'this device was removed from the space');
       if (password && String(password).length < 8) throw new core.PharosError('WEAK_PASSWORD', 'use at least 8 characters');
       if (!share && !password && !carry) throw new core.PharosError('NEEDS_PASSWORD', 'give the file a password: this space is only on this device, so nothing else could open it');
-      if (password && guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can let a new device in');
-      if (password) await makeShare(share && share.routes.length ? [] : [BY_HAND]);
+      if (password && guest && !(own && ownWay())) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can let a new device in');
+      if (password && !guest) await makeShare(share && share.routes.length ? [] : [BY_HAND]);
       // `own`: the file is the person's own way back in (a .phr), so it carries the link for their own devices, which may write, and not the link for other people
       const mine = password && own ? await this.ownLink({ routes: ways }) : null;
       const lockedInvite = password && !mine ? await openInvite() : null;
@@ -3075,21 +3080,35 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** for the screen: what maybeRotate would say, and the saved ways back in that still have to be written again (rememberKept) */
     async rotationState() {
-      if (guest || !share) return null;
-      const saved = await savedBoxes(), refresh = share.refreshDue ? saved.map(({ old, ...k }) => k) : saved.filter((k) => k.old);
-      return { keyAt: share.keyAt || null, ...judged(), refresh, waysBack: saved.length + (share.own && share.own.loose ? 1 : 0), copyOld: !!share.copyOld || saved.some((k) => k.old === true) };
+      if (!share) return null;
+      const all = await savedBoxes(), refresh = share.refreshDue ? all.map(({ old, ...k }) => k) : all.filter((k) => k.due || k.old);
+      if (guest) return all.length || share.copyOld ? { refresh: ownWay() ? refresh : [], waysBack: null, copyOld: !!share.copyOld || !ownWay() } : null;   // what it saved itself, it keeps up; the rest is the maker's
+      return { keyAt: share.keyAt || null, ...judged(), refresh, waysBack: all.filter((k) => !k.due).length + (share.own && share.own.loose ? 1 : 0), copyOld: !!share.copyOld || all.some((k) => k.old === true) };
     },
+    /** did this device come in by the person's own way in (a recovery key, a passkey, a saved copy), and does that way still let a device in? */
+    get ownWay() { return ownWay(); },
     /** a way back in this device can write again after a change of key: the account box it was saved in (keylogin.mjs accountOf), kept in this device's sealed store */
     /* `google`: the name of the way in kept in the person's Google account (google-login.mjs); there is one. `place`: a route of this Foldbase that keeps a copy under a password (`lock` is recovery.mjs lockOf, not the password); one for each.
-       `old`: writing it again did not work yet, so it is tried again and the person is told ('told': they have saved another copy since, so it is only tried again) */
-    async rememberKept({ seed, lock, label = '', role = '', google = '', place = '', old = false, again = false }) {
+       `old`: writing it again did not work yet, so it is tried again and the person is told ('told': they have saved another copy since, so it is only tried again). `due`: a key's box that is not written yet, so rotationState names it until it is */
+    async rememberKept({ seed, lock, label = '', role = '', google = '', place = '', old = false, due = false, again = false }) {
       if (again) await copySaved();   // the person saved it themself
       const all = (await savedBoxes()).filter((k) => (google ? !k.google : place ? k.place !== place : k.google || k.place || k.lock !== lock));
-      await store.putSecret('kept-accounts', te.encode(JSON.stringify([...all, { seed, lock, label, role, ...(google ? { google } : {}), ...(place ? { place } : {}), ...(old ? { old } : {}) }])));
+      await store.putSecret('kept-accounts', te.encode(JSON.stringify([...all, { seed, lock, label, role, ...(google ? { google } : place ? { place } : { looked: Date.now() }), ...(old ? { old } : {}), ...(due ? { due } : {}) }])));
     },
     /** the way in this device saved with Google: { google: its name, lock, label }, or null */
     async keptGoogle() { return (await savedBoxes()).find((k) => k.google) || null; },
-    async keptRefreshed() { if (share && share.refreshDue) { share.refreshDue = false; await saveShare(); } },
+    async keptRefreshed(left = []) {   // `left`: the ones that could not be written, which stay due by themselves
+      const all = await savedBoxes(), not = (k) => left.some((x) => (x.google || '') === (k.google || '') && (x.place || '') === (k.place || '') && x.lock === k.lock);
+      if (left.length || all.some((k) => k.due)) await store.putSecret('kept-accounts', te.encode(JSON.stringify(all.map(({ due, ...k }) => (not(k) ? { ...k, due: true } : k)))));
+      if (share && share.refreshDue) { share.refreshDue = false; await saveShare(); }
+    },
+    /** A relay may let go of a box nobody touches, and nobody touches a way back in until the day it is needed. So each is read about weekly, which keeps it, and one that is gone is due to be written again.
+     *  `there(box)`: is this Foldbase in it? It throws if it cannot tell, and then nothing is concluded. */
+    async lookAtKept(there, everyMs = 7 * 86400e3) {   // typed gap: a week, hand-set, well inside the 90 days a relay of ours waits
+      const now = Date.now(), seen = new Map();
+      for (const k of await savedBoxes()) if (!k.google && !k.place && !k.due && now - (k.looked || 0) >= everyMs) { try { seen.set(k.lock, await there(k)); } catch (e) { /* asked again next time */ } }
+      if (seen.size) await store.putSecret('kept-accounts', te.encode(JSON.stringify((await savedBoxes()).map((k) => (k.google || k.place || !seen.has(k.lock) ? k : { ...k, looked: now, ...(seen.get(k.lock) ? {} : { due: true }) })))));
+    },
     /** how many epochs this device still carries. Metadata, not keys: the count, and the current key id. */
     keyRing() { return { depth: share ? 1 + (share.oldKeys || []).length : 1, current: share ? keyId(share.key) : null, rotated: !!(share && share.rotated) }; },
     /** forget every old epoch key. After this, old names are noise to this device: pieces sealed under them cannot
@@ -3517,6 +3536,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   /** who holds a change of key back: may read, and has published no key to be given the new one to */
   function waitingDevices() { return eraReaders().filter((d) => !d.ready).map((d) => { const x = space.devices().find((y) => y.pub === d.pub) || {}; return { pub: d.pub, name: x.device || x.name || '' }; }); }
   function judged() { return Turn.judge({ keyAt: share.keyAt || Date.now(), linkAt: share.linkAt, own: share.own, waiting: waitingDevices(), stranded: !placesNow().length && eraReaders().length > 0, now: Date.now(), ...rotation }); }
+  /** the person's own way in is the one link that pins its invitation and gives it no end; it stops letting anyone in once the maker takes that invitation back */
+  function ownWay() { if (!guest || mirror || share.removed || !share.pin) return false; const inv = A.parseInvite(share.invite); return !inv.until && capsNow.some((c) => c.subject === inv.pub && c.grantedBy === share.root && !c.until); }
   async function savedBoxes() { try { const v = await store.getSecret('kept-accounts'); return v ? JSON.parse(td.decode(v)) : []; } catch (e) { return []; } }
   /** the person saved a copy again: they need not be told of an older one. It is still written again when its place answers */
   async function copySaved() {
