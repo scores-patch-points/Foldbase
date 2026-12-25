@@ -1193,7 +1193,7 @@ function setShown(k,on){const p=menuPrefs();p[k]=on;localStorage.setItem('eodb-m
 function goSection(k){if(k==='logins'){k='profile';U.setsec='conn';}U.view=null;U.open=null;NAVOPEN=false;U.sel=k==='tables'?'ws':k;render();window.scrollTo(0,0);}
 /* the profile button always opens Settings. With nothing saved yet, signing in is the first thing there (signInCard) */
 function openProfile(){openSettings();}
-const signInCard=()=>UNSAVED?'<div class="card u-mb12"><div class="mrow">'+ic('key')+'<span><b>Nothing is saved yet</b></span><button class="b p" onclick="keepNow(true)">Sign in</button></div></div>':'';
+const signInCard=()=>UNSAVED?'<div class="card u-mb12"><div class="mrow">'+ic('key')+'<span><b>Already use Foldbase?</b></span><button class="b p" id="openmine" onclick="keepNow(\'mine\')">Open mine</button></div></div>':'';   // a new person needs no sign-in: what they make is kept here from the first thing they make
 function newSheet(){NAVOPEN=false;render();const items=[['note','note-pencil','Note','notes'],['list','list-checks','List','notes'],['scribble','sparkle','Snap','notes'],['file','upload-simple','Upload file','files'],['doc','file-text','Document','docs'],['sheet','grid-nine','Spreadsheet','sheets'],['table','table','Table','tables'],['database','database','Database','tables'],['chat','chat-circle-text','Chat','chat'],['voice','microphone','Voice note','notes'],['audio','file-audio','Audio file','notes'],['event','calendar-blank','Event','calendar'],['contact','users-three','Contact','contacts']].filter(x=>shows(x[3])).concat(ENGINE.mirror?[]:[['folder','folder-plus','Folder'],['project','folder-open','Project']]);
  openCenter('<div class="fh u-mb10"><h2>New</h2><button class="b g u-push" aria-label="Close" onclick="closeM()">'+ic('x')+'</button></div><div class="newgrid">'+items.map(x=>'<button class="b" onclick="closeM();newItem(\''+x[0]+'\')">'+ic(x[1])+' '+x[2]+'</button>').join('')+(ENGINE.mirror?'':'<button class="b" onclick="closeM();openPortals()">'+ic('user')+' Portal</button>')+'<button class="b" onclick="closeM();widgetSheet()">'+ic('square')+' Widget</button></div>');}
 function topH(){const t=document.querySelector('.topwrap');document.documentElement.style.setProperty('--topH',(t?t.offsetHeight:0)+'px');}
@@ -1316,7 +1316,7 @@ function spaceHead(){let init='';try{const p=ENGINE.profile();init=String(p.user
   +'<button class="topbtn sidehidebtn" aria-label="Hide the sidebar" title="Hide the sidebar (Ctrl+\\)" onclick="toggleSide()">«</button>'
   +(U.sel==='home'?homeLayoutBtn('topbtn'):'')
   +'<button class="topbtn" aria-label="Search" onclick="openJump()">'+ic('magnifying-glass')+'</button>'
-  +'<button class="avatar" onclick="openProfile()" title="Settings" aria-label="Settings'+(UNSAVED?', nothing is saved yet':'')+'">'+(init?esc(init):ic('user'))+(UNSAVED?'<i class="tdot" aria-hidden="true"></i>':'')+'</button>'+(many?spaceMenu():'')+'</div>';}
+  +'<button class="avatar" onclick="openProfile()" title="Settings" aria-label="Settings">'+(init?esc(init):ic('user'))+'</button>'+(many?spaceMenu():'')+'</div>';}
 /* ---- the simple shell: five places, the kinds of thing as filters on Home, one status line under the person's name, and Shared. Everything else is a part of Settings. ---- */
 const mailOn=()=>{if(U.sel==='mail')return true;try{const P=PIM();return P.accts.size>0||P.mail.length>0||(typeof gmailOn==='function'&&!!gmailOn());}catch(e){return false;}};   // Mail is a place once there is mail to read; until then it is set up from Settings, Connected apps
 /** the places, as [key, icon, name, what a tap does]; the sidebar and the phone's bottom bar both draw this list */
@@ -1331,7 +1331,7 @@ function kindBar(){const s=U.sel==='ws'?'tables':U.sel;if(!HOME_KINDS.some(x=>x[
 const manySpaces=()=>!!FRAMED||listSpaces().length>1;
 /** one line on how things stand, from the engine's own report and its device-by-device map. "Up to date" is said only of devices known to have everything that is here. */
 function statusOf(r,sm,f){const say=(say,tone)=>({say,tone:tone||'warn'}),s=r.share,n=(k,one,many)=>k+' '+(k===1?one:many);
- if(f.unsaved)return say('Nothing is saved yet');
+ if(f.unsaved)return say('Nothing here yet','off');
  if(f.cantSave)return say('This browser cannot save');
  if(f.temporary)return say('Erased when the browser closes');
  if(r.lastError||(r.damaged||[]).length||(r.gaps||[]).length)return say('Not saved');
@@ -1356,7 +1356,7 @@ function statusNow(){try{const k=LOG.length+':'+Math.floor(Date.now()/30000),r=E
 function statusTick(){const s=statusNow();for(const e of document.querySelectorAll('.mestat')){if(e.textContent!==s.say)e.textContent=s.say;e.className='mestat '+s.tone;}}
 /** the person at the foot of the sidebar: their picture, their name, and the one status line. A tap opens Settings, or the way in while nothing is saved. */
 function meRow(){let p={};try{p=ENGINE.profile()||{};}catch(e){}const name=String(p.username||'').trim(),s=statusNow(),pic=photoSrc(p.photo);
- return '<button class="me'+(U.sel==='profile'?' on':'')+'" onclick="'+(UNSAVED?'keepNow(true)':'openProfile()')+'" aria-label="'+esc((name||'You')+(UNSAVED?'. Nothing is saved yet. Save':'. Settings'))+'"><span class="mepic">'+(pic?'<img alt="" src="'+esc(pic)+'">':name?esc(name.charAt(0).toUpperCase()):ic('user'))+'</span><span class="mewho"><b>'+esc(name||'You')+'</b><span class="mestat '+s.tone+'">'+esc(s.say)+'</span></span>'+(UNSAVED?'<span class="chip c-w">Save</span>':ic('sliders-horizontal'))+'</button>';}
+ return '<button class="me'+(U.sel==='profile'?' on':'')+'" onclick="openProfile()" aria-label="'+esc((name||'You')+'. Settings')+'"><span class="mepic">'+(pic?'<img alt="" src="'+esc(pic)+'">':name?esc(name.charAt(0).toUpperCase()):ic('user'))+'</span><span class="mewho"><b>'+esc(name||'You')+'</b><span class="mestat '+s.tone+'">'+esc(s.say)+'</span></span>'+ic('sliders-horizontal')+'</button>';}
 /* what used to have rows of its own in the menu, as one list in Settings */
 const TOOLS=[['calendar','calendar-blank','Calendar',''],['contacts','users-three','Contacts',''],['mail','envelope','Mail','Read and send your email here'],['auto','git-branch','Automations','Steps that run by themselves'],['portals','user','Portals','Give one person a page of their own records'],['sql','code','SQL','Ask your tables questions'],
  ['storage','hard-drives','Storage','How much there is, and where it is kept'],['cloud','cloud','My cloud',''],['bin','trash','Recycle bin','What you deleted'],['actions','clock-counter-clockwise','Actions','What was done, and undo'],['branches','git-branch','Branches','Try changes without touching the original'],['log','list','Activity log','Every change, in order']];
@@ -2333,7 +2333,7 @@ function bootAnim(variant){const steps=BOOT_STEPS[variant]||[];
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+MARK+'</div><h2>'+BOOT_TITLE[variant]+'</h2><div class="bsteps">'+steps.map((s,i)=>'<div class="bstep"><span class="bdot" id="bd'+i+'"></span>'+s+'</div>').join('')+'</div><div class="bstatus" id="bst">&#8230;</div></div></div>');}
 function bootDone(msg){document.querySelectorAll('.bstep .bdot').forEach(x=>x.classList.add('done'));const st=document.getElementById('bst');if(st)st.textContent=msg||'';}
 const openingSpace=()=>window.__SPACE||FRAMED||currentSpace();   // a frame is for the one in its address, whatever the tab says: read before anything is open
-function askPassphrase(kind,premsg,spare,leave){return new Promise(resolve=>{
+function askPassphrase(kind,premsg,spare,leave,mine){return new Promise(resolve=>{
  if(leave)GATE={at:gateAt(),leave:()=>resolve({left:true})};
  const isSet=kind==='set';
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+MARK+'</div><h2>'+(isSet?'Protect your Foldbase':'Unlock your Foldbase')+'</h2><p class="sub">'+(isSet?setScreenNote():'Enter your password to decrypt this Foldbase.')+'</p>'+(isSet?'<input id="bname" type="text" placeholder="Name your Foldbase (optional)"><input id="bpw" type="password" placeholder="Password" autocomplete="new-password"><input id="bpw2" type="password" placeholder="Confirm password" autocomplete="new-password">':'<input id="bpw" type="password" placeholder="Password" autocomplete="current-password">')+'<div class="berr" id="berr" style="display:none"></div><div class="acts"><button class="b p" id="bgo">'+(isSet?'Create my Foldbase':'Unlock')+'</button>'+(isSet?'<button class="b" id="bskip">Use this device only</button>':'')+'</div></div></div>');
@@ -2362,41 +2362,37 @@ function askPassphrase(kind,premsg,spare,leave){return new Promise(resolve=>{
   const sg=document.createElement('div');sg.style.cssText='margin-top:14px;padding-top:12px;border-top:1px solid var(--line);text-align:center';sg.innerHTML='<div class="note u-mb6">Other ways to sign in</div>';
   for(const [k,l] of [['outlook','Continue with Microsoft'],['jmap','Continue with Fastmail'],['matrix','Continue with your Matrix server']]){const b=document.createElement('button');b.className='b';b.style.cssText='width:100%;margin-top:6px;min-height:44px;justify-content:center';b.innerHTML=ic(k==='matrix'?'broadcast':'envelope')+' '+l;b.onclick=()=>openFromAccount(k);sg.appendChild(b);}
   const other=document.createElement('button');other.className='b g';other.style.marginTop='6px';other.textContent='Kept somewhere else?';other.onclick=()=>openFromAccount();sg.appendChild(other);document.querySelector('.bootcard').appendChild(sg);
-  // One main way in, with no account anywhere: a passkey, or a recovery key. "This device only" stays in view; everything else is under one fold.
-  const KL=window.EODB_KEYLOGIN,card=document.querySelector('.bootcard'),subEl=card.querySelector('.sub'),canPk=!!(KL&&KL.supported()),FP=window.EODB_FEATURES.look().passkey;
-  card.querySelector('h2').textContent='Keep your work safe';subEl.textContent='Sign in to open your Foldbases on any device. No email and no account: just your '+(canPk?'passkey or a recovery key':'recovery key')+'. Everything is locked before it leaves this device.';
-  const pb=document.createElement('button');pb.className='b p';pb.id='bpasskey';pb.type='button';pb.style.cssText='width:100%;min-height:46px;justify-content:center;font-size:15px';pb.innerHTML=ic(canPk?'fingerprint':'key')+' '+(canPk?'Continue with a passkey':'Create an account');
-  const rb=document.createElement('button');rb.className='b';rb.id='bkey';rb.type='button';rb.style.cssText='width:100%;margin-top:8px;min-height:44px;justify-content:center';rb.innerHTML=ic('key')+' Use a recovery key';
-  if(window.EODB_GOOGLE&&window.EODB_PIPE_WIDE){const gb=document.createElement('button');gb.className='b p';gb.id='bgoogle';gb.type='button';gb.style.cssText='width:100%;min-height:46px;justify-content:center;font-size:15px';gb.innerHTML=ic('envelope')+' Continue with Google';pb.className='b';pb.style.marginTop='8px';pb.style.fontSize='';
-   gb.onclick=async()=>{gb.disabled=true;try{const g=await googleStart();if(g==='opened')return;if(g){named();if(g.name)window.NEW_NAME=g.name;resolve({skip:true,google:g});}}catch(e){err(String(e&&e.message||e));}gb.disabled=false;};subEl.after(gb,pb,rb);
-   subEl.textContent='Sign in to open your Foldbases on any device. Everything is locked before it leaves this one.';}
-  else subEl.after(pb,rb);if(!canPk){const why=document.createElement('div');why.className='note';why.id='bnopk';why.style.cssText='margin:8px 2px 0';why.textContent=FP.why+' '+FP.instead;pb.after(why);}
+  // One thing to press for a new person, and no account. Someone who has a Foldbase already presses the other, and only then are the ways to open it shown.
+  const KL=window.EODB_KEYLOGIN,card=document.querySelector('.bootcard'),subEl=card.querySelector('.sub'),canPk=!!(KL&&KL.supported());
+  const h2=card.querySelector('h2'),way=(id,icon,label)=>{const b=document.createElement('button');b.className='b';b.id=id;b.type='button';b.style.cssText='width:100%;margin-top:8px;min-height:46px;justify-content:center;font-size:15px';b.innerHTML=ic(icon)+' '+label;return b;};
+  h2.textContent='Foldbase';subEl.textContent=window.EODB_CANT_SAVE?setScreenNote():'No account needed. What you make is saved on this device.';
+  const pb=way('bpasskey','fingerprint','Passkey'),rb=way('bkey','key','Recovery key'),lb=way('blink','link','Link from another device'),have=way('bhave','key','I already use Foldbase'),ways=document.createElement('div');ways.id='bways';ways.hidden=true;lb.onclick=pasteLink;
+  if(window.EODB_GOOGLE&&window.EODB_PIPE_WIDE){const gb=way('bgoogle','envelope','Google');
+   gb.onclick=async()=>{gb.disabled=true;try{const g=await googleStart();if(g==='opened')return;if(g){named();if(g.name)window.NEW_NAME=g.name;resolve({skip:true,google:g});}}catch(e){err(String(e&&e.message||e));}gb.disabled=false;};ways.append(gb);}
+  ways.append(lb,rb);if(canPk)ways.append(pb);
   // what a key opens: the person's list of spaces on the relay. One space opens at once; several are chosen from.
   const finish=async(secret,how)=>{const k=await klOpen(secret);if(k==='opened'||k==='cancelled')return;   // opened: the space took over the screen
     if(k==='locked')return err(KL_LOCKED);
     if(how==='key')return err('No account was found for that key. Check it, or sign in another way.');
-    named();resolve({skip:true,keylogin:{secret,passkey:true}});};   // a passkey with no spaces yet: this is its first time. The space is made here, then kept under it.
+    if(!confirm('Nothing is kept under this passkey yet. Start a new Foldbase and keep it under it?'))return;
+    named();resolve({skip:true,keylogin:{secret,passkey:true}});};   // a passkey with no spaces yet: the space is made here, then kept under it
   pb.onclick=async()=>{pb.disabled=true;
-   try{
-    if(!canPk){const key=EODB_RECOVERY.newRecoveryKey();downloadText('Foldbase recovery key.txt',EODB_RECOVERY.recoveryKeyFile(key,{label:window.NEW_NAME||''}));
-     alert('Your recovery key was downloaded as \u201cFoldbase recovery key.txt\u201d. It is the only way into your account. Put it somewhere private: it cannot be shown again or recovered.');
-     named();resolve({skip:true,keylogin:{secret:await KL.secretFromKey(key)}});return;}
-    let secret=null;try{secret=await KL.passkeyGet();}catch(e){if(!(e&&e.name==='NotAllowedError'))throw e;}
-    if(!secret){if(!confirm('No passkey was chosen. Make a new account with a passkey on this device?')){pb.disabled=false;return;}secret=await KL.passkeyCreate();}
-    await finish(secret,'passkey');pb.disabled=false;}
-   catch(e){err(e&&e.code==='NO_PRF'?e.message:'The passkey did not work: '+(e&&e.message||e));pb.disabled=false;}};
+   try{await finish(await KL.passkeyGet(),'passkey');}   // only looks for one: making one is in Settings, once there is something to keep
+   catch(e){err(e&&(e.name==='NotAllowedError'||e.code==='NO_PRF')?'No passkey opened. Your phone may have no app that keeps them. Try another way.':'The passkey did not work: '+(e&&e.message||e));}
+   pb.disabled=false;};
   rb.onclick=async()=>{const text=await askKey();if(!text)return;const secret=await KL.secretFromKey(text);if(!secret)return err('That does not look like a recovery key. It starts with FBRK and has 32 more letters and numbers.');
    try{await finish(secret,'key');}catch(e){err('The key did not work: '+(e&&e.message||e));}};
   const berr=document.getElementById('berr'),skipBtn=document.getElementById('bskip'),acts=card.querySelector('.acts'),nameEl=document.getElementById('bname'),pw1=document.getElementById('bpw'),pw2=document.getElementById('bpw2');
-  skipBtn.className='b g';skipBtn.style.cssText='width:100%;margin-top:10px;min-height:44px;justify-content:center';skipBtn.textContent='Use on this device only';
-  rb.after(berr,skipBtn);
+  skipBtn.className='b p';skipBtn.style.cssText='width:100%;min-height:50px;justify-content:center;font-size:16px';skipBtn.textContent='Start';
+  subEl.after(skipBtn,have,ways,berr);
   const det=document.createElement('details');det.id='bmore';det.style.cssText='margin-top:14px';
-  const sum=document.createElement('summary');sum.className='note';sum.style.cssText='cursor:pointer;display:block;text-align:center';sum.textContent='More ways to sign in';
+  const sum=document.createElement('summary');sum.className='note';sum.style.cssText='cursor:pointer;display:block;text-align:center';sum.textContent='More ways';
   const note=document.createElement('div');note.className='note';note.style.cssText='margin:10px 0 8px';note.textContent=setScreenNote();
-  det.append(sum,note,nameEl,pw1,pw2,...(asks?[asks]:[]),acts,p,q,sg);skipBtn.after(det);
+  det.append(sum,note,nameEl,pw1,pw2,...(asks?[asks]:[]),acts,q,sg);p.remove();ways.append(det);
+  const showWays=()=>{h2.textContent='Open your Foldbase';subEl.textContent='How do you want to open it?';skipBtn.hidden=have.hidden=true;skipBtn.style.display=have.style.display='none';ways.hidden=false;};have.onclick=showWays;if(mine)showWays();
   document.getElementById('bgo').textContent='Create my Foldbase with a password';}
  const sk=document.getElementById('bskip');if(sk)sk.onclick=()=>{named();resolve({skip:true});};
- if(isSet&&UNSAVED){const n=document.createElement('button');n.className='b g';n.id='bnot';n.style.marginTop='4px';n.textContent='Not now (keep looking, nothing is saved)';n.onclick=()=>resolve({cancel:true});document.querySelector('.bootcard').appendChild(n);}
+ if(isSet&&UNSAVED){const n=document.createElement('button');n.className='b g';n.id='bnot';n.style.marginTop='4px';n.textContent='Back';n.onclick=()=>resolve({cancel:true});document.querySelector('.bootcard').appendChild(n);}
 });}
 /* ---- linking devices: a join link opened directly, sealed under a password (for email), or pasted into an installed app ---- */
 function goJoin(link){history.replaceState(null,'',location.pathname+location.search+'#join='+link);location.reload();}
@@ -2619,7 +2615,7 @@ const gateAt=()=>[U.sel,U.setsec,U.view,U.open].join('|');
 function keepNow(ask){if(!UNSAVED)return Promise.resolve(true);
  return SAVING||(SAVING=(async()=>{
   if(ask){closeM();document.getElementById('formui')?.remove();}
-  const r=ask?await askPassphrase('set',null,null,true):{skip:true};GATE=null;
+  const r=ask?await askPassphrase('set',null,null,true,ask==='mine'):{skip:true};GATE=null;
   if(r.left&&WAITING.length)r.skip=true;   // left by making something: that is kept on this device, as it is without the screen
   else if(r.cancel||r.left){WAITING=[];SAVING=null;render();return false;}
   const look=ENGINE,files=look.blobs.all(),was=U.sel;if(ask)bootAnim('setup');
@@ -3453,7 +3449,7 @@ function vRecoveryKey(){if(!window.EODB_KEYLOGIN)return '';
  return '<div class="card"><div class="mrow">'+ic('key')+'<span><b>Your recovery key</b><div class="note">Download it and keep it somewhere private: anyone who has it can open your Foldbase. It is not kept anywhere else.</div></span><button class="b p" onclick="downloadRecoveryKey()">'+ic('download-simple')+' Download</button></div></div>';}
 async function downloadRecoveryKey(){try{await newRecoveryKeyFile((D&&D.name)||'');alert('Your recovery key was downloaded as \u201cFoldbase recovery key.txt\u201d. Put it somewhere private. It is not kept anywhere else, so if you lose it you cannot get it again (you can make a new one).');}catch(e){alert('The recovery key was not made: '+(e&&e.message||e));}}
 async function addAccountPasskey(){try{const secret=await EODB_KEYLOGIN.passkeyCreate();await keepUnder([secret]);alert('Passkey added. On a new device, choose Continue with a passkey.');}
- catch(e){alert(e&&e.name==='NotAllowedError'?'No passkey was made.':e&&e.code==='NO_PRF'?e.message:'The passkey was not set up: '+(e&&e.message||e));}}
+ catch(e){alert(e&&e.name==='NotAllowedError'?'No passkey was made. This device may have no app that keeps passkeys. A password works everywhere.':e&&e.code==='NO_PRF'?e.message:'The passkey was not set up: '+(e&&e.message||e));}}
 /* how this device's keys are kept at rest, said plainly. Only a passkey's secret is held by the device's secure hardware; a browser cannot put any other key there. */
 function keysAtRest(){const pk=window.EODB_PASSKEY,space=openingSpace();if(!pk||window.EODB_CANT_SAVE)return '';
  if(pk.locks&&pk.locks(space)&&canLock())return 'Locked with your passkey. Foldbase keeps no copy of the key to this Foldbase on this device.';
@@ -3493,7 +3489,7 @@ async function addPasskey(){const input=document.getElementById('pkpw'),say=t=>{
  try{if(!await EODB_CHECKPW(password))return say('That is not the '+what+'.');say('Follow your device\u2019s prompt\u2026');
   const n=((EODB_PASSKEY.record(openingSpace())||{}).keys||[]).length+1;
   const id=await EODB_PASSKEY.add({space:openingSpace(),password,label:'Passkey '+n});await EODB_PASSKEY.prove({space:openingSpace(),password,id});await window.EODB_STAY?.forget(openingSpace());U.pkmsg='Passkey added. Next time, choose \u201cUnlock with passkey\u201d.';render();
- }catch(e){say(e&&e.name==='NotAllowedError'?'No passkey was made.':e&&e.name==='InvalidStateError'?'That passkey is already added.':e&&e.message||'No passkey was made.');}}
+ }catch(e){say(e&&e.name==='NotAllowedError'?'No passkey was made. This device may have no app that keeps passkeys. A password works everywhere.':e&&e.name==='InvalidStateError'?'That passkey is already added.':e&&e.message||'No passkey was made.');}}
 function removePasskey(i){const r=EODB_PASSKEY.record(openingSpace());if(!r||!r.keys[i]||!confirm('Stop this passkey from opening this Foldbase? Delete it in your device\u2019s password settings too.'+(r.only&&r.keys.length===1?' After this, only your recovery key opens this Foldbase: make sure you still have it.':'')))return;EODB_PASSKEY.remove(openingSpace(),r.keys[i].id);U.pkmsg='';render();}
 /* ---- Videos: a library one device keeps and serves; the others browse it and play on demand (see media.mjs) ---- */
 const relayServer=()=>D&&D.relay&&EODB_PATHS.relayUrls(D.relay.urls.join(' '))?D.relay:null;
@@ -4361,12 +4357,13 @@ function safetyCard(){if(!window.EODB_NUDGE||!window.ENGINE)return '';const r=EN
  let devices=0;try{devices=ENGINE.role==='founder'?ENGINE.devices().length:0;}catch{}
  const n=EODB_NUDGE({keymode:r.keymode,blobKeymode:r.blobKeymode,routes:ENGINE.routeList(),devices,unsaved:UNSAVED,cantSave:!!window.EODB_CANT_SAVE,temporary:!!window.EODB_TEMPORARY,mirror:!!ENGINE.mirror,notNow,waysBack:U.turn?U.turn.waysBack:null,copyOld:!!(U.turn&&U.turn.copyOld)});
  if(!n.password&&!n.backup&&!n.key&&!n.copy)return '';
+ if(!n.copy&&!(D&&(D.docs.length||D.files.length||D.tb.length)))return '';   // nothing made yet: nothing to lose, so nothing is asked
+ const google=!!(window.EODB_GOOGLE&&window.EODB_PIPE_WIDE&&ENGINE.role!=='guest'&&ENGINE.google&&!ENGINE.google());   // one thing at a time, the one that matters most first
  const row=(icon,text,btn,act)=>'<div class="mrow">'+ic(icon)+'<span>'+text+'</span><button class="b" onclick="'+act+'">'+btn+'</button></div>';
  return '<div class="card u-mt12" id="safetynote"><div class="fh"><b>Keep this Foldbase safe</b></div>'+
-  (n.password?row('key','Add a password or a passkey to encrypt your data.','Add','addPasswordSheet()'):'')+
-  (n.backup?row('upload-simple','Add a cloud service to back it up.','Add a backup',"U.sel='profile';U.setsec='backup';render()"):'')+
-  (n.key?row('key','If you lose this device, nothing else opens this Foldbase.','Save a recovery key','downloadRecoveryKey()'):'')+
-  (n.copy?row('warning','A copy you saved no longer opens this Foldbase. Save it again.','Save again','keepWithAccount()'):'')+
+  (n.copy?row('warning','A copy you saved no longer opens this Foldbase. Save it again.','Save again','keepWithAccount()')
+  :n.backup||n.key?'<p class="note">If you lose this device, this is gone.</p><div class="fh">'+(google?'<button class="b p" onclick="googleSet()">'+ic('envelope')+' Back up to Google</button>':'')+(n.key?'<button class="b'+(google?'':' p')+'" onclick="downloadRecoveryKey()">'+ic('key')+' Save a recovery key</button>':google?'':'<button class="b p" onclick="U.sel=\'profile\';U.setsec=\'backup\';render()">'+ic('upload-simple')+' Add a backup</button>')+'</div>'
+  :row('key','Anyone using this device can open this.','Add a password','addPasswordSheet()'))+
   '<div class="u-mt6"><button class="b g" onclick="safetyLater()">Not now</button></div></div>';}
 function safetyLater(){try{sessionStorage.setItem('eodb-nudge-later:'+openingSpace(),'1');}catch{}render();}
 function addPasswordSheet(){
@@ -4410,7 +4407,7 @@ async function addPasskeyOnly(){
  }catch(e){go.disabled=false;
   if(made&&ENGINE.report().keymode==='device')EODB_PASSKEY.remove(space,made);   // nothing was sealed under it, so the passkey opens nothing
   if(e&&e.code==='NO_PRF')localStorage.setItem('eodb-nopasskey','1');
-  say(e&&e.name==='NotAllowedError'?'No passkey was made, and nothing changed.':e&&e.code==='NO_PRF'?e.message:'It was not encrypted: '+(e&&e.message||e));}}
+  say(e&&e.name==='NotAllowedError'?'No passkey was made, and nothing changed. This device may have no app that keeps passkeys. A password works everywhere.':e&&e.code==='NO_PRF'?e.message:'It was not encrypted: '+(e&&e.message||e));}}
 /* ---- projects: a space's things, gathered by what they are for. A project holds notes, documents, tables, files and chats, with folders inside it.
    Where a thing is, is one entry about it ("in=", as for folders). A thing in a folder is where the folder is. ---- */
 const PROJ=id=>D.projects.find(p=>p.id===id)||null;

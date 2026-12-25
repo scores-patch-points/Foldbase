@@ -79,7 +79,8 @@ test('a passkey whose Foldbases cannot be read, or whose chooser is closed, is n
   assert.equal(await open({ entries: [], locked: 1 }), 'locked'); assert.equal(await open({ entries: two, locked: 0 }), 'cancelled');
   assert.equal(await open({ entries: [], locked: 0 }), 'none', 'control: truly nothing there'); assert.equal(await open({ entries: two, locked: 0 }, '0'), 'opened');
   const finish = cut('const finish=async(secret,how)=>{', 'pb.onclick=');
-  for (const [answer, made] of [['locked', 0], ['cancelled', 0], ['none', 1]]) { const got = []; await new Function('klOpen', 'err', 'named', 'resolve', 'KL_LOCKED', finish + ';return finish')(async () => answer, () => {}, () => {}, (x) => got.push(x), 'm')('s', 'passkey'); assert.equal(got.length, made, answer); }
+  for (const [answer, yes, made] of [['locked', true, 0], ['cancelled', true, 0], ['none', true, 1], ['none', false, 0]]) { const got = []; await new Function('klOpen', 'err', 'named', 'resolve', 'KL_LOCKED', 'confirm', finish + ';return finish')(async () => answer, () => {}, () => {}, (x) => got.push(x), 'm', () => yes)('s', 'passkey'); assert.equal(got.length, made, `${answer} ${yes}`); }
+  assert.ok(!cut('pb.onclick=', 'rb.onclick=').includes('passkeyCreate'), 'opening only looks for a passkey: it never makes one');
 });
 test('a new Foldbase is not given a name another one\'s data is kept under', () => {
   for (const [typed, ok] of [['Work-meta', false], ['Work:x', false], ['Work 2', true], ['Old:one', true]]) {
