@@ -125,7 +125,7 @@ test('one network, or one relay, cannot take every line; a line that says nothin
   const talks = await connect(await start({ dial: e.dial, limits: { silentMs: 1000 } })); talks.ws.send(Buffer.from('x')); await wait(1500); assert.equal(talks.ws.readyState, 1); talks.ws.close();
 });
 test('the program tried: it starts and stops; a misspelt name is said; a mistake in the list is an error', { skip }, async () => {
-  const run = (list, me) => new Promise((resolve) => { const p = spawn(process.execPath, [fileURLToPath(new URL('../pipe/server.mjs', import.meta.url)), '--try', '--relays', list, '--me', me]); let said = ''; for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { said += d; }); p.on('close', (code) => resolve({ code, said })); });
+  const run = (list, me) => new Promise((resolve) => { const p = spawn(process.execPath, [fileURLToPath(new URL('../pipe/server.mjs', import.meta.url)), '--try', '--relays', list, '--me', me, '--resolver', '127.0.0.1:5335']); let said = ''; for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { said += d; }); p.on('close', (code) => resolve({ code, said })); });
   const list = fileURLToPath(new URL('../relays.mjs', import.meta.url)), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relays-')), bad = path.join(dir, 'relays.mjs'); closers.push(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(bad, fs.readFileSync(list, 'utf8').replace("only: 'first' },\n]", "only: 'first' },\n  { at: 'wss://x/pipe/' },\n]"));
   const ok = await run(list, 'matrix.foldbase.org'), slip = await run(list, 'matrix.foldbase.og'), wrong = await run(bad, 'matrix.foldbase.org');
@@ -133,7 +133,7 @@ test('the program tried: it starts and stops; a misspelt name is said; a mistake
 });
 
 test('it says nothing of who asked or for what', { skip }, async () => {
-  const p = spawn(process.execPath, [fileURLToPath(new URL('../pipe/server.mjs', import.meta.url)), '--port', '18794', '--sites', '--why']); let said = ''; p.stdout.on('data', (d) => { said += d; }); p.stderr.on('data', (d) => { said += d; }); closers.push(() => p.kill());
+  const p = spawn(process.execPath, [fileURLToPath(new URL('../pipe/server.mjs', import.meta.url)), '--port', '18794', '--sites', '--resolver', 'system', '--why']); let said = ''; p.stdout.on('data', (d) => { said += d; }); p.stderr.on('data', (d) => { said += d; }); closers.push(() => p.kill());
   for (let i = 0; i < 100 && !said; i++) await wait(100);
   await assert.rejects(connect('ws://127.0.0.1:18794/', 'secret-reading.invalid:443'), /refused/); await wait(200);
   assert.ok(said.includes('refused: 403')); assert.ok(!said.split('\n').slice(1).join('').match(/secret|invalid|127\.0/), said);   // regex-ok: what must not be there

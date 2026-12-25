@@ -2784,7 +2784,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /**
      * this device's key in this space signs one of a few fixed statements about itself, and nothing else (hyphae/account.mjs, hyphae/pair.mjs): that it is bound to a device of an
      * account; that it is paired with another node of the same account; that it asks for a node it is paired over to be removed; that it agrees to join an account; and an
-     * account record it writes as a device of that account. Each statement's tag, line count and shape are checked, and this key must stand where the statement says the signer
+     * account record it writes as a device of that account; and a fresh key for a line to its person's own computer (home-line.mjs). Each statement's tag, line count and shape are checked, and this key must stand where the statement says the signer
      * does, so no caller can have the key vouch for anything the space or the log would read.
      */
     signStatement(text) {
@@ -2796,6 +2796,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         'hyphae-pair/1': () => n === 3 && ids(1) && (lines[1] === dev.pub || lines[2] === dev.pub),
         'hyphae-ask/1': () => n === 3 && ids(1) && lines[1] === dev.pub,
         'hyphae-account-join/1': () => n === 4 && ids(1) && lines[2] === dev.pub,
+        'foldbase-home/1': () => n === 6 && /^[0-9a-f]{32}$/.test(lines[1]) && ['phone', 'home'].includes(lines[2]) && id(lines[3]) && (lines[4] === '-' ? lines[2] === 'phone' : lines[2] === 'home' && id(lines[4])) && lines[5] === dev.pub,   // regex-ok: a tag is 32 hex. home-line.mjs: a fresh key, for a line between two of the person's own devices
         'hyphae-lock/1': () => n === 4 && /^[0-9a-f]{32}$/.test(lines[1]) && /^\d+$/.test(lines[2]) && Number.isSafeInteger(Number(lines[2])) && Number(lines[2]) >= 1 && lines[3] === dev.pub,   // regex-ok: a lock id is 32 hex (2*EPOCH_LEN), a generation counts up from 1
         'hyphae-splice/1': () => n === 7 && id(lines[1]) && id(lines[3]) && id(lines[4]) && id(lines[6]) && lines[1] !== lines[4] && !guest && ((lines[3] === dev.pub && roots[lines[1]] && lines[2] === logName) || (lines[6] === dev.pub && roots[lines[4]] && lines[5] === logName)),   // the founder's key, for its own pocket's side only (hyphae/splice.mjs)
         'hyphae-splice-keys/1': () => n === 9 && !guest && id(lines[1]) && !!roots[lines[1]] && lines[2] === logName && lines[3] === dev.pub && [4, 5, 6, 7].every((i) => id(lines[i])) && /^[0-9a-f]{32}$/.test(lines[8]) && lines[4] !== lines[1],   // the founder's key, giving one device of another pocket a way to read its own (splice-keys.mjs). regex-ok: a key id's hex format

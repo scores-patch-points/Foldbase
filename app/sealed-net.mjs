@@ -5,6 +5,9 @@
 // If either is down it fails: it never goes on with one.
 import './pipe-address.js';
 import { RELAYS, checked, operators, secondOf, steadyFirst } from './relays.mjs';
+import { NOT_OURS, ownHop, relayHop } from './browse-hops.mjs';
+import { HOME_OFF, homeThrough } from './home-line.mjs';
+// Only our relays and the person's own devices carry their browsing (browse-hops.mjs): a relay that is not on the hand-kept list is refused, however it was set.
 
 const HERE = ['localhost', '127.0.0.1'];
 let loaded = null, other = null, inner = null;
@@ -22,13 +25,13 @@ function choice(w) {
 }
 /** the relays between this person and a web site: 0, 1 or 2. A second one that is set but is not an address counts, and so does a list with a mistake in it: it fails, and is not passed over.
  * A pipe on this computer is nobody else's, so with a second set by hand that is one */
-export const pipes = (w = globalThis.window) => { const wide = pipeAddress(w?.EODB_PIPE_WIDE); return !wide ? 0 : w.EODB_PIPE_SECOND ? (here(wide) ? 1 : 2) : choice(w) ? 2 : 1; };
+export const pipes = (w = globalThis.window) => { const wide = pipeAddress(w?.EODB_PIPE_WIDE); return !wide ? 0 : w.EODB_PIPE_SECOND ? (here(wide) ? 1 : 2) : choice(w) ? 2 : relayHop(wide) ? 1 : 0; };
 
 /** is the only pipe on this computer (serve.mjs)? Then sites see this computer's address: nothing is hidden */
 export const ownPipe = (w = globalThis.window) => pipes(w) === 1 && !w.EODB_PIPE_SECOND && here(pipeAddress(w.EODB_PIPE_WIDE));
 /** a second set by hand; it throws where that is not another relay than the first */
 function secondByHand(w, first) {
-  const at = pipeAddress(w.EODB_PIPE_SECOND); if (!at) throw new Error('The second relay\u2019s address is not one.');
+  const at = pipeAddress(w.EODB_PIPE_SECOND); if (!at) throw new Error('The second relay\u2019s address is not one.'); if (!relayHop(at)) throw new Error(NOT_OURS);
   const by = (x) => (w.EODB_RELAYS ?? RELAYS).find((r) => pipeAddress(r?.at) && hostOf(r.at) === hostOf(x))?.by, both = [first, at].map(by);
   if (hostOf(at) === hostOf(first) || both[0] && both[1] && operators(both.map((b) => ({ by: b }))) < 2) throw new Error('Both relays are run by the same people.');
   return at;
@@ -48,6 +51,7 @@ async function carrier() {
 }
 const HOP_MS = 15000, HOP_PIECE = 12000;   // typed in: how long the second pipe has to answer; the most sent at once inside a line (measured there, 25 Dec 2026)
 export const SECOND_DOWN = 'A relay did not answer.';
+export { HOME_OFF };
 /** what the inner copy takes for a WebSocket: a line to the second pipe (way() says which, for each new line: { at, down }), itself sealed and carried by the first. It names no origin: that could be
  * a person's own web name, and the second knows the first by its address */
 export function hopThrough(outer, way, { ms = HOP_MS, missed = () => {} } = {}) {
@@ -70,18 +74,35 @@ export function hopThrough(outer, way, { ms = HOP_MS, missed = () => {} } = {}) 
 const REST_MS = 5 * 60_000;   // typed in: how long a second relay that did not answer is left alone while there is another
 let entry = null, now = null; const missed = new Map();   // now: the turn of the session at work
 /** the copy web sites are read with, and through which second relay: { lib, turn }, without a turn where there is one pipe. From the list, the second is drawn again for each page and kept for it */
-async function siteLib() {
-  const w = globalThis.window, list = choice(w);
-  if (!list && !w.EODB_PIPE_SECOND) return { lib: await carrier() };
+async function siteLib({ home = true } = {}) {
+  const w = globalThis.window, way = home && homeOf(w); if (way) return { lib: await homeLib(way), home: true };
+  const list = choice(w);
+  if (!list && !w.EODB_PIPE_SECOND) { if (!relayHop(pipeAddress(w.EODB_PIPE_WIDE))) throw new Error(NOT_OURS); return { lib: await carrier() }; }
   let first = pipeAddress(w.EODB_PIPE_WIDE), turn;
   if (list) {
-    const from = checked(list), kept = entry ||= steadyFirst(from); first = kept.at;   // one first until the app is closed, whatever another tab writes: a line under way must never meet a second of its own operator
+    const from = checked(list); if (!from.every((r) => relayHop(r.at))) throw new Error(NOT_OURS);
+    const kept = entry ||= steadyFirst(from); first = kept.at;   // one first until the app is closed, whatever another tab writes: a line under way must never meet a second of its own operator
     turn = { draw() { const t = Date.now(); this.at = secondOf(from, kept, { not: new Set([...missed].filter(([, at]) => t - at < REST_MS).map(([r]) => r)) }).at; } }; turn.draw();
-  } else turn = { at: secondByHand(w, first) };
+  } else { if (!relayHop(first)) throw new Error(NOT_OURS); turn = { at: secondByHand(w, first) }; }
   const outer = await (first === pipeAddress(w.EODB_PIPE_WIDE) ? carrier() : carrierBy(first));
   inner ||= copy(import(new URL('./vendor/pipe/libcurl.mjs?inner', import.meta.url).href)).catch((e) => { inner = null; throw e; });
   const lib = await inner; if (lib.outer !== outer) { lib.outer = outer; lib.set_websocket('wss://second.invalid/'); lib.transport = hopThrough(outer, () => { if (!now) throw new Error('A line of no page.'); return now; }, { missed: (r) => missed.set(r, Date.now()) }); }
   return { lib, turn };
+}
+/** the person's own computer as the way out (home-line.mjs), where they chose it on this device: window.EODB_HOME = { acct, home, me, own: [keys], sign(text) }, set by the page from
+ * their account. Only a device of that account, and only through our relay. Off when this page is on that computer, or the relay is not ours */
+export function homeOf(w = globalThis.window) {
+  const h = w?.EODB_HOME, wide = pipeAddress(w?.EODB_PIPE_WIDE); if (!h || !wide || here(wide) || !relayHop(wide)) return null;
+  const own = typeof h.own === 'function' ? h.own : () => h.own || [];
+  return ownHop(h.home, own(), h.me) && typeof h.sign === 'function' ? { relay: wide, acct: h.acct, home: h.home, me: h.me, sign: h.sign, own } : null;
+}
+export const homeWay = (w = globalThis.window) => !!homeOf(w);
+let homeCopy = null, homeDown = 0;
+async function homeLib(way) {
+  homeCopy ||= copy(import(new URL('./vendor/pipe/libcurl.mjs?home', import.meta.url).href)).catch((e) => { homeCopy = null; throw e; });
+  const lib = await homeCopy, id = `${way.relay} ${way.acct} ${way.home} ${way.me}`;
+  if (lib.homeId !== id) { lib.homeId = id; lib.set_websocket('wss://home.invalid/'); lib.transport = homeThrough({ ...way, missed: () => { homeDown = Date.now(); } }); }
+  return lib;
 }
 /** a copy of its own for a first relay that is not the one Gmail goes through: the two would change each other's */
 async function carrierBy(first) {
@@ -107,13 +128,13 @@ function quit(s, tries = 0) {
   clearInterval(s.event_loop); s.event_loop = null; s.close();
 }
 /** a session of its own for one web page: get(url, { signal, accept }) -> Response, redirects not followed; close(). Its cookies live in memory and end with it */
-export async function siteSession() {
-  const by = await siteLib(), { turn } = by, s = sessionOf(by, { enable_cookies: true }); s.set_connections(8, 6, 2);
+export async function siteSession({ home = true } = {}) {
+  const by = await siteLib({ home }), { turn } = by, s = sessionOf(by, { enable_cookies: true }); s.set_connections(8, 6, 2);
   return {
     async get(url, { signal, accept = '*/*' } = {}) {
-      if (new URL(url).protocol !== 'https:') throw new Error('Only https addresses.'); signal?.throwIfAborted();
+      if (new URL(url).protocol !== 'https:') throw new Error('Only https addresses.'); signal?.throwIfAborted(); const started = Date.now();
       try { return await asked(turn, () => { signal?.throwIfAborted(); return s.fetch(url, { redirect: 'manual', signal, headers: { 'User-Agent': BROWSER, Accept: accept, 'Accept-Language': globalThis.navigator?.language || 'en' } }); }); }
-      catch (e) { signal?.throwIfAborted(); throw new Error(turn?.down ? SECOND_DOWN : 'It could not be reached.'); }
+      catch (e) { signal?.throwIfAborted(); throw new Error(by.home && homeDown >= started ? HOME_OFF : turn?.down ? SECOND_DOWN : 'It could not be reached.'); }
     },
     close: () => quit(s),
   };
@@ -121,9 +142,9 @@ export async function siteSession() {
 /** a page's words, over the pipe: https only. A session of its own each time, so that a site cannot tell that two readings are one person's */
 export async function sealedText(url) {
   if (new URL(url).protocol !== 'https:') throw new Error('Only https addresses.');
-  const by = await siteLib(), { turn } = by, s = sessionOf(by); s.set_connections(4, 1, 2);
+  const by = await siteLib(), { turn } = by, s = sessionOf(by), started = Date.now(); s.set_connections(4, 1, 2);
   try {
-    const r = await asked(turn, () => s.fetch(url, { redirect: 'follow', headers: { 'User-Agent': BROWSER } })).catch(() => { throw new Error(turn?.down ? SECOND_DOWN : 'Could not connect. Try again.'); });
+    const r = await asked(turn, () => s.fetch(url, { redirect: 'follow', headers: { 'User-Agent': BROWSER } })).catch(() => { throw new Error(by.home && homeDown >= started ? HOME_OFF : turn?.down ? SECOND_DOWN : 'Could not connect. Try again.'); });
     if (!r.ok) throw new Error(`It answered ${r.status}.`);
     return await r.text();
   } finally { quit(s); }
