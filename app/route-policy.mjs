@@ -71,8 +71,11 @@ export function unreachableHere(uri, reach) {
 
 /** vet one route. Returns { ok: true } or { ok: false, why }. `trusted` are hosts already named by the share link (a log entry may repeat them).
  *  `onion` is true on a node that can use Tor, false on one that cannot, and left out where the browser decides. */
+/** schemes that would name a hop for a person's browsing: none is taken from a link or a log, since only our relays and the person's own devices carry it (browse-hops.mjs) */
+export const BROWSING = new Set(['pipe', 'wss', 'ws', 'exit', 'home', 'via']);
 export function vetRoute(uri, { origin = 'log', trusted = [], onion } = {}) {
   const scheme = String(uri).split(':')[0];
+  if (BROWSING.has(scheme)) return { ok: false, why: 'a link or a log entry cannot add a way for browsing: only our relays and your own devices carry it' };
   const dials = routeHost(uri);
   if (onion === false && dials !== null && isOnionHost(dials)) return { ok: false, why: 'a .onion address needs Tor, and this node does not use it' };
   if (origin === 'link') return { ok: true };

@@ -1,11 +1,13 @@
 [Unit]
-Description=Blind pipe (inbox setup, Gmail by app password, feeds)
-After=network.target
+Description=Blind pipe (inbox setup, Gmail by app password, web sites)
+# --resolver: site names are asked of unbound on this server (unbound-relay.conf), not the host's. --homes: a person's own computer may wait here for their other devices
+After=network.target unbound.service
+Wants=unbound.service
 
 [Service]
 # its own throwaway user, nothing of the machine writable, and a hard ceiling on memory: other services on this machine come first
 DynamicUser=yes
-ExecStart=/usr/bin/env node /opt/pipe/server.mjs --port 8794 --origin https://foldbase.org --origin https://appassets.androidplatform.net --sites
+ExecStart=/usr/bin/env node /opt/pipe/server.mjs --port 8794 --origin https://foldbase.org --origin https://appassets.androidplatform.net --sites --resolver 127.0.0.1:5335 --homes
 Restart=always
 RestartSec=2
 MemoryMax=256M
@@ -20,6 +22,7 @@ ProtectKernelTunables=yes
 ProtectControlGroups=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 StandardOutput=null
+StandardError=null
 
 [Install]
 WantedBy=multi-user.target

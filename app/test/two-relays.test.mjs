@@ -26,6 +26,9 @@ async function page({ pipe, second, pem, urls, relays, at = {}, kept, feeds, tog
   const memories = new Set(), real = WebAssembly.instantiate; WebAssembly.instantiateStreaming = async (r, i) => WebAssembly.instantiate(await (await r).arrayBuffer(), i);
   WebAssembly.instantiate = async (b, i) => { const r = await real(b, i); for (const x of [...Object.values(i || {}).flatMap((o) => Object.values(o)), ...Object.values((r.instance || r).exports)]) if (x instanceof WebAssembly.Memory) memories.add(x); return r; };
   const trust = (m) => { for (let i = 0; (i = m.indexOf('-----BEGIN CERTIFICATE-----', i)) >= 0; i += 20) { const e = m.indexOf('-----END CERTIFICATE-----', i); if (e - i > ca.length && e - i < 4000) { m.fill(10, i, e + 25); ca.copy(m, i); return; } } };
+  // only relays on the hand-kept list carry browsing (browse-hops.mjs): the made-up ones here are put on it, not yet in use, as a new relay is
+  const { RELAYS, checked } = await import('../relays.mjs');
+  for (const r of [pipe, second, ...(relays || []).map((x) => x?.at)]) { try { const u = new URL(r), e = { at: r, by: `test ${u.hostname}`, soon: true }; checked([...RELAYS, e]); RELAYS.push(e); } catch { /* not an address: left for the app to refuse */ } }
   const { sealedText, siteSession, pipes } = await import('../sealed-net.mjs'), trusted = () => { for (const m of memories) trust(Buffer.from(m.buffer)); };
   if (feeds) { (await siteSession()).close(); trusted(); for (const u of feeds) await sealedText(u).then((x) => out({ u, body: x }), (e) => out({ u, error: e.message })); return setTimeout(() => exit(0), 100); }
   if (together) { const all = []; for (const opened of urls) { all.push([opened, await siteSession()]); trusted();   // one page more each time, and those already open ask again

@@ -15,7 +15,7 @@ const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-
 
 const OWN = 'This address is part of Foldbase itself, so it is not shown inside a frame.';
 
-/** the sealed line, loaded when it is first wanted: { pipes(), ownPipe(), siteSession(), open(), show() }, or null where this copy has none */
+/** the sealed line, loaded when it is first wanted: { pipes(), ownPipe(), homeWay(), siteSession(), open(), show() }, or null where this copy has none */
 const ownLine = async () => { const net = await import('./sealed-net.mjs'); return net.pipes() ? { ...net, ...await import('./sealed-page.mjs') } : null; };
 
 export function framedHost({ line = ownLine, doc = globalThis.document, origin = globalThis.location?.origin, open: openWindow = (u) => globalThis.open?.(u, '_blank', 'noopener,noreferrer'), view = globalThis, extension = false, wide = globalThis.window?.EODB_PIPE_WIDE } = {}) {
@@ -45,13 +45,15 @@ export function framedHost({ line = ownLine, doc = globalThis.document, origin =
     const stop = t.stop = new AbortController(), mine = () => tabs.get(id) === t && t.stop === stop && !stop.signal.aborted;
     t.reading = true; swap(id, t, '');
     patch(id, { url, title: new URL(url).host, loading: true, error: null, way: 'opening', say: null, framable: false, ...nav(id) });
+    let L = null;
     try {
-      const L = await line(); if (!mine()) return; if (!L) throw new Error('The relay\u2019s address is not one.');
-      const page = await L.open(url, { session: L.siteSession, signal: stop.signal }); if (!mine()) return;
+      L = await line(); if (!mine()) return; if (!L) throw new Error('The relay\u2019s address is not one.');
+      const home = !t.noHome && !!L.homeWay?.(); t.noHome = false;   // "Use our relay" is for this page only
+      const page = await L.open(url, { session: () => L.siteSession({ home }), signal: stop.signal }); if (!mine()) return;
       if (over.has(url)) over.add(page.url); t.trail[t.at] = page.url;
       if (new URL(page.url).origin === origin) { leave(t); return patch(id, { url: page.url, loading: false, way: null, error: OWN }); }   // a site that sends us here
       if (page.how === 'no') { leave(t); return patch(id, { url: page.url, loading: false, way: 'no', say: page.why }); }
-      const way = L.pipes() === 2 ? 'reading2' : L.ownPipe() ? 'readingown' : 'reading';
+      const way = home ? 'readinghome' : L.pipes() === 2 ? 'reading2' : L.ownPipe() ? 'readingown' : 'reading';
       patch(id, { url: page.url, title: new URL(page.url).host, way, say: null, framable: !!page.framable });
       await L.show(swap(id, t, ''), page, (m) => {
         if (!mine()) return;
@@ -61,7 +63,7 @@ export function framedHost({ line = ownLine, doc = globalThis.document, origin =
         else if (m.go && classify(m.go).kind === 'web') {   // a link from a reading page stays on the line: it is never followed the other way unasked
           const to = httpsFirst(m.go).url; over.add(to); if (m.fresh) emit({ t: 'open', url: to, from: id, background: true }); else api.navigate(id, to); }
       }, view);
-    } catch (e) { if (mine()) { leave(t); patch(id, { loading: false, error: e?.message || 'It could not be reached.', way: 'failed' }); } }
+    } catch (e) { if (mine()) { leave(t); patch(id, { loading: false, error: e?.message || 'It could not be reached.', way: 'failed', homeOff: e?.message === L?.HOME_OFF }); } }
   }
   function direct(id, t, url) {
     leave(t); if (sealed) swap(id, t); t.asked = true; t.whole = url; t.frame.src = url;
@@ -104,7 +106,7 @@ export function framedHost({ line = ownLine, doc = globalThis.document, origin =
     surface: true,
     engineFor: (name) => (sealed && name === 'startpage' ? 'brave' : name),   // Startpage turns the relay away and Brave answers it (tried 25 Dec 2026)
     note: extension || sealed ? '' : 'A page shown here is inside a frame, so a site that refuses to be framed stays blank: open it in a browser tab from the menu. The desktop app shows every site.',
-    about: extension ? ['Sites show here through the Foldbase extension.', 'Sites treat you as signed out here: open one in a browser tab to sign in.'] : sealed ? ['Sites open as reading pages: no scripts, no sign-in, no cookies kept. A site sees the relay\u2019s address, not yours.', 'Startpage turns the relay away, so searches here go to Brave.', 'The sealed line is libcurl.js by ading2210 (GNU LGPL v3).', 'The relay sees your address and the site\u2019s name, never the page. It keeps no log. With two relays, run by different people, neither is told both. Size and timing can still give hints.', 'A site also sees your language.', 'On a copy that runs on your own computer there is no relay between: every site sees your address.', 'A full page comes straight from the site, which sees your address.'] : ['Pages are shown in sandboxed frames: no downloads, no camera, microphone or location, no top-level navigation.', 'Cookies and sign-ins are your browser\'s, not this app\'s. Find, zoom, printing and private tabs need the desktop app.'],
+    about: extension ? ['Sites show here through the Foldbase extension.', 'Sites treat you as signed out here: open one in a browser tab to sign in.'] : sealed ? ['Sites open as reading pages: no scripts, no sign-in, no cookies kept. A site sees the relay\u2019s address, not yours.', 'Startpage turns the relay away, so searches here go to Brave.', 'The sealed line is libcurl.js by ading2210 (GNU LGPL v3).', 'The relay sees your address and the site\u2019s name, never the page. It keeps no log. With two relays, run by different people, neither is told both. Size and timing can still give hints.', 'A site also sees your language.', 'On a copy that runs on your own computer there is no relay between: every site sees your address.', 'Your own computer can be the way out for your other devices (My devices, as one). Our relay then sees no site; sites see that computer\u2019s address.', 'A full page comes straight from the site, which sees your address.'] : ['Pages are shown in sandboxed frames: no downloads, no camera, microphone or location, no top-level navigation.', 'Cookies and sign-ins are your browser\'s, not this app\'s. Find, zoom, printing and private tabs need the desktop app.'],
     mount(el) { hole = el; for (const t of tabs.values()) hole.append(t.frame); },
     open({ id, url, sealed: was }) {
       const frame = newFrame(id);
@@ -122,6 +124,7 @@ export function framedHost({ line = ownLine, doc = globalThis.document, origin =
       if (what === 'back' && t.at > 0) { t.at--; load(id, here(t)); }
       else if (what === 'forward' && t.at < t.trail.length - 1) { t.at++; load(id, here(t)); }
       else if (what === 'reload' || what === 'hardReload') { if (here(t)) load(id, here(t), { straight: !!t.whole && t.whole === here(t) }); }   // a page shown whole is reloaded whole
+      else if (what === 'relay') { if (here(t)) { t.noHome = true; load(id, here(t)); } }   // the person's computer did not answer: our relay, this once, because they asked
       else if (what === 'seal' || what === 'whole') { if (here(t)) load(id, here(t), { straight: what === 'whole' }); }   // this page only: the next address is asked for over the line again
       else if (what === 'stop') { leave(t); if (sealed) swap(id, t); t.frame.src = 'about:blank'; patch(id, { loading: false, ...(sealed ? { way: 'no', say: 'Stopped.' } : {}) }); }
     },

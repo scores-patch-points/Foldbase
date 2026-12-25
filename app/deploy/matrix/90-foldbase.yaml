@@ -41,7 +41,7 @@ enable_search: false
 user_directory: {enabled: false}
 # what is kept, and for how long (the ceiling is the owner's policy: foldbase-transport-addendum.md; one number each, in sweep.json too)
 max_upload_size: 64M      # one sealed piece; the app splits a bigger file into pieces (the owner's number, not measured)
-user_ips_max_age: 1d
+user_ips_max_age: 10m      # NEEDS DEPLOYMENT (25 Dec 2026; was 1d). Each device's last address also stays with it until it is unused for 2 days
 delete_stale_devices_after: 2d
 redaction_retention_period: 1d
 forgotten_room_retention_period: 1d
