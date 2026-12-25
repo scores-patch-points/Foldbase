@@ -17,11 +17,18 @@ async function keyFrom(passphrase, salt, iterations) {
 const u32 = (n) => new Uint8Array([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
 const readU32 = (b, o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
 
+/** what a device keeps to lock the same copy again after a change of key, instead of the passphrase itself: the key made from it, for one salt. Given to wrapLink in the passphrase's place */
+export async function lockOf(passphrase, { iterations = ITER } = {}) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), base = await crypto.subtle.importKey('raw', te.encode(passphrase), 'PBKDF2', false, ['deriveBits']);
+  return { iterations, salt: [...salt], key: [...new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-512', salt, iterations }, base, 256))] };
+}
 /** a share link, locked under a passphrase: magic, rounds, salt, iv, then AES-GCM */
-export async function wrapLink(link, passphrase, { iterations = ITER } = {}) {
+export async function wrapLink(link, passphrase, opts = {}) {
   if (!String(passphrase || '').length) throw new Error('A recovery key needs a passphrase.');
-  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: AAD }, await keyFrom(passphrase, salt, iterations), te.encode(String(link))));
+  const made = passphrase && passphrase.key ? passphrase : null, iterations = made ? made.iterations : opts.iterations || ITER;
+  const salt = made ? new Uint8Array(made.salt) : crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = made ? await crypto.subtle.importKey('raw', new Uint8Array(made.key), 'AES-GCM', false, ['encrypt']) : await keyFrom(passphrase, salt, iterations);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: AAD }, key, te.encode(String(link))));
   const out = new Uint8Array(4 + 4 + 16 + 12 + ct.length); out.set(MAGIC); out.set(u32(iterations), 4); out.set(salt, 8); out.set(iv, 24); out.set(ct, 36);
   return out;
 }
