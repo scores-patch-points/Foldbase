@@ -14,6 +14,7 @@ The app keeps the version it has. A newer one is offered only when enough named 
 ## What it does not protect
 - **The first visit, and the web page itself.** Whoever controls the server can send a new service worker or a new page that ignores all of this. It protects an installed copy that nobody has tampered with, and it makes a change visible to anyone who checks; a downloadable app that verifies itself is still to be built.
 - **A signer who does not read what they sign**, or two keys stolen together.
+- **The Android app.** It follows foldbase.org by itself and does not check these signatures yet (android/README.md, "What this trusts").
 - **A person who never updates** keeps every old fault.
 
 ## Before turning it on
