@@ -39,6 +39,13 @@ const isHexAtLeast = (s, bytes) => typeof s === 'string' && s.length % 2 === 0 &
 export const isHybridKey = (s) => typeof s === 'string' && s.startsWith(HYBRID_PREFIX) && isHex(s.slice(HYBRID_PREFIX.length), KEM.publicKey * 2);
 /** anything that can be sealed to: a hybrid key, and nothing else */
 export const isWrapKey = isHybridKey;
+const taken = new Map();   // a box key -> whether a wrap can be made to it
+/** can a wrap be made to this key? The shape does not say: a key of the right length that is no point of the scheme throws when it is used. Tried once for each key. */
+export function takesWrap(box) {
+  if (!isHybridKey(box)) return false;
+  if (!taken.has(box)) { let ok = false; try { XWING.encapsulate(unhex(box.slice(HYBRID_PREFIX.length))); ok = true; } catch (e) { /* not a key */ } if (taken.size >= 5000) taken.clear(); taken.set(box, ok); }
+  return taken.get(box);
+}
 /** a wrap record made by this suite: it says so */
 export const isHybridWrap = (w) => !!w && w.s === SUITE;
 
