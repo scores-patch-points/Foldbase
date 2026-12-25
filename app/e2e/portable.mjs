@@ -113,6 +113,12 @@ try {
 
   // the other way: the first device takes the file's save by hand
   await ana.run(`(async()=>{const P=await import('./portable/phr.mjs');const bin=atob(${JSON.stringify(fs.readFileSync(path.join(downloads, saved)).toString('base64'))});const got=await P.fromPhr(Uint8Array.from(bin,(c)=>c.charCodeAt(0)));return ENGINE.importFile(got.sealed);})()`).then((r) => ok('the first device reads the .phr the file saved', r.damaged === 0 && r.refused === 0, JSON.stringify(r)));
+  // a newer one-file app is out: said, and handed over (foldbase.org is a stand-in inside the page)
+  await bo.run(`(async()=>{const real=window.fetch,html=new TextEncoder().encode('<!doctype html>the next one'),version=[...new Uint8Array(await crypto.subtle.digest('SHA-256',html))].map(b=>b.toString(16).padStart(2,'0')).join('');
+    window.fetch=(u,o)=>u==='https://foldbase.org/portable.json'?Promise.resolve(new Response(JSON.stringify({version}))):u==='https://foldbase.org/foldbase.html'?Promise.resolve(new Response(html)):real(u,o); await portableNews();})()`);
+  ok('a newer file is offered', await bo.run(`document.getElementById('upbar')?.textContent`) === 'A newer Foldbase is out. Save it.');
+  await bo.run(`document.getElementById('upbar').click()`);
+  ok('and saved', await bo.until(`document.getElementById('phr-status').textContent.includes('Saved foldbase.html')`, 15000) && fs.readdirSync(downloads).some((n) => n.startsWith('foldbase') && n.endsWith('.html')), await bo.run(`document.getElementById('phr-status').textContent`));
   console.log(`page errors: file app ${bo.errors.length}, served app ${ana.errors.length}`); for (const e of [...new Set([...bo.errors, ...ana.errors])].slice(0, 6)) console.log('  ', e.split('\n')[0]);
 } catch (e) { console.log('FAIL', e.message); failed++; }
 finally {

@@ -2566,7 +2566,7 @@ async function boot(){
   else{ENGINE=await B.open({});if(!ENGINE)failOpen();}
  }
  await afterOpen();
- if(PHRM){if(PHR.merge)await ENGINE.importFile(PHR.merge);if(!UNSAVED)PHRM.noteVersion(ENGINE,await PHRM.version());refreshLog();D=fold();render();PHRM.bar(()=>ENGINE);}}
+ if(PHRM){if(PHR.merge)await ENGINE.importFile(PHR.merge);if(!UNSAVED)PHRM.noteVersion(ENGINE,await PHRM.version());refreshLog();D=fold();render();PHRM.bar(()=>ENGINE);portableNews();}}
 /* a link or a saved way in from before a change of key opens only what there was then, and nothing says so on the screen: it is refused, and what it brought is taken off again */
 async function staleWayIn(sp,known){await ENGINE.settle();if(!ENGINE.linkMap().removed)return false;ENGINE.close();
  if(sp&&!(known&&known.name))localStorage.setItem('eodb-drop',JSON.stringify([...new Set([...JSON.parse(localStorage.getItem('eodb-drop')||'[]'),sp])]));
@@ -4208,11 +4208,36 @@ async function installApp(){const e=window.__PWA_INSTALL;window.__PWA_INSTALL=nu
 window.installApp=installApp;
 function offerUpdate(release){if(document.getElementById('upbar'))return;const b=document.createElement('button');b.id='upbar';b.textContent=window.EODB_CANT_SAVE?'A new version is ready. Updating erases what is on this page.':'A new version is ready. Tap to update.';b.onclick=()=>location.reload();
  if(release){b.textContent='A new version has been approved. Tap to see what changes.';b.onclick=()=>{location.href='./versions.html';};}document.body.appendChild(b);}
-function startUpdates(){window.EODB_CHECK=EODB_VERSIONS.autoUpdate({
- // never in the middle of something: typing, an open sheet, live video, a recording, or changes not yet saved here
- quiet:()=>{const a=document.activeElement;return !PLAYER&&!VIEW.n&&!REC&&!document.getElementById('modal').classList.contains('on')&&!(a&&(a.isContentEditable||/^(INPUT|TEXTAREA)$/.test(a.tagName)))&&!ENGINE.report().unpersisted;},   // regex-ok: element names
- locked:()=>!!window.EODB_CANT_SAVE||!!window.EODB_TEMPORARY||ENGINE.report().keymode==='passphrase',   // a reload would ask for the password, or here erase everything: only the person starts that
- offer:offerUpdate});}
+/* a form of the app that cannot replace itself says so, with where the new one is */
+function offerDownload(text,go){if(document.getElementById('upbar'))return;const b=document.createElement('button');b.id='upbar';b.textContent=text;b.onclick=()=>{b.remove();if(typeof go==='function')go();else window.open(go,'_blank','noopener');};document.body.appendChild(b);}
+/* May this page reload now without anything being lost? `idle`: how long nobody has touched it. Never with something typed and not kept, live video, a recording or an unsaved file; a sheet or a
+   field left open is let go of after AWAY_MS, and a page of another site being used here (what is typed there cannot be seen) after a day. */
+function updateSafe(idle){const every=s=>[...document.querySelectorAll(s)],a=document.activeElement,away=idle>AWAY_MS;
+ if(every('input,textarea').some(x=>!/^(checkbox|radio|hidden|button|submit|range|color|search)$/.test(x.type)&&!x.readOnly&&x.value!==x.defaultValue))return false;   // regex-ok: input types
+ if(!D){const k=document.getElementById('bkey');return !!document.getElementById('bpw')&&!(k&&k.disabled);}   // at the password screen nothing is open yet; anywhere else before that, something is on its way
+ if(PLAYER||VIEW.n||REC||asking||SAVING||ENGINE.report().unpersisted||every('video,audio').some(v=>!v.paused&&!v.ended)||(typeof VX!=='undefined'&&VX&&VX.dirty)||(typeof ED!=='undefined'&&ED&&ED.dirty))return false;
+ if(!every('iframe.account').every(f=>{try{return f.contentWindow.updateSafe(idle);}catch(e){return away;}}))return false;   // the accounts open in this window go with it
+ if(document.getElementById('modal').classList.contains('on')&&!away)return false;
+ if(a&&/^(IFRAME|WEBVIEW)$/.test(a.tagName)&&a.className!=='account')return idle>24*60*60*1000;   // regex-ok: element names
+ if(a&&(a.isContentEditable||/^(INPUT|TEXTAREA)$/.test(a.tagName))){if(away)a.blur();return false;}   // regex-ok: element names. Letting go of a field keeps what is in it; the next look goes on from there
+ return true;}
+/* a reload that would ask for the password waits until the person has been away: as long as their own lock waits, else an hour. A password this device remembers is not asked for */
+const askedAgain=()=>D&&[window,...[...document.querySelectorAll('iframe.account')].map(f=>f.contentWindow)].some(w=>{try{return w.ENGINE.report().keymode==='passphrase'&&!staysSignedIn(w.__SPACE);}catch(e){return false;}})?(guard('lock')?AWAY_MS:60*60*1000):0;
+function startUpdates(){if(FRAMED&&window.parent!==window)return;   // the window it is in sees to it
+ window.EODB_CHECK=EODB_VERSIONS.autoUpdate({quiet:updateSafe,touched:seenAt,locked:askedAgain,erases:()=>!!D&&!!(window.EODB_CANT_SAVE||window.EODB_TEMPORARY),offer:offerUpdate});}
+/* the one-file app: a file on a disk cannot replace itself, so a newer one is offered to save, and the .phr opens in it */
+async function portableNews(){if(!navigator.onLine)return;const M=await import('./portable/open.mjs'),n=await M.newest().catch(()=>null);if(!n)return;
+ const say=t=>{const e=document.getElementById('phr-status');if(e)e.textContent=' '+t;};
+ window.EODB_GET_NEW=()=>{say('Fetching\u2026');n.save().then(()=>say('Saved foldbase.html. Open your .phr in the new one.'),e=>say(e.message));};
+ offerDownload('A newer Foldbase is out. Save it.',window.EODB_GET_NEW);}
+/* something here was written by a newer Foldbase (engine.mjs `newer`): looked for at once, and said once, unless this is already the newest there is */
+let NEWER_SAID=0;
+async function newerSeen(){const n=ENGINE.report().newer||0;if(n<=NEWER_SAID)return;NEWER_SAID=n;
+ const V=EODB_VERSIONS,at=await V.running(),here=!!(window.EODB_SHELL||at&&at.installed);   // an app that carries its own copy: what it serves is not the newest there is
+ if(window.foldbaseHost&&foldbaseHost.update)foldbaseHost.update().catch(()=>{});
+ if(at&&!here&&!await V.pin()&&!await window.EODB_CHECK?.().catch(()=>true))return;
+ if(document.getElementById('upbar'))return;const b=document.createElement('button');b.id='upbar';b.textContent='Update Foldbase to see everything';
+ b.onclick=async()=>{b.remove();if(window.EODB_GET_NEW)return EODB_GET_NEW();if(await V.pin())location.href='./versions.html';else if(!here&&!window.EODB_CANT_SAVE&&!window.EODB_TEMPORARY&&updateSafe(Infinity))location.reload();};document.body.appendChild(b);}
 const phone=()=>matchMedia('(max-width:800px)').matches;
 /* ---- branches: a line of work that starts from where the space is, goes its own way, and can be merged back (branches.mjs does the reading; syncmap-ui.js draws the map) ---- */
 let SM=null;import('./syncmap-ui.mjs').then(m=>{SM=m;if(U.sel==='net'||U.sel==='branches')render();}).catch(()=>{});
@@ -5122,8 +5147,8 @@ function storebar(){let b=document.getElementById('storebar');const r=ENGINE.rep
  if(!bad&&(!pending||Date.now()-savingSince<2500)){if(b)b.remove();return;}
  if(!b){b=document.createElement('div');b.id='storebar';document.body.appendChild(b);}
  b.className='bad';b.textContent=bad?('Not saved: '+(r.lastError||(r.damaged+' damaged, '+r.gaps+' missing'))+(pending?' ('+pending+' waiting)':'')):('Saving… '+pending+' pending');}
-(async()=>{await boot();if(!D)return;   // a link screen (password, pairing code, shared file) stands in place of the app
- render();storebar();setInterval(storebar,1000);setInterval(()=>{if(!document.hidden)statusTick();},1000);setInterval(startServing,5000);startServing();ocAutoRedeem();startUpdates();wireBack();laterOpenAddress();nameControls(document.body);
+(async()=>{waitBoot().then(startUpdates);await boot();if(!D)return;   // a link screen (password, pairing code, shared file) stands in place of the app
+ render();storebar();setInterval(storebar,1000);setInterval(()=>{if(!document.hidden)statusTick();},1000);setInterval(startServing,5000);startServing();ocAutoRedeem();newerSeen();setInterval(newerSeen,5000);wireBack();laterOpenAddress();nameControls(document.body);
  // a tab is also a worker peer: every N seconds, fold the log and run any due poll/schedule trigger (while the tab is open).
  // The headless node / server run the same loop always-on; the log's claims keep them from double-running.
  // everything, if the person said linked devices may run automations here; otherwise only what was switched on from this device

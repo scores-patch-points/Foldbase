@@ -28,7 +28,7 @@ const writing = (work) => async (session, args) => {
   session.nameMe();
   return { ...result, ...(await session.saved()) };
 };
-const state = (session) => { const no = session.writeRefusal(); return { changes_allowed: !no, ...(no ? { why_not: no } : {}), sync: session.syncState() }; };
+const state = (session) => { const no = session.writeRefusal(); return { changes_allowed: !no, ...(no ? { why_not: no } : {}), ...(session.space?.report?.().newer ? { update: 'Update Foldbase to see everything: some of this was written by a newer version. Restarting this program gets it.' } : {}), sync: session.syncState() }; };
 
 // Foldbase's own folders hold the keys to spaces: nothing in or under one is ever read for add_file, whatever FOLDBASE_FILES_DIR covers. Told by what is
 // in a folder and by being the same folder on disk, not by how its path is written.

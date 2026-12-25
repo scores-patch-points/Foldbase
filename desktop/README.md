@@ -29,7 +29,7 @@ What it does, and does not do:
 node desktop/pack-mac.mjs --out Foldbase-mac.zip
 ```
 
-A Mac app with Electron and a copy of the committed code inside, for the chip of that Electron (Apple silicon or Intel). Whoever gets it needs nothing installed. Each time it opens it brings the code up to GitHub's `main` with the Mac launcher's updater (`app/local/update.mjs`), and goes back if the new copy does not start. Electron and `packed-boot.cjs` change only with a new download.
+A Mac app with Electron and a copy of the committed code inside, for the chip of that Electron (Apple silicon or Intel). Whoever gets it needs nothing installed. Each time it opens it brings the code up to GitHub's `main` with the Mac launcher's updater (`app/local/update.mjs`), and goes back if the new copy does not start. While it is open it looks every ten minutes, and starts again on a new copy once nobody is at the window and nothing typed, in Foldbase or in a tab, would be lost. Electron and `packed-boot.cjs` change only with a new download: when Electron is a whole number behind `package.json`, the app says so.
 
 It is signed only ad hoc, so macOS blocks it once: System Settings, Privacy & Security, Open Anyway. Nothing proves who wrote a commit, so whoever can push to `main` runs code on every computer with this app.
 

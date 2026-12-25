@@ -20,6 +20,7 @@ import { Session, yes } from './connect/session.mjs';
 import { openSpace } from './engine.mjs';
 import { fsBackend } from './fs-backend.mjs';
 import { savedChoice, torFlags } from './tor.mjs';
+import { stay } from './local/stay.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -38,6 +39,7 @@ async function main() {
   if (!passphrase) { console.error('server needs a passphrase (--passphrase or $EODB_PASSPHRASE)'); process.exit(2); }
   // this server does not keep to Tor, so it takes no Tor flag, and does not open a directory whose node is Tor only (headless.mjs)
   try { const asked = torFlags(argv); if (asked.mode || asked.socks) throw new Error('server.mjs has no Tor support: only app/headless.mjs does. Nothing was started.'); if (savedChoice(dir)?.mode === 'only') throw new Error(`${dir} belongs to a Tor only node: this server would connect directly. Run app/headless.mjs there, or say --tor off to it first.`); } catch (e) { console.error(e.message); process.exit(2); }
+  await stay({ script: 'server.mjs', root: path.join(here, '..'), dir });   // the newest version, by itself; --no-update keeps this one
   const cells = JSON.parse(fs.readFileSync(path.join(here, 'vendor', 'pharos', 'cells.json'), 'utf8'));
   const names = JSON.parse(fs.readFileSync(path.join(here, 'vendor', 'node-names.json'), 'utf8'));
   const routes = (flags.routes ? String(flags.routes).split(',') : []).map((r) => r.trim()).filter(Boolean);
@@ -66,7 +68,7 @@ async function main() {
     setInterval(pass, ms);
   }
 
-  const stop = () => { server.close(); space.close(); process.exit(0); };
+  const stop = async () => { server.close(); await Promise.race([space.settle().catch(() => {}), new Promise((r) => setTimeout(r, 30_000))]); space.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
 }
 if (process.argv[1] && process.argv[1].endsWith('server.mjs')) main();

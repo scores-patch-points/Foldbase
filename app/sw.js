@@ -19,6 +19,7 @@ const STALL_MS = 2500;   // typed gap: how long a silent server is waited for be
 const SLOW_FOR = 60000;   // typed gap: how long after a silent server the kept copy is used first
 const UNKEPT_MS = 8000;   // typed gap: how long a silent server is waited for when there is nothing kept to show instead
 let slowUntil = 0;
+const GIVEN = new Set();   // the pages that were given a kept file without the host having answered: they may be older than the host (versions.mjs asks as it loads)
 /* PUTTING A FILE AWAY. The browser takes the old copy out before the new one is in, so an app closed at that moment (a phone does it all the time) lost the
    file, and the next start with no network waited for it for ever (seen in Chrome, 23 Dec 2026: one start in nine closed the moment the app was up). So a
    file that has not changed is not written again, and one that has is written beside the old one first; `had` reads that one if the other is gone. */
@@ -36,9 +37,12 @@ async function save(c, r, res) {
 }
 const had = async (r, opts) => await caches.match(r, opts) || caches.match(beside(typeof r === 'string' ? r : r.url));
 // a file the host has not got (config.js, which most copies have none of) is kept as empty: asked for with no network, a script that is not kept holds the page
-async function keep(c, p) { const r = await fetch(p, { cache: 'no-cache' }); if (r.ok) await save(c, p, await plain(r)); else if (r.status === 404 && p === './config.js') await c.put(p, new Response('', { headers: { 'content-type': 'text/javascript' } })); }
+async function keep(c, p) { const r = await fetch(p, { cache: 'no-cache' }); if (r.ok) await save(c, p, await plain(r)); else if (r.status === 404 && p === './config.js') await c.put(p, new Response('', { headers: { 'content-type': 'text/javascript' } })); return r.status; }
 const keepAll = async (list) => { const c = await caches.open(CACHE); for (let i = 0; i < list.length; i += 12) await Promise.allSettled(list.slice(i, i + 12).map(async (p) => { if (!(await c.match(p))) await keep(c, p); })); };
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.concat('./config.js').map((p) => keep(c, p))))); });
+// asked by the page (versions.mjs): was I given kept files? and, when a newer version is out: take all of it
+const takeNew = async () => { const c = await caches.open(CACHE), list = SHELL.concat(LATER, './config.js'); let ok = true; for (let i = 0; i < list.length; i += 12) await Promise.all(list.slice(i, i + 12).map(async (p) => (LATER.includes(p) && !(await c.match(p)) ? 200 : keep(c, p))).map((x) => x.then((s) => { if (s >= 500 || s === 429) ok = false; }, () => { ok = false; }))); if (ok) slowUntil = 0; return { ok }; };
+self.addEventListener('message', (e) => { const p = e.ports && e.ports[0], t = p && e.data && e.data.type; if (t === 'served-kept') p.postMessage({ kept: GIVEN.has(e.source && e.source.id) }); else if (t === 'take-new') e.waitUntil(takeNew().then((r) => p.postMessage(r))); });
 // the large files, once the app is up and asks (index.html): never in the way of a start
 self.addEventListener('message', (e) => { if (e.data && e.data.type === 'keep-later') e.waitUntil(keepAll(SHELL.concat(LATER)).then(() => keepAll(SHELL.concat(LATER))).then(async () => { const c = await caches.open(CACHE); let missing = 0; for (const p of SHELL.concat(LATER)) if (!(await c.match(p))) missing++; e.source && e.source.postMessage({ type: 'kept', missing }); })); });
 self.addEventListener('activate', (e) => e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith('eodb-shell-') && k !== CACHE) await caches.delete(k); await self.clients.claim(); })()));
@@ -69,13 +73,14 @@ async function fresh(r, e) {
     if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then(async (c) => save(c, r, await plain(copy)))); }
     return res;
   };
-  if (cached && (Date.now() < slowUntil || self.navigator && self.navigator.onLine === false)) return cached;
+  const kept = () => { if (ours && cached) GIVEN.add(e.resultingClientId || e.clientId); return cached; };
+  if (cached && (Date.now() < slowUntil || self.navigator && self.navigator.onLine === false)) return kept();
   const stop = new AbortController(), t = setTimeout(() => { if (cached) slowUntil = Date.now() + SLOW_FOR; stop.abort(); }, cached ? STALL_MS : UNKEPT_MS);
   try {
     const res = await ask(stop.signal);
-    return res.status >= 500 ? cached || res : res;
+    return res.status >= 500 ? kept() || res : res;
   } catch (err) {
-    return cached || (r.mode === 'navigate' && await had('./index.html')) || Response.error();
+    return kept() || (r.mode === 'navigate' && await had('./index.html')) || Response.error();
   } finally { clearTimeout(t); }
 }
 // A video that lives on another device: /media/<device>/<id>. The player asks for byte ranges; the page that is playing fetches them over its

@@ -47,6 +47,7 @@ export function pairShelf({ limit, perSource, work = true, now = Date.now } = {}
   return {
     get size() { return held.size; },
     has: (id) => held.has(id),
+    all: () => new Map(held),
     price: () => (work ? pairPrice({ waiting: held.size, limit }) : 0),
     sweep() { const t = now(); for (const [id, v] of held) if (v.until < t) drop(id); },
     take(id) { return drop(id); },

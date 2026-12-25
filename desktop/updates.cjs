@@ -62,7 +62,32 @@ function createUpdates({ fs, path, spawn, execPath, dir, now = () => new Date() 
     return () => clearInterval(timer);
   }
 
-  return { available, version, short, check, last, say, every };
+  // the copy on the disk may be newer than the one running: this app's own look, the menu's "Later", or the launcher pressed again while the app was open
+  const started = version();
+  const waiting = () => { const now = version(); return !!now && now !== started; };
+
+  /** Always on the newest copy, with no button to press: look now and then and when the person comes back, and start again on a new copy once nobody is at the window (`away()`: for how long, 0 while they
+   *  are) and nothing would be lost (`safe(ms)`: asked of the page and of every open tab). Until then it waits, for as long as that takes. */
+  function keep({ away, safe, restart, lookMs = 10 * 60 * 1000, tryMs = 60 * 1000, awayMs = 2000 }) {
+    let looked = Date.now(), trying = false, over = false;
+    const go = async () => {
+      if (over || trying || !waiting() || away() < awayMs) return; trying = true;
+      try { if (await safe(away()) && away() >= awayMs && !over) { over = true; restart(); } } catch { /* a page that does not answer: asked again */ } finally { trying = false; }
+    };
+    const look = async () => { looked = Date.now(); if (!waiting()) await check(); await go(); };
+    const timers = [setInterval(look, lookMs), setInterval(go, tryMs)]; for (const t of timers) if (t.unref) t.unref();
+    return { look, left: () => setTimeout(go, awayMs + 50), back: () => (Date.now() - looked < 5 * 60 * 1000 ? null : look()), stop: () => { over = true; timers.forEach(clearInterval); } };
+  }
+
+  return { available, version, short, check, last, say, every, waiting, keep };
 }
 
-module.exports = { createUpdates, CHECK_EVERY_MS };
+/** Electron itself, and what starts this app, come only with a new download: is the one running a whole number behind what this copy of the code was made for? */
+const oldShell = (running, wanted) => { const n = (v) => parseInt(String(v || '').replace(/^[^0-9]*/, ''), 10); return n(running) < n(wanted); };   // regex-ok: a version number
+
+/** run in a tab's page, apart from its scripts: is something typed there, or being typed? */
+const TYPED = `(()=>{const a=document.activeElement;return [...document.querySelectorAll('input,textarea')].some((x)=>!/^(checkbox|radio|hidden|button|submit|range|color|search)$/.test(x.type)&&!x.readOnly&&x.value!==x.defaultValue)||!!(a&&a.isContentEditable);})()`;
+/** run in Foldbase's own page (index.html): would a restart lose anything, or ask for a password too soon? A page still on its way in has neither function: then it waits */
+const PAGE_SAFE = (ms) => `(()=>{if(typeof updateSafe!=='function'||typeof askedAgain!=='function')return false;const w=askedAgain();return ${Math.round(ms)}>=w&&updateSafe(${Math.round(ms)});})()`;
+
+module.exports = { createUpdates, CHECK_EVERY_MS, oldShell, TYPED, PAGE_SAFE };

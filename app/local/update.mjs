@@ -124,11 +124,11 @@ async function takeLock(dir, staleMs) {
 }
 
 /** one update attempt. Always answers, never throws: { status: 'current' | 'updated' | 'offline' | 'failed' | 'skipped' | 'busy', from, to, why } */
-export async function updateOnce({ dir, source = SOURCE, fetch = globalThis.fetch, limits = LIMITS } = {}) {
+export async function updateOnce({ dir, source = SOURCE, fetch = globalThis.fetch, limits = LIMITS, have: known } = {}) {
   await fsp.mkdir(dir, { recursive: true });
   const lock = await takeLock(dir, limits.staleLockMs);
   if (!lock) return { status: 'busy', why: 'another update is running' };
-  const have = readTrim(path.join(dir, 'VERSION'));
+  const have = readTrim(path.join(dir, 'VERSION')) || known || null;   // `known`: what is running now, when it is not in this folder (stay.mjs)
   let sha = null, stage = null, archive = null;
   try {
     try { sha = await latest(source, { fetch, timeoutMs: limits.askMs }); } catch (e) { return { status: 'offline', from: have, why: say(e) }; }
@@ -171,7 +171,7 @@ export async function rollback(dir) {
   return { status: 'rolled back', from: bad, to: prev };
 }
 
-function sourceFromEnv(env) {
+export function sourceFromEnv(env) {
   return { repo: env.FOLDBASE_UPDATE_REPO || SOURCE.repo, branch: env.FOLDBASE_UPDATE_BRANCH || SOURCE.branch, api: env.FOLDBASE_UPDATE_API || SOURCE.api, codeload: env.FOLDBASE_UPDATE_CODELOAD || SOURCE.codeload };
 }
 
