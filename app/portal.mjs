@@ -136,12 +136,12 @@ export const endView = (invite, { fetcher = web } = {}) => eraseBox(invite.relay
 
 /* ---- what one person is given ---- */
 /**
- * entries -> { portals, seats, theirs: Map(seat -> the newest sealed bytes kept for them), ties: Map("table:row" -> person row id) }.
+ * entries -> { portals, seats, theirs: Map(seat -> the newest sealed bytes kept for them), ties: Map("table:row" -> person row id), since: Map("table:row" -> the columns written after it was tied) }.
  * This decides what the app sends to people outside the space, by itself, so who wrote each entry counts (publish-site.mjs): what a portal shows, where a seat sends and whose a row is are the
  * owner's word alone. Anybody can end a person's access or untie a row. `owns`: from the space's owner().
  */
 export function foldPortals(entries, { owns } = {}) {
-  const { dead, undone } = standing(entries, told(owns)), portals = new Map(), seats = new Map(), theirs = new Map(), ties = new Map(), ended = new Set();
+  const { dead, undone } = standing(entries, told(owns)), portals = new Map(), seats = new Map(), theirs = new Map(), ties = new Map(), since = new Map(), ended = new Set();
   const invited = (b) => `${b.id}|${b.invite && b.invite.id}`;
   for (const e of entries) {
     const b = e.body;
@@ -153,23 +153,25 @@ export function foldPortals(entries, { owns } = {}) {
     }
     else if (e.op === 'pdata=') { if (!dead.has(e.id)) theirs.set(b.id, b); }
     else if (e.op === 'tie=') {   // the latest mark decides, and doubt is "not tied"
-      const key = `${b.tb}:${b.rid}`;
+      const key = `${b.tb}:${b.rid}`; since.delete(key);
       if (b.on === true && owns(e) && !dead.has(e.id)) ties.set(key, b.person); else if (b.on !== true || owns(e)) ties.delete(key);
     }
+    else if (e.op === 'cell=' && ties.has(`${b.tb}:${b.rid}`) && !dead.has(e.id)) { const key = `${b.tb}:${b.rid}`; since.set(key, (since.get(key) || new Set()).add(b.fid)); }
   }
   for (const [id, seat] of seats) if (ended.has(invited(seat))) seats.set(id, { ...seat, ended: true });
-  return { portals, seats, theirs, ties };
+  return { portals, seats, theirs, ties, since };
 }
 export const seatId = (portal, row) => `${portal}:${row}`;
 
-/** does the row name nobody now, or somebody else in the people table? Then it is not sent to the person it was tied to. A name that is in the table no more is one that was changed, and the tie stands. */
-export function namesAnother(people, rec, row, person) {
-  if (!rec.link || !people) return false;
-  const nameAt = people.columns[0]?.id, says = String(row.v[rec.link] ?? ''), named = people.rows.filter((r) => String(r.v[nameAt] ?? '') === says);
-  return says === '' || (named.length > 0 && !named.some((r) => r.id === person));
+/** does the row name nobody now, or somebody else in the people table? Then it is not sent to the person it was tied to. A name that is in no row of that table: written here since the row was tied, it is somebody
+ *  else; otherwise the person's own name was changed, and the tie stands. It stands too when the column that names them is gone. */
+export function namesAnother(people, t, rec, row, person, since) {
+  if (!rec.link || !people || !t.columns.some((c) => c.id === rec.link)) return false;
+  const nameAt = people.columns[0]?.id, said = (x) => String(x ?? '').trim().toLowerCase(), says = said(row.v[rec.link]), named = people.rows.filter((r) => said(r.v[nameAt]) === says);
+  return says === '' || (named.length ? !named.some((r) => r.id === person) : !!since?.get(`${t.id}:${row.id}`)?.has(rec.link));
 }
 /** the person's own row and the rows tied to them, shared columns only. `db` is materialize(entries). */
-export function recordsFor(db, portal, person, ties) {
+export function recordsFor(db, portal, person, ties, since) {
   const table = (id) => db.tables.find((t) => t.id === id);
   const pick = (t, shared, rows) => {
     const fields = t.columns.filter((c) => shared.includes(c.id)).map((c) => ({ id: c.id, name: c.name, type: c.type === 'link' ? 'text' : c.type }));
@@ -180,20 +182,20 @@ export function recordsFor(db, portal, person, ties) {
   const tables = [pick(people, portal.people.fields, [me])];
   for (const rec of portal.records) {
     const t = table(rec.table);
-    if (t) tables.push(pick(t, rec.fields, t.rows.filter((r) => ties.get(`${t.id}:${r.id}`) === person && !namesAnother(people, rec, r, person))));
+    if (t) tables.push(pick(t, rec.fields, t.rows.filter((r) => ties.get(`${t.id}:${r.id}`) === person && !namesAnother(people, t, rec, r, person, since))));
   }
   return { tables };
 }
 /** rows that name this person in their link column and are not shared with anyone (tied to nobody, or to somebody the row no longer names): offered to be shared, never shared by themselves. And `moved`: rows tied to this
  *  person that no longer name them, so they are not sent. */
-export function untiedFor(db, portal, person, ties) {
+export function untiedFor(db, portal, person, ties, since) {
   const people = db.tables.find((t) => t.id === portal.people.table), me = people?.rows.find((r) => r.id === person);
   const name = me && String(me.v[people.columns[0]?.id] ?? '');
   if (!name) return [];
   return portal.records.flatMap((rec) => {
     const t = db.tables.find((x) => x.id === rec.table); if (!t || !rec.link) return [];
     return t.rows.flatMap((r) => {
-      const tied = ties.get(`${t.id}:${r.id}`), free = !tied || namesAnother(people, rec, r, tied), moved = tied === me.id && free;
+      const tied = ties.get(`${t.id}:${r.id}`), free = !tied || namesAnother(people, t, rec, r, tied, since), moved = tied === me.id && free;
       return moved || (free && String(r.v[rec.link] ?? '') === name) ? [{ tb: t.id, rid: r.id, tableName: t.name, title: String(r.v[t.columns[0]?.id] ?? ''), ...(moved ? { moved: String(r.v[rec.link] ?? '') || 'nobody' } : {}) }] : [];
     });
   });

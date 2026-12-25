@@ -3080,7 +3080,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async assistantLink({ routes: rs = [], write = false } = {}) {
       await setUp(rs);
       const slot = write ? 'write' : 'read'; share.assistant ||= {};
-      if (!share.assistant[slot]) { const inv = A.createInvite(h, root, { scope: '*', rights: write ? ['read', 'write'] : ['read'], writer: 'guest.*' }); share.assistant[slot] = { invite: inv.link, entry: inv.entryId, pub: inv.pub }; await saveShare(); signNow(); await syncOnce(); }
+      if (!share.assistant[slot]) { const inv = A.createInvite(h, root, { scope: '*', rights: write ? ['read', 'write'] : ['read'], writer: 'guest.*' }); share.assistant[slot] = { invite: inv.link, entry: inv.entryId, pub: inv.pub }; await saveShare(); signNow(); recompute(); await syncOnce(); }
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.assistant[slot].invite, eras: era.forLink() });
     },
     /** a view-only link for ONE device of a network this one is joined to (splice-keys.mjs seals it to that device). It is an invitation of its own, so whoever comes in by it can be found and taken out again.
@@ -3109,7 +3109,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!space.devices().some((d) => d.pub === sponsor)) throw new core.PharosError('NO_SUCH_MEMBER', 'that device is not in this space, so a link cannot be made for it');
       share.sponsors ||= { links: {}, entered: {} }; share.sponsors.links ||= {};
       const had = share.sponsors.links[sponsor];
-      if (!had) { const inv = A.createInvite(h, root, { scope: '*', rights: Rules.linkRights(rulesNow()), writer: 'guest.*' }); share.sponsors.links[sponsor] = { invite: inv.link, entry: inv.entryId, pub: inv.pub, until: weekFromNow() }; await saveShare(); signNow(); await syncOnce(); }
+      if (!had) { const inv = A.createInvite(h, root, { scope: '*', rights: Rules.linkRights(rulesNow()), writer: 'guest.*' }); share.sponsors.links[sponsor] = { invite: inv.link, entry: inv.entryId, pub: inv.pub, until: weekFromNow() }; await saveShare(); signNow(); recompute(); await syncOnce(); }
       else if (!had.until) { had.until = weekFromNow(); await saveShare(); }   // made before links ended: it ends from now on like any other
       const l = await handOut(share.sponsors.links[sponsor]);
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: l.invite, ends: l.until, keys: share.oldKeys || [], eras: era.forLink() });
@@ -3644,7 +3644,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   /** behind a sync pass: the link of a file that was deleted ends for good, and one that could not be ended is tried again */
   async function tendFileLinks() {
     if (guest || dead || mirror || hiding || !share || !(share.fileLinks || []).length) return;
-    const gone = deadSet(space.viewAll().filter((e) => !e.br)), over = (x) => x.kept && namesOf(x.of).every((e) => gone.has(e.id));
+    const L = space.viewAll().filter((e) => !e.br), gone = deadSet(L), next = new Map(L.filter((e) => e.body && e.body.prev).map((e) => [e.body.prev, e]));
+    // an edit puts a new version in the old one's place: the link goes on opening the one it was made for, until the file itself is deleted
+    const there = (e, seen = new Set()) => !!e && !seen.has(e.id) && (!gone.has(e.id) || there(next.get(e.id), seen.add(e.id))), over = (x) => x.kept && !namesOf(x.of).some((e) => there(e));
     if (share.fileLinks.some((x) => x.ended || over(x))) await endFileLinks((x) => x.ended || over(x));
   }
   /** an invitation with no date, for what is sealed to the people it is for (a conversation, an administrator) or locked in a file under a password: never one that was handed out as a link */

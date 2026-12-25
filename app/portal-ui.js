@@ -19,7 +19,7 @@
   const state = () => ({ ...P.foldPortals(LOG, ENGINE.owner()), db: R.materialize(LOG) });
   const peopleOf = (s, portal) => s.db.tables.find((t) => t.id === portal.people.table);
   const nameOf = (table, row) => String(row.v[table.columns[0]?.id] ?? '') || 'Unnamed';
-  const viewOf = (s, seat) => { const portal = s.portals.get(seat.portal); return { from: portal.from || spaceLabel(), records: P.recordsFor(s.db, portal, seat.row, s.ties), messages: seat.replies || [] }; };
+  const viewOf = (s, seat) => { const portal = s.portals.get(seat.portal); return { from: portal.from || spaceLabel(), records: P.recordsFor(s.db, portal, seat.row, s.ties, s.since), messages: seat.replies || [] }; };
 
   /* ---- with the server ---- */
   /** their grant, and whatever they have written since we last kept it */
@@ -160,7 +160,7 @@
   function personPage(s, portal, rowId) {
     const t = peopleOf(s, portal), row = t?.rows.find((r) => r.id === rowId);
     if (!row) return listPage(s);
-    const seat = s.seats.get(P.seatId(portal.id, rowId)), records = P.recordsFor(s.db, portal, rowId, s.ties), untied = P.untiedFor(s.db, portal, rowId, s.ties);
+    const seat = s.seats.get(P.seatId(portal.id, rowId)), records = P.recordsFor(s.db, portal, rowId, s.ties, s.since), untied = P.untiedFor(s.db, portal, rowId, s.ties, s.since);
     let h = head(nameOf(t, row), call('goSection', 'portals:' + portal.id));
     h += '<div class="pt-row"><span class="chip">' + esc(statusOf(seat)) + '</span>' + actionOf(portal.id, rowId, seat) + '</div>';
     for (const table of records.tables) {
