@@ -10,6 +10,9 @@
 // the new ones, by renaming, and the old ones stay as `app.prev` / `extension.prev`, so a copy that will not start can be put back (`--rollback`). A commit that was put back is remembered in BAD
 // and not tried again until main moves on.
 //
+// Stopped in the middle (the computer switched off, the app ended): `.swapping` says that the folders were changing places, and the next run first finishes or undoes that (`recover`), before it
+// asks anybody anything, so that also works with no network. A version that keeps failing is tried again ever less often (FAILED): the archive is large.
+//
 // What stays on this computer: `config.js` in the install folder (where this computer's routes are set) is copied into every new copy. Nothing else is carried over, and the person's data is not
 // here at all: it lives in the browser window's own storage, which an update never touches.
 //
@@ -80,24 +83,45 @@ async function swap(dir, stage, sha) {
   // the desktop app's Electron (node_modules) was installed once and is not in the archive: it is set aside and put back
   const deps = path.join(dir, 'desktop', 'node_modules'), depsAs = path.join(dir, '.desktop-node_modules.swap');
   if (exists(deps)) { await fsp.rm(depsAs, { recursive: true, force: true }); await fsp.rename(deps, depsAs); }
-  const putDepsBack = async () => { if (exists(depsAs)) { await fsp.rm(path.join(dir, 'desktop', 'node_modules'), { recursive: true, force: true }).catch(() => {}); await fsp.rename(depsAs, path.join(dir, 'desktop', 'node_modules')).catch(() => {}); } };
   const parts = PARTS.filter((p) => p !== 'desktop' || exists(path.join(stage, p)));   // an older archive may have no desktop/
   for (const p of parts) await fsp.rm(path.join(dir, `${p}.prev`), { recursive: true, force: true });
-  const moved = [];
+  const before = readTrim(path.join(dir, 'VERSION'));
+  if (before) await fsp.writeFile(path.join(dir, 'VERSION.prev'), `${before}\n`); else await fsp.rm(path.join(dir, 'VERSION.prev'), { force: true });
+  await put(dir, '.swapping', `${sha}\n`);
   try {
     for (const p of parts) {
-      if (exists(path.join(dir, p))) { await fsp.rename(path.join(dir, p), path.join(dir, `${p}.prev`)); moved.push(p); }
+      if (exists(path.join(dir, p))) await fsp.rename(path.join(dir, p), path.join(dir, `${p}.prev`));
       await fsp.rename(path.join(stage, p), path.join(dir, p));
     }
-  } catch (e) {
-    for (const p of moved) { await fsp.rm(path.join(dir, p), { recursive: true, force: true }).catch(() => {}); await fsp.rename(path.join(dir, `${p}.prev`), path.join(dir, p)).catch(() => {}); }
-    await putDepsBack();
-    throw e;
+    await putDepsBack(dir);
+    await put(dir, 'VERSION', `${sha}\n`);
+  } catch (e) { await recover(dir); throw e; }
+  await fsp.rm(path.join(dir, '.swapping'), { force: true });
+}
+/** written whole or not at all */
+async function put(dir, name, text) { const tmp = path.join(dir, `.${name}.${process.pid}`); await fsp.writeFile(tmp, text); await fsp.rename(tmp, path.join(dir, name)); }
+/** before desktop/ is taken out: what was installed in it once goes to the one that comes back */
+async function depsAside(dir) {
+  const deps = path.join(dir, 'desktop', 'node_modules'), depsAs = path.join(dir, '.desktop-node_modules.swap');
+  if (exists(path.join(dir, 'desktop.prev')) && exists(deps) && !exists(depsAs)) await fsp.rename(deps, depsAs);
+}
+async function putDepsBack(dir) {
+  const depsAs = path.join(dir, '.desktop-node_modules.swap'); if (!exists(depsAs) || !exists(path.join(dir, 'desktop'))) return;
+  await fsp.rm(path.join(dir, 'desktop', 'node_modules'), { recursive: true, force: true }).catch(() => {}); await fsp.rename(depsAs, path.join(dir, 'desktop', 'node_modules')).catch(() => {});
+}
+/** finish or undo what an update or a rollback was cut off in. Every `.prev` that is there while `.swapping` is was made by that update. */
+async function recover(dir) {
+  const mark = path.join(dir, '.swapping'), [to, back] = (readTrim(mark) || '').split(' ');
+  if (back) await goBack(dir, to);
+  else if (to && to !== readTrim(path.join(dir, 'VERSION'))) {
+    await depsAside(dir);
+    for (const p of PARTS) if (exists(path.join(dir, `${p}.prev`))) { await fsp.rm(path.join(dir, p), { recursive: true, force: true }); await fsp.rename(path.join(dir, `${p}.prev`), path.join(dir, p)); }
+    const was = readTrim(path.join(dir, 'VERSION.prev')); if (was) await put(dir, 'VERSION', `${was}\n`);
   }
-  await putDepsBack();
-  const before = readTrim(path.join(dir, 'VERSION'));
-  if (before) await fsp.writeFile(path.join(dir, 'VERSION.prev'), `${before}\n`);
-  const tmp = path.join(dir, `.VERSION.${process.pid}`); await fsp.writeFile(tmp, `${sha}\n`); await fsp.rename(tmp, path.join(dir, 'VERSION'));
+  await putDepsBack(dir);
+  await fsp.rm(mark, { force: true });
+  // an older updater was cut off, and left no mark
+  for (const p of PARTS) if (!exists(path.join(dir, p)) && exists(path.join(dir, `${p}.prev`))) await fsp.rename(path.join(dir, `${p}.prev`), path.join(dir, p));
 }
 
 /** keep the updater itself current: the new copy may carry a newer one */
@@ -110,30 +134,44 @@ async function selfUpdate(dir) {
   const tmp = `${mine}.${process.pid}`; await fsp.copyFile(fresh, tmp); await fsp.rename(tmp, mine); return true;
 }
 
+/** one run at a time. The lock names its process: one whose process is gone (killed, or the computer was switched off) is taken over at once, else only after `staleMs` */
 async function takeLock(dir, staleMs) {
   const lock = path.join(dir, '.update.lock');
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
   for (let i = 0; i < 2; i++) {
-    try { await fsp.mkdir(lock); return lock; } catch (e) {
+    try { await fsp.mkdir(lock); await fsp.writeFile(path.join(lock, 'pid'), String(process.pid)).catch(() => {}); return lock; } catch (e) {
       if (e.code !== 'EEXIST') throw e;
-      const age = Date.now() - fs.statSync(lock).mtimeMs;
-      if (age < staleMs) return null;
-      await fsp.rm(lock, { recursive: true, force: true });   // left by a run that was killed
+      let age, pid; try { age = Date.now() - fs.statSync(lock).mtimeMs; pid = Number(readTrim(path.join(lock, 'pid'))) || 0; } catch { continue; }
+      if (age < staleMs && (!pid || alive(pid))) return null;
+      // two may find it at once: it is moved aside, which only one can do, and looked at again there
+      const aside = `${lock}.${process.pid}`; try { await fsp.rename(lock, aside); } catch { continue; }
+      if ((Number(readTrim(path.join(aside, 'pid'))) || 0) !== pid) { await fsp.rename(aside, lock).catch(() => {}); return null; }
+      await fsp.rm(aside, { recursive: true, force: true });
     }
   }
   return null;
 }
 
+const bads = (dir) => (readTrim(path.join(dir, 'BAD')) || '').split('\n').filter(Boolean);
+/** a version that did not stay up is not tried again; the last few are remembered, because main may go back to one */
+export async function markBad(dir, sha) { if (isSha(sha || '')) await put(dir, 'BAD', `${[sha, ...bads(dir).filter((x) => x !== sha)].slice(0, 20).join('\n')}\n`); }
+export const isBad = (dir, sha) => bads(dir).includes(sha);
+
 /** one update attempt. Always answers, never throws: { status: 'current' | 'updated' | 'offline' | 'failed' | 'skipped' | 'busy', from, to, why } */
-export async function updateOnce({ dir, source = SOURCE, fetch = globalThis.fetch, limits = LIMITS } = {}) {
+export async function updateOnce({ dir, source = SOURCE, fetch = globalThis.fetch, limits = LIMITS, have: known } = {}) {
   await fsp.mkdir(dir, { recursive: true });
   const lock = await takeLock(dir, limits.staleLockMs);
   if (!lock) return { status: 'busy', why: 'another update is running' };
-  const have = readTrim(path.join(dir, 'VERSION'));
+  await recover(dir).catch(() => {});
+  const have = readTrim(path.join(dir, 'VERSION')) || known || null;   // `known`: what is running now, when it is not in this folder (stay.mjs)
   let sha = null, stage = null, archive = null;
   try {
     try { sha = await latest(source, { fetch, timeoutMs: limits.askMs }); } catch (e) { return { status: 'offline', from: have, why: say(e) }; }
     if (sha === have) { await selfUpdate(dir).catch(() => {}); return { status: 'current', from: have, to: sha }; }
-    if (sha === readTrim(path.join(dir, 'BAD'))) return { status: 'skipped', from: have, to: sha, why: 'this version did not start last time; waiting for a newer one' };
+    if (isBad(dir, sha)) return { status: 'skipped', from: have, to: sha, why: 'this version did not start last time; waiting for a newer one' };
+    const [failed, times, at] = (readTrim(path.join(dir, 'FAILED')) || '').split(' ');
+    if (failed === sha && times > 1 && Date.now() - at < Math.min(2 ** times * 10 * 60 * 1000, 24 * 3600 * 1000) && at <= Date.now()) return { status: 'skipped', from: have, to: sha, why: 'it could not be fetched; trying again later' };
+    for (const f of await fsp.readdir(dir)) if (/^\.(stage|download)-/.test(f)) await fsp.rm(path.join(dir, f), { recursive: true, force: true });   // regex-ok: our own file names, left by a run that was killed
     stage = path.join(dir, `.stage-${sha.slice(0, 12)}`); archive = path.join(dir, `.download-${sha.slice(0, 12)}.tgz`);
     await fsp.rm(stage, { recursive: true, force: true }); await fsp.mkdir(stage, { recursive: true });
     const top = `${source.repo.split('/')[1]}-${sha}`;
@@ -145,8 +183,11 @@ export async function updateOnce({ dir, source = SOURCE, fetch = globalThis.fetc
     await smoke(stage);
     await swap(dir, stage, sha);
     await selfUpdate(dir).catch(() => {});
+    await fsp.rm(path.join(dir, 'FAILED'), { force: true });
     return { status: 'updated', from: have, to: sha };
   } catch (e) {
+    const [failed, times] = (readTrim(path.join(dir, 'FAILED')) || '').split(' ');
+    await put(dir, 'FAILED', `${sha} ${failed === sha ? Number(times) + 1 : 1} ${Date.now()}\n`).catch(() => {});
     return { status: 'failed', from: have, to: sha, why: say(e) };
   } finally {
     if (stage) await fsp.rm(stage, { recursive: true, force: true }).catch(() => {});
@@ -160,18 +201,26 @@ export async function rollback(dir) {
   const had = PARTS.filter((p) => exists(path.join(dir, `${p}.prev`)));
   if (!had.length) return { status: 'nothing', why: 'there is no earlier copy' };
   const bad = readTrim(path.join(dir, 'VERSION'));
-  for (const p of had) {
-    await fsp.rm(path.join(dir, `${p}.bad`), { recursive: true, force: true });
-    if (exists(path.join(dir, p))) await fsp.rename(path.join(dir, p), path.join(dir, `${p}.bad`));
+  if (bad) await markBad(dir, bad);
+  await put(dir, '.swapping', `${bad || 'unknown'} back\n`);
+  await goBack(dir, bad);
+  await fsp.rm(path.join(dir, '.swapping'), { force: true });
+  return { status: 'rolled back', from: bad, to: readTrim(path.join(dir, 'VERSION')) };
+}
+/** each step may be done already: it is also how a rollback that was cut off is finished */
+async function goBack(dir, bad) {
+  await depsAside(dir);
+  for (const p of PARTS) {
+    if (!exists(path.join(dir, `${p}.prev`))) continue;
+    if (exists(path.join(dir, p))) { await fsp.rm(path.join(dir, `${p}.bad`), { recursive: true, force: true }); await fsp.rename(path.join(dir, p), path.join(dir, `${p}.bad`)); }
     await fsp.rename(path.join(dir, `${p}.prev`), path.join(dir, p));
   }
+  await putDepsBack(dir);
   const prev = readTrim(path.join(dir, 'VERSION.prev'));
-  if (prev) await fsp.writeFile(path.join(dir, 'VERSION'), `${prev}\n`);
-  if (bad) await fsp.writeFile(path.join(dir, 'BAD'), `${bad}\n`);
-  return { status: 'rolled back', from: bad, to: prev };
+  if (prev && readTrim(path.join(dir, 'VERSION')) === bad) await put(dir, 'VERSION', `${prev}\n`);
 }
 
-function sourceFromEnv(env) {
+export function sourceFromEnv(env) {
   return { repo: env.FOLDBASE_UPDATE_REPO || SOURCE.repo, branch: env.FOLDBASE_UPDATE_BRANCH || SOURCE.branch, api: env.FOLDBASE_UPDATE_API || SOURCE.api, codeload: env.FOLDBASE_UPDATE_CODELOAD || SOURCE.codeload };
 }
 

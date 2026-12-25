@@ -162,7 +162,17 @@
     "app/big-folder.mjs",
     "app/carry.mjs",
     "app/carry-store.mjs",
-    "app/dream.mjs"
+    "app/dream.mjs",
+    "app/local/stay.mjs",
+    "app/local/update.mjs",
+    "app/google-login.mjs",
+    "app/gmail-store.mjs",
+    "app/sealed-net.mjs",
+    "app/vendor/pipe/LICENSE",
+    "app/vendor/pipe/libcurl.mjs",
+    "app/pipe-address.js",
+    "app/gmail-imap.mjs",
+    "app/keys/ins-figure/recovery.mjs"
   ],
   "engines": {
     "node": ">=18"

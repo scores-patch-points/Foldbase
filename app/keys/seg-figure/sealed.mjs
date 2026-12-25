@@ -29,8 +29,13 @@ export async function seal(packed, key, name) {
   return out;
 }
 
+let newer = 0;
+/** how many times something sealed by a later version than this one was met: it does not open here, and it is not damaged */
+export const newerSeen = () => newer;
+
 /** the packed bytes, or null if the key is wrong or gone, the name is not the one it was sealed for, or the ciphertext was altered */
 export async function open(sealed, key, name) {
-  if (!isLive(key) || !sealed || sealed.length < 13 + 16 || sealed[0] !== VERSION) return null;
+  if (!isLive(key) || !sealed || sealed.length < 13 + 16) return null;
+  if (sealed[0] !== VERSION) { if (sealed[0] > VERSION) newer++; return null; }
   try { return new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: sealed.subarray(1, 13), additionalData: aad(name) }, await aes(key, 'decrypt'), sealed.subarray(13))); } catch { return null; }
 }

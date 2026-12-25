@@ -9,7 +9,7 @@ import { assemble, collect, appText } from './bundle.mjs';
 import { openFileLink, readSpaceFile } from '../space-file.mjs';
 import * as core from '../vendor/pharos/core.mjs';
 import { newRecoveryKey, normalizeRecoveryKey } from '../keys/ins-figure/recovery.mjs';
-import { TRUST, approvals, check, sha256hex } from '../release.mjs';
+import { TRUST, approvals, check, enforced, sha256hex } from '../release.mjs';
 
 export const APP_FILE = 'foldbase.html';
 const te = new TextEncoder();
@@ -20,6 +20,22 @@ const b64 = (u) => btoa(String.fromCharCode(...u)), unb64 = (s) => Uint8Array.fr
 /** this app's version, when it is running out of one file: the sha-256 of that file */
 export async function version(portable = globalThis.window?.EODB_PORTABLE) {
   return portable ? sha256hex(te.encode(assemble({ app: portable.parts.app, loader: portable.parts.loader }))) : '';
+}
+
+/** Has foldbase.org a newer one-file app than this one? A file opened from disk cannot replace itself, so the answer is something to save. null when it is the same, when nothing answered, or when
+ *  releases are signed (then a plain copy from the site is no approval: checkApp). `save()` gives it to the person only if it is the bytes that were named. */
+export const NEWEST = 'https://foldbase.org/';
+export async function newest({ mine, get = globalThis.fetch, trust = TRUST, give = download } = {}) {
+  mine ??= await version();
+  if (!mine || enforced(trust)) return null;
+  const r = await get(`${NEWEST}portable.json`, { cache: 'no-store' }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  if (!r || typeof r.version !== 'string' || r.version === mine) return null;
+  return { version: r.version, save: async () => {
+    const x = await get(NEWEST + APP_FILE, { cache: 'no-store' }); if (!x.ok) throw new Error('It could not be fetched. Try again later.');
+    const bytes = new Uint8Array(await x.arrayBuffer());
+    if (await sha256hex(bytes) !== r.version) throw new Error('What came is not what was named. Try again later.');
+    give(APP_FILE, bytes);
+  } };
 }
 
 /** [{ id, writer, version }] over a view in log order: what each entry was written with, as far as its writer said */

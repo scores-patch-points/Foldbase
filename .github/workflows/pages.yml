@@ -41,6 +41,9 @@ jobs:
           rsync -a --exclude-from=app/.assetsignore app/ _site/
           cp site/* _site/
           printf '{"sha":"%s","at":"%s"}\n' "$GITHUB_SHA" "$(git log -1 --format=%cI)" > _site/version.json
+          # the app as one file, and its version (the sha-256 of that file), so a copy opened from a disk can tell that a newer one is out
+          node app/portable/build.mjs _site/foldbase.html
+          printf '{"version":"%s"}\n' "$(sha256sum _site/foldbase.html | cut -d' ' -f1)" > _site/portable.json
           # the extension the app asks people to install: this site only serves files, so the download is made here
           node extension/package.mjs --publish _site --origin https://foldbase.org
           # last: every published file with its size and hash, for the Android app
