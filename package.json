@@ -121,6 +121,7 @@
     "app/vendor/pipe/LICENSE-GPL",
     "app/vendor/pipe/libcurl.mjs",
     "app/sealed-net.mjs",
+    "app/relays.mjs",
     "app/gmail-store.mjs",
     "app/google-login.mjs",
     "app/network-id.mjs",

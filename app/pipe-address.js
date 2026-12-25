@@ -5,5 +5,5 @@ window.EODB_PIPE = window.EODB_PIPE || 'wss://hyphae.social/pipe/';
 // Gmail then connects by Google's own sign-in, and Feeds reads only the sites that let a browser read them.
 // A copy opened on this computer (the desktop app, or serve.mjs) uses its own server's, so nothing passes through anybody else's machine.
 window.EODB_PIPE_WIDE = window.EODB_PIPE_WIDE ?? (location.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(location.hostname) ? `ws://${location.host}/pipe/` : 'wss://matrix.foldbase.org/pipe/');
-// A second pipe, run by SOMEBODY ELSE, for web sites (deploy/pipe/README.md, "Two relays"): then neither pipe can match a person to a site. Empty: one pipe.
+// A second pipe, run by SOMEBODY ELSE, for web sites, set by hand: then neither pipe can match a person to a site. Empty: as relays.mjs lists them (deploy/pipe/README.md, "Two relays").
 window.EODB_PIPE_SECOND = window.EODB_PIPE_SECOND ?? '';

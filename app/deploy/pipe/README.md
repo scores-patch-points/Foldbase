@@ -17,9 +17,25 @@ The site's name is in the address of the request. With no access log, Caddy stil
 ## Two relays
 With one relay, whoever runs it could match a person to a site. With two, the first sees the person and the second relay's name; the second sees the site and the first relay's address. **Only if different people run them**: one owner of both can put the halves together. Someone who watches both can too, by timing.
 
-- **First:** add `--to second.example.org:443` and take `--sites` away. It then cannot be asked for a site at all. Gmail still goes through it.
-- **Second:** `--sites --from <the first's public address> --origin https://foldbase.org`, on its own HTTPS name, access logs off, its proxy setting `X-Real-IP`. It answers nobody else. Sites see its address, so complaints come to its owner.
-- **App:** `window.EODB_PIPE_SECOND = 'wss://second.example.org/pipe/'` in `app/pipe-address.js`. Web sites and Feeds then use both. If either is down the page says so; it never goes on with one.
+The app takes both from the list in `app/relays.mjs`, once it has relays of **two operators**. Today it has one, so there is one relay, as before.
+
+- **The first is kept** on the device while it is listed, even when it is down; **the second** is drawn again for each page, always from another operator. A second that does not answer is replaced once by another; with none left, it fails. Never one alone.
+- **A relay in both parts:** `node server.mjs --relays relays.mjs --me <its name> --origin https://foldbase.org`. A person can go through it only to another operator's listed relay; only those relays can go through it to a site, and nowhere else. Neither part can take more than three quarters of its lines.
+- **It knows a listed relay by address**, looked up from its listed name every minute, IPv4 only. If a relay goes out from another address than its name leads to (a proxy, a second address), give that to the others with `--from`.
+
+**Adding a second operator:** they follow [SECOND-RELAY.md](SECOND-RELAY.md). Check that it is really somebody else, with another hosting company, and that none of us has a login. Then, in this order:
+1. Add `{ at: 'wss://their.name/pipe/', by: 'who runs it' }` to `app/relays.mjs`. Do not publish yet.
+2. Our relay: put the new `server.mjs` and `relays.mjs` on it and run it with `--relays relays.mjs --me matrix.foldbase.org --to imap.gmail.com:993 --to api.cloudflare.com:443 --sites`. `--sites` still serves copies of the app that have the old list: until it goes, our relay can be asked for a site directly.
+3. Publish the app. The other relays run their set-up line again.
+4. When old copies are gone, take `--sites` away.
+
+**What it does not do:**
+- A first relay can refuse to go to some seconds, and so steer people to one it works with. The list is the protection.
+- With few people, or by timing, either can still guess.
+- Gmail, and our mailbox and pages, stay with our own server: it sees that a person is there, though not which sites they read.
+- A person whose first relay is gone for good reads no sites until it leaves the list.
+
+**By hand, for a copy of your own:** `window.EODB_PIPE_SECOND = 'wss://second.example.org/pipe/'` (or a list, `window.EODB_RELAYS`) in `config.js`. The relays then take `--to second.example.org:443` (first) and `--sites --from <the first's public address>` (second), or `--relays` as above. A copy with its own `EODB_PIPE_WIDE` and neither of these uses that one alone.
 
 ## Install on hyphae
 1. Add a DNS record: type A, name `pipe`, in `hyphae.social`, pointing to the server.
