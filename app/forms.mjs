@@ -244,6 +244,9 @@ const plainValue = (v) => {
   return v == null ? '' : JSON.stringify(v).slice(0, MAX_TEXT);
 };
 
+/** the time a sender claims, if it is one a date can hold; else when the thing arrived */
+export const claimedTime = (at, arrived) => (Number.isFinite(at) && Math.abs(at) <= 8.64e15 ? at : arrived);
+
 /** one opened reply as a row's values and the files to keep. Only declared questions are read. */
 export function replyToRow(table, conf, reply, at) {
   const v = {}, files = [], sid = /^[0-9a-f]{24}$/.test(reply.sid) ? reply.sid : null;   // regex-ok: id format
@@ -262,7 +265,7 @@ export function replyToRow(table, conf, reply, at) {
     } else v[fid] = plainValue(raw);
   }
   const when = table.f.find((f) => f.n === SUBMITTED);
-  if (when) v[when.id] = new Date(Number.isFinite(reply.at) ? reply.at : at).toISOString().slice(0, 16).replace('T', ' ');
+  if (when) v[when.id] = new Date(claimedTime(reply.at, at)).toISOString().slice(0, 16).replace('T', ' ');
   return { id: `rsub_${sid}`, v, files };
 }
 
@@ -293,7 +296,8 @@ export async function collect({ server, id, privateKey, table, conf, keep }) {
     let bytes;
     try { bytes = await server.get(id, item.name); } catch (e) { if (e.status === 404) continue; throw e; }   // another device took it first
     const reply = await openReply(privateKey, id, bytes);
-    const row = reply && replyToRow(table, conf, reply, item.at);
+    let row = null;
+    try { row = reply && replyToRow(table, conf, reply, item.at); } catch { /* a stranger's value: counted below, and the rest still come */ }
     if (!row) { unreadable++; continue; }
     if (!have.has(row.id)) { await keep(row, item, reply); have.add(row.id); added++; }
     await server.remove(id, item.name);
