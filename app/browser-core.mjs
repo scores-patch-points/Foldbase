@@ -115,8 +115,8 @@ export function settingsOf(raw = {}) {
 
 export const CLOSED_MAX = 25; // typed gap: how many closed tabs can be brought back; a quantity, not something measured
 
-const BLANK = { url: '', title: '', loading: false, canBack: false, canForward: false, pinned: false, private: false, tor: false, audible: false, muted: false, zoom: 1, error: null, icon: null, find: null, from: null, using: false, jar: null, signin: null, way: null, say: null };   // way: how the page is being shown, where that is a question (browser-host-framed.mjs); say: one line about it
-const PATCH = new Set(['url', 'title', 'loading', 'canBack', 'canForward', 'audible', 'muted', 'zoom', 'error', 'icon', 'find', 'tor', 'canSkipTor', 'jar', 'signin', 'way', 'say']);
+const BLANK = { url: '', title: '', loading: false, canBack: false, canForward: false, pinned: false, private: false, tor: false, audible: false, muted: false, zoom: 1, error: null, icon: null, find: null, from: null, using: false, jar: null, signin: null, way: null, say: null, framable: false };   // way: how the page is being shown, where that is a question (browser-host-framed.mjs); say: one line about it
+const PATCH = new Set(['url', 'title', 'loading', 'canBack', 'canForward', 'audible', 'muted', 'zoom', 'error', 'icon', 'find', 'tor', 'canSkipTor', 'jar', 'signin', 'way', 'say', 'framable']);
 
 export const newBrowser = () => ({ tabs: [], active: null, closed: [], next: 1 });
 

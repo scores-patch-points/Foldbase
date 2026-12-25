@@ -117,6 +117,8 @@
     "app/keys/ins-figure/recovery.mjs",
     "app/gmail-imap.mjs",
     "app/pipe-address.js",
+    "app/vendor/pipe/LICENSE",
+    "app/vendor/pipe/LICENSE-GPL",
     "app/vendor/pipe/libcurl.mjs",
     "app/sealed-net.mjs",
     "app/gmail-store.mjs",

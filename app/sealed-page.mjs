@@ -181,10 +181,10 @@ const kindOf = (type, bytes) => (/html|xhtml/.test(type) ? 'page' : /^image\//.t
 const esc = (s) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
- * Open an address over the sealed line. -> { how: 'frame', url } when the site allows a frame and `frames` says that is wanted (its page is then not read here);
- * else { how: 'page', url, html, close(), ... } for `show`. Everything stops when `signal` does.
+ * Open an address over the sealed line. -> { how: 'page', url, html, framable, close(), ... } for `show` (framable: the site would also let itself be shown whole, in a frame), or { how: 'no', url, why }.
+ * Everything stops when `signal` does.
  */
-export async function open(url, { session: make, signal, frames = true, limits = {} }) {
+export async function open(url, { session: make, signal, limits = {} }) {
   const L = { ...LIMITS, ...limits }; let s = null, idle = 0, busy = 0, spent = 0, count = 0, ended = false;
   const over = () => { ended = true; clearTimeout(idle); s?.then((x) => x.close(), () => {}); s = null; }; signal.addEventListener('abort', over, { once: true });
   /** a turn on the line; one nobody has used for a while is given back, and a later picture gets a new one */
@@ -192,11 +192,10 @@ export async function open(url, { session: make, signal, frames = true, limits =
   const page = await turn(async (line) => {
     const { r, url: at } = await follow(line, url, { signal: timed(signal, L.ms), accept: 'text/html,application/xhtml+xml,*/*;q=0.8' }, L.hops);
     const type = (r.headers.get('content-type') || '').toLowerCase(), kind = kindOf(type, true);
-    if (frames && r.ok && kind === 'page' && !refusesFrame(r.headers)) { r.body?.cancel().catch(() => {}); return { how: 'frame', url: at }; }
     if (kind === 'other' || /\battachment\b/i.test(r.headers.get('content-disposition') || '')) { r.body?.cancel().catch(() => {}); return { how: 'no', url: at, why: 'This is a file, not a page.' }; }
     const { bytes, cut } = await bytesOf(r, L.page); spent += bytes.length; signal.throwIfAborted();
     const html = kind === 'page' ? decode(bytes, type) : kind === 'text' ? `<!doctype html><pre style="white-space:pre-wrap;overflow-wrap:anywhere;margin:16px">${esc(decode(bytes, type))}</pre>` : `<!doctype html><body style="margin:0"><img src="${esc(at)}" style="max-width:100%">`;
-    return { how: 'page', url: at, status: r.status, html, cut };
+    return { how: 'page', url: at, status: r.status, html, cut, framable: r.ok && kind === 'page' && !refusesFrame(r.headers) };
   }).catch((e) => { over(); signal.throwIfAborted(); throw e instanceof Error && e.name !== 'TimeoutError' ? e : new Error('It took too long.'); });
   if (page.how !== 'page') { over(); return page; }
 

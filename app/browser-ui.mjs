@@ -182,6 +182,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   const shell = root.firstChild;
 
   // ---- tabs: the state is the core's; the host is told what changed -----------------------------------------------------------------------------
+  const engine = () => host.engineFor?.(settings().search) ?? settings().search;   // where the chosen one turns this host away
   const loadable = (url) => { const h = settings().httpsFirst ? C.httpsFirst(url) : { url, upgraded: false }; return h; };
   function apply(a) {
     const prev = b;
@@ -207,7 +208,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   const newTab = (opts = {}) => apply({ t: 'open', url: opts.url ?? '', private: !!opts.private, background: !!opts.background, from: opts.from });
 
   function go(text, { fresh = false } = {}) {
-    const c = C.classify(text, { search: settings().search });
+    const c = C.classify(text, { search: engine() });
     if (c.kind === 'empty') return;
     if (c.kind === 'internal') { if (c.page === 'newtab') return newTab(); panel = c.page; sync(); return paint(); }
     if (c.kind === 'blocked') { notice = { text: c.why, warn: true }; return paint(); }
@@ -478,7 +479,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     // how this page is being shown (browser-host-framed.mjs): always there, so nobody takes one way for the other
     const WAY = { opening: ['Opening\u2026', ''], reading: ['Reading page', 'Address hidden'], reading2: ['Reading page', 'Two relays'], readingown: ['Reading page', 'Address shown'], direct: ['Full page', 'Address shown'], no: ['Not shown', ''] }[t?.way];
     if (WAY && !t.error) bars.push(el('div', { class: `bz-note bz-way${t.way.startsWith('reading') ? ' on' : ''}`, role: 'status' }, el('span', { class: 'grow' }, el('b', { text: WAY[0] }), t.say || WAY[1] ? ` \u00b7 ${t.say || WAY[1]}` : ''),
-      t.way === 'direct' ? btn('Read it over the sealed line instead', 'Read sealed', () => act('seal')) : t.way === 'opening' ? null : btn('Open in a normal tab', 'Open in a normal tab', () => host.external?.(t.id))));
+      t.way === 'direct' ? btn('Read it over the sealed line instead', 'Read sealed', () => act('seal')) : t.way === 'opening' ? null : t.framable ? btn('Load it whole from the site, which then sees your address', 'Full page', () => act('whole')) : btn('Open in a normal tab', 'Open in a normal tab', () => host.external?.(t.id))));
     for (const s of C.sentTo(folded, device, seen).slice(0, 1)) bars.push(el('div', { class: 'bz-note' }, el('span', { class: 'grow', text: `Sent to this device: ${s.title || host_of(s.url)}` }),
       btn('Open', 'Open', () => { seen.add(s.id); mine.set('bz-seen', JSON.stringify([...seen])); go(s.url, { fresh: true }); }), btn('Dismiss', 'Dismiss', () => { seen.add(s.id); mine.set('bz-seen', JSON.stringify([...seen])); paint(); })));
     const i = t?.signin, site = i && siteName(i.site);
@@ -569,7 +570,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
         folded.bookmarks.length ? [el('h3', { text: 'Bookmarks' }), el('div', { class: 'bz-tiles' }, ...folded.bookmarks.slice(0, 12).map((m) => el('button', { class: 'bz-tile', type: 'button', onclick: () => open(m.url) }, el('div', { text: m.title || host_of(m.url) }), el('div', { class: 'bz-mut', text: host_of(m.url) }))))] : [],
         history.length && settings().keep ? [el('h3', { text: 'Recent' }), ...history.slice(0, 6).map((v) => row(v.title || host_of(v.url), host_of(v.url), () => open(v.url)))] : [],
         Object.entries(folded.devices).filter(([id]) => id !== device.slice(0, 16)).map(([id, d]) => [el('h3', { text: `Open on ${d.name || 'another device'}` }), ...d.tabs.slice(0, 6).map((t) => row(t.title || host_of(t.url), host_of(t.url), () => open(t.url)))]),
-        el('p', { class: 'bz-mut' }, `Search with ${settings().search[0].toUpperCase() + settings().search.slice(1)} \u00b7 Home page: ${settings().home ? host_of(settings().home) : 'this page'} \u00b7 `, btn('Change the search engine or the home page', 'Change', () => command('panel', 'settings'))),
+        el('p', { class: 'bz-mut' }, `Search with ${engine()[0].toUpperCase() + engine().slice(1)} \u00b7 Home page: ${settings().home ? host_of(settings().home) : 'this page'} \u00b7 `, btn('Change the search engine or the home page', 'Change', () => command('panel', 'settings'))),
         host.surface && host.note ? el('p', { class: 'bz-mut', text: host.note }) : []],
       tabs: () => [el('h2', { text: 'Tabs' }), ...(b.tabs.length ? b.tabs.map((t) => row(t.title || host_of(t.url) || 'New tab', t.url, () => apply({ t: 'select', id: t.id }), btn('Close tab', '×', () => apply({ t: 'close', id: t.id })))) : [el('div', { class: 'bz-empty', text: 'No tabs open.' })]),
         folded.bookmarks.length ? [el('h3', { text: 'Bookmarks' }), ...folded.bookmarks.slice(0, 8).map((m) => row(m.title || host_of(m.url), host_of(m.url), () => open(m.url)))] : []],
