@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { until, rows, addRow, addFile, cells, BASE, TIMES } from '../../app/test/air.mjs';
 import { openSpace, parseJoin } from '../../app/engine.mjs';
 import { nearbyHub, memoryBox } from '../../app/nearby.mjs';
+import { siteList } from '../../tools/site-list.mjs';
 import * as B from '../../app/vendor/pharos/browser-store.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), android = path.dirname(here);
@@ -23,14 +24,14 @@ let classes = null;
 function compiled() {
   if (classes) return classes;
   classes = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-shell-'));
-  const pure = ['Frames', 'Link', 'Bridge', 'Finder', 'Site'].map((n) => path.join(android, 'src', 'app', 'foldbase', `${n}.java`));
-  const tests = ['ShellTests', 'FakePhone'].map((n) => path.join(here, 'app', 'foldbase', `${n}.java`));
+  const pure = ['Frames', 'Link', 'Bridge', 'Finder', 'Site', 'FileList', 'Copies', 'Updater'].map((n) => path.join(android, 'src', 'app', 'foldbase', `${n}.java`));
+  const tests = ['ShellTests', 'UpdateTests', 'FakePhone'].map((n) => path.join(here, 'app', 'foldbase', `${n}.java`));
   execFileSync(tool('javac'), ['-nowarn', '-encoding', 'utf-8', '-d', classes, ...pure, ...tests]);
   return classes;
 }
 test.after(() => { if (classes) fs.rmSync(classes, { recursive: true, force: true }); });
 
-test('the Java: framing, links, the bridge to the page, whom to connect to, what is served', { skip }, () => {
+test('the Java: framing, links, the bridge to the page, whom to connect to, what is served, how it updates', { skip }, () => {
   const r = spawnSync(tool('java'), ['-Dfile.encoding=UTF-8', '-cp', compiled(), 'app.foldbase.ShellTests'], { encoding: 'utf8', timeout: 120_000 });
   assert.equal(r.status, 0, `\n${r.stdout}${r.stderr}`);
 });
@@ -51,6 +52,31 @@ test('the page takes the radio only from the shell: a port that does not come wi
   assert.deepEqual(got, []);
   listener({ data: 'foldbase-radio-1234', ports: ['the shell\'s'] });
   assert.deepEqual(got, ['the shell\'s']);
+});
+
+test('what the site publishes and what the shell asks of the page fit the shell', () => {
+  const main = fs.readFileSync(path.join(android, 'src', 'app', 'foldbase', 'MainActivity.java'), 'utf8'), page = fs.readFileSync(path.join(android, '..', 'app', 'index.html'), 'utf8');
+  assert.ok(main.includes('window.EODB_OPENED===true') && page.includes('window.EODB_OPENED=true') && main.includes("EODB_OPENED==='asks'") && page.includes("window.EODB_OPENED='asks'"), 'the page says that it opened, by the name the shell asks for');
+  assert.ok(main.includes('EODB_QUIET()') && page.includes('window.EODB_QUIET='), 'and whether starting over would lose anything');
+  assert.ok(/EODB_QUIET=[^;]*;\s*return !!window\.EODB_OPENED&&dispatchEvent\(new Event\('beforeunload',\{cancelable:true\}\)\)/.test(page), 'whatever would hold a browser back holds this back');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-list-'));
+  try {
+    for (const [p, text] of [['index.html', 'x'], ['test/a.mjs', 'x'], ['about.html', 'x'], ['vendor/editors/docs.js', 'x'], ['version.json', '{}'], ['.assetsignore', 'x'], ['files.txt', 'an old one']]) {
+      fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), text);
+    }
+    const x = '2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881';
+    assert.equal(siteList(dir, { sha: 'a'.repeat(40), n: 7, at: '2026-12-25' }), `foldbase-files 1
+commit ${'a'.repeat(40)} 7 2026-12-25
+site ${x} 1 .assetsignore
+site ${x} 1 about.html
+app ${x} 1 index.html
+site ${x} 1 test/a.mjs
+large ${x} 1 vendor/editors/docs.js
+app 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a 2 version.json
+end 6
+`);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 // one frame per message on the fake phone's stdin and stdout (the shape app/tcp.mjs uses)

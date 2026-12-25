@@ -3,7 +3,7 @@ package app.foldbase;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/** The app's pages as the web view sees them: the files in the APK, under an address that is nobody's server. */
+/** The app's pages as the web view sees them: files on the phone, under an address that is nobody's server. */
 final class Site {
     /** the name Google sets aside for exactly this: it resolves to no machine. HTTPS, so the page may use the browser's cryptography. */
     static final String HOST = "appassets.androidplatform.net";
@@ -13,7 +13,7 @@ final class Site {
     private static final Pattern LINK = Pattern.compile("join=eodb-join:[123]:[A-Za-z0-9_-]+|pjoin=[A-Za-z0-9_-]+");   // regex-ok: link format
 
     /**
-     * the asset a path names, or null for nothing. No service worker: it exists to open the web app without a network, and these files are already here.
+     * the file of the app a path names, or null for nothing. No service worker: it exists to open the web app without a network, and the files are already here.
      */
     static String asset(String path) {
         if (path == null || !path.startsWith("/")) return null;
@@ -21,7 +21,7 @@ final class Site {
         for (String part : path.substring(1).split("/", -1)) {
             if (part.isEmpty() || part.equals(".") || part.equals("..") || part.contains("\\")) return null;
         }
-        return path.equals("/sw.js") ? null : "www" + path;
+        return path.equals("/sw.js") ? null : path.substring(1);
     }
 
     static String mime(String asset) {
