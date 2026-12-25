@@ -294,7 +294,7 @@ Mapped where they stand, not moved:
 - `app/hyphae/`: the Hyphae library is its own boundary (hyphae/SEAM.md and its seam test); its modules carry their own cell in a header or a kind and are mapped where they stand
 - `app/vendor/pharos/`: vendored, never edited
 
-Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 30. 7 are placed by an act above and stay where they are; the other 23 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
+Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 31. 7 are placed by an act above and stay where they are; the other 24 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
 
 - `app/accounts.js`: per-account browser storage; cell uncertain: reading needed
 - `app/commons-immune.mjs`: the commons security family (commons-*.mjs); the commons is mapped as one act (map-membership), its suite is not read here
@@ -314,6 +314,7 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/media.mjs`: the introduction between two devices for video playback: signed and checked with the device key through engine.mjs videoAuth, no cipher or key of its own; no cell chosen
 - `app/nearby.mjs`: placed: see STAYS
 - `app/net.mjs`: placed: see STAYS
+- `app/nostr-shelf.mjs`: a transport (sealed pieces on a public relay): its own seal over what is sealed already, under a key made from the space key and a secret told in the log; the act is the relay box's and is mapped there
 - `app/nostr.mjs`: placed: see STAYS
 - `app/peers.mjs`: placed: see STAYS
 - `app/peers-first.mjs`: placed: see STAYS

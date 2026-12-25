@@ -47,7 +47,7 @@ test('the host object the page is given has every method the Browser screen call
   const sent = new Map([...pre.matchAll(/([px]?)call\('(\w+)'/g)].map((m) => [`${chan[m[1]]}:${m[2]}`, 1]));   // regex-ok: our own source
   const answered = new Set([...main.matchAll(/ipcMain\.handle\(([HPX]) \+ '(\w+)'/g)].map((m) => `${m[1]}:${m[2]}`));   // regex-ok: our own source
   assert.deepEqual([...sent.keys()].filter((n) => !answered.has(n)), [], 'every message the preload sends is answered'); assert.deepEqual([...answered].filter((n) => !sent.has(n)), [], 'and every handler is used');
-  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
+  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
   for (const f of ['tabs', 'private', 'find', 'zoom', 'downloads', 'print', 'bookmarks', 'clear']) assert.ok(pre.includes(`'${f}'`), `feature ${f}`);
 });
 
@@ -74,7 +74,8 @@ test('the package is its own small project (Electron is installed only here, nev
 test('the renderer surface is exactly the allowlist, and any new channel fails here until it is deliberately added', () => {
   const pre = read('desktop/preload.cjs'), main = read('desktop/main.cjs');
   const m = pre.match(/exposeInMainWorld\('foldbaseHost', \{([^}]*)\}\)/); assert.ok(m, 'one surface object');
-  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['browser', 'cloud', 'extensions', 'gmail', 'passwords', 'system'], 'no shell, no fs, no processes: a terminal in the renderer gets exactly this');
+  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['browser', 'cloud', 'extensions', 'gmail', 'passwords', 'places', 'reach', 'system'], 'no shell, no fs, no processes: a terminal in the renderer gets exactly this');
+  assert.ok(pre.includes("const places = { add: (kind, secret) => rask('add', kind, secret) };"), 'a place is chosen in the system\u2019s own dialog: the page never names a folder (reach.cjs; its five channels are held in desktop-reach.test.mjs)');
   assert.deepEqual([...main.matchAll(/ipcMain\.handle\('([^']+)'/g)].map((x) => x[1]), ['foldbase:system'], 'the one channel outside a prefix: read-only, processor, memory and disk, and it takes nothing from the page');
   assert.deepEqual([...pre.matchAll(/require\('([^']+)'\)/g)].map((x) => x[1]), ['electron'], 'the preload reaches nothing but the bridge');
   const prefixes = new Set([...main.matchAll(/ipcMain\.handle\((\w) \+/g)].map((x) => x[1]));

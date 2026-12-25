@@ -17,8 +17,8 @@ const fetchT = async (u, opts = {}, waitMs = TIMEOUT_MS) => { const c = new Abor
 
 // `spaceKey` (hex) opens this space's own box on the relay (box.mjs); without it only a shared file can be read there. `ownerKey()` gives the key a relay
 // may ask for before it starts a new box. `keeper()` gives what lets this device remove from the box, or null on a device that may not (box.mjs).
-export function httpCarrier(base, { spaceKey, ownerKey, keeper, waitMs } = {}) {
-  const url = (p) => base.replace(/\/+$/, '') + p;
+export function httpCarrier(base, { spaceKey, ownerKey, keeper, waitMs, near } = {}) {
+  const url = (p) => ((near && near()) || base).replace(/\/+$/, '') + p;   // `near`: a shorter way to the same relay, where this computer is the one that runs it. What opens a box is made from `base` all the same
   let pass = null, plain = false;
   const call = async (p, opts = {}) => {
     const headers = { ...opts.headers, ...(spaceKey ? { [PASS_HEADER]: await (pass ||= passFor(spaceKey, base)) } : {}) }, key = opts.method === 'PUT' && ownerKey && ownerKey();
@@ -376,7 +376,10 @@ export function nameSealer(keyHex) {
 // what a route knows about itself, kept on the route's own object for as long as it is held
 const SALTS = new WeakMap(), FORMS = new WeakMap(), OPENED = new WeakMap();
 /** a route's own address as a salt: what it is called in the link, without a token that rides after #, without a closing slash. '' when the route does not know its address. */
-export const routeSalt = (uri) => (typeof uri === 'string' && uri ? `route|${uri.split('#')[0].replace(/\/+$/, '')}` : '');   // regex-ok: a closing slash of an address
+export const routeSalt = (uri) => (typeof uri === 'string' && uri ? `route|${placeBehind(uri) || uri.split('#')[0].replace(/\/+$/, '')}` : '');   // regex-ok: a closing slash of an address
+/** A bridge on this computer to a place that OTHER computers reach through bridges of their own (a synced folder, IPFS) says which in its address: http://127.0.0.1:<port>/at/<place>. The port is each computer's
+ *  own, so it cannot be what the names are salted with: the others would not know the pieces as this space's. Any other address is salted as it was. */
+const placeBehind = (uri) => { const m = /^mailbox:http:\/\/127\.0\.0\.1:\d+\/at\/([a-z]+)\/*(#|$)/.exec(uri); return m ? `at/${m[1]}` : ''; };   // regex-ok: an address's shape
 const saltOf = (raw) => () => {
   let p = SALTS.get(raw);
   if (!p) { p = Promise.resolve(raw.account ? raw.account() : routeSalt(raw.routeUri)).then(String); p.catch(() => { if (SALTS.get(raw) === p) SALTS.delete(raw); }); SALTS.set(raw, p); }   // a failed look-up is made again next time, never kept
