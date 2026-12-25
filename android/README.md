@@ -2,7 +2,9 @@
 
 The web app inside a thin native shell, plus a Bluetooth radio. Two phones that hold the same space sync with each other with no internet and no server.
 
-**Not yet run on a phone or an emulator.** What has and has not been run is at the end.
+**Run on an emulator (Android 14), not yet on a phone.** What has and has not been run is at the end.
+
+**Get it:** on the phone, open [foldbase.apk](https://github.com/scores-patch-points/Foldbase/releases/latest/download/foldbase.apk). It does not update itself.
 
 ## Build
 
@@ -10,7 +12,10 @@ The web app inside a thin native shell, plus a Bluetooth radio. Two phones that 
 android/build.sh
 ```
 
-Writes `android/build/foldbase-debug.apk`. It uses only what Android Studio installs (the SDK and its Java): no Gradle, no downloads.
+`android/build.sh --release` writes `android/build/foldbase.apk`, the one people download, signed with `~/.foldbase/android-release.keystore`. The key and its password are
+made the first time and are never in the repo. **Keep a copy of both:** a phone takes an update only from the same key.
+
+Without `--release` it writes `android/build/foldbase-debug.apk`. It uses only what Android Studio installs (the SDK and its Java): no Gradle, no downloads.
 
 ## Try it on two phones
 
@@ -53,7 +58,7 @@ Both need Android 10 or later.
   copying its sign-in link and pasting it there.
 - Saving files out of the app, voice notes, links to one file, and video held on another device do not work in it yet.
 - CSV import and spreadsheet formulas use two libraries the page loads from the internet, so with no internet they may be missing.
-- It is a debug build: a computer the phone trusts for USB debugging can look inside it.
+- The debug build only: a computer the phone trusts for USB debugging can look inside it.
 
 ## How it is put together
 
@@ -73,5 +78,5 @@ node --test app/test/nearby.test.mjs android/test/shell.test.mjs
 
 - Run: the tests above; the APK builds and its signature verifies; the page in a desktop browser as two "phones" joined through the real Java bridge, with a
   local socket in place of Bluetooth (join, rows and a 2 MB file both ways, reopening one side).
-- **Not run: anything on Android.** The Bluetooth code (`Radio.java`), the web view (`MainActivity.java`), the permission questions and the camera opening a
-  code have only been compiled.
+- Run on an emulator (Android 14, WebView 113), 25 Dec 2026: it installs and opens (13 s there), every section, Settings, Back, saving on the device, and a note kept over a restart.
+- **Not run: a real phone.** The Bluetooth code (`Radio.java`), the permission questions and the camera opening a code have only been compiled.

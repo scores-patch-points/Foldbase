@@ -4477,7 +4477,7 @@ function vHome(){if(folderOf('home')&&folderProject(folderOf('home')))U.fold.hom
    +HS.map((x,i)=>itemRow(x,i,pinned.has(x.key))).join('');
   if(rows)body=listOf(rows);
  }
- return '<h1>Home</h1>'+todayCard()+safetyCard()
+ return '<h1>Home</h1>'+todayCard()+safetyCard()+(typeof suHomeHtml==='function'?suHomeHtml():'')
   +(wid?homeWid():'')
   +(cur||wid?'<div class="dbar dtools hbar">'+(cur?'<button class="tool tback" aria-label="Back" title="Back" onclick="goFolder(\'home\',\''+(trail.length>1?trail[trail.length-2].id:'')+'\')">'+ic('arrow-left')+'</button>':'')+'<div class="dpath u-grow u-minw0">'+(cur?'<nav class="dtrail" aria-label="Folders">'+folderCrumb('','Everything')+trail.map((g,i)=>'<i>'+ic('caret-right')+'</i>'+(i===trail.length-1?'<b>'+esc(g.name)+'</b>':folderCrumb(g.id,g.name))).join('')+'</nav>':'<b>Everything</b>')+'</div></div>':'')
   +(body||'<div class="empty"><p>'+(cur?'This folder is empty.':'Nothing here yet.')+'</p>'+(ENGINE.mirror?'':'<div class="acts"><button class="b p" onclick="newSheet()">'+ic('plus')+' New</button></div>')+'</div>');}

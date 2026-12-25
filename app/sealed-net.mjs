@@ -24,7 +24,7 @@ async function carrier() {
 /** a page's words, over the pipe: https only */
 export async function sealedText(url) {
   if (new URL(url).protocol !== 'https:') throw new Error('Only https addresses.');
-  const r = await (await carrier()).fetch(url, { redirect: 'follow' });
+  const lib = await carrier(), r = await lib.fetch(url, { redirect: 'follow' }).catch(() => { throw new Error('Could not connect. Try again.'); });
   if (!r.ok) throw new Error(`It answered ${r.status}.`);
   return r.text();
 }

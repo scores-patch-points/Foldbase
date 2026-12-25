@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { serve } from '../pipe/server.mjs';
+import { publicSite, serve } from '../pipe/server.mjs';
 
 const closers = [];
 test.after(async () => { for (const c of closers) await c(); });
@@ -27,11 +27,22 @@ test('bytes go there and back unchanged, large ones too', { skip }, async () => 
   c.ws.close(); await c.closed;
 });
 
-test('it goes to Cloudflare’s API and nowhere else, and only for the allowed app', { skip }, async () => {
+test('it goes to Cloudflare’s API and Gmail’s mailbox and nowhere else, and only for the allowed app', { skip }, async () => {
   const e = await echo(), url = await start({ dial: e.dial });
   for (const where of ['example.com:443', 'api.cloudflare.com:80', '127.0.0.1:22', 'api.cloudflare.com:443/../x', '']) await assert.rejects(connect(url, where), /refused/);
   const only = await start({ dial: e.dial, origins: ['https://app.example'] });
   await assert.rejects(connect(only), /refused/);
+});
+
+test('with --sites it also goes to public web sites, on 443 only, and never inside the machine or its network', { skip }, async () => {
+  const at = (address) => async () => ({ address });
+  assert.equal(await publicSite('a.example.com:443', at('93.184.216.34')), '93.184.216.34');
+  for (const inside of ['127.0.0.1', '10.0.0.1', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1']) assert.equal(await publicSite('a.example.com:443', at(inside)), null, inside);
+  for (const bad of ['a.example.com:80', '93.184.216.34:443', 'localhost:443', 'a.example.com:443/x', '[::1]:443']) assert.equal(await publicSite(bad, at('93.184.216.34')), null, bad);
+  const e = await echo(), dialled = [], dial = (where, ip) => { dialled.push([where, ip]); return e.dial(where); };
+  const url = await start({ dial, sites: true, look: at('93.184.216.34') }), c = await connect(url, 'a.example.com:443'); c.ws.send(Buffer.from('x')); await wait();
+  assert.deepEqual(dialled, [['a.example.com:443', '93.184.216.34']], 'the address that was checked is the one dialled'); c.ws.close(); await c.closed;
+  await assert.rejects(connect(await start({ dial, sites: true, look: at('127.0.0.1') }), 'a.example.com:443'), /refused/);
 });
 
 test('too many bytes or too long, and it hangs up', { skip }, async () => {

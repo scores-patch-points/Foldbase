@@ -11,7 +11,7 @@ if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); SU_PROMPT = e; if (typeof suRedraw === 'function') suRedraw(); });
   window.addEventListener('appinstalled', () => { SU_PROMPT = null; if (typeof suRedraw === 'function') suRedraw(); });
 }
-function suRedraw() { try { if (typeof U !== 'undefined' && U.sel === 'profile' && typeof render === 'function') render(); } catch (e) { /* the next draw shows it */ } }
+function suRedraw() { try { if (typeof U !== 'undefined' && (U.sel === 'profile' || (U.sel === 'home' && suAndroid())) && typeof render === 'function') render(); } catch (e) { /* the next draw shows it */ } }
 
 /** what this device can do about it, from what the page can read of itself: { kind, text, button? }
  *  kind: app (it is the desktop or Android app) | installed (an app window of the browser's) | prompt (the browser gave a button) | ios (Share, then Add to Home Screen) | menu (the browser's own menu) */
@@ -26,6 +26,16 @@ function setupHere(w = (typeof window !== 'undefined' ? window : {}), prompt = S
   return { kind: 'menu', text: 'In your browser’s menu, choose Install, and Foldbase opens in a window of its own.' };
 }
 
+// the Android app itself (android/build.sh --release), a file on the repo's releases page: for phone to phone sync with no internet, or a phone whose browser gives no install
+const SU_APK = 'https://github.com/scores-patch-points/Foldbase/releases/latest/download/foldbase.apk';
+const suAndroid = (w = (typeof window !== 'undefined' ? window : {})) => !w.EODB_SHELL && /Android/.test(String((w.navigator && w.navigator.userAgent) || ''));   // regex-ok: a user-agent string, not language
+/** Home, on an Android browser: one line, until it is installed or put away */
+function suHomeHtml(w) {
+  const here = setupHere(w); if (!suAndroid(w) || here.kind === 'installed' || here.kind === 'app') return '';
+  try { if (localStorage.getItem('eodb-app-later') === '1') return ''; } catch (e) { /* asked again next time */ }
+  return '<div class="card u-mt12" id="getapp"><div class="mrow">' + suIc('download-simple') + '<span><b>Get the Android app</b></span>' + suGet(here) + '<button type="button" class="b g" aria-label="Not now" onclick="localStorage.setItem(\'eodb-app-later\',\'1\');render()">' + suIc('x') + '</button></div></div>';
+}
+const suGet = (here) => (here.button ? '<button type="button" class="b p" onclick="suInstall()">Install</button>' : '<a class="b p" href="' + SU_APK + '">Download</a>');
 const suEsc = (s) => (typeof esc === 'function' ? esc(s) : String(s));
 const suIc = (n) => (typeof ic === 'function' ? ic(n) : '');
 /** the card: one row, and a line that says where the rest is */
@@ -33,6 +43,7 @@ function setupHtml(w, prompt) {
   const here = setupHere(w, prompt);
   return '<div class="gt">FOLDBASE AS AN APP</div><div class="card"><div class="mrow">' + suIc('download-simple') + '<span><b>On this device</b><div class="note">' + suEsc(here.text) + '</div></span>'
     + (here.button ? '<button type="button" class="b p" onclick="suInstall()">' + suEsc(here.button) + '</button>' : '') + '</div>'
+    + (suAndroid(w) && here.kind !== 'app' ? '<div class="acts u-mt10"><a class="b' + (here.button ? '' : ' p') + '" href="' + SU_APK + '">' + suIc('download-simple') + ' Download the Android app</a></div>' : '')
     + '<div class="note u-mt10">Servers, the extension and the other ways to run it are for the people who build it: <a href="https://github.com/scores-patch-points/Foldbase/blob/main/app/INSTALL.md" target="_blank" rel="noopener noreferrer">the list</a>.</div></div>';
 }
 /** the install button: the browser's own prompt, once, and the card draws again whatever was answered */
