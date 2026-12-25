@@ -35,7 +35,7 @@ function windowOf({ on = {}, frames = [], mode = 'passphrase' } = {}) {
   const local = storage(new Map(Object.entries(on))), log = [], engine = (m) => ({ ENGINE: { report: () => ({ keymode: m }) } });
   const frame = (n) => ({ style: {}, contentWindow: engine(mode), remove: () => log.push('closed ' + n) });
   const window = { ...engine(mode), __SPACE: 'Ana', EODB_AT: { show: (n) => log.push('address ' + n) } };
-  const ctx = vm.createContext({ window, localStorage: local, FRAMED: null, openingSpace: () => 'Ana', EODB_AT: window.EODB_AT, location: { pathname: '/', search: '' }, history: { replaceState: (_a, _b, u) => log.push('goes to ' + u) }, closeM() {}, pickSpace: (n) => log.push('picked ' + n), lockNow: () => log.push('locked'),
+  const ctx = vm.createContext({ window, localStorage: local, FRAMED: null, openingSpace: () => 'Ana', EODB_AT: window.EODB_AT, location: { pathname: '/', search: '' }, history: { replaceState: (_a, _b, u) => log.push('goes to ' + u) }, closeM() {}, pickSpace: (n) => log.push('picked ' + n), lockSoon: (then) => { if (then) then(); log.push('locked'); },
     document: { createElement: () => frame('new'), body: { appendChild() {} } } });
   vm.runInContext(GUARD + '\n' + cut('const ACCOUNTS=new Map()', '\nfunction closeAccountFrame('), ctx);
   ctx.made = frames.map((n) => [n, frame(n)]); vm.runInContext('for(const [n,f] of made)ACCOUNTS.set(n,f)', ctx);
@@ -50,18 +50,19 @@ test('asked for every time means after switching away too: the one left is locke
 });
 
 /* ---- stepping away ---- */
-function room({ lock = true, video = false, active = null, rec = null } = {}) {
+function room({ lock = true, video = false, audio = false, voice = null, active = null, rec = null, frames = [] } = {}) {
   let now = 1e12, tick; const heard = {}, said = [];
   const window = { addEventListener: (k, f) => { heard[k] = f; } };
-  const ctx = vm.createContext({ window, WeakSet, Promise, Date: { now: () => now }, guard: () => lock, canLock: () => true, REC: rec, lockNow: () => said.push('locked'), setInterval: (f) => { tick = f; }, setTimeout: () => 0, ENGINE: { settle: async () => said.push('saved') }, EODB_VAULT: { settled: async () => {} }, accountsHost: () => ctx.host, confirm: () => true,
-    document: { hidden: false, activeElement: active, hasFocus: () => true, addEventListener() {}, querySelectorAll: (q) => (q === 'video' && video ? [{ paused: false, ended: false }] : []) } });
+  const ctx = vm.createContext({ window, WeakSet, Promise, Date: { now: () => now }, guard: () => lock, canLock: () => true, REC: rec, VOICE_AUDIO: voice, lockNow: () => said.push('locked'), setInterval: (f) => { tick = f; }, setTimeout: () => 0, ENGINE: { settle: async () => said.push('saved') }, EODB_VAULT: { settled: async () => {} }, accountsHost: () => ctx.host, confirm: () => true,
+    document: { hidden: false, activeElement: active, hasFocus: () => true, addEventListener() {}, querySelectorAll: (q) => (q === 'iframe.account' ? frames : (video && q.includes('video')) || (audio && q.includes('audio')) ? [{ paused: false, ended: false }] : []) } });
   ctx.host = ctx; vm.runInContext(cut('let awayAt=0;', '/** from the unlock screen'), ctx);
   return { said, heard, ctx, at: async (min) => { now += min * 60000; tick(); await new Promise((r) => setImmediate(r)); }, later: (min) => { now += min * 60000; } };
 }
 test('"Lock when I step away" locks a page left in view, and not one in use', async () => {
   const a = room(); await a.at(4); assert.deepEqual(a.said, []); a.heard.keydown(); await a.at(4); assert.deepEqual(a.said, [], 'a key starts the five minutes again'); await a.at(2); assert.deepEqual(a.said, ['saved', 'locked']);
   const first = room(); await first.at(0); first.later(6); first.heard.pointerdown(); await new Promise((r) => setImmediate(r)); assert.deepEqual(first.said, ['saved', 'locked'], 'the first touch after that long is not somebody having been here');
-  for (const o of [{ lock: false }, { video: true }, { rec: {} }, { active: { tagName: 'IFRAME', className: 'page', contentDocument: null } }]) { const r = room(o); await r.at(9); await r.at(9); assert.deepEqual(r.said, [], JSON.stringify(Object.keys(o))); }
+  for (const o of [{ lock: false }, { video: true }, { audio: true }, { voice: { paused: false } }, { rec: {} }, { frames: [{ contentWindow: { inUse: () => true } }] }, { active: { tagName: 'IFRAME', className: 'page', contentDocument: null } }]) { const r = room(o); await r.at(9); await r.at(9); assert.deepEqual(r.said, [], JSON.stringify(Object.keys(o))); }
+  const idle = room({ frames: [{ contentWindow: { inUse: () => false } }, { contentWindow: null }] }); await idle.at(9); await idle.at(9); assert.ok(idle.said.includes('locked'), 'control: a Foldbase open in it that nobody uses does not keep it open');
 });
 
 /* ---- the first screen ---- */
@@ -99,6 +100,13 @@ test('a sign-in at another service is finished from the answer left for it, and 
   const callback = fs.readFileSync(new URL('../oauth-callback.html', import.meta.url), 'utf8'); assert.ok(callback.includes(`'${CM.ANSWER}'`)); assert.ok(!callback.includes('clientSecret'));
 });
 
+test('a sign-in begun in a Foldbase open in a frame comes back to that one, in the whole window', async () => {
+  const log = [], host = { pickSpace: (n) => log.push('picked ' + n), location: {} }, own = { href: 'https://f/?framed=Ben' };
+  const ctx = vm.createContext({ URL, UNSAVED: false, U: {}, render() {}, localStorage: storage(), location: own, openingSpace: () => 'Ben', accountsHost: () => host, EODB_VAULT: { settled: async () => {} }, connFields: () => ({ label: 'x', authorize: 'https://a', tokenUrl: 'https://t', client_id: 'c' }), CM: { ...CM, pkceCheck: async () => ({ verifier: 'v', challenge: 'c' }) } });
+  vm.runInContext(cut('async function connOAuth(', '\n/* back from a service'), ctx); await ctx.connOAuth('custom');
+  assert.equal(ctx.U.connmsg, undefined); assert.deepEqual(log, ['picked Ben']); assert.match(host.location.href, /^https:\/\/a/); assert.equal(own.href, 'https://f/?framed=Ben');
+});
+
 /* ---- copies kept under a password ---- */
 const cells = JSON.parse(fs.readFileSync(new URL('../vendor/pharos/cells.json', import.meta.url), 'utf8'));
 const opened = [], relays = []; after(async () => { for (const s of opened) try { s.close(); } catch (e) { /* closed */ } for (const r of relays) await r.close(); });
@@ -119,8 +127,11 @@ test('a copy kept under a password in a place of this Foldbase is written again 
   assert.equal((await maker.rotationState()).copyOld, true, 'signed out there: the person is told'); assert.equal(box.m.size, 1);
   await turn(maker, routes, box); assert.equal((await maker.rotationState()).copyOld, false); assert.equal(box.m.size, 2);
   await turn(maker, routes, box); assert.equal(box.m.size, 2, 'and only once');
-  const found = await R.openAll(box, 'a long password'); assert.equal(found.entries.length, 2, 'the same password opens it'); assert.ok(found.entries.some((e) => e.link !== old));
+  await maker.rotateKeys(); await turn(maker, routes, box, true); await maker.ownLink({ routes }); assert.equal((await maker.rotationState()).copyOld, false, 'another copy was saved since: the person is not told');
+  await turn(maker, routes, box, true); assert.equal(box.m.size, 2); await turn(maker, routes, box); assert.equal(box.m.size, 3, 'but this one is still written when its place answers'); assert.equal((await maker.rotationState()).refresh.length, 0);
+  const found = await R.openAll(box, 'a long password'); assert.equal(found.entries.length, 3, 'the same password opens it'); assert.ok(found.entries.some((e) => e.link !== old));
   assert.equal((await R.openAll(box, 'another password')).entries.length, 0);
+  await maker.addRoute('jmap:h').catch(() => {}); await maker.removeRoute('jmap:h'); await turn(maker, routes, box); assert.equal(box.m.size, 3, 'a place taken off is not written to again');
 });
 test('a way back from before a change of key is refused, not opened as if it were current', async () => {
   const { routes, maker, old } = await kept(); await maker.rotateKeys(); await maker.settle(); await maker.syncOnce();
