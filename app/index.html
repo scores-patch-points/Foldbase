@@ -131,7 +131,8 @@ import {coverNode,coverChoice,coverWords,coverMeter,carriers} from './cover.mjs'
 import {nudge as safetyNudge} from './safety-nudge.mjs';window.EODB_NUDGE=safetyNudge;
 // is this the password of the open space? asked before a passkey is made to stand in for it
 window.EODB_CHECKPW=async(password)=>{const space=window.__SPACE||spaceName();try{const s=await B.openBrowserStore({name:space,backend:(await B.autoBackend('eodb-log-'+space)).backend,passphrase:password});s.close();return true;}catch(e){if(e&&e.code==='WRONG_PASSPHRASE')return false;throw e;}};
-const keymodeFor=async(space)=>{try{return await (await B.autoBackend('eodb-log-'+(space||spaceName()))).backend.getMeta('keymode');}catch{return null;}};
+// 'lost': entries are here and their key is not, so the name is taken and opening it says so, where a missing key mode alone would start an empty one
+const keymodeFor=async(space)=>{try{const b=(await B.autoBackend('eodb-log-'+(space||spaceName()))).backend;return await b.getMeta('keymode')??(await B.keyLost(b)?'lost':undefined);}catch{return null;}};
 // a password space this device has unlocked opens without asking again (stay.mjs)
 const stay=(f)=>async(space,password)=>{try{return await Stay[f]((await B.autoBackend('eodb-log-'+space)).backend,space,password);}catch{return null;}};
 window.EODB_STAY={keep:stay('keep'),take:stay('take'),forget:stay('forget')};
@@ -2561,7 +2562,7 @@ async function addSpaceFromFile(){const out=document.getElementById('fout'),say=
   await B.addFromFile(n,link,HANDED.open);rememberSpace(n,hadPrev?prev:null);
   if(FRAMED)switchSpace(n);else location.reload();}
  catch(e){say(e&&e.message||String(e));}}
-function failOpen(){const err=window.__ENGINE_ERROR;const msg=err&&err.message||'unknown problem';document.body.innerHTML='<div style="max-width:520px;margin:12vh auto;padding:0 18px;font:15px/1.5 system-ui"><h2>Couldn\'t open this Foldbase</h2><p>'+esc(msg)+'</p><p>Check your connection and try again.</p><div style="display:flex;gap:8px;margin-top:14px"><button class="b p" onclick="location.reload()">Try again</button><button class="b" onclick="leaveOpening()">Back to Foldbase</button></div></div>';throw new Error('open failed: '+msg);}
+function failOpen(){const err=window.__ENGINE_ERROR;const msg=err&&err.message||'unknown problem';document.body.innerHTML='<div style="max-width:520px;margin:12vh auto;padding:0 18px;font:15px/1.5 system-ui"><h2>Couldn\'t open this Foldbase</h2><p>'+esc(msg)+'</p>'+(err&&err.code==='NO_KEY'?'':'<p>Check your connection and try again.</p>')+'<div style="display:flex;gap:8px;margin-top:14px"><button class="b p" onclick="location.reload()">Try again</button><button class="b" onclick="leaveOpening()">Back to Foldbase</button></div></div>';throw new Error('open failed: '+msg);}
 /* out of a space that will not open, or a join that is taking too long: the tab goes back to the space that last did open */
 function leaveOpening(){sessionStorage.removeItem('eodb-space');history.replaceState(null,'',location.pathname+location.search);location.reload();}
 /* WHICH NETWORKS ARE ALREADY ON THIS DEVICE, so that a link for one opens it instead of joining it again (a second scan, an old tab, a link tapped twice). Kept as fingerprints: the network's public root -> the space it is here,
