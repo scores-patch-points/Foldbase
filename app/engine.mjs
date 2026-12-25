@@ -564,7 +564,19 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const p = new URLSearchParams(uri.split('?')[1] || ''); const mtu = Number(p.get('mtu')) || 200; const duty = p.has('duty') ? Number(p.get('duty')) : 0.01;
     return N.chunkedCarrier(N.politeCarrier(plain, { dutyCycle: duty }), { mtu });
   };
-  const mailboxUnder = (uri, keyHex) => { const { base, token } = N.parseMailboxRoute(uri); return N.mailboxCarrier(base, token, { waitMs: waitFor(uri), myStore, spaceKey: () => keyHex || (share && share.key) }); };
+  // A mailbox's own token opens every space on it, so it goes into no link and no log: what goes there is a token for this space's room only (keys/def-ground/box.mjs). The one that may also remove stays here.
+  // A mailbox from before such tokens refuses one, and is used as it was given. One that does not answer now is taken to know them.
+  let placeKeys = {}; try { const v = await store.getSecret('mailbox-keys'); if (v) placeKeys = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
+  const forThisSpace = async (rs) => Promise.all(rs.map(async (uri) => {
+    if (typeof uri !== 'string' || !uri.startsWith('mailbox:') || adapters.mailbox || (share && share.routes.includes(uri))) return uri;
+    const { base, token } = N.parseMailboxRoute(uri); if (!token || BX.isSpaceToken(token)) return uri;
+    const id = hex(core.sha256(te.encode(`foldbase-mailbox-space/1|${root ? root.pub : share.root}|${logName}`))).slice(0, 32), own = `mailbox:${base}#${await BX.spaceToken(token, id, 'use')}`;
+    if (share && share.routes.includes(own)) return own;
+    try { await N.mailboxCarrier(base, N.parseMailboxRoute(own).token, { waitMs: waitFor(uri) }).list(); } catch (e) { if (e.status === 401 || e.status === 403) return uri; }
+    if (root) { placeKeys[own] = await BX.spaceToken(token, id, 'keep'); await store.putSecret('mailbox-keys', te.encode(JSON.stringify(placeKeys))); }
+    return own;
+  }));
+  const mailboxUnder = (uri, keyHex) => { const { base, token: given } = N.parseMailboxRoute(uri), token = placeKeys[uri] || given; return N.mailboxCarrier(base, token, { waitMs: waitFor(uri), myStore, spaceKey: () => keyHex || (share && share.key) }); };
   /** a public Nostr relay as a place for sealed changes (nostr-shelf.mjs), one for each key: it remembers what it has read, so that asking again is little */
   const nostrShelves = new Map();
   const shelfUnder = (uri, keyHex) => { const at = `${uri} ${keyHex}`; let s = nostrShelves.get(at); if (!s) { s = nostrShelf(uri.slice('nostrbox:'.length), { spaceKey: keyHex, ...shelf }); nostrShelves.set(at, s); } return s; };
@@ -2350,7 +2362,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         else if (said === 'auto' && !want) { chosenAt++; chosen = false; directAuto = false; hangUp(); await store.putSecret('direct', te.encode('')); }
       }
       if (!guest && !mirror && !share.stopped && !handOnly()) {
-        for (const uri of new Set(candidates)) {
+        for (const uri of new Set(await forThisSpace([...candidates].filter((u) => !(share.dropped || []).includes(u))))) {
           if (typeof uri !== 'string' || !uri || isHand(uri) || isDirect(uri) || share.routes.includes(uri) || (share.dropped || []).includes(uri) || refusedHere(uri)) continue;
           share.routes.push(uri); share.added = { ...share.added, [uri]: Date.now() };
           if (!learned().includes(uri)) Loc.announce(h, { scope: 'space', uri, caps: { added: 'default' } });
@@ -2373,6 +2385,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async addRoute(uri, first = []) {
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can add a route');
       if (!share) await setUp(first);
+      [uri] = await forThisSpace([uri]);
       const fresh = !share.routes.includes(uri) || (share.dropped || []).includes(uri);
       if (!share.routes.includes(uri)) share.routes.push(uri);
       if (fresh) share.refreshDue = true;   // a saved way in names the places there were when it was saved
@@ -2540,6 +2553,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
      */
     async removeRoute(uri, { erase = false } = {}) {
       if (!share) return; if (isDirect(uri)) return space.setDirect(false);
+      [uri] = await forThisSpace([uri]);
       if (share.routes.filter((u) => u !== uri && !isHand(u) && !u.startsWith('nostr:')).length === 0) throw new core.PharosError('LAST_ROUTE', 'this is the only route');
       if (organ) await organ.reclaim({ uri, reason: 'taken off this space' }).catch(() => {});   // while it still answers: what only it holds goes elsewhere first, and what it would leave with one copy goes to a place held in reserve
       const erased = erase ? await space.eraseFrom(uri) : undefined;
@@ -3147,7 +3161,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can share files');
       if (!share) throw new core.PharosError('NOT_SHARED', 'share the space first, then share files');
       const b = blobs.get(hash); if (!b) throw new core.PharosError('NO_FILE', 'no such file: add it to a workspace first');
-      for (const r of rs) if (!share.routes.includes(r) && !(share.dropped || []).includes(r)) { share.routes.push(r); Loc.announce(h, { scope: 'space', uri: r }); }
+      for (const r of await forThisSpace(rs)) if (!share.routes.includes(r) && !(share.dropped || []).includes(r)) { share.routes.push(r); Loc.announce(h, { scope: 'space', uri: r }); }
       const kept = share.routes.filter((r) => !isHand(r) && sendsTo(placements()(hash), r));
       if (!kept.length) throw new core.PharosError('NOT_STORED', 'this file is not stored on any relay: change where it is stored, then share it');
       for (const x of stuck.values()) if (x.hash === hash) x.until = 0;   // the person is asking now: do not wait to try it again
@@ -3650,6 +3664,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   async function makeShare(rs) {
     if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can create share links');
     if (dmState && dmState.closed) throw new core.PharosError('DM_CLOSED', 'this conversation is closed to anyone else: every device it was made for is in');
+    rs = await forThisSpace(rs);
     if (!share || !share.inviteEntry) {      // first time, or after the old link was revoked: a fresh invite (same space key and routes)
       const inv = A.createInvite(h, root, { scope: '*', rights: Rules.linkRights(rulesNow()), writer: 'guest.*' });   // what the founder's rules say a link gives
       share = { ...(share || {}), stopped: false, role: 'founder', routes: [...(share ? share.routes : []), ...rs.filter((r) => !share || (!share.routes.includes(r) && !(share.dropped || []).includes(r)))], key: await spaceKeyHexOf(), root: root.pub, invite: inv.link, inviteEntry: inv.entryId, space: logName, box: 1, doorsMade: false, dated: false };

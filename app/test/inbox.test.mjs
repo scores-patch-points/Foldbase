@@ -287,3 +287,19 @@ test('a linked device’s form cannot make the maker’s collector call an addre
   await linked.settle(); await linked.syncOnce(); await maker.syncOnce();
   assert.deepEqual(maker.view().filter((x) => x.op === 'form+').map((x) => x.body.id[0]).sort(), ['d', 'e']);
 });
+
+test('an IPv6 line is one visitor, whichever of its addresses it uses; an IPv4 address is one', async () => {
+  const b = await ready({ limits: { posts: 2 } }), said = []; for (let i = 1; i <= 4; i++) said.push((await post(b.url, 'x', { 'X-Real-IP': `2001:db8:1:2:${i}::1` })).status);
+  assert.deepEqual(said, [201, 201, 429, 429]); assert.equal((await post(b.url, 'x', { 'X-Real-IP': '2001:db8:1:3::1' })).status, 201);
+  assert.equal((await post(b.url, 'x', { 'X-Real-IP': '192.0.2.7' })).status, 201); assert.equal((await post(b.url, 'x', { 'X-Real-IP': '192.0.2.8' })).status, 201);
+});
+
+test('sends that are begun and not finished hold only so much memory, and one visitor cannot take all of it', async () => {
+  const b = await ready({ limits: { arriving: 30000, arrivingEach: 12000, posts: 100 } }), u = new URL(b.url), open = [], wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const begin = (ip) => new Promise((ok) => { const r = http.request({ host: u.hostname, port: u.port, method: 'POST', path: `/in/${A}`, headers: { 'X-Real-IP': ip, 'Content-Length': 50000 } }, (x) => { x.resume(); ok(x.statusCode); }); r.on('error', () => ok('dropped')); r.write(Buffer.alloc(10000)); open.push(r); setTimeout(() => ok('held'), 1500); });
+  assert.equal(await begin('192.0.2.1'), 'held'); assert.equal(await begin('192.0.2.1'), 503, 'one visitor');
+  assert.equal((await post(b.url, 'x', { 'X-Real-IP': '192.0.2.2' })).status, 201, 'someone else is not held up');
+  assert.equal(await begin('192.0.2.3'), 'held'); assert.equal(await begin('192.0.2.4'), 'held'); assert.equal(await begin('192.0.2.5'), 503, 'and everyone together');
+  for (const r of open) r.destroy(); await wait(100);
+  assert.equal(await begin('192.0.2.5'), 'held', 'what was dropped is not counted any more'); open.at(-1).destroy();
+});

@@ -12,6 +12,7 @@
 // an automation and where answers are kept take the owner's key, which only the owner's devices hold. An inbox registered without one takes none of those.
 import { sealWith, openSealed, PAD_SIZES, SEALED_OVERHEAD } from './forms.mjs';
 import { PASS_HEADER, KEY_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER, boxOf, isFileName, isOwner, cloudOwnerKey, claimSent, noRemoving, NO_PASS, OWNER_ONLY } from './keys/def-ground/box.mjs';
+import { OTHERS_SHARE } from './limits.mjs';
 import { runAutomation } from './automation.mjs';
 import { prepare, openStorage, checkStorage } from './inbox-storage.mjs';
 
@@ -42,7 +43,7 @@ const ABOUT = {
     'Deleted data may remain in the database’s history for a time.',
   ],
 };
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Relay-Pass, X-Relay-Key, X-Relay-Keeper, X-Relay-Keeper-Pin', 'Access-Control-Max-Age': '600' };
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, ' + [PASS_HEADER, KEY_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER].join(', '), 'Access-Control-Max-Age': '600' };
 
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS inboxes (id TEXT PRIMARY KEY, secret TEXT NOT NULL, pub TEXT NOT NULL)',
@@ -425,13 +426,14 @@ async function relay(env, request, u) {
   const used = await q(db, "SELECT COALESCE(SUM(CASE WHEN outside = '' THEN size ELSE 0 END), 0) AS here, COALESCE(SUM(CASE WHEN outside != '' THEN size ELSE 0 END), 0) AS there FROM objects WHERE " + BOXED).first();
   const pub = claimSent(request.headers.get(KEEPER_PUB_HEADER), request.headers.get(KEEPER_SIG_HEADER), box);
   if (pub) await q(db, 'INSERT OR IGNORE INTO keepers (box, pub) VALUES (?, ?)', box, pub).run();
+  const kept = await q(db, 'SELECT pub FROM keepers WHERE box = ?', box).first(), share = kept && kept.pub !== pub ? OTHERS_SHARE : 1;   // the rest is for the devices that made the spaces here (limits.mjs)
   let outside = '';
   const owner = await q(db, 'SELECT inbox, ok FROM storage ORDER BY ok DESC LIMIT 1').first();
-  if (owner?.ok && used.there + body.length <= LIMITS.outsideBytes) {
+  if (owner?.ok && used.there + body.length <= LIMITS.outsideBytes * share) {
     try { await (await storeOf(env, owner.inbox)).store.put(`sync-${await sha(key)}`, body); outside = owner.inbox; } catch (e) { await mark(db, owner.inbox, e); }
   }
   if (!outside) {
-    if (used.here + body.length > LIMITS.relayBytes) return fail(413, 'this cloud is full: add storage under My cloud');
+    if (used.here + body.length > LIMITS.relayBytes * share) return fail(413, 'this cloud is full: add storage under My cloud');
     await put(db, `o:${key}`, body);
   }
   await q(db, 'INSERT INTO objects (name, size, outside) VALUES (?, ?, ?)', key, body.length, outside).run();
