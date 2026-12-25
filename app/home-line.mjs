@@ -1,7 +1,9 @@
 // home-line.mjs: a person's own always-on computer as the way out for their browsing from their other devices. Off unless they turn it on, on both ends.
 // The computer dials out to our relay and waits there (home/<tag>), so no router is changed; the phone comes to via/<tag>; the relay joins the two lines (pipe/server.mjs --homes).
-// Inside, the two check each other: each signs a fresh key of its own with its device key from the person's account, and each takes only an active device of that same account.
-// Then the site's name and its TLS travel sealed (X25519, HKDF, AES-GCM) to the computer, which opens the site. The relay sees two addresses of one person, a tag, sizes and times: no site.
+// Inside, the two check each other: only fresh keys go in the clear; then, sealed with what they make, each signs both fresh keys with its device key from the person's account, and
+// each takes only an active device of that same account. The computer says who it is first; the phone says who it is only to its own computer.
+// Then the site's name, padded to one length, and its TLS travel sealed (X25519, HKDF, AES-GCM) to the computer, which opens the site.
+// The relay sees two addresses of one person, a tag that is the same every time for one computer, sizes and times: no site and no device's key.
 // Sites see the computer's address, as in ordinary browsing.
 // Typed gaps: nothing here slows a fast site for a slow phone (the relay's byte limit caps a line); a line's sizes and times can still hint at what is read.
 import { verifyBytes } from './vendor/pharos/identity.mjs';
@@ -13,11 +15,13 @@ const isHex = (n) => (s) => typeof s === 'string' && s.length === n && /^[0-9a-f
 const isPub = isHex(64), isSig = isHex(128);
 const subtle = () => globalThis.crypto.subtle;
 
-/** where one person's computer waits: from their account and that computer's device key, so the relay learns neither */
+/** where one person's computer waits: from their account and that computer's device key. Not secret: anyone who knows both can stand there too (the phone then refuses them) */
 export async function homeTag(acct, homePub) { return hex(await subtle().digest('SHA-256', enc(`${V}\n${acct}\n${homePub}`))).slice(0, 32); }
-/** the statements the two sign with their device keys. The computer's names the phone's fresh key, so an old one cannot be played again */
-export const phoneSays = (tag, eph, pub) => `${V}\n${tag}\nphone\n${eph}\n-\n${pub}`;
+/** the statements the two sign with their device keys: each names both fresh keys, so an old one cannot be played again, nor one from a line the relay stands in */
+export const phoneSays = (tag, eph, homeEph, pub) => `${V}\n${tag}\nphone\n${eph}\n${homeEph}\n${pub}`;
 export const homeSays = (tag, eph, phoneEph, pub) => `${V}\n${tag}\nhome\n${eph}\n${phoneEph}\n${pub}`;
+/** the site's name goes padded to this, so its length is not seen: room for the longest name */
+const OPEN = 272;
 
 async function fresh() { const k = await subtle().generateKey({ name: 'X25519' }, true, ['deriveBits']); return { k, pub: hex(await subtle().exportKey('raw', k.publicKey)) }; }
 /** two keys from the two fresh ones: phone to computer, computer to phone */
@@ -35,10 +39,14 @@ function oneWay(key) {
   const iv = () => { const b = new Uint8Array(12); new DataView(b.buffer).setBigUint64(4, n++); return b; };
   return { seal: async (u8) => new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv: iv() }, key, u8)), open: async (u8) => new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: iv() }, key, u8)) };
 }
-const said = (data) => { try { const o = JSON.parse(dec(data)); return o && isPub(o.eph) && isPub(o.dev) && isSig(o.sig) ? o : null; } catch { return null; } };
+const json = (data) => { try { return JSON.parse(dec(data)) || {}; } catch { return {}; } };
+const ephOf = (data) => { const o = json(data); return isPub(o.eph) ? o.eph : null; };
+const whoOf = (data) => { const o = json(data); return isPub(o.dev) && isSig(o.sig) ? o : null; };
 const bytesOf = (d) => (d instanceof ArrayBuffer ? new Uint8Array(d) : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : new Uint8Array(0));
 
 export const HOME_OFF = 'Your computer did not answer.';
+/** why the phone got no line from its computer: off (nobody waiting, or no answer in time), other (something else answered), account (not a device of this account) */
+export const HOME_WORDS = { off: HOME_OFF, other: 'Something else answered for your computer.', account: 'That computer is not in your account.' };
 /**
  * the phone's end, as a WebSocket the sealed-line library takes for its transport: each new line to host:port is a line to the person's computer.
  * cfg: { relay (wss://…/ of our relay), acct, home (the computer's device key), me (this device's key), sign(text) -> hex, own() -> active device keys of the account, verify?, WS?, ms?, missed? }
@@ -49,22 +57,27 @@ export function homeThrough(cfg) {
   return class HomeHop {
     CONNECTING = 0; OPEN = 1; CLOSING = 2; CLOSED = 3; readyState = 0;
     constructor(url) {
-      const where = url.slice(url.lastIndexOf('/') + 1); let step = Promise.resolve(), ways = null, mine = null;
-      const over = (name) => { if (this.readyState === 3) return; const early = this.readyState === 0; this.readyState = 3; clearTimeout(this.timer); try { this.ws?.close(); } catch { /* gone */ } if (early && !ways) missed(); this[name]?.({}); };   // the computer never answered: it is off, or not waiting
+      const where = url.slice(url.lastIndexOf('/') + 1); let step = Promise.resolve(), ways = null, mine = null, theirs = null, sure = false;
+      const over = (name, why = 'off') => { if (this.readyState === 3) return; const early = this.readyState === 0; this.readyState = 3; clearTimeout(this.timer); try { this.ws?.close(); } catch { /* gone */ } if (early && (!sure || why !== 'off')) missed(why); this[name]?.({}); };   // no line to the computer: say why
       this.timer = setTimeout(() => over('onerror'), ms);
       tag.then((t) => {
         if (this.readyState === 3) return;
-        if (!own().includes(home) || home === me) return over('onerror');   // only a device of this person's own account
+        if (!own().includes(home) || home === me) return over('onerror', 'account');   // only a device of this person's own account
         const ws = this.ws = new WS(`${relay}via/${t}`); ws.binaryType = 'arraybuffer';
-        ws.onopen = async () => { mine = await fresh(); ws.send(enc(JSON.stringify({ eph: mine.pub, dev: me, sig: sign(phoneSays(t, mine.pub, me)) }))); };
+        ws.onopen = async () => { mine = await fresh(); ws.send(enc(JSON.stringify({ eph: mine.pub }))); };
         ws.onmessage = (e) => { step = step.then(async () => {
           if (this.readyState === 3) return;
           const data = bytesOf(e.data);
           if (!ways) {
-            const o = said(data);
-            if (!o || o.dev !== home || !own().includes(o.dev) || !verify(o.dev, enc(homeSays(t, o.eph, mine.pub, o.dev)), o.sig)) return over('onerror');   // a stranger, or the relay itself
-            const k = await keysOf(mine, o.eph, t, mine.pub, o.eph); ways = { out: oneWay(k.up), in: oneWay(k.down) };
-            return this.ws.send(await ways.out.seal(enc(`open ${where}`)));
+            theirs = ephOf(data); if (!theirs) return over('onerror', 'other');
+            const k = await keysOf(mine, theirs, t, mine.pub, theirs); ways = { out: oneWay(k.up), in: oneWay(k.down) }; return;
+          }
+          if (!sure) {
+            let o = null; try { o = whoOf(await ways.in.open(data)); } catch { /* not sealed with these keys */ }
+            if (!o || o.dev !== home || !own().includes(o.dev) || !verify(o.dev, enc(homeSays(t, theirs, mine.pub, o.dev)), o.sig)) return over('onerror', 'other');   // a stranger, or the relay itself: it hears nothing of who this is
+            sure = true;
+            this.ws.send(await ways.out.seal(enc(JSON.stringify({ dev: me, sig: sign(phoneSays(t, mine.pub, theirs, me)) }))));
+            return this.ws.send(await ways.out.seal(enc(`open ${where}`.padEnd(OPEN, ' '))));
           }
           const plain = await ways.in.open(data);
           if (this.readyState === 0) { if (dec(plain) !== 'ok') return over('onerror'); clearTimeout(this.timer); this.readyState = 1; return this.onopen?.({}); }
@@ -90,21 +103,27 @@ export function homeEnd(cfg) {
   const one = async () => {
     if (stopped) return; const t = await tag; if (stopped) return;
     const ws = new WS(`${relay}home/${t}`); ws.binaryType = 'arraybuffer'; lines.add(ws);
-    let step = Promise.resolve(), ways = null, site = null, used = false, opened = false;
+    let step = Promise.resolve(), ways = null, site = null, used = false, opened = false, theirs = null, sure = false;
     const end = () => { try { ws.close(); } catch { /* gone */ } site?.close(); site = null; };
     ws.onopen = () => { opened = true; };
     ws.onmessage = (e) => { step = step.then(async () => {
       const data = bytesOf(e.data);
       if (!used) { used = true; one(); }   // a line in use: another waits in its place
       if (!ways) {
-        const o = said(data);
-        if (!o || o.dev === me || !own().includes(o.dev) || !verify(o.dev, enc(phoneSays(t, o.eph, o.dev)), o.sig)) return end();   // only another of this person's own devices
-        const mine = await fresh(), k = await keysOf(mine, o.eph, t, o.eph, mine.pub); ways = { in: oneWay(k.up), out: oneWay(k.down) };
-        return ws.send(enc(JSON.stringify({ eph: mine.pub, dev: me, sig: sign(homeSays(t, mine.pub, o.eph, me)) })));
+        theirs = ephOf(data); if (!theirs) return end();
+        const mine = await fresh(), k = await keysOf(mine, theirs, t, theirs, mine.pub); ways = { in: oneWay(k.up), out: oneWay(k.down) };
+        ws.send(enc(JSON.stringify({ eph: mine.pub })));
+        ways.mine = mine.pub;
+        return ws.send(await ways.out.seal(enc(JSON.stringify({ dev: me, sig: sign(homeSays(t, mine.pub, theirs, me)) }))));
       }
       const plain = await ways.in.open(data);
+      if (!sure) {
+        const o = whoOf(plain);
+        if (!o || o.dev === me || !own().includes(o.dev) || !verify(o.dev, enc(phoneSays(t, theirs, ways.mine, o.dev)), o.sig)) return end();   // only another of this person's own devices
+        sure = true; return;
+      }
       if (site) return site.send(plain);
-      const m = /^open ([a-z0-9.-]+:443)$/i.exec(dec(plain)); if (!m) return end();   // regex-ok: a host and port
+      const m = /^open ([a-z0-9.-]+:443) *$/i.exec(dec(plain)); if (!m) return end();   // regex-ok: a host and port, padded
       let out = Promise.resolve();
       site = await dial(m[1], { data: (u8) => { out = out.then(async () => ws.send(await ways.out.seal(u8))).catch(end); }, end });
       if (!site) return end();
@@ -125,3 +144,6 @@ export function pipeDial(pipe, WS = globalThis.WebSocket) {
     ws.onmessage = (e) => data(bytesOf(e.data)); ws.onclose = () => { if (up) end(); else resolve(null); }; ws.onerror = () => {};
   });
 }
+
+/** for tests that stand where a stranger or the relay would */
+export const inside = { fresh, keysOf, oneWay };

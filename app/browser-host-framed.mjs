@@ -63,7 +63,7 @@ export function framedHost({ line = ownLine, doc = globalThis.document, origin =
         else if (m.go && classify(m.go).kind === 'web') {   // a link from a reading page stays on the line: it is never followed the other way unasked
           const to = httpsFirst(m.go).url; over.add(to); if (m.fresh) emit({ t: 'open', url: to, from: id, background: true }); else api.navigate(id, to); }
       }, view);
-    } catch (e) { if (mine()) { leave(t); patch(id, { loading: false, error: e?.message || 'It could not be reached.', way: 'failed', homeOff: e?.message === L?.HOME_OFF }); } }
+    } catch (e) { if (mine()) { leave(t); patch(id, { loading: false, error: e?.message || 'It could not be reached.', way: 'failed', homeOff: Object.values(L?.HOME_WORDS || {}).includes(e?.message) }); } }
   }
   function direct(id, t, url) {
     leave(t); if (sealed) swap(id, t); t.asked = true; t.whole = url; t.frame.src = url;

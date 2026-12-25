@@ -41,6 +41,6 @@ Then tell us two things: the address it shows, and the name to show for who runs
 - **Remove it:** `sudo bash second-relay.sh remove`. It says what it leaves. Tell us first if you can, so that nobody is left waiting. Then end the rental, or it goes on costing money.
 
 ## Good to know
-- The web server and the relay keep no log. The company you rent from can still see which addresses connect.
+- The web server and the relay keep no log, and their memory does not go to swap. The company you rent from can still see which addresses connect, and, on its network, the names of the sites this relay opens.
 - Sites' names are looked up by a name server on your server (unbound), not your company's. The root and each site's own name servers still see the names asked of them.
 - Please do not turn on logs, traffic recording or a monitoring tool that keeps addresses.

@@ -85,8 +85,9 @@ function framesFrom(each, end) {
   };
 }
 const accepted = (ws, key) => ws.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')}\r\n\r\n`);
-/** a person's own computer as their way out (home-line.mjs): it waits here on home/<tag>, their other device comes to via/<tag>, and this joins the two. It sees two addresses and a tag;
- * the site's name and everything else go sealed between the two, which check each other's keys. HOME_WAIT: lines one tag may hold waiting. Typed in */
+/** a person's own computer as their way out (home-line.mjs): it waits here on home/<tag>, their other device comes to via/<tag>, and this joins the two. It sees two addresses and a tag,
+ * the same each time for one computer; the site's name, the two devices' keys and everything else go sealed between the two, which check each other's keys.
+ * Nothing proves here who may wait at a tag: anyone who knows the account and the computer's key can, and push the computer out (the phone then refuses them and says so). HOME_WAIT: lines one tag may hold waiting. Typed in */
 export const HOMES = { wait: 4, waitMs: 10 * 60_000 };
 const MEET = /^(home|via)\/([0-9a-f]{32})$/;   // regex-ok: a line's place, not language
 
@@ -98,7 +99,7 @@ export function piping(opts = {}) {
   const named = new Set([...(opts.others ? [] : DESTINATIONS), ...(opts.to || [])]), from = opts.from?.length ? new Set(opts.from.map(sourceOf)) : null;   // from: the first of two pipes, whose people cannot be told apart here
   const open = new Map(), recent = new Map(), sockets = new Set(), waiting = new Map();   // memory only. recent: when each address last opened lines, for windowMs and no longer
   const forget = () => { const t = clock(); for (const [k, ts] of recent) { const left = ts.filter((x) => t - x < limits.windowMs); if (left.length) recent.set(k, left); else recent.delete(k); } };
-  const sweeper = setInterval(forget, Math.max(10, Math.min(60_000, limits.windowMs / 4))); sweeper.unref();   // also when nobody comes
+  const sweeper = setInterval(forget, Math.max(10, Math.min(5_000, limits.windowMs / 4))); sweeper.unref();   // also when nobody comes; at most seconds past the window
   const why = opts.why ? (reason) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${reason}\n`) : () => {};   // for trying it out: never who
   const relays = opts.others ? relaysOf(opts.others, opts.ours || [], look, from) : null;   // from, with these: more addresses a listed relay may come from
   let total = 0, carried = 0;   // carried: lines that came from another relay

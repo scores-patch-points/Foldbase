@@ -6,7 +6,7 @@
 import './pipe-address.js';
 import { RELAYS, checked, operators, secondOf, steadyFirst } from './relays.mjs';
 import { NOT_OURS, ownHop, relayHop } from './browse-hops.mjs';
-import { HOME_OFF, homeThrough } from './home-line.mjs';
+import { HOME_OFF, HOME_WORDS, homeThrough } from './home-line.mjs';
 // Only our relays and the person's own devices carry their browsing (browse-hops.mjs): a relay that is not on the hand-kept list is refused, however it was set.
 
 const HERE = ['localhost', '127.0.0.1'];
@@ -51,7 +51,7 @@ async function carrier() {
 }
 const HOP_MS = 15000, HOP_PIECE = 12000;   // typed in: how long the second pipe has to answer; the most sent at once inside a line (measured there, 25 Dec 2026)
 export const SECOND_DOWN = 'A relay did not answer.';
-export { HOME_OFF };
+export { HOME_OFF, HOME_WORDS };
 /** what the inner copy takes for a WebSocket: a line to the second pipe (way() says which, for each new line: { at, down }), itself sealed and carried by the first. It names no origin: that could be
  * a person's own web name, and the second knows the first by its address */
 export function hopThrough(outer, way, { ms = HOP_MS, missed = () => {} } = {}) {
@@ -97,11 +97,11 @@ export function homeOf(w = globalThis.window) {
   return ownHop(h.home, own(), h.me) && typeof h.sign === 'function' ? { relay: wide, acct: h.acct, home: h.home, me: h.me, sign: h.sign, own } : null;
 }
 export const homeWay = (w = globalThis.window) => !!homeOf(w);
-let homeCopy = null, homeDown = 0;
+let homeCopy = null, homeDown = 0, homeWhy = 'off';
 async function homeLib(way) {
   homeCopy ||= copy(import(new URL('./vendor/pipe/libcurl.mjs?home', import.meta.url).href)).catch((e) => { homeCopy = null; throw e; });
   const lib = await homeCopy, id = `${way.relay} ${way.acct} ${way.home} ${way.me}`;
-  if (lib.homeId !== id) { lib.homeId = id; lib.set_websocket('wss://home.invalid/'); lib.transport = homeThrough({ ...way, missed: () => { homeDown = Date.now(); } }); }
+  if (lib.homeId !== id) { lib.homeId = id; lib.set_websocket('wss://home.invalid/'); lib.transport = homeThrough({ ...way, missed: (why) => { homeDown = Date.now(); homeWhy = why; } }); }
   return lib;
 }
 /** a copy of its own for a first relay that is not the one Gmail goes through: the two would change each other's */
@@ -134,7 +134,7 @@ export async function siteSession({ home = true } = {}) {
     async get(url, { signal, accept = '*/*' } = {}) {
       if (new URL(url).protocol !== 'https:') throw new Error('Only https addresses.'); signal?.throwIfAborted(); const started = Date.now();
       try { return await asked(turn, () => { signal?.throwIfAborted(); return s.fetch(url, { redirect: 'manual', signal, headers: { 'User-Agent': BROWSER, Accept: accept, 'Accept-Language': globalThis.navigator?.language || 'en' } }); }); }
-      catch (e) { signal?.throwIfAborted(); throw new Error(by.home && homeDown >= started ? HOME_OFF : turn?.down ? SECOND_DOWN : 'It could not be reached.'); }
+      catch (e) { signal?.throwIfAborted(); throw new Error(by.home && homeDown >= started ? HOME_WORDS[homeWhy] || HOME_OFF : turn?.down ? SECOND_DOWN : 'It could not be reached.'); }
     },
     close: () => quit(s),
   };
@@ -144,7 +144,7 @@ export async function sealedText(url) {
   if (new URL(url).protocol !== 'https:') throw new Error('Only https addresses.');
   const by = await siteLib(), { turn } = by, s = sessionOf(by), started = Date.now(); s.set_connections(4, 1, 2);
   try {
-    const r = await asked(turn, () => s.fetch(url, { redirect: 'follow', headers: { 'User-Agent': BROWSER } })).catch(() => { throw new Error(by.home && homeDown >= started ? HOME_OFF : turn?.down ? SECOND_DOWN : 'Could not connect. Try again.'); });
+    const r = await asked(turn, () => s.fetch(url, { redirect: 'follow', headers: { 'User-Agent': BROWSER } })).catch(() => { throw new Error(by.home && homeDown >= started ? HOME_WORDS[homeWhy] || HOME_OFF : turn?.down ? SECOND_DOWN : 'Could not connect. Try again.'); });
     if (!r.ok) throw new Error(`It answered ${r.status}.`);
     return await r.text();
   } finally { quit(s); }

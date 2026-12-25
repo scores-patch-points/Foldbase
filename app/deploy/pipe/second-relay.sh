@@ -129,9 +129,10 @@ server:
 	hide-version: yes
 	cache-max-ttl: 300
 	cache-max-negative-ttl: 60
+	infra-host-ttl: 300
 	prefetch: no
 END
-printf '[Service]\nStandardOutput=null\nStandardError=null\n' > "$QUIET"
+printf '[Service]\nStandardOutput=null\nStandardError=null\nMemorySwapMax=0\nLimitCORE=0\n' > "$QUIET"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q || stop "The list of programs could not be fetched. Try again in some minutes."
 apt-get install -yq -o Dpkg::Options::=--force-confold caddy nodejs unbound || stop "The programs could not be installed. Try again in some minutes."
@@ -156,6 +157,8 @@ ExecStart=/usr/bin/env node /opt/foldbase-relay/server.mjs --port 8794 --relays 
 Restart=always
 RestartSec=2
 MemoryMax=256M
+MemorySwapMax=0
+LimitCORE=0
 TasksMax=32
 NoNewPrivileges=yes
 ProtectSystem=strict

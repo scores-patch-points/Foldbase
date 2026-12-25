@@ -11,6 +11,9 @@ ExecStart=/usr/bin/env node /opt/pipe/server.mjs --port 8794 --origin https://fo
 Restart=always
 RestartSec=2
 MemoryMax=256M
+# what it holds in memory (addresses, open sites) never goes to swap or a core file
+MemorySwapMax=0
+LimitCORE=0
 CPUQuota=25%
 TasksMax=32
 NoNewPrivileges=yes
