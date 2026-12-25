@@ -12,7 +12,31 @@ const GMAIL = { id: 0, token: null, until: 0, desk: null, asked: false, address:
 const gmailDesk = () => (window.foldbaseHost && window.foldbaseHost.gmail) || null;
 const gmailAt = () => window.EODB_GMAIL.endpoints(window.EODB_GOOGLE_STANDIN || '');
 const gmailClientId = () => String(window.EODB_GOOGLE_CLIENT_ID || localStorage.getItem('eodb-gmail-client') || '').trim();   // each person's own app: none is built in
-const gmailSigned = () => (gmailDesk() ? !!(GMAIL.desk && GMAIL.desk.signedIn) : !!GMAIL.token && GMAIL.until > Date.now());
+/* the everyday way in: a Google app password (gmail-imap.mjs), kept in this account's sealed settings on this device. Google's own sign-in stays under it */
+const gmailApp = () => { try { return JSON.parse(localStorage.getItem('eodb-gmail-app')) || null; } catch (e) { return null; } };
+let GMAIL_LINE = null;
+const gmailLine = (a) => window.EODB_GMAIL_IMAP.imapReader({ ...a, dial: (take, over) => window.EODB_SEALED.sealedLine(window.EODB_GMAIL_IMAP.GMAIL_IMAP.host, window.EODB_GMAIL_IMAP.GMAIL_IMAP.port, take, over) });
+function gmailAppSheet() {
+  bottomSheet('Connect Gmail', '<div class="gapp"><ol><li><a class="b" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">Make an app password</a></li><li>Paste it here</li></ol>' +
+    '<input id="gaddr" class="txt" type="email" inputmode="email" autocapitalize="off" autocomplete="email" placeholder="you@gmail.com" aria-label="Gmail address">' +
+    '<input id="gpass" class="txt u-mt8" type="password" autocomplete="off" autocapitalize="off" placeholder="App password" aria-label="App password" onkeydown="if(event.key===\'Enter\')gmailAppConnect()">' +
+    '<div id="gsay" class="note u-mt8" role="status"></div><button class="b p wide u-mt8" id="ggo" onclick="gmailAppConnect()">Connect</button>' +
+    '<p class="note">Google asks for <a href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noopener noreferrer">2-Step Verification</a> first.</p>' +
+    (window.EODB_SHELL ? '' : '<button class="b g" onclick="closeM();gmailSignIn()">Sign in at Google instead</button>') + '</div>');
+}
+async function gmailAppConnect() {
+  const say = (t) => { const e = document.getElementById('gsay'); if (e) e.textContent = t; }, I = window.EODB_GMAIL_IMAP;
+  const address = I.mailAddress(document.getElementById('gaddr').value), pass = I.appPassword(document.getElementById('gpass').value);
+  if (!address) return say('Type your Gmail address.');
+  if (!pass) return say('An app password is 16 letters. Do not use your Google password.');
+  const go = document.getElementById('ggo'); go.disabled = true; say('Connecting…');
+  try {
+    const line = gmailLine({ address, pass }); await line.inbox({ max: 1 });
+    if (!await keepNow()) throw new Error('Nothing was saved.');
+    gmailForget(); GMAIL_LINE = line; localStorage.setItem('eodb-gmail-app', JSON.stringify({ address, pass })); closeM(); goSection('mail');
+  } catch (e) { say(String((e && e.message) || e)); const b = document.getElementById('ggo'); if (b) b.disabled = false; }
+}
+const gmailSigned = () => !!gmailApp() || (gmailDesk() ? !!(GMAIL.desk && GMAIL.desk.signedIn) : !!GMAIL.token && GMAIL.until > Date.now());
 // unread with no setup (desktop only): the choice to show it is kept on this device, the mail is not
 const GMAIL_UNREAD = { asked: false, busy: false, out: false, feed: null, error: '', at: null };
 const gmailUnreadCan = () => !!(gmailDesk() && gmailDesk().unread);
@@ -21,7 +45,7 @@ const gmailUnreadChosen = () => gmailUnreadCan() && localStorage.getItem('eodb-g
 const gmailOn = () => gmailSigned() || (gmailUnreadChosen() && !!(GMAIL_UNREAD.feed && GMAIL_UNREAD.feed.items.length));
 const gmailDraw = () => { if (U.sel === 'mail') render(); gmailDialogDraw(); };
 /** the Android app's window cannot show Google's sign-in, and a shared view of someone's space is not the place for this device's mail */
-const gmailHere = () => !!window.EODB_GMAIL && !window.EODB_SHELL && !ENGINE.mirror;
+const gmailHere = () => !!window.EODB_GMAIL && !ENGINE.mirror;   // the Android app has the app password only
 
 async function gmailAsk(what, arg) {   // the desktop app's main process
   const r = await gmailDesk()[what](arg);
@@ -29,13 +53,14 @@ async function gmailAsk(what, arg) {   // the desktop app's main process
   if (r.error) throw Object.assign(new Error(r.error), { code: r.code });
   return r;
 }
-const gmailReading = () => window.EODB_GMAIL.gmailReader(gmailDesk() ? (path) => gmailAsk('get', path) : window.EODB_GMAIL.webGet(GMAIL.token, gmailAt()));
+const gmailReading = () => gmailApp() ? (GMAIL_LINE ||= gmailLine(gmailApp())) : window.EODB_GMAIL.gmailReader(gmailDesk() ? (path) => gmailAsk('get', path) : window.EODB_GMAIL.webGet(GMAIL.token, gmailAt()));
 
 function gmailForget(say = '') {
   GMAIL.id++; GMAIL.token = null; GMAIL.until = 0; GMAIL.address = ''; GMAIL.items = null; GMAIL.next = ''; GMAIL.busy = false; GMAIL.error = say; GMAIL.open.clear();
+  if (GMAIL_LINE) { GMAIL_LINE.close(); GMAIL_LINE = null; }
   if (GMAIL.desk) GMAIL.desk.signedIn = false;
 }
-function gmailFailed(e) { if (e && e.code === 'signed-out') gmailForget(e.message); else GMAIL.error = String((e && e.message) || e); }
+function gmailFailed(e) { if (e && e.code === 'signed-out') { localStorage.removeItem('eodb-gmail-app'); gmailForget(e.message); } else GMAIL.error = String((e && e.message) || e); }
 
 async function gmailLoad(older = false) {
   if (GMAIL.busy || !gmailSigned()) return;
@@ -73,8 +98,8 @@ async function gmailSignIn() {
 function gmailCancel() { const w = GMAIL.waiting; GMAIL.waiting = null; if (w) w.cancel(); }
 
 async function gmailSignOut() {
-  const token = GMAIL.token, desk = gmailDesk();
-  gmailForget(); U.mid = null; gmailDraw();
+  const token = GMAIL.token, app = gmailApp(), desk = app ? null : gmailDesk();
+  localStorage.removeItem('eodb-gmail-app'); gmailForget(); U.mid = null; gmailDraw();
   if (desk) { try { GMAIL.desk = await gmailAsk('signOut'); } catch (e) { GMAIL.error = e.message; } gmailDraw(); }
   else if (token) await window.EODB_GMAIL.revoke(token, gmailAt());
 }
@@ -244,8 +269,7 @@ function gmailSection() {
   const error = GMAIL.error ? '<div class="alert">' + ic('warning') + ' ' + esc(GMAIL.error) + '</div>' : '';
   if (!gmailSigned()) {
     const own = gmailDesk() ? !!(GMAIL.desk && GMAIL.desk.configured) : !!localStorage.getItem('eodb-gmail-client');   // an id typed here can be typed again
-    const say = !gmailDesk() && GMAIL.token ? 'Your Gmail sign-in ran out: a web sign-in lasts about an hour.' : 'Read your inbox here. Read-only, shown on this device, never copied into your Foldbase.';
-    return error + '<div class="note" style="padding:8px 0"><button class="b" onclick="gmailSignIn()">' + ic('envelope') + ' Sign in with Gmail</button> ' + say + (own ? ' <button class="b g" onclick="gmailDialog(\'setup\')">Change setup</button>' : '') + '</div>' + gmailUnreadSection();
+    return error + '<div class="empty tight"><button class="b p" onclick="gmailAppSheet()">' + ic('envelope') + ' Connect Gmail</button> <button class="b" onclick="openLogins()">Other email</button>' + (own ? ' <button class="b g" onclick="gmailDialog(\'setup\')">Change setup</button>' : '') + '</div>' + gmailUnreadSection();
   }
   if (GMAIL.items === null && !GMAIL.busy) gmailLoad();
   let h = error + '<div class="note vis">' + ic('envelope') + ' Gmail' + (GMAIL.address ? ' · ' + esc(GMAIL.address) : '') + ' <button class="b" onclick="gmailLoad()">Refresh</button> <button class="b" onclick="gmailSignOut()">Sign out</button></div>';

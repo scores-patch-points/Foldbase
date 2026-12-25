@@ -1,17 +1,27 @@
 #!/usr/bin/env node
 // pipe/server.mjs: a blind pipe from a web page to Cloudflare's API. A browser may not call that API itself, so it seals its own TLS connection
 // (libcurl.js) and this program only moves the sealed bytes: it cannot read the account key or the claim link, or change what is installed.
-// It goes to ONE place (api.cloudflare.com:443), keeps no log and no record. What it can see: a visitor's address, when, and how many bytes.
-//   node app/pipe/server.mjs [--port 8794] [--origin https://your.app]          then put  window.EODB_PIPE='wss://your.host/'  in app/config.js
+// It goes to two named places, and with --sites to public web sites (port 443 only), for reading feeds. It keeps no log and no record.
+// What it can see: a visitor's address, which host they asked for, when, and how many bytes.
+//   node app/pipe/server.mjs [--port 8794] [--origin https://your.app] [--sites]          then put  window.EODB_PIPE='wss://your.host/'  in app/config.js
 // It cannot run as a Cloudflare Worker: Workers may not open raw connections to Cloudflare's own addresses.
 import http from 'node:http';
 import net from 'node:net';
+import dns from 'node:dns/promises';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const DESTINATION = 'api.cloudflare.com:443';
+export const DESTINATIONS = new Set([DESTINATION, 'imap.gmail.com:993']);   // 993: a person's own Gmail, read with their app password (gmail-imap.mjs)
+const INSIDE = new net.BlockList();   // never a private, local or reserved address
+for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3]]) INSIDE.addSubnet(a, n, 'ipv4');
+/** a web site by name on port 443 -> the public IPv4 address to dial, looked up once so that it cannot change in between; else null */
+export async function publicSite(where, look = (h) => dns.lookup(h, { family: 4 })) {
+  const m = /^((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]):443$/i.exec(where); if (!m || where.length > 257) return null;   // regex-ok: a host name
+  try { const { address } = await look(m[1]); return net.isIPv4(address) && !INSIDE.check(address, 'ipv4') ? address : null; } catch { return null; }
+}
 // typed in, not measured: enough for a setup, too little to be worth borrowing
 export const LIMITS = { bytes: 2 * 1024 * 1024, ms: 3 * 60_000, open: 50, openPerAddress: 8, perAddress: 60, windowMs: 10 * 60_000 };
 
@@ -22,28 +32,30 @@ const frame = (opcode, payload) => {
 
 export function serve(opts = {}) {
   const limits = { ...LIMITS, ...(opts.limits || {}) }, origins = opts.origins?.length ? new Set(opts.origins) : null;
-  const dial = opts.dial || (() => net.connect({ host: 'api.cloudflare.com', port: 443 }));
+  const dial = opts.dial || ((where, ip) => { const [host, port] = where.split(':'); return net.connect({ host: ip || host, port: Number(port) }); });
   const open = new Map(), recent = new Map(), sockets = new Set();   // memory only
   const why = opts.why ? (reason) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${reason}\n`) : () => {};   // for trying it out: never who
   let total = 0;
   const server = http.createServer((req, res) => {
     res.writeHead(req.url === '/health' ? 200 : 404, { 'Content-Type': 'text/plain; charset=utf-8', ...(req.url === '/health' ? { 'Access-Control-Allow-Origin': '*' } : {}) });
-    res.end(req.url === '/health' ? 'ok' : 'This only carries sealed traffic to Cloudflare’s API.');
+    res.end(req.url === '/health' ? 'ok' : 'This only carries sealed traffic.');
   });
-  server.on('upgrade', (req, ws) => {
+  server.on('upgrade', async (req, ws) => {
     const refuse = (code, reason) => { why(`refused: ${code} ${reason}`); ws.end(`HTTP/1.1 ${code} ${reason}\r\nConnection: close\r\n\r\n`); };
     ws.on('error', () => {});
     const key = req.headers['sec-websocket-key'], where = String(req.url || '').slice(1);
     if (!key || String(req.headers.upgrade).toLowerCase() !== 'websocket') return refuse(400, 'Bad Request');
     if (origins && !origins.has(req.headers.origin)) return refuse(403, 'Forbidden');
-    if (where !== DESTINATION) return refuse(403, 'Forbidden');
+    if (!DESTINATIONS.has(where) && !opts.sites) return refuse(403, 'Forbidden');
     const direct = req.socket.remoteAddress || '', who = /^(::1|127\.|::ffff:127\.)/.test(direct) ? String(req.headers['x-real-ip'] || direct) : direct;
     const now = Date.now(), lately = (recent.get(who) || []).filter((t) => now - t < limits.windowMs);
     if (total >= limits.open || (open.get(who) || 0) >= limits.openPerAddress || lately.length >= limits.perAddress) return refuse(429, 'Too Many Requests');
     lately.push(now); recent.set(who, lately);
     if (recent.size > 10000) recent.clear();
 
-    const tcp = dial();
+    let ip = null;
+    if (!DESTINATIONS.has(where)) { ip = await publicSite(where, opts.look); if (!ip) return refuse(403, 'Forbidden'); if (ws.destroyed) return; if (total >= limits.open || (open.get(who) || 0) >= limits.openPerAddress) return refuse(429, 'Too Many Requests'); }
+    const tcp = dial(where, ip);
     let moved = 0, held = Buffer.alloc(0), over = false;
     total++; open.set(who, (open.get(who) || 0) + 1); sockets.add(ws);
     const end = () => {
@@ -55,7 +67,7 @@ export function serve(opts = {}) {
     const timer = setTimeout(end, limits.ms); timer.unref();
     const count = (n) => { moved += n; if (moved > limits.bytes) end(); return !over; };
     tcp.on('data', (d) => { if (count(d.length) && !ws.write(frame(2, d))) { tcp.pause(); ws.once('drain', () => tcp.resume()); } });
-    tcp.on('error', (e) => { why(`could not reach Cloudflare: ${e.code || 'error'}`); end(); }); tcp.on('close', end);
+    tcp.on('error', (e) => { why(`could not connect: ${e.code || 'error'}`); end(); }); tcp.on('close', end);
     ws.on('close', end); ws.on('error', end);
     ws.on('data', (chunk) => {
       held = Buffer.concat([held, chunk]);
@@ -84,6 +96,6 @@ export function serve(opts = {}) {
 
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const argv = process.argv.slice(2), value = (f) => argv.flatMap((a, i) => (a === f && argv[i + 1] ? [argv[i + 1]] : []));
-  const s = await serve({ port: Number(value('--port')[0]) || 8794, origins: value('--origin'), why: argv.includes('--why') });
-  process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, to: DESTINATION }) + '\n');
+  const s = await serve({ port: Number(value('--port')[0]) || 8794, origins: value('--origin'), sites: argv.includes('--sites'), why: argv.includes('--why') });
+  process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, to: [...DESTINATIONS], sites: argv.includes('--sites') }) + '\n');
 }

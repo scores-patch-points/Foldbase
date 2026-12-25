@@ -98,6 +98,8 @@ export function transform(data, { op = 'flatten', arg = '' } = {}) {
 
 // ---- RSS/Atom (regex-based; no XML dependency) -----------------------------------------------------------------
 const tag = (block, name) => { const m = block.match(new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)<\\/${name}>`, 'i')); return m ? m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim() : ''; };
+const inner = (block, ...names) => { for (const n of names) { const m = block.match(new RegExp(`<${n}\\b[^>]*>([\\s\\S]*?)<\\/${n}>`, 'i')); if (m) return /<!\[CDATA\[/.test(m[1]) ? m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1') : m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'); } return ''; };   // regex-ok: XML element, its markup kept
+const enclosed = (block) => { const t = (block.match(/<(enclosure|link)\b[^>]*\btype=["']audio\/[^>]*>/i) || [])[0] || ''; return ((t.match(/\b(?:url|href)=["']([^"']+)/i) || [])[1] || '').replace(/&amp;/g, '&'); };   // regex-ok: XML attributes
 const blocks = (xml, name) => { const out = []; const re = new RegExp(`<${name}\\b[\\s\\S]*?<\\/${name}>`, 'gi'); let m; while ((m = re.exec(xml))) out.push(m[0]); return out; };
 
 export function parseRss(xml) {
@@ -107,6 +109,7 @@ export function parseRss(xml) {
     description: tag(b, 'description') || tag(b, 'summary') || tag(b, 'content'),
     date: tag(b, 'pubDate') || tag(b, 'updated') || tag(b, 'published') || '',
     guid: tag(b, 'guid') || tag(b, 'id') || '',
+    content: inner(b, 'content:encoded', 'content', 'description', 'summary'), audio: enclosed(b),
   })).filter((i) => i.title || i.link);
   return { title, description, items };
 }

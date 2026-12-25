@@ -113,7 +113,7 @@ function vMail() {
   if (box === 'out') h += waiting.map((o) => '<div class="lrow"><div class="lmain mrow">' + avatar(strs(o.to)[0] || '?', o.enc ? 'lock-simple' : '') + '<span class="mt"><span class="l1"><b>To ' + esc(strs(o.to).map(nameOf).join(', ')) + '</b><time>sending…</time></span><em>' + esc(o.subj || '(no subject)') + '</em><small>' + esc(o.enc ? 'Encrypted' : String(o.text || '').replace(/\s+/g, ' ').slice(0, 90)) + '</small></span></div></div>').join('');   // regex-ok: tidy whitespace for display
   if (gm && box === 'in') h += gmailSection();
   const onGmail = gm && box === 'in' && gmailOn();
-  if (!P.mail.length && !waiting.length) return h + (onGmail ? '' : setupHint());
+  if (!P.mail.length && !waiting.length) return h + (onGmail || (gm && box === 'in' && gmailHere()) ? '' : setupHint());
   if (!list.length && onGmail) return h;
   if (!list.length && !(box === 'out' && waiting.length)) return h + '<div class="empty tight"><p class="note">' + (box === 'reply' ? 'Nothing is waiting for your answer.' : box === 'arch' ? 'Nothing archived.' : 'Nothing here.') + '</p></div>';
   return h + (box === 'in' ? mailTodos(pools.reply) : '') + list.slice(0, 200).map(threadRow).join('');
@@ -676,6 +676,7 @@ function vLogins() {
   const mine = [...P.accts.values()].map((a) => row(a.label || a.address, esc(a.address) + ' · ' + (a.ok ? 'mail is copied into Foldbase' : '<span style="color:var(--bad)">' + esc(a.err || 'not connected') + '</span>'), '', ENGINE.mirror ? '' : '<button class="b g" aria-label="Remove ' + esc(a.address) + '" onclick="removeAccount(\'' + a.id + '\')">' + ic('trash') + '</button>'))
     .concat(kept.map((x, i) => row(x.name, esc(siteHost(x.url)), 'loginOpen(' + i + ')', '<button class="b g" aria-label="Remove ' + esc(x.name) + ' from this list" title="Remove from this list" onclick="loginForget(' + i + ')">' + ic('x') + '</button>', loginLogo(x.url))));
   let h = '<p class="note">Sign in on the service\u2019s own page, as you would in any browser. There is nothing else to set up.</p>';
+  if (typeof gmailHere === 'function' && gmailHere()) { const g = gmailApp(); h = '<div class="card"><div class="mrow">' + ic('envelope') + '<span><b>Gmail</b>' + (g ? '<div class="note">' + esc(g.address) + '</div>' : '') + '</span>' + (g ? '<button class="b" onclick="gmailSignOut()">Sign out</button>' : '<button class="b p" onclick="gmailAppSheet()">Connect</button>') + '</div></div>' + h; }
   if (mine.length) h += '<div class="gt">SIGNED IN TO</div><div class="card">' + mine.join('') + '</div>';
   if (window.AT) h += AT.loginsCard();
   h += '<div class="gt">SIGN IN TO</div><div class="lgsites">' + loginSites().map((x, i) => '<button class="b" onclick="loginSite(' + i + ')">' + loginLogo(x[1]) + ' ' + esc(x[0]) + '</button>').join('') + '</div>';
