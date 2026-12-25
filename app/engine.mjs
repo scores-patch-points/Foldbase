@@ -571,9 +571,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (typeof uri !== 'string' || !uri.startsWith('mailbox:') || adapters.mailbox || (share && share.routes.includes(uri))) return uri;
     const { base, token } = N.parseMailboxRoute(uri); if (!token || BX.isSpaceToken(token)) return uri;
     const id = hex(core.sha256(te.encode(`foldbase-mailbox-space/1|${root ? root.pub : share.root}|${logName}`))).slice(0, 32), own = `mailbox:${base}#${await BX.spaceToken(token, id, 'use')}`;
-    if (share && share.routes.includes(own)) return own;
-    try { await N.mailboxCarrier(base, N.parseMailboxRoute(own).token, { waitMs: waitFor(uri) }).list(); } catch (e) { if (e.status === 401 || e.status === 403) return uri; }
-    if (root) { placeKeys[own] = await BX.spaceToken(token, id, 'keep'); await store.putSecret('mailbox-keys', te.encode(JSON.stringify(placeKeys))); }
+    if (!(share && share.routes.includes(own))) try { await N.mailboxCarrier(base, N.parseMailboxRoute(own).token, { waitMs: waitFor(uri) }).list(); } catch (e) { if (e.status === 401) return uri; }   // 403 is a mailbox that answers only on its own network: it said nothing of the token
+    if (root && !placeKeys[own]) { placeKeys[own] = await BX.spaceToken(token, id, 'keep'); await store.putSecret('mailbox-keys', te.encode(JSON.stringify(placeKeys))); }
     return own;
   }));
   const mailboxUnder = (uri, keyHex) => { const { base, token: given } = N.parseMailboxRoute(uri), token = placeKeys[uri] || given; return N.mailboxCarrier(base, token, { waitMs: waitFor(uri), myStore, spaceKey: () => keyHex || (share && share.key) }); };

@@ -138,3 +138,16 @@ test('14. a mailbox from before such tokens is used as it was given; one taken o
   const route = `mailbox:http://127.0.0.1:${old.address().port}#${TOKEN}`, { A, link, G } = await pair([route]); assert.deepEqual(parseJoin(link).routes, [route]); assert.equal(G.view().length, BASE.length);
   await A.addRoute(m.route); const own = A.shareRoutes().find((r) => r !== route); await A.removeRoute(own); await A.forage({ routes: [m.route] }); assert.deepEqual(A.shareRoutes(), [route]);
 });
+
+test('15. a mailbox that will not answer from this network still gets no token of its own into the link; a copy of the space without its keeping token makes it again', async () => {
+  const m = await box(), http = await import('node:http'); let away = true;
+  const gate = http.createServer(async (req, res) => { if (away) { req.resume(); res.writeHead(403); return res.end('only on its own network'); } const chunks = []; for await (const c of req) chunks.push(c); const r = await fetch(m.url + req.url, { method: req.method, headers: { authorization: req.headers.authorization }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) }); res.writeHead(r.status); res.end(Buffer.from(await r.arrayBuffer())); });
+  await new Promise((r) => gate.listen(0, '127.0.0.1', r)); servers.push({ close: () => new Promise((r) => { gate.closeAllConnections(); gate.close(r); }) });
+  const route = `mailbox:http://127.0.0.1:${gate.address().port}#${TOKEN}`, backend = B.memoryBackend(), one = () => openSpace({ name: 'eodb', backend, blobBackend: B.memoryBackend(), cells, autosync: false });
+  const A = await one(); A.append('ws+', { id: 'w1', name: 'x' }); const link = await A.share({ routes: [route] });
+  assert.ok(!JSON.stringify(parseJoin(link)).includes(TOKEN) && !JSON.stringify(A.viewAll()).includes(TOKEN));
+  away = false; await A.settle(); await A.syncOnce(); const own = A.shareRoutes()[0], c = mailboxCarrier(m.url, parseMailboxRoute(own).token); assert.ok((await c.list()).length, 'it is used once it answers');
+  assert.deepEqual(A.shareRoutes(), [own]); await A.close();
+  assert.ok(await backend.getMeta('secret:mailbox-keys')); await backend.putMeta('secret:mailbox-keys', null);
+  const again = await one(); assert.deepEqual(parseJoin(await again.share({ routes: [route] })).routes, [own]); assert.ok(await backend.getMeta('secret:mailbox-keys'), 'it may remove again'); await again.close();
+});
