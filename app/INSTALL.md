@@ -103,7 +103,7 @@ The web app inside a native shell that adds a Bluetooth radio: two phones that h
 - **Joins a shared space:** opens a foldbase://link code from another phone's screen, or a pasted link
 - **Writes:** every op in the contract below, from its screens
 - **Files:** `android/README.md`, `android/build.sh`, `app/nearby.mjs`, `app/nearby-ui.js`; **tests:** `app/test/nearby.test.mjs`, `android/test/shell.test.mjs`
-- **Limits:** run on an emulator (Android 14), not yet on a phone; phone to phone not yet run; it does not update itself: download it again; syncs nearby only while the app is on screen; saving files out of the app, recording voice notes and one-file links do not work in it yet
+- **Limits:** run on an emulator (Android 14), not yet on a phone; phone to phone not yet run; it updates itself (Android asks the first time; on Android 10 and 11, every time); syncs nearby only while the app is on screen; saving files out of the app, recording voice notes and one-file links do not work in it yet
 
 Install:
 ```
