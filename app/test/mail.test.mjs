@@ -84,3 +84,13 @@ test('4. a file goes out attached and comes back with the same bytes; one too la
   const big = parseMessage(box[0].data, { keepFiles: 100 }); assert.equal(big.attachments[0].size, 3000); assert.equal(big.attachments[0].data, undefined);
   assert.equal(parseMessage(box[0].data).attachments[0].data, undefined, 'bytes are only decoded when asked for'); s.close();
 });
+
+test('after a long gap, more new mail than one look takes is all read, look by look', async () => {
+  const s = await fakeImap(Array.from({ length: 23 }, (_, i) => ({ uid: 101 + i, raw: rfc(1, `n${i}`, 'x') })));
+  const first = await imapFetch({ ...at(s), user: 'u', pass: 'p', limit: 10 });
+  assert.deepEqual(first.messages.map((m) => m.uid), Array.from({ length: 10 }, (_, i) => 114 + i), 'control: the very first look takes the newest');
+  const got = []; let mark = 100;
+  for (let i = 0; i < 4; i++) { const r = await imapFetch({ ...at(s), user: 'u', pass: 'p', limit: 10, sinceUid: mark }); got.push(...r.messages.map((m) => m.uid)); mark = Math.max(mark, ...r.messages.map((m) => m.uid)); }
+  assert.deepEqual(got, Array.from({ length: 23 }, (_, i) => 101 + i));
+  s.close();
+});

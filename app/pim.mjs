@@ -10,7 +10,7 @@ import path from 'node:path';
 import { sha } from './engine.mjs';
 import { emailOf } from './mime.mjs';
 import { fetchUrl as realFetchUrl } from './fetchurl.mjs';
-import { parseEvents } from './dav.mjs';
+import { parseEvents, keepNewest } from './dav.mjs';
 import { imapFetch as realImap, smtpSend as realSmtp, imapCheck as realImapCheck, smtpCheck as realSmtpCheck } from './mail.mjs';
 import { dav as realDav } from './dav.mjs';
 import { approvals, founderLevel, mayDeliver, specOf, trustOf } from './pim-trust.mjs';
@@ -182,12 +182,12 @@ export async function syncSubs(space, state, deps, now = Date.now()) {
     const b = s.body; if (last[b.id] && now - last[b.id] < (deps.subMs ?? SUB_MS)) continue;
     try {
       const r = await deps.fetchUrl(String(b.url).replace(/^webcal/i, 'http'), deps.fetchOpts || {});   // regex-ok: a web address scheme
-      const feed = parseEvents(new TextDecoder().decode(r.bytes)).slice(0, SUB_MAX), have = new Map(view(space).filter((e) => e.op === 'cal+' && e.body.src === b.id).map((e) => [e.body.id, e]));
+      const { kept: feed, found } = keepNewest(parseEvents(new TextDecoder().decode(r.bytes)), SUB_MAX), have = new Map(view(space).filter((e) => e.op === 'cal+' && e.body.src === b.id).map((e) => [e.body.id, e]));
       const keep = new Set();
       for (const ev of feed) { const id = idOf('e', `${b.id}\u0000${ev.uid}\u0000${ev.start}`); keep.add(id); const body = { id, src: b.id, uid: ev.uid, title: ev.title, start: ev.start, end: ev.end, allDay: ev.allDay, place: ev.place, notes: ev.notes, repeats: ev.repeats, cancelled: ev.cancelled, cal: b.name }; if (!have.has(id) || !same(have.get(id).body, body)) { await Seal.put(space, 'cal+', body); events++; } }
       const live = new Map(); for (const e of have.values()) if (!gone.has(e.id)) live.set(e.body.id, e);
       for (const [id, e] of live) if (!keep.has(id)) space.append('retract', { of: e.id });
-      last[b.id] = now; await Seal.put(space, 'pim-acct=', { id: b.id, label: b.name, address: new URL(r.url).host, ok: true, err: '', at: now, sub: true, count: feed.length });
+      last[b.id] = now; await Seal.put(space, 'pim-acct=', { id: b.id, label: b.name, address: new URL(r.url).host, ok: true, err: '', at: now, sub: true, count: feed.length, found });
     } catch (err) { last[b.id] = now - (deps.subMs ?? SUB_MS) + 5 * 60 * 1000; await Seal.put(space, 'pim-acct=', { id: b.id, label: b.name, address: String(b.url).slice(0, 60), ok: false, err: errText(err), at: now, sub: true }); }
   }
   return { events };

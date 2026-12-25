@@ -50,7 +50,7 @@ test('a transcript kept in the older form, a word as a list, still reads', () =>
 });
 
 // ---- fields whose shape the door checks: the check was only made of strings, and a list is a string again once it is concatenated
-const tablesPage = [between('function vWs(){', 'function openMatch(')];
+const tablesPage = [between('function vWs(){', 'function openFile(')];
 test("a table's standard written as a list or an object is not put into the page", () => {
   for (const bad of [[TAG], [[TAG]]]) clean(pageWith([['ws+', { id: 'w1', name: 'Work' }], ['tb+', { id: 't1', ws: 'w1', name: 'Budget', std: bad }]], tablesPage)('vWs()'), 'std as a list');
   assert.ok(pageWith([['ws+', { id: 'w1', name: 'Work' }], ['tb+', { id: 't1', ws: 'w1', name: 'Budget', std: 'OCDS' }]], tablesPage)('vWs()').includes('>OCDS</span>'));
