@@ -385,3 +385,11 @@ test('an older cloud of your own, to which a browser will not send the pass, sti
     assert.ok(stopped > 0 && names(G).includes('start') && names(G).includes('later'));
   } finally { globalThis.fetch = real; }
 });
+
+test('every relay a browser may use allows each header the app sends, so none is dropped on the way', async () => {
+  const worker = (await import('../../cloudflare/src/index.js')).default, own = (await import('../inbox-worker.mjs')).default, box = await import('../keys/def-ground/box.mjs');
+  const sent = [box.PASS_HEADER, box.KEY_HEADER, box.KEEPER_PUB_HEADER, box.KEEPER_SIG_HEADER];
+  const r = await startRelay({}); const answers = { relay: await fetch(`${r.url}/o`, { method: 'OPTIONS' }) }; await r.close();
+  for (const [name, w] of Object.entries({ cloudflare: worker, 'own cloud': own })) answers[name] = await w.fetch(new Request('https://relay.test/o', { method: 'OPTIONS' }), { DB: null, APP_COMMIT: '0'.repeat(40) }, {});
+  for (const [name, a] of Object.entries(answers)) { const said = String(a.headers.get('access-control-allow-headers')).toLowerCase().split(/,\s*/); for (const h of sent) assert.ok(said.includes('*') || said.includes(h), `${name} does not allow ${h}`); }   // regex-ok: a header's list
+});

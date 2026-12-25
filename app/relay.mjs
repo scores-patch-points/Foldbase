@@ -125,9 +125,10 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
       if (have) return Buffer.compare(have, body) === 0 ? send(200, 'same') : send(409, 'exists with different bytes');   // the same object again is no put: never refused for room
       const isNew = !boxes.has(box);
       if (isNew) sweep(true);   // make room before saying no
-      const no = mayPut(L, { size: body.length, use: { bytes: use.get(box)?.bytes || 0, objects: boxes.get(box)?.size || 0 }, isNew, boxes: boxes.size, total, file: isFileObject(name) });
+      const pub = claimSent(req.headers[KEEPER_PUB_HEADER], req.headers[KEEPER_SIG_HEADER], box);
+      const no = mayPut(L, { size: body.length, use: { bytes: use.get(box)?.bytes || 0, objects: boxes.get(box)?.size || 0 }, isNew, boxes: boxes.size, total, file: isFileObject(name), others: pins.has(box) && pins.get(box) !== pub });
       if (no) return send(no.status, no.why);
-      if (!pins.has(box)) { const pub = claimSent(req.headers[KEEPER_PUB_HEADER], req.headers[KEEPER_SIG_HEADER], box); if (pub) pins.set(box, pub); }
+      if (pub && !pins.has(box)) pins.set(box, pub);
       const mine = boxes.get(box) || new Map(); mine.set(name, body); boxes.set(box, mine);
       use.set(box, { bytes: (use.get(box)?.bytes || 0) + body.length, last: now() }); total += body.length;
       if (isFileName(name) && !files.has(name)) { files.set(name, body); fileBox.set(name, box); }

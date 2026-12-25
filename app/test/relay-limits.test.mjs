@@ -191,3 +191,31 @@ test('a space whose first relay is full still syncs through the second: no loop,
   assert.ok(puts > 0 && puts < 30, `the full relay was tried ${puts} times: a handful, not a loop`);   // 13 measured before the Witness's head; 21 after: the head is one more name beside each piece for a full relay to refuse at each pass. The bound was 20; a loop would be many times this
   assert.ok([...full.relay.boxes.values()].every((m) => [...m.values()].reduce((n, b) => n + b.length, 0) <= 100), 'and it never held more than its limit');
 });
+
+// the public relay exactly as wrangler.toml ships it
+const shipped = () => Object.fromEntries([...fs.readFileSync(path.join(root, 'cloudflare', 'wrangler.toml'), 'utf8').split('[vars]')[1].matchAll(/^(\w+) = "([^"]*)"$/gm)].map((m) => [m[1], m[2]]));   // regex-ok: a settings file
+test('the public relay as shipped: one address that starts boxes without end is priced out, a new space from elsewhere still comes in, and nothing is ever let go for being old', async () => {
+  const vars = shipped(); assert.equal(vars.WORK, '1'); assert.equal(vars.IDLE_DAYS, undefined);
+  const lim = L.limits(L.fromVars(vars)); assert.ok(lim.totalBytes > 0 && lim.totalBytes < 500 * L.MB && lim.boxBytes < lim.totalBytes / 2 && lim.idleMs === 0);
+  const { url } = await cloudflare({ ...vars, WORK_BOX_BITS: '1' }), from = (ip) => ({ 'cf-connecting-ip': ip });   // a low starting price, so that the test is quick
+  const pass = (n) => n.toString(16).padStart(64, '0'), asked = async (n, ip) => { const r = await put(url, pass(n), seg(1), 1, from(ip)); return r.status === 428 ? JSON.parse(await r.text()).work.bits : r.status; };
+  for (let i = 1; i <= 50; i++) assert.equal(await asked(i, '6.6.6.6'), 1, 'asked for work every time');
+  for (let i = 1; i <= 60; i++) {
+    const c = async (h) => put(url, pass(i), seg(1), 1, { ...from(`2001:db8:1:2::${i.toString(16)}`), ...h });   // one IPv6 line, a new address each time
+    assert.equal((await paying(c, async () => ({ box: await BX.boxOf(pass(i)), name: seg(1), size: 1 }))).status, 201);
+  }
+  const bits = await asked(100, '2001:db8:1:2::ffff'); assert.equal(bits, 1 + 6, `sixty boxes on, ${bits} bits`);
+  assert.equal(await asked(101, '9.9.9.9'), 1, 'someone else pays what they always did');
+  assert.equal((await put(url, pass(1), seg(2), 1, from('2001:db8:1:2::1'))).status, 201, 'and a space that is here adds to its box for nothing');
+});
+
+for (const [kind, start] of Object.entries(KINDS)) test(`${kind}: whoever has only a view-only link cannot fill a space's box; the device that made it still saves`, async () => {
+  const { url } = await start({ BOX_OBJECTS: '20' }), pass = PASS('e'), key = (await import('../vendor/pharos/identity.mjs')).generateKey(), claim = BX.claimFor(key.priv, key.pub, await BX.boxOf(pass));
+  const mine = { [BX.KEEPER_PUB_HEADER]: claim.pub, [BX.KEEPER_SIG_HEADER]: claim.sig };
+  assert.equal((await put(url, pass, seg(0), 1, mine)).status, 201);
+  let n = 1; while ((await put(url, pass, seg(n), 1)).status === 201) n++;
+  assert.equal(n, 16); assert.equal((await put(url, pass, seg(100), 1, { ...mine, [BX.KEEPER_SIG_HEADER]: '0'.repeat(128) })).status, 507, 'a claim that does not check out is none');
+  for (let i = 0; i < 4; i++) assert.equal((await put(url, pass, seg(100 + i), 1, mine)).status, 201);
+  assert.equal((await put(url, pass, seg(104), 1, mine)).status, 507, 'the box ends for everyone at its limit');
+  const free = PASS('f'); for (let i = 0; i < 20; i++) assert.equal((await put(url, free, seg(i), 1)).status, 201, 'a box with no keeper is as it was');
+});
