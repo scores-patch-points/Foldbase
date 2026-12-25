@@ -2072,7 +2072,9 @@ async function scribbleSave(){const text=String((document.getElementById('scrtxt
  closeM();D=fold();if(U.sel!=='project')U.sel='notes';render();}   // not opened: opening is a view, and a new one has both yet
 /* editing writes each change as it is left, one entry per block, so two devices editing different items both keep their change */
 function keepOpen(id){D=fold();const d=DOC(id);if(!d)return;const q="'"+id+"'";
- if(!(history.state&&history.state.note===id))history.pushState({note:id},'','#note='+encodeURIComponent(id));   // the back gesture closes the note, the way it closes the menu
+ const at=history.state;if(!(at&&at.note===id)){if(at&&(at.note||at.sheet))history.replaceState({note:id},'','#note='+encodeURIComponent(id));   // one entry per open note: it takes the place of what it was opened from
+  else{if(new URLSearchParams(location.hash.slice(1)).has('note'))history.replaceState(at,'',location.pathname+location.search);   // arrived by its link: Back must not land on the address that reopens it
+   history.pushState({note:id},'','#note='+encodeURIComponent(id));}}   // the back gesture closes the note, the way it closes the menu
  const menu='<details class="kedmore"><summary class="ned-btn" title="More" aria-label="More">'+ic('dots')+'</summary><div class="kedmenulist">'
   +'<button class="srow" onclick="archiveNote(\''+d.id+'\','+!d.archived+');keepOpen(\''+d.id+'\')">'+ic('archive')+'<span>'+(d.archived?'Unarchive':'Archive')+'</span></button>'
   +'<button class="srow" onclick="keepCopy('+q+')">'+ic('plus')+'<span>Duplicate</span></button>'
@@ -4726,9 +4728,10 @@ const ICON_NAMES=[['x','Close'],['plus','Add'],['trash','Delete'],['dots','More'
 function nameControls(root){for(const e of root.querySelectorAll('button,a[href],.car,summary')){if(e.getAttribute('aria-label')||e.textContent.trim())continue;let n=e.title;if(!n){const h=e.innerHTML;const hit=ICON_NAMES.find(x=>IC[x[0]]&&h.includes(IC[x[0]].slice(-60)));n=hit?hit[1]:'Button';}e.setAttribute('aria-label',n);}
  for(const e of root.querySelectorAll('input:not([type=hidden]),textarea,select')){if(e.getAttribute('aria-label')||e.closest('label')||(e.id&&root.querySelector('label[for="'+e.id+'"]')))continue;e.setAttribute('aria-label',e.placeholder||e.title||(e.classList.contains('dtitle')?'Title':e.id==='setname'?'Name of this Foldbase':e.id==='myname'?'Your name':e.type==='color'?'Colour':'Value'));}}
 /* ---- the phone's back gesture closes a sheet before it leaves the app ---- */
+// an open note's history entry is also its sheet's entry: nothing is pushed above it
 function wireBack(){const m=document.getElementById('modal');let was=false;
  new MutationObserver(()=>{const on=m.classList.contains('on');if(on)nameControls(m);if(on===was)return;was=on;if(!phone())return;
-  if(on){if(!(history.state&&history.state.sheet))history.pushState({sheet:1},'');}else if(history.state&&history.state.sheet)history.back();}).observe(m,{attributes:true,attributeFilter:['class'],subtree:false});
+  const at=history.state,mine=!!(at&&(at.sheet||at.note));if(on){if(!mine)history.pushState({sheet:1},'');}else if(mine)history.back();}).observe(m,{attributes:true,attributeFilter:['class'],subtree:false});
  new MutationObserver(()=>{if(m.classList.contains('on'))nameControls(m);}).observe(document.getElementById('sheet'),{childList:true});
  addEventListener('popstate',()=>{const h=new URLSearchParams(location.hash.slice(1));if((h.has('doc')||h.has('note'))&&!m.classList.contains('on'))laterOpenAddress();if(m.classList.contains('on'))closeM();else if(NAVOPEN){NAVOPEN=false;render();}});}
 /* ---- Audio: every recording and sound file, playable where it is listed ---- */
