@@ -46,22 +46,26 @@ async function takeArrivals(space, account, boundToForms, fetcher, runsEvery) {
     try { bytes = await c.get(item.name); } catch (e) { if (e.status === 404) continue; throw e; }
     const got = await openSealed(account.priv, item.address, bytes);
     if (!got || (typeof got.text !== 'string' && typeof got.base64 !== 'string')) { unreadable++; continue; }
-    const t = inboxTable(space, account), rid = `rsub_${item.name.slice(33)}`;
-    if (!t.r.some((r) => r.id === rid)) {
-      const label = account.addresses?.[item.address]?.label || item.address.slice(0, 8), type = typeof got.type === 'string' ? got.type.slice(0, 120) : '';
-      const when = new Date(claimedTime(got.at, item.at) || item.at), v = { [`${t.id}_at`]: when.toISOString().slice(0, 16).replace('T', ' '), [`${t.id}_to`]: label, [`${t.id}_type`]: type };
-      if (typeof got.text === 'string' && got.text.length <= 20000) v[`${t.id}_text`] = got.text;
-      else {
-        const name = `${item.name.slice(33, 39)}-from-${[...label].map((ch) => (ch === '/' || ch === '\\' ? '_' : ch)).join('').slice(0, 60)}`;
-        await keepFile(space, t.ws, name, type, typeof got.text === 'string' ? new TextEncoder().encode(got.text) : new Uint8Array(Buffer.from(got.base64, 'base64')));
-        v[`${t.id}_file`] = name;
+    // a stranger wrote this: whatever it breaks, it is counted and left on the server, and the rest still come
+    try {
+      const t = inboxTable(space, account), rid = `rsub_${item.name.slice(33)}`;
+      if (!t.r.some((r) => r.id === rid)) {
+        const label = account.addresses?.[item.address]?.label || item.address.slice(0, 8), type = typeof got.type === 'string' ? got.type.slice(0, 120) : '';
+        const when = new Date(claimedTime(got.at, item.at) || item.at), v = { [`${t.id}_at`]: when.toISOString().slice(0, 16).replace('T', ' '), [`${t.id}_to`]: label, [`${t.id}_type`]: type };
+        let file = null;
+        if (typeof got.text === 'string' && got.text.length <= 20000) v[`${t.id}_text`] = got.text;
+        else {
+          file = `${item.name.slice(33, 39)}-from-${[...label].map((ch) => (ch === '/' || ch === '\\' ? '_' : ch)).join('').slice(0, 60)}`;
+          v[`${t.id}_file`] = file;
+        }
+        const body = typeof got.text === 'string' ? parse(got.text) ?? got.text : { file };
+        space.append('auto-event+', { path: label, body, headers: { ...(got.headers || {}), 'content-type': type }, ts: when.getTime() });
+        if (file) await keepFile(space, t.ws, file, type, typeof got.text === 'string' ? new TextEncoder().encode(got.text) : new Uint8Array(Buffer.from(got.base64, 'base64')));
+        space.append('row+', { tb: t.id, id: rid, v });
+        added++;
       }
-      const body = typeof got.text === 'string' ? parse(got.text) ?? got.text : { file: v[`${t.id}_file`] };
-      space.append('auto-event+', { path: label, body, headers: { ...(got.headers || {}), 'content-type': type }, ts: when.getTime() });
-      space.append('row+', { tb: t.id, id: rid, v });
-      added++;
-    }
-    await saved(space);
+      await saved(space);
+    } catch { unreadable++; continue; }
     await c.remove(item.name);
   }
   return { added, unreadable };
@@ -80,8 +84,8 @@ export async function collectSpace(space, { fetcher, runsEvery } = {}) {
     if (!server || (account && isSealed(account.secret))) continue;
     try {
       tally(await collectForm({ server, id, privateKey: conf.key.priv, table, conf, keep: async (row, item, reply) => {
+        const event = answerEvent(id, conf, item, reply); if (event) space.append('auto-event+', event);   // first: the one most likely to refuse what was sent
         for (const f of row.files) await keepFile(space, table.ws, f.name, f.type, f.bytes);
-        const event = answerEvent(id, conf, item, reply); if (event) space.append('auto-event+', event);
         space.append('row+', { tb, id: row.id, v: row.v });
         await saved(space);
       } }));

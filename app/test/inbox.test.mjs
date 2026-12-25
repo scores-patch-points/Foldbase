@@ -124,6 +124,27 @@ test('a stranger’s bad value does not stop what arrives after it', async () =>
   assert.deepEqual(materialize(space.view()).tables.find((t) => t.id === 't1').rows.map((r) => r.v.f1).sort(), ['far future', 'honest']);
 });
 
+test('a deeply nested arrival or answer does not stop the others', async () => {
+  const { url, account, c } = await ready(), FORM = 'b8'.repeat(16), key = await F.newInboxKey();
+  const space = await openSpace({ name: 'eodb', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false }); opened.push(space);
+  account.addresses[FORM] = { label: 'RSVP' }; await c.on(FORM);
+  space.append('ws+', { id: 'w1', name: 'Home' }); space.append('tb+', { id: 't1', ws: 'w1', name: 'RSVP' }); space.append('fld+', { tb: 't1', id: 'f1', n: 'Name', t: 'text' });
+  await space.appendSealed('form+', { id: FORM, tb: 't1', json: JSON.stringify({ ...F.defaultForm({ id: 't1', name: 'RSVP', f: [{ id: 'f1', n: 'Name', t: 'text' }], r: [] }), via: 'inbox', server: account.server, key, automation: 'mine' }) });
+  await space.appendSealed('inbox+', { id: account.id, json: JSON.stringify(account) });
+  let deep = []; for (let i = 0; i < 3000; i++) deep = [deep];
+  const answer = async (answers) => post(url, await F.sealWith(key.pub, FORM, { sid: F.randomHex(12), answers }), { 'Content-Type': 'application/x-foldbase-sealed' }, FORM);
+  await answer({ f1: 'mallory', extra: deep });
+  await new Promise((r) => setTimeout(r, 20));
+  await answer({ f1: 'honest' });
+  await post(url, JSON.stringify(deep), { 'Content-Type': 'application/json' });
+  await post(url, '{"paid":true}', { 'Content-Type': 'application/json' });
+  const got = await collectSpace(space);
+  assert.deepEqual(got, { added: 2, unreadable: 2, errors: [] });
+  assert.deepEqual(materialize(space.view()).tables.find((t) => t.id === 't1').rows.map((r) => r.v.f1), ['honest']);
+  assert.equal((await c.items()).length, 2, 'what could not be kept stays on the server');
+  assert.deepEqual(await collectSpace(space), { added: 0, unreadable: 2, errors: [] });
+});
+
 /* ---- who may say where an inbox is: a founder space and linked devices ---- */
 let relayAt = null;
 const relay = async () => relayAt || (relayAt = await new Promise((r) => relayServer.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${relayServer.address().port}`))));
