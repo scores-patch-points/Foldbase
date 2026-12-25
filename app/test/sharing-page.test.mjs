@@ -58,7 +58,7 @@ function jpeg({ le = false, gps = true, xmp = '' } = {}) {   // camera data with
   return new Uint8Array(Buffer.concat([Buffer.from([0xFF, 0xD8]), seg(Buffer.concat([Buffer.from('Exif\0\0'), t])), xmp ? seg(Buffer.from(xmp)) : Buffer.alloc(0), Buffer.from([0xFF, 0xDA, 0, 2, 1, 2, 3, 0xFF, 0xD9])]));
 }
 test('a photo\'s place is found in either byte order and in its text, and is gone after it is removed, with the picture and its orientation as they were', () => {
-  for (const o of [{ le: true }, { le: false }, { gps: false, xmp: '<x exif:GPSLatitude="37,46.5N" exif:GPSLongitude="122,25W" tiff:Make="Cam"/>' }]) {
+  for (const o of [{ le: true }, { le: false }, { gps: false, xmp: '<x exif:GPSLatitude="37,46.5N" exif:GPSLongitude="122,25W" tiff:Make="Cam"/>' }, { gps: false, xmp: "<x exif:GPSLatitude='37,46.5N'/>" }]) {
     const b = jpeg(o), c = without(b); assert.ok(places(b).length, JSON.stringify(o)); assert.equal(places(c).length, 0); assert.equal(c.length, b.length);
     assert.deepEqual([...c.slice(-9)], [...b.slice(-9)]); assert.deepEqual([...c.slice(12, 34)], [...b.slice(12, 34)], 'which way up it is');
     assert.ok(!Buffer.from(c).toString('latin1').includes('37,46'));
@@ -67,9 +67,12 @@ test('a photo\'s place is found in either byte order and in its text, and is gon
 });
 
 test('a photo with a place is not sent before the person says how', async () => {
-  const sent = [], asked = [], ctx = vm.createContext({ TextDecoder, Uint8Array, BLOBS: new Map([['h', { bytes: jpeg() }], ['plain', { bytes: jpeg({ gps: false }) }]]), D: { files: [] }, U: {}, ic: () => '', render() {}, openSheet: (h) => asked.push(h), shareFileLink: async (h, b) => { sent.push([h, b]); return 'u'; }, sendShare: async () => true });
+  const sent = [], asked = [], said = [], ctx = vm.createContext({ TextDecoder, Uint8Array, BLOBS: new Map([['h', { bytes: jpeg() }], ['plain', { bytes: jpeg({ gps: false }) }]]), D: { files: [] }, U: {}, navigator: {}, snack: (t) => said.push(t), ic: () => '', render() {}, openSheet: (h) => asked.push(h), shareFileLink: async (h, b) => { sent.push([h, b]); return 'u'; }, sendShare: async () => true });
   vm.runInContext(cut('const u16=(b,o,le=true)', '\n') + '\n' + cut('function photoPlaces(b){', '\nfunction readImageHeader(') + '\n' + cut('async function shareFile(hash,place){', '\n/* ----'), ctx);
   const share = (...a) => vm.runInContext('shareFile', ctx)(...a);
   await share('h'); assert.equal(sent.length, 0); assert.match(asked[0], /says where it was taken/);
   await share('h', 'off'); assert.equal(places(sent[0][1]).length, 0); await share('h', 'on'); assert.equal(sent[1][1], null); await share('plain'); assert.equal(sent.length, 3); assert.equal(asked.length, 1);
+  assert.match(said.at(-1), /Link copied/, 'said where the person is, not only on the file\'s own page');
+  ctx.sendShare = async () => false; await share('plain'); assert.equal(said.at(-1), 'Link ready', 'not called copied when it was not');
+  ctx.shareFileLink = async () => { throw new Error('no answer'); }; await share('plain'); assert.equal(said.at(-1), 'no answer');
 });

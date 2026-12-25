@@ -116,6 +116,29 @@ test('a portal row given to another customer stops going to the first, and is of
   const kept = gets(maya); S.append('cell=', { tb: people.id, rid: maya.id, fid: people.columns[0].id, v: 'Maya O.' }); assert.deepEqual(gets(maya), kept, 'a person whose name was changed keeps what is theirs');
 });
 
+test('a row given to somebody who is not in the portal, or whose name is typed another way, stops going to the first person; one whose column is gone goes on', async () => {
+  const S = await open(); for (const [op, body] of P.exampleEntries('crm')) S.append(op, body);
+  const st = () => P.foldPortals(S.view(), S.owner()), db = () => materialize(S.view()), portal = [...st().portals.values()][0], rec = portal.records[0], maya = db().tables.find((t) => t.id === portal.people.table).rows[0], row = db().tables.find((t) => t.id === rec.table).rows[0];
+  const gets = () => P.recordsFor(db(), portal, maya.id, st().ties, st().since).tables[1].rows.some((r) => r.id === row.id), say = (v) => S.append('cell=', { tb: rec.table, rid: row.id, fid: rec.link, v });
+  for (const v of ['Zoe New', 'tom berg ']) { say(v); assert.equal(gets(), false, v); say('maya okafor'); assert.equal(gets(), true, 'and is hers again'); }
+  S.append('retract', { of: S.view().find((e) => e.op === 'fld+' && e.body.id === rec.link).id }); assert.equal(gets(), true);
+});
+
+test('editing a file leaves the link to the version that was sent; deleting the file ends it', async () => {
+  const r = await relay(), A = await open(); await A.share({ routes: [`relay:${r.url}`] });
+  const one = file(A, 'v1'), link = await A.shareFile(one.hash), bytes = new TextEncoder().encode('v2'), hash = sha(bytes); A.blobs.put(hash, bytes, 'text/plain');
+  const two = A.append('file+', { ws: 'w1', hash, name: 'a.txt', size: 2, type: 'text/plain', prev: one.entry.id }); A.append('retract', { of: one.entry.id });
+  await sync(A); await new Promise((x) => setTimeout(x, 200)); assert.equal(await opens(link), 'v1'); assert.ok(kinds(A).includes('file'));
+  A.append('retract', { of: two.id }); await sync(A); for (let i = 0; i < 50 && await opens(link); i++) await new Promise((x) => setTimeout(x, 50));
+  assert.equal(await opens(link), null);
+});
+
+test('a link for an assistant and a link for a member are listed as soon as they are made', async () => {
+  const r = await relay(), routes = [`relay:${r.url}`], A = await open(), G = await open({ join: await A.share({ routes, edit: true }) }); await sync(G, A);
+  await A.assistantLink({ routes }); assert.ok(kinds(A).includes('assistant'));
+  await A.sponsorLink({ routes, for: G.devicePub }); assert.ok(kinds(A).includes('member'));
+});
+
 test('who can see what: a guest is told of everybody, links and pages are listed, and a place that keeps a copy is not called nothing', () => {
   assert.match(exposure({ role: 'guest' }).headline.title, /You and everyone else/); assert.match(exposure({ role: 'guest', devices: [{ name: 'Ann' }, { name: 'Bo' }] }).headline.title, /3 holders/);
   const g = exposure({ role: 'founder', links: [{ name: 'Link that can edit', kind: 'door', write: true, sub: 'Opens everything until Friday' }, ...['thing', 'page', 'form', 'portal'].map((kind) => ({ name: kind, kind }))] }).groups.find((x) => x.title === 'LINKS AND PUBLIC PAGES');

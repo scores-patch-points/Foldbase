@@ -1783,7 +1783,7 @@ function photoPlaces(b){const at4=o=>String.fromCharCode(...b.slice(o,o+4));if(!
   const rows=at=>{if(at+2>b.length)return [];const n=u16(b,at,le);return n<1||n>200||at+2+n*12>b.length?[]:Array.from({length:n},(_,i)=>at+2+i*12);};
   for(const e of rows(t+u32(b,t+4,le)))if(u16(b,e,le)===0x8825){const G=rows(t+u32(b,e+8,le));if(!G.some(g=>[2,4].includes(u16(b,g,le))&&u16(b,g+2,le)===5))continue;
    for(const g of G){const len=(SIZE[u16(b,g+2,le)]||0)*u32(b,g+4,le),at=t+u32(b,g+8,le);if(len>4&&at+len<=b.length)out.push([at,len,0]);}out.push([G[0]-2,2+G.length*12,0]);}}
- for(const m of new TextDecoder('latin1').decode(b).matchAll(/GPS(?:Latitude|Longitude|Dest\w+|Altitude)\w*(?:="|>)([^"<]+)/g))if(/\d/.test(m[1]))out.push([m.index+m[0].length-m[1].length,m[1].length,0x20]);   // regex-ok: XMP field names
+ for(const m of new TextDecoder('latin1').decode(b).matchAll(/GPS(?:Latitude|Longitude|Dest\w+|Altitude)\w*(?:=["']|>)([^"'<]+)/g))if(/\d/.test(m[1]))out.push([m.index+m[0].length-m[1].length,m[1].length,0x20]);   // regex-ok: XMP field names
  return out;}
 /** the same photo with those bytes emptied: nothing moves, so the picture and which way up it is stay as they were */
 function withoutPlace(b){const out=b.slice();for(const [at,len,x] of photoPlaces(b))out.fill(x,at,at+len);return out;}
@@ -3071,7 +3071,9 @@ async function sendSpace(){ENGINE.linkHandedOut?.();await sendShare(spaceLabel()
 async function shareFileLink(hash,bytes){if(window.EODB_SHELL)throw new Error('A link to one file cannot be made in the Android app yet.');if(!linkBase())throw new Error(NO_LINK);const f=D.files.find(x=>x.hash===hash);const link=await ENGINE.shareFile(hash,{name:f&&f.name,...(bytes?{bytes}:{})});return linkBase()+'#file='+encodeURIComponent(link);}
 async function shareFile(hash,place){const kept=BLOBS.get(hash);   // place: 'off' sends the photo without where it was taken, 'on' as it is
  if(!place&&kept&&photoPlaces(kept.bytes).length)return openSheet('<div class="fh u-mb6"><h2>This photo says where it was taken</h2><button class="b g u-push" aria-label="Close" onclick="closeM()">'+ic('x')+'</button></div><div class="acts"><button class="b p" onclick="closeM();shareFile(\''+hash+'\',\'off\')">Remove the place and send</button><button class="b" onclick="closeM();shareFile(\''+hash+'\',\'on\')">Send anyway</button></div>');
- try{const f=D.files.find(x=>x.hash===hash);const url=await shareFileLink(hash,place==='off'?withoutPlace(kept.bytes):null);const sent=await sendShare(f?f.name:'Shared file',url);U.msg=sent?'Share sheet opened — pick a person or app.':'Link copied to the clipboard.';render();}catch(e){U.msg=String(e&&e.message||e);render();}}
+ const say=m=>{if(U.view===hash)U.msg=m;else snack(m);render();};   // on the file's own page, or wherever the list was opened from
+ if(U.view!==hash)snack('Making the link\u2026');
+ try{const f=D.files.find(x=>x.hash===hash);const url=await shareFileLink(hash,place==='off'?withoutPlace(kept.bytes):null);const name=f?f.name:'Shared file',sent=await sendShare(name,url);if(sent)say('Link '+(navigator.share?'made':'copied')+'. Anyone with it can open this file.');else snack('Link ready','Share',()=>sendShare(name,url));}catch(e){say(String(e&&e.message||e));}}
 /* ---- opening a shared file: no space, no account — fetch, decrypt, verify, download ---- */
 async function openSharedFile(link){
  const fail=m=>document.body.innerHTML='<div style="max-width:520px;margin:12vh auto;padding:0 18px;font:15px/1.5 system-ui"><h2>Couldn\'t open this shared file</h2><p>'+esc(m)+'</p><p>Ask whoever shared it to send the link again.</p></div>';
