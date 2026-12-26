@@ -67,7 +67,8 @@ export const HYPHAE_KINDS = [
   // (lib/status.mjs: the cell and the address `ack:<writer>`), with the body that says only this: not the heads of everything held, which is the Witness's later step (who is behind). WHAT COUNTS AS LATEST IS
   // DECLARED HERE (schema first): the address is the writer lane, so every head of one writer is at one address, and the newest is the greatest `seq` there (`at`: by the writer's own number, its clock). It is NOT `descent`,
   // though each head is written after the one before: a head whose frontier names an entry that is gone (a lost piece: the case this is for) is placed before the older heads by the log's order (witness-head.test.mjs 4).
-  { op: HEAD_OP, kind: 'ack', cell: 'EVA·Pattern', addr: (b) => `ack:${b.writer}`, latest: 'at' },
+  // `trace` (app/forget.mjs): a head is let go from memory once the same writer has a greater `seq` here, or once it is under a key that is no longer the space's
+  { op: HEAD_OP, kind: 'ack', cell: 'EVA·Pattern', addr: (b) => `ack:${b.writer}`, latest: 'at', trace: { newest: (b) => b.seq, now: (b, x) => !x.epoch || b.epoch === x.epoch } },
   // the Resealer's lock card (see LOCK_KIND above): one referent per object address, the newest by descent; the chain of re-locks is the log's own history of who could read it and when.
   LOCK_KIND,
 ];
