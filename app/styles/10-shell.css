@@ -18,7 +18,7 @@
   color: var(--bad);
   border-color: var(--bad);
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #storebar {
     left: 8px;
     right: 8px;
@@ -27,7 +27,26 @@
     font-size: 11.5px;
     padding: 5px 8px;
   }
-  #storebar { bottom: calc(66px + env(safe-area-inset-bottom))!important; }
+  #storebar { bottom: calc(140px + env(safe-area-inset-bottom))!important; }   /* above the + button */
+  body:has(#upbar) #storebar { bottom: calc(198px + env(safe-area-inset-bottom))!important; }
+}
+
+/* ---- keepbar: Safari may delete; never over the + button or the sidebar ---- */
+#keepbar {
+  position: fixed;
+  left: max(8px, calc(100vw - 440px));
+  right: 8px;
+  bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+  z-index: 50;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  background: var(--s2);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 12px;
+  box-shadow: 0 2px 12px #0004;
 }
 
 /* ---- cantsave ---- */
@@ -53,7 +72,7 @@
 #cantsave button { pointer-events: auto; flex: none; }
 body:has(#cantsave) #storebar { bottom: 76px; }
 body:has(#cantsave) section.main#main { padding-bottom: 76px!important; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #cantsave {
     left: 8px;
     right: 84px;
@@ -103,17 +122,17 @@ body:has(#cantsave) section.main#main { padding-bottom: 76px!important; }
   line-height: 1;
   padding: 2px 8px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #nlgd { position: static; }
 }
 body.immersive #nlgd { display: none; }
 
 /* ---- app ---- */
 .app { display: flex; min-height: calc(100vh - var(--nlgd-h,0px)); }
-@media(max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .app { flex-direction: column; }
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .app { flex-direction: column; }
 }
 
@@ -138,7 +157,7 @@ body.immersive #nlgd { display: none; }
   gap: 12px;
   padding: 8px 0;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   aside .brand { min-height: 40px; padding-right: 56px; }
   aside .brand small { display: none; }
 }
@@ -150,10 +169,10 @@ body.immersive #nlgd { display: none; }
   color: var(--mut);
   padding: 14px 8px 4px;
 }
-@media(max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   aside:where(#side) { width: auto; }
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #tabbar .t svg { width: 22px; height: 22px; }
   body.viewing aside:where(#side) { display: none; }
 }
@@ -163,7 +182,7 @@ body.immersive #nlgd { display: none; }
   border-top: 1px solid var(--line);
 }
 html body #side .sw .sidehidebtn { display: none; }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   html body #side .sw .sidehidebtn {
     display: inline-flex;
     flex: none;
@@ -196,7 +215,7 @@ html:not([data-tint="none"]) aside#side {
   background: linear-gradient(180deg,color-mix(in srgb,var(--tint) calc(var(--ts)*180%),var(--bg)),color-mix(in srgb,var(--tint) calc(var(--ts)*70%),var(--bg)));
 }
 #side .it.on,#side .menu .mi.cur { background: color-mix(in srgb,var(--tint) calc(var(--ts)*220%),var(--sel)); }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #main .vhead .b:not(.back) svg {
     width: 21px;
     height: 21px;
@@ -210,7 +229,7 @@ html:not([data-tint="none"]) aside#side {
   flex-direction: column;
 }
 #side.legacy { padding: 14px 10px; }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   aside#side {
     width: 288px;
     position: sticky;
@@ -434,7 +453,7 @@ html:not([data-tint="none"]) aside#side {
 }
 #side .stat.off { color: var(--mut); }
 #side .stat.warn { color: var(--warn); }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body.navopen aside#side.nav { padding-bottom: 76px; }
   /* clear of the fixed bottom tab bar */
   #side.nav .sw { padding: 5px 56px 5px 8px; min-height: 52px; }
@@ -443,7 +462,7 @@ html:not([data-tint="none"]) aside#side {
   #side .sw .menu { left: 8px; right: 8px; }
   #side .searchbox { margin-top: 6px; }
 }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   html body #side .brand.sw { gap: 4px; }
   html body #side .sw .swbtn { gap: 6px; }
   html body #side .sw .sidehidebtn { width: 26px; }
@@ -466,10 +485,10 @@ html body #side .sw .swbtn { flex: 0 1 auto; }
 }
 #side .swmore:hover { background: var(--sel); }
 #side .swmore svg { width: 16px; height: 16px; }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   #side .swmore { width: 22px; height: 32px; }
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   html body #side .brand.sw { gap: 3px; }
   html body #side .sw .swbtn { gap: 8px; }
   #side .swmore { width: 30px; }
@@ -532,11 +551,11 @@ html body #side .sw .swbtn { flex: 0 1 auto; }
   padding-bottom: 4px;
 }
 #side .navpin { flex: none; padding: 2px 0 6px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #side .navscroll .it,#side .navpin .it { min-height: 44px; }
 }
 #side .it:hover .rowmore,.rowmore:focus-visible { opacity: 1; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   /* the app's own aside rules are held to its sidebar: the editors have asides of their own */
   html body.navopen #side.nav {
     height: calc(100dvh - 63px - env(safe-area-inset-bottom))!important;
@@ -574,7 +593,7 @@ body.immersive #side,body.immersive #tabbar,body.immersive .topwrap,body.immersi
   min-width: 0;
 }
 .sw .homelay span { display: none; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body .it .car {
     display: inline-flex;
     align-items: center;
@@ -613,14 +632,14 @@ section.main>.topwrap,section.main>.content {
   margin-right: auto;
 }
 section.main>.content:has(.vfile,.fed,.edroot) { max-width: none; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   section.main { padding-bottom: 110px; }
   body.viewing section.main { padding: 0; }
 }
 #main .vfile>.vsrc,#main .vfile>.vmodes { flex: none; }
 #main .vfile>.vsrc { flex: 1; min-height: 0; }
 #main .vfile.edit .ecode { flex: 1; min-height: 70vh; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   section.main { padding: 12px 14px 72px; }
 }
 @media (max-width:420px) {
@@ -632,7 +651,7 @@ body.explore #main :is(.sp-r,.blk,p,li,td,th,.mrow,.pr-q,[data-menu]):hover,body
   cursor: crosshair;
 }
 body.ex-open #main { margin-right: min(420px,100vw); }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body.ex-open #main { margin-right: 0; }
 }
 /* looking at a file: it takes the room, the actions stay at hand */
@@ -660,7 +679,7 @@ body.ex-open #main { margin-right: min(420px,100vw); }
   white-space: nowrap;
   min-width: 0;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #main .vfile { height: calc(100dvh - 52px - var(--nlgd-h,0px)); }
   #main .vhead .b:not(.back) {
     font-size: 0;
@@ -703,7 +722,7 @@ section.main#main {
   min-width: 0;
 }
 #main .gd { margin: 0; height: calc(100vh - var(--topH) - var(--nlgd-h,0px)); }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #main .gd { height: 100vh; }
 }
 body[data-at=home] #main {
@@ -712,7 +731,7 @@ body[data-at=home] #main {
   -webkit-touch-callout: none;
 }
 body[data-at=home] #main input,body[data-at=home] #main textarea { -webkit-user-select: text; user-select: text; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #main .pjhead input.pjname { font-size: 22px!important; }
 }
 body.inchat section.main#main {
@@ -728,7 +747,7 @@ body.inchat section.main#main>.content {
   display: flex;
   flex-direction: column;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body.inchat section.main#main { height: calc(100dvh - 63px); }
   /* the card lines up with the one 12px gutter, not a second one inside it */
   section.main { padding: 0!important; }
@@ -740,14 +759,14 @@ body.inchat section.main#main>.content {
     border-radius: 0!important;
   }
 }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   #main .content,.content { padding: 12px 16px 48px!important; }
 }
 #main .gd .gcanvas { min-height: 0; }
 #main .gd { position: relative; }
 body.immersive section.main#main { padding: 0!important; }
 body.immersive #main .gd { height: 100dvh!important; margin: 0; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #main .gd:has(.openbar) { height: calc(100dvh - 52px - 63px)!important; }
 }
 
@@ -782,13 +801,13 @@ body.immersive #main .gd { height: 100dvh!important; margin: 0; }
   gap: 16px;
   flex-wrap: wrap;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .row { gap: 12px; }
 }
 
 /* ---- grow ---- */
 .grow { flex: 1; min-width: 300px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .grow { min-width: 0; flex-basis: 100%; }
 }
 
@@ -842,7 +861,7 @@ body.immersive #main .gd { height: 100dvh!important; margin: 0; }
 .content .wrap tbody tr:hover td { background: var(--sel); }
 .content .types .ty { border-radius: 12px; padding: 12px 14px; }
 body.indoc .content { padding: 0; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .content { padding: 18px 14px 80px; }
   .content h1 { font-size: 24px; }
 }
@@ -861,7 +880,7 @@ body[data-at=project] .content h1 {
   margin: 0;
 }
 body.inchat .content,body.inchat .topwrap { max-width: none; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .content { padding-bottom: 150px!important; }
   .content { padding: 8px 12px 136px!important; }
   /* the bar already says which place this is: the heading stays for screen readers only */
@@ -879,7 +898,7 @@ body.inchat .content,body.inchat .topwrap { max-width: none; }
   body.indoc .content { padding: 0 0 120px!important; }
   .content { max-width: 100vw; min-width: 0; }
 }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   /* the breadcrumb above already names these places */
   body:is([data-at=home],[data-at=notes],[data-at=files],[data-at=docs],[data-at=profile],[data-at=ws],[data-at=videos],[data-at=auto]) .content h1 {
     position: absolute;
@@ -981,7 +1000,7 @@ body.immersive .content { padding: 0!important; max-width: none; }
 
 /* ---- tabbar ---- */
 #tabbar { display: none; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #tabbar {
     display: flex;
     position: fixed;
@@ -1020,6 +1039,7 @@ body.immersive .content { padding: 0!important; max-width: none; }
   }
   #tabbar .t.on { color: var(--acc); }
   body.viewing #tabbar { display: none; }
+  body.kbup #tabbar,body.kbup #fab { display: none!important; }   /* the keyboard is up */
   #tabbar { background: color-mix(in srgb,var(--tint) calc(var(--ts)*100%),var(--s1)); }
   #tabbar .t.tnew svg {
     background: var(--acc);
@@ -1079,15 +1099,15 @@ body.immersive .content { padding: 0!important; max-width: none; }
   cursor: default;
 }
 .bcrumbs .bc.on:hover { background: none; }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   body.sidehide .bcrumbs { padding-left: 96px; }
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body .bcrumbs .bc { min-height: 44px; min-width: 44px; }
 }
 
 /* ---- topwrap ---- */
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body.indoc .topwrap .bcrumbs { display: flex; }
 }
 .topwrap {
@@ -1117,30 +1137,30 @@ body.sidehide .topwrap .widgets { padding-left: 96px; }
 .topwrap .bcrumbs .bc.on { color: var(--ink); font-weight: 700; }
 .topwrap .bcrumbs .sep { color: var(--dim); }
 .topwrap .bcrumbs .sep svg { width: 13px; height: 13px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .topwrap { position: static; }
   .topwrap .bcrumbs { padding: 0 14px; height: 48px; }
   .topwrap .bcrumbs .bc { font-size: 14px; }
 }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   body[data-at=home] .topwrap .widgets { padding-right: 136px; }
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body[data-at=home] .topwrap { border-bottom: 0; }
 }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   /* with the sidebar hidden its three buttons float at the top left: the breadcrumb starts after them wherever the column reaches that far */
   body.sidehide .topwrap .bcrumbs { padding-left: max(16px,calc(304px - (100vw - 960px) / 2))!important; }
   body.sidehide.inchat .topwrap .bcrumbs { padding-left: 304px!important; }
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .topwrap .bcrumbs.shallow { display: none; }
   body.indoc .topwrap .bcrumbs { display: none; }
   .topwrap .bcrumbs { display: none!important; }
   /* the foot is one More row until it is asked for */
   .topwrap .widgets { padding: 8px 12px 0; }
 }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   /* the same space rules at desktop width (mobile-ux.md, "Space") */
   .topwrap .bcrumbs { height: 44px!important; padding: 0 16px!important; }
 }
@@ -1165,7 +1185,7 @@ body.sidehide .topwrap .widgets { padding-left: 96px; }
 #branchbar .b { padding: 2px 8px; font-size: 12px; }
 
 /* ---- navtoggle ---- */
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #navtoggle {
     position: absolute;
     right: 8px;
@@ -1183,7 +1203,7 @@ body.sidehide .topwrap .widgets { padding-left: 96px; }
     font: 20px/1 system-ui;
   }
 }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   #navtoggle { display: none; }
 }
 
@@ -1199,13 +1219,13 @@ body.sidehide .topwrap .widgets { padding-left: 96px; }
   font: inherit;
   font-size: 12px;
 }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   .sidehide-row { display: flex!important; }
 }
 
 /* ---- sidebtns ---- */
 #sidebtns,#sideedge { display: none; }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   body.sidehide #sidebtns {
     display: flex;
     position: fixed;
@@ -1241,12 +1261,12 @@ body.sidehide .topwrap .widgets { padding-left: 96px; }
 }
 
 /* ---- sidesearch ---- */
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   body.in-browse #sidesearch,body.in-browse #sidebz { display: none; }
 }
 
 /* ---- sideedge ---- */
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   body.in-browse #sideedge { z-index: 67; }
   body.sidehide #sideedge {
     display: block;
@@ -1277,7 +1297,7 @@ body.sidehide .topwrap .widgets { padding-left: 96px; }
 }
 
 /* ---- wide ---- */
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .wide-only { display: none!important; }
 }
 
@@ -1366,13 +1386,13 @@ body.mirror .newbtn,body.mirror #tabbar .tnew,body.mirror .ktake,body.mirror .ka
   cursor: pointer;
   box-shadow: 0 8px 28px rgba(0,0,0,.35);
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #upbar { bottom: calc(142px + env(safe-area-inset-bottom))!important; }
 }
 
 /* ---- fab ---- */
 #fab,.topbtn { display: none; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #fab {
     display: flex;
     position: fixed;
@@ -1395,7 +1415,7 @@ body.mirror .newbtn,body.mirror #tabbar .tnew,body.mirror .ktake,body.mirror .ka
 
 /* ---- topbtn ---- */
 .topbtn { background: none; border: 0; color: var(--ink); cursor: pointer; }   /* this reset used to live only in the mobile block below, so a desktop-width .topbtn (themebtn, search, the widgets-layout button) fell back to the browser's native button chrome: a gray outset box */
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .topbtn {
     display: flex;
     flex: none;
@@ -1407,7 +1427,7 @@ body.mirror .newbtn,body.mirror #tabbar .tnew,body.mirror .ktake,body.mirror .ka
 }
 
 /* ---- swbtn ---- */
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .swbtn { min-height: 48px; }
   .swbtn { min-height: 44px!important; }
 }
@@ -1458,7 +1478,7 @@ html body #side .sw .swname .nm {
 }
 html body #side .sw .swname .sdot { flex: none; width: 12px; height: 12px; }
 html body #side .sw .swname svg { flex: none; width: 16px; height: 16px; color: var(--mut); }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   /* a phone has one row: the name takes it, and the theme switch (also in Settings) gives up its place */
   html body #side .brand.sw { flex-wrap: nowrap; }
   html body #side .sw .swbtn { margin-right: 0; }
@@ -1538,15 +1558,15 @@ html body #side .sw .swname svg { flex: none; width: 16px; height: 16px; color: 
 .kindbar button.on { background: var(--accbg); border-color: transparent; color: var(--acc); font-weight: 600; }
 .dbhead { display: flex; align-items: center; gap: 6px; }
 .dbhead .rowmore { opacity: 1; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .kindbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 2px -12px 10px; padding: 0 12px; }
   .kindbar::-webkit-scrollbar { display: none; }
   .kindbar button { min-height: 44px; }
   aside#side.legacy #navtoggle { display: flex; }
 }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   #side.nav .sw .avatar { display: none; }   /* a computer has the person at the foot */
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   html body #side .sw .swbtn:has(.swword) { margin-right: auto; }
 }

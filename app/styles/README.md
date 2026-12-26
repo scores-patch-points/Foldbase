@@ -20,7 +20,7 @@ same weight, the one in the later file wins.
 
 1. **Find the file by the part of the app**, then the section: each is headed `/* ---- name ---- */` after the first word of its class (`.au-node` is under `au`).
 2. **Use a token** for any colour that should follow the theme: `var(--ink)`, `var(--mut)`, `var(--line)`, `var(--s1)`. A new colour is a new token in `00-tokens.css`.
-3. **Phone rules sit next to the rule they change**, in an `@media (max-width:800px)` block just after it.
+3. **Phone rules sit next to the rule they change**, in an `@media (max-width:800px),(max-height:500px) and (pointer:coarse)` block just after it (a phone on its side is a phone; the computer's opposite is `(min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none)`).
 4. **New part of the app?** Add a section to the closest file. Add a new file only for a new area: give it a number, link it in `index.html`, and add it to
    `SHELL` in `../sw.js` and to the web app's file list in `../installs.mjs`.
 5. A rule that must beat one in a later file needs more weight (name its container), not `!important`.

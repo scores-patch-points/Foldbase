@@ -149,7 +149,8 @@ const open=async(opts={})=>{const space=opts.space||spaceName();const {unsaved,.
  const cover=unsaved||framed?{}:coverNode();
  window.__ENGINE_READY=openSpace({...cover,cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,commons:true,redundancy:true,join:open.joined?undefined:join,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText&&!open.joined?{beside:{text:besideText,shown:(t,o)=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t,besideVia,o)}}:{}),...opts}).then(async e=>{if(opts.passphrase&&e.report().keymode==='passphrase'&&e.report().blobKeymode==='device')await e.addPassword(opts.passphrase).catch(err=>console.warn('finishing the password on files:',err&&err.message||err));   // cut off between the two stores: finished now that the password is here again
   window.ENGINE=e;if(join)open.joined=true;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
-import * as KhoraText from './vendor/khora-text.js';window.KhoraText=KhoraText;import('./vendor/holodeck/holodeck-map.js').then((m)=>{window.HolodeckMap={mountMap:m.mountMap};}).catch(()=>{});   // the map is asked for, never required: if it cannot load, the button is not shown and the rest of this script carries on
+import('./vendor/khora-text.js').then((m)=>{window.KhoraText=m;}).catch(()=>{});   // the reader waits for its priors; the start does not wait for the reader
+import('./vendor/holodeck/holodeck-map.js').then((m)=>{window.HolodeckMap={mountMap:m.mountMap};}).catch(()=>{});   // the map is asked for, never required: if it cannot load, the button is not shown and the rest of this script carries on
 import './airtable-sync.mjs';import './airtable-swap.mjs';import './source-airtable.mjs';   // loaded with the page, so that they are here with no internet
 import {makeMeasuredLoop} from './measured-loop.mjs';window.makeMeasuredLoop=makeMeasuredLoop;
 window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()=>[]);
@@ -1055,8 +1056,10 @@ function markMirror(pub,on){try{ENGINE.markAlwaysOn(pub,on);}catch(e){alert(e&&e
 /* ---- the back gesture goes to the page before, not out of the app ---- */
 /* The browser's history holds ONE spare entry while there is a page to go back to; which pages those are is kept here. What opens over a page (a document
    full screen, the menu, a pop-up) keeps its own entry above the spare one and closes itself. */
-const TRAIL=[];let PLACE=null,SPARE=false,DROPPING=false;
-const placeNow=()=>JSON.stringify({sel:U.sel,view:U.view||null,project:U.project||null,pfold:U.pfold||null,fold:U.fold||{},mid:U.mid||null,...(U.sel==='profile'?{setsec:U.setsec||null}:{})});
+const TRAIL=[];let PLACE=null,SPARE=false,DROPPING=false,SHEETBACK=false;
+/* a sheet the app closes itself goes back off its entry; the page it lands on is not one the person went back to */
+function sheetBack(){SHEETBACK=true;history.back();}
+const placeNow=()=>JSON.stringify({sel:U.sel,view:U.view||null,project:U.project||null,pfold:U.pfold||null,fold:U.fold||{},mid:U.mid||null,feed:U.feed||null,...(U.sel==='profile'?{setsec:U.setsec||null}:{})});
 /* Devices, Settings and each of its sections have an address (&at=, beside the space's in the #part) and a history entry of their own, so Back, Forward, reload and a bookmark work on them.
    An entry's `pg` is the page it shows: ids only, never the open file or message. */
 const AT_SEL={devices:'net',settings:'profile',cloud:'cloud',storage:'storage',shared:'shared'},AT_SECS=['profile','conn','devices','recovery','security','look','backup','tools','more','who'];
@@ -1065,7 +1068,7 @@ const atOf=p=>p.sel==='profile'?(AT_SECS.includes(p.setsec)?'settings/'+p.setsec
 function atPlace(at){const [k,sec,more]=(AT_WAS.get(String(at||''))||String(at||'')).split('/');if(!Object.prototype.hasOwnProperty.call(AT_SEL,k)||more!==undefined||(sec!==undefined&&(k!=='settings'||!AT_SECS.includes(sec))))return null;
  return Object.assign({sel:AT_SEL[k]},k==='settings'?{setsec:sec||null}:{});}
 const hashNow=()=>new URLSearchParams(location.hash.slice(1));
-const pgOf=place=>{const {view,mid,...p}=JSON.parse(place);return JSON.stringify(p);};
+const pgOf=place=>{const {view,mid,feed,...p}=JSON.parse(place);return JSON.stringify(p);};
 /* the address of a page, or null while a link's secret is still in the address: then history is not touched */
 function atUrl(at){const h=hashNow();if(['join','beside','via','p','pjoin','file'].some(k=>h.has(k)))return null;
  const s=window.__SPACE&&window.EODB_AT&&!UNSAVED&&!FRAMED?EODB_AT.tagOf(window.__SPACE):h.get('s');
@@ -1078,7 +1081,7 @@ function pageEntry(was,now){if(typeof location==='undefined')return false;
 /* an entry used again for a page without an address no longer says which page it was */
 function pageForget(){const s=history.state;if(!s||!s.pg)return;const {pg,from,...rest}=s;history.replaceState(Object.keys(rest).length?rest:null,'');}
 function pageShow(pg){if(TRAIL.length&&pgOf(TRAIL[TRAIL.length-1])===pg)TRAIL.pop();
- Object.assign(U,{view:null,mid:null},JSON.parse(pg),{full:null,vfull:null,dpanel:null,more:false});PLACE=placeNow();render();if(U.sel==='profile'&&U.setsec==='conn')connCheckAll();}
+ Object.assign(U,{view:null,mid:null,feed:null},JSON.parse(pg),{full:null,vfull:null,dpanel:null,more:false});PLACE=placeNow();render();if(U.sel==='profile'&&U.setsec==='conn')connCheckAll();}
 /* the space has just opened: the page its address names, as the first page */
 function atOpen(){const t=atPlace(hashNow().get('at'));if(t){Object.assign(U,t);PLACE=null;}}
 function pageTrail(){const now=placeNow();if(PLACE===null){PLACE=now;SPARE=!!(history.state&&history.state.spare);}   // a reload keeps the entry it was on
@@ -1089,9 +1092,11 @@ function spare(){const s=history.state;
  if(TRAIL.length&&!SPARE&&!s){history.pushState({spare:1},'');SPARE=true;}
  else if(!TRAIL.length&&SPARE&&s&&s.spare&&!DROPPING){DROPPING=true;history.back();}}
 function pageBack(){
+ const sheet=SHEETBACK;SHEETBACK=false;
  if(DROPPING){DROPPING=false;SPARE=false;spare();return;}
  const s=history.state;
  if(s&&s.pg){SPARE=!!s.spare;if(s.pg===pgOf(PLACE))return;
+  if(sheet){pageForget();spare();return;}   // a page was chosen in the sheet: stay on it
   const ahead=s.spare&&!atOf(JSON.parse(PLACE))&&!atOf(JSON.parse(s.pg))&&!(TRAIL.length&&pgOf(TRAIL[TRAIL.length-1])===s.pg);if(ahead)TRAIL.push(PLACE);   // Forward onto the spare entry: the page left is behind it again
   pageShow(s.pg);return;}
  if(s)return;                              // something that was open over the page closed
@@ -1104,12 +1109,18 @@ function render(){queueMicrotask(()=>{if(typeof tvTick==='function')tvTick();if(
  render0();narrowNav();markStandalone();pwaBarSync();if(typeof pageTrail==='function')pageTrail();
  document.querySelectorAll('#main details').forEach((d,i)=>{if(open[i])d.open=true;});for(const id in held){const e=document.getElementById(id);if(e)e.value=held[id];}}
 let NAVOPEN=false;
-function narrowNav(){const on=matchMedia('(max-width:800px)').matches;document.body.classList.toggle('navopen',on&&NAVOPEN);const a=document.querySelector('aside');if(!a)return;let t=document.getElementById('navtoggle');
+function narrowNav(){const on=matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches;document.body.classList.toggle('navopen',on&&NAVOPEN);const a=document.querySelector('aside');if(!a)return;let t=document.getElementById('navtoggle');
  if(!t){t=document.createElement('button');t.id='navtoggle';t.type='button';t.setAttribute('aria-label','Menu');t.onclick=()=>{NAVOPEN=!NAVOPEN;narrowNav();tabbar();};a.appendChild(t);}
  t.textContent=NAVOPEN&&on?'\u00d7':'\u2630';t.setAttribute('aria-expanded',String(NAVOPEN&&on));}
-document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('aside .it, aside .wsh, aside .link')&&matchMedia('(max-width:800px)').matches)NAVOPEN=false;},true);
+document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('aside .it, aside .wsh, aside .link')&&matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches)NAVOPEN=false;},true);
 addEventListener('resize',()=>{if(document.querySelector('aside'))narrowNav();
- const m=document.getElementById('modal');if(m&&m.classList.contains('bottom')&&!matchMedia('(max-width:800px)').matches)closeM();});   // the New sheet belongs to the phone layout
+ const m=document.getElementById('modal');if(m&&m.classList.contains('bottom')&&!matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches)closeM();});   // the New sheet belongs to the phone layout
+/* the keyboard is up: the bar of places and + step aside, and the field being typed in stays in sight. Up means a field is focused and the page is much shorter than it was at this width. */
+let KB_W=0,KB_TALL=0;
+function kbCheck(){const w=innerWidth,vh=window.visualViewport?Math.min(innerHeight,visualViewport.height):innerHeight;if(w!==KB_W){KB_W=w;KB_TALL=0;}KB_TALL=Math.max(KB_TALL,innerHeight);
+ const a=document.activeElement,t=a&&a.tagName,typed=!!a&&(a.isContentEditable||t==='TEXTAREA'||(t==='INPUT'&&!['checkbox','radio','button','submit','reset','range','color','file','image','hidden'].includes(a.type)));
+ const up=typed&&matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches&&vh<KB_TALL*0.8;document.body.classList.toggle('kbup',up);if(up)a.scrollIntoView({block:'nearest'});}
+if(typeof addEventListener==='function'){for(const e of ['focusin','focusout','resize'])addEventListener(e,()=>setTimeout(kbCheck,0));if(window.visualViewport)visualViewport.addEventListener('resize',()=>setTimeout(kbCheck,0));}
 /** a page that cannot be drawn says so and leaves the rest of the app standing */
 function drawn(page){try{return page();}catch(e){console.error(e);return '<div class="empty"><p>This page could not be shown: '+esc(e&&e.message||e)+'</p><div class="acts"><button class="b" onclick="U.sel=\'home\';U.view=null;render()">Home</button></div></div>';}}
 function render0(){
@@ -1207,7 +1218,7 @@ const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['vi
 function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true,feeds:true},p);}   // Settings > Appearance can hide one on this device
 const shows=k=>menuPrefs()[k];
 function setShown(k,on){const p=menuPrefs();p[k]=on;localStorage.setItem('eodb-menu',JSON.stringify(p));render();}
-function goSection(k){if(k==='logins'){k='profile';U.setsec='conn';}U.view=null;U.open=null;NAVOPEN=false;U.sel=k==='tables'?'ws':k;render();window.scrollTo(0,0);}
+function goSection(k){U.feed=null;if(k==='logins'){k='profile';U.setsec='conn';}U.view=null;U.open=null;NAVOPEN=false;U.sel=k==='tables'?'ws':k;render();window.scrollTo(0,0);}
 /* the profile button always opens Settings. With nothing saved yet, signing in is the first thing there (signInCard) */
 function openProfile(){openSettings();}
 const signInCard=()=>UNSAVED?'<div class="card u-mb12"><div class="mrow">'+ic('key')+'<span><b>Already use Foldbase?</b></span><button class="b p" id="openmine" onclick="keepNow(\'mine\')">Open mine</button></div></div>':'';   // a new person needs no sign-in: what they make is kept here from the first thing they make
@@ -1217,7 +1228,7 @@ function topH(){const t=document.querySelector('.topwrap');document.documentElem
 addEventListener('resize',topH);
 /* ---- the installed app: no browser chrome around it, so the search box is a bar across the top the way a browser's own address bar is. A browser tab keeps the card. ---- */
 function pwaStandalone(){try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;}catch(e){return false;}}   // the same reading Settings > Devices makes (setuppaths.js)
-function pwaBar(){try{return pwaStandalone()&&matchMedia('(max-width:800px)').matches;}catch(e){return false;}}   // the bar across the top is the phone's; a wide installed window keeps the computer's layout
+function pwaBar(){try{return pwaStandalone()&&matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches;}catch(e){return false;}}   // the bar across the top is the phone's; a wide installed window keeps the computer's layout
 function markStandalone(){try{document.body.classList.toggle('standalone',pwaStandalone());}catch(e){}}
 try{matchMedia('(display-mode: standalone)').addEventListener('change',()=>{markStandalone();pwaRerender();});}catch(e){}   // installed or removed while open: the bar comes or goes with it
 window.__pwaBar=pwaBar();
@@ -1322,7 +1333,7 @@ function spaceMenu(){const cur=currentSpace();const l=listSpaces();if(!l.include
  if(canLock())h+='<div class="mi" onclick="lockHere()">'+ic('lock-simple')+'<span>Lock</span></div>';
  h+='<div class="mi" onclick="removeSpace()">'+ic('trash')+'<span>Remove from this device\u2026</span></div>';
  return h+'</div>';}
-function spaceTap(ev){if(!matchMedia('(max-width:800px)').matches)return menuToggle('spmenu',ev);ev.stopPropagation();NAVOPEN=false;render();
+function spaceTap(ev){if(!matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches)return menuToggle('spmenu',ev);ev.stopPropagation();NAVOPEN=false;render();
  const row=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="closeM();'+run+'">'+(icon?ic(icon):'<span class="gap"></span>')+'<span>'+label+'</span></button>';const cur=currentSpace(),l=listSpaces();if(!l.includes(cur))l.unshift(cur);
  openSheet('<div class="fh u-mb6"><h2>Your Foldbases</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>'+l.map((x,i)=>row(x===cur?'check':'',(typeof spaceDot==='function'?spaceDot(x):'')+esc(spaceLabel(x)),x===cur?'void 0':'switchSpace(listSpaces()['+i+'])',x===cur?' cur':'')).join('')+row('note-pencil','Rename this one','renameSpace()')+row('sliders-horizontal','Settings','openSettings()')+(typeof spaceLookSheet==='function'?row('sliders-horizontal','Color and look','spaceLookSheet()'):'')+row('plus','New Foldbase','openNewSpace()')+row('key','Open from an account','openFromAccount(null,true)')+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove from this device','removeSpace()',' danger'));
  document.getElementById('modal').classList.add('on','bottom');}
@@ -1436,7 +1447,7 @@ function newMenu(){const mi=(k,i,l)=>'<div class="mi" onclick="newItem(\''+k+'\'
  return '<div class="newwrap"><button class="newbtn" onclick="menuToggle(\'newmenu\',event)">'+ic('plus')+' New '+ic('caret-down')+'</button><div class="menu" id="newmenu" onclick="event.stopPropagation()">'
   +(shows('notes')?mi('note','note-pencil','Note')+mi('list','list-checks','List')+mi('scribble','sparkle','Snap')+mi('voice','microphone','Voice note'):'')+(shows('files')?mi('file','upload-simple','Upload file'):'')+(shows('docs')?mi('doc','file-text','Document'):'')+(shows('sheets')?mi('sheet','grid-nine','Spreadsheet'):'')+(shows('chat')?mi('chat','chat-circle-text','Chat'):'')+'<div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));widgetSheet()">'+ic('square')+'<span>Widget</span></div>'+(shows('tables')?mi('table','table','Table')+'<div class="ms"></div>'+mi('database','database','Database'):'')+(shows('calendar')?mi('event','calendar-blank','Event'):'')+(shows('contacts')?mi('contact','users-three','Contact'):'')+(ENGINE.mirror?'':'<div class="ms"></div>'+mi('folder','folder-plus','Folder')+mi('project','folder-open','Project'))+'</div></div>';}
 function menuToggle(id,ev){if(ev)ev.stopPropagation();
- if(matchMedia('(max-width:800px)').matches&&!NAVOPEN){NAVOPEN=true;narrowNav();}   // on a phone the collapsed bar would clip the menu: open the panel first
+ if(matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches&&!NAVOPEN){NAVOPEN=true;narrowNav();}   // on a phone the collapsed bar would clip the menu: open the panel first
  const m=document.getElementById(id),was=m&&m.classList.contains('on');
  document.querySelectorAll('#side .menu.on').forEach(x=>x.classList.remove('on'));if(m&&!was)m.classList.add('on');}
 document.addEventListener('click',e=>{if(!e.target.closest||!e.target.closest('#side .menu'))document.querySelectorAll('#side .menu.on').forEach(x=>x.classList.remove('on'));});
@@ -2509,7 +2520,7 @@ function keepingCard(){const k=keepingSaid();return '<div class="gt">WILL THIS S
 /* said without being looked for only where the browser deletes on its own clock (Safari, not installed), and put away for a week when closed */
 function keepingBar(){const had=document.getElementById('keepbar');const w=EODB_KEEPING.kind(),off=Number(localStorage.getItem('eodb-keepbar')||0);
  if(!(w.safari&&!w.installed&&location.protocol!=='file:'&&!UNSAVED&&!window.EODB_TEMPORARY&&!window.EODB_CANT_SAVE&&Date.now()-off>6048e5&&D&&D.docs.length+D.files.length)){had&&had.remove();return;}
- if(had)return;const b=document.createElement('div');b.id='keepbar';b.setAttribute('role','status');b.style.cssText='position:fixed;left:8px;right:8px;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:50;display:flex;gap:8px;align-items:center;background:var(--s2);color:var(--ink);border-radius:10px;padding:8px 10px;font-size:12px;box-shadow:0 2px 12px #0004';
+ if(had)return;const b=document.createElement('div');b.id='keepbar';b.setAttribute('role','status');
  b.innerHTML='<span style="flex:1">Safari may delete what is kept here after 7 days unused.</span><button class="b p" onclick="backupNow()">Back up</button><button class="b g" aria-label="Close" onclick="localStorage.setItem(\'eodb-keepbar\',Date.now());this.parentNode.remove()">'+ic('x')+'</button>';document.body.appendChild(b);}
 /** one press: the file is made and given to the person, with its key where one opens it */
 const NO_FILES='The Android app cannot save a file yet. Link another device to keep a copy.';
@@ -2525,13 +2536,16 @@ async function backupNow(){if(window.EODB_SHELL){alert(NO_FILES);return;}if(UNSA
  }catch(e){sheet('<div class="note" id="backupsaid">No backup was made: '+esc(e&&e.message||String(e))+'</div>');}}
 async function savePhr(){if(window.EODB_SHELL){fileSays(NO_FILES);return;}if(UNSAVED&&!await keepNow())return;fileSays('Sealing\u2026');try{const r=await (await import('./portable/open.mjs')).save(ENGINE);refreshLog();D=fold();fileSays('Saved '+r.name+'.'+(r.fresh?' Its recovery key, shown once, keep it apart from the file: '+r.key:''));}catch(e){fileSays(e&&e.message||String(e));}}
 async function saveApp(){fileSays('Putting the app together\u2026');try{const r=await (await import('./portable/open.mjs')).downloadApp();fileSays('Saved foldbase.html, version '+r.version.slice(0,12)+'.');}catch(e){fileSays(e&&e.message||String(e));}}
+/* what a device that opens the file with its password may do: what a link gives under this space's rules (hyphae/rules.mjs arrivalOf), never more */
+function fileGives(){let a=null;try{if(RS&&ENGINE)a=RS.viewOf(ENGINE).arrival;}catch(e){}
+ return 'Anyone with the file and the password can read everything here'+(a==='writes'?' and add to it.':a==='waits'?', and add to it once you let them in.':a==='reads'?', but not change it.':'.');}
 function saveFileSheet(){
  if(UNSAVED){keepNow().then(ok=>{if(ok)saveFileSheet();});return;}
  const only=!ENGINE.report().share,may=canLetNew();
  if(only&&!may)return fileSays('This Foldbase is only on this device. A file that opens elsewhere needs a password: turn off \u201cDouble-check before giving full access\u201d below to make one.');
  openSheet(sheetHead('Save a sealed file')+'<p class="note">'+(only?'This Foldbase is only on this device, so the file needs a password to open anywhere else.':'Your linked devices can open it as it is.')+'</p>'+
   (may&&!only?'<label class="mrow">'+ic('key')+'<span>Also let a device that is not linked open it<div class="note">With a password you choose</div></span><input type="checkbox" id="fnew" onchange="document.getElementById(\'fpwbox\').hidden=!this.checked"></label>':'')+
-  (may?'<div id="fpwbox"'+(only?'':' hidden')+'><input id="fpw" type="password" class="txt" placeholder="Password (8 or more characters)" aria-label="Password for the file" autocomplete="new-password"><input id="fpw2" type="password" class="txt u-mt8" placeholder="Type it again" aria-label="Password again" autocomplete="new-password"><div class="note u-mt6">Anyone with the file and the password can read everything here and add to it.</div></div>':'')+
+  (may?'<div id="fpwbox"'+(only?'':' hidden')+'><input id="fpw" type="password" class="txt" placeholder="Password (8 or more characters)" aria-label="Password for the file" autocomplete="new-password"><input id="fpw2" type="password" class="txt u-mt8" placeholder="Type it again" aria-label="Password again" autocomplete="new-password"><div class="note u-mt6">'+fileGives()+'</div></div>':'')+
   '<button class="b p wide u-mt10" onclick="makeFile()">Make the file</button><div class="note" id="fout" role="status"></div>');}
 async function makeFile(){
  const out=document.getElementById('fout'),box=document.getElementById('fpwbox'),say=t=>{out.textContent=t;};let password;
@@ -4362,7 +4376,7 @@ async function newerSeen(){if(NEWER_SAID||!ENGINE.report().newer)return;NEWER_SA
  if(at&&!here&&!await V.pin()&&!await window.EODB_CHECK?.().catch(()=>true))return;
  if(document.getElementById('upbar'))return;const b=document.createElement('button');b.id='upbar';b.textContent='Update Foldbase to see everything';
  b.onclick=async()=>{b.remove();if(window.EODB_GET_NEW)return EODB_GET_NEW();if(await V.pin())location.href='./versions.html';else if(!here&&!window.EODB_CANT_SAVE&&!window.EODB_TEMPORARY&&updateSafe(Infinity))location.reload();};document.body.appendChild(b);}
-const phone=()=>matchMedia('(max-width:800px)').matches;
+const phone=()=>matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches;
 /* ---- branches: a line of work that starts from where the space is, goes its own way, and can be merged back (branches.mjs does the reading; syncmap-ui.js draws the map) ---- */
 let SM=null;import('./syncmap-ui.mjs').then(m=>{SM=m;if(U.sel==='net'||U.sel==='branches')render();}).catch(()=>{});
 let EXPO=null;import('./exposure.mjs').then(m=>{EXPO=m;if(U.sel==='profile')render();}).catch(()=>{});
@@ -4412,7 +4426,8 @@ function vBranches(){
 let H=null;import('./history.mjs').then(m=>{H=m;if(U.sel==='bin'||U.sel==='actions'||U.sel==='home')render();else side();}).catch(()=>{});
 const binItems=()=>H?H.bin(LOG,{isSuperseded:id=>superseded().has(id)}):[];
 const KIND_ICON={note:'note-pencil',document:'file-text',spreadsheet:'grid-nine',file:'archive',video:'film-slate',table:'table',database:'database',field:'rows',folder:'folder',event:'calendar-blank',contact:'users-three',calendar:'calendar-blank',automation:'git-branch',row:'rows'};
-const whoIs=w=>w===ENGINE.writer?'You':'Another device';
+const devOf=w=>{const p=String(w||'').split('.');return p.length>1?p.slice(0,-1).join('.'):p[0];};   // a writer is the device and the tab; each open is a new tab
+const whoIs=w=>devOf(w)===devOf(ENGINE.writer)?'You':'Another device';
 function vBin(){
  if(!H)return '<h1>Recycle bin</h1>';
  const L=binItems();
@@ -4647,7 +4662,7 @@ function vProject(){const p=PROJ(U.project);if(!p){U.sel='home';return vHome();}
    only the room it has differs. */
 const HOME_LAYOUTS=[['list','List'],['icons','Icons'],['widgets','Widgets']];
 let HOMELAY=null;
-const homeRoomy=()=>{try{return !matchMedia('(max-width:800px)').matches;}catch(e){return false;}};   // the same width the page calls a phone everywhere else
+const homeRoomy=()=>{try{return !matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches;}catch(e){return false;}};   // the same width the page calls a phone everywhere else
 function homeLayout(){let v=HOMELAY;try{v=localStorage.getItem('eodb-home-layout')||v;if(!v&&localStorage.getItem('eodb-home-widgets-on')==='1')v='widgets';else if(!v&&localStorage.getItem('eodb-home-icons')==='1')v='icons';}catch(e){}if(!v&&homeRoomy())v='widgets';return HOME_LAYOUTS.some(l=>l[0]===v)?v:'list';}
 function homeNext(){const i=HOME_LAYOUTS.findIndex(l=>l[0]===homeLayout());HOMELAY=HOME_LAYOUTS[(i+1)%HOME_LAYOUTS.length][0];try{localStorage.setItem('eodb-home-layout',HOMELAY);}catch(e){}WEDIT=false;pwaBarSync();render();}
 const WIDGET_GLYPH='<svg class="i" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linejoin="round" aria-hidden="true"><rect x="40" y="40" width="176" height="72" rx="10"/><rect x="40" y="144" width="72" height="72" rx="10"/><rect x="144" y="144" width="72" height="72" rx="10"/></svg>';
@@ -4918,14 +4933,14 @@ function recordSheet(tb,rid){D=fold();const t=TB(tb),ri=t?t.r.findIndex(r=>r.id=
 async function saveField(tb,rid,fid,ty,el){if(window.AT&&AT.blocked('cell=',{tb}))return AT.refuse();let v=ty==='checkbox'?el.checked:el.value;if(INPUTS[ty]==='number'&&v!=='')v=Number(v);await appendQ('cell=',{tb,rid,fid,v});D=fold();render();}
 /* ---- every control has a name, including the ones that are only a picture ---- */
 const ICON_NAMES=[['x','Close'],['plus','Add'],['trash','Delete'],['dots','More'],['arrow-left','Back'],['caret-down','Expand'],['paperclip','Attach'],['arrow-right','Send'],['magnifying-glass','Search'],['user','Your settings']];
-function nameControls(root){for(const e of root.querySelectorAll('button,a[href],.car,summary')){if(e.getAttribute('aria-label')||e.textContent.trim())continue;let n=e.title;if(!n){const h=e.innerHTML;const hit=ICON_NAMES.find(x=>IC[x[0]]&&h.includes(IC[x[0]].slice(-60)));n=hit?hit[1]:'Button';}e.setAttribute('aria-label',n);}
+function nameControls(root){for(const e of root.querySelectorAll('button,a[href],.car,summary')){if(e.getAttribute('aria-label')||e.textContent.trim())continue;let n=e.title;if(!n){const p=e.querySelector('svg path'),d=p&&p.getAttribute('d');const hit=d&&ICON_NAMES.find(x=>IC[x[0]]&&IC[x[0]].includes('d="'+d+'"'));n=hit?hit[1]:'Button';}e.setAttribute('aria-label',n);}
  for(const e of root.querySelectorAll('input:not([type=hidden]),textarea,select')){if(e.getAttribute('aria-label')||e.closest('label')||(e.id&&root.querySelector('label[for="'+e.id+'"]')))continue;e.setAttribute('aria-label',e.placeholder||e.title||(e.classList.contains('dtitle')?'Title':e.id==='setname'?'Name of this Foldbase':e.id==='myname'?'Your name':e.type==='color'?'Colour':'Value'));}}
 /* ---- the phone's back gesture closes a sheet before it leaves the app ---- */
 // an open note's history entry is also its sheet's entry: nothing is pushed above it
 function wireBack(){const m=document.getElementById('modal');let was=false;
  new MutationObserver(()=>{const on=m.classList.contains('on');if(on)nameControls(m);if(on===was)return;was=on;const at=history.state;
-  if(!phone()){if(!on&&at&&at.note)history.back();return;}   // a laptop keeps no entry for a sheet, but a closed note leaves its address too, or a reload reopens it
-  const mine=!!(at&&(at.sheet||at.note));if(on){if(!mine)history.pushState({sheet:1},'');}else if(mine)history.back();}).observe(m,{attributes:true,attributeFilter:['class'],subtree:false});
+  if(!phone()){if(!on&&at&&at.note)sheetBack();return;}   // a laptop keeps no entry for a sheet, but a closed note leaves its address too, or a reload reopens it
+  const mine=!!(at&&(at.sheet||at.note));if(on){if(!mine)history.pushState({sheet:1},'');}else if(mine)sheetBack();}).observe(m,{attributes:true,attributeFilter:['class'],subtree:false});
  new MutationObserver(()=>{if(m.classList.contains('on'))nameControls(m);}).observe(document.getElementById('sheet'),{childList:true});
  addEventListener('popstate',()=>{const h=new URLSearchParams(location.hash.slice(1));if((h.has('doc')||h.has('note'))&&!m.classList.contains('on'))laterOpenAddress();if(m.classList.contains('on'))closeM();else if(NAVOPEN){NAVOPEN=false;render();}});}
 /* ---- Audio: every recording and sound file, playable where it is listed ---- */
@@ -4947,7 +4962,7 @@ function openProfileEdit(){
  const p=ENGINE.profile();window.__pimg=p.photo||'';
  openSheet('<div class="fh u-mb10"><h2>Edit profile</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>'
   +'<div style="display:flex;gap:14px;align-items:flex-start">'
- +'<div style="width:96px"><img id="pimg" src="'+(p.photo?esc(p.photo):'')+'" style="width:80px;height:80px;border-radius:50%;object-fit:cover;border:1px solid var(--line)'+(p.photo?'':'display:none')+'"><input type="file" id="pfile" accept="image/*" onchange="pickedPhoto()" style="margin-top:8px;font-size:12px"></div>'
+ +'<div style="width:96px"><img id="pimg" src="'+(p.photo?esc(p.photo):'')+'" style="width:80px;height:80px;border-radius:50%;object-fit:cover;border:1px solid var(--line)'+(p.photo?'':';display:none')+'"><input type="file" id="pfile" accept="image/*" onchange="pickedPhoto()" style="width:96px;margin-top:8px;font-size:12px"></div>'
  +'<div class="u-minw0 u-grow"><label class="note">Username</label><input type="text" id="puser" value="'+esc(p.username)+'" placeholder="e.g. alice" class="u-mb10"><label class="note">Bio</label><textarea id="pbio" style="width:100%;min-height:72px" placeholder="A line about you">'+esc(p.bio)+'</textarea></div>'
  +'</div><div class="fh u-mt12"><button class="b p" onclick="saveProfile()">Save</button><button class="b" onclick="closeM()">Cancel</button></div>');
 }

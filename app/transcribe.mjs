@@ -12,7 +12,7 @@ async function checked(name) {
   const r = await fetch(LIB + name, { integrity: CODE[name], credentials: 'omit' }); if (!r.ok) throw new Error('the speech program could not be fetched');
   return URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: name.endsWith('.wasm') ? 'application/wasm' : 'text/javascript' }));
 }
-const phone = () => typeof matchMedia === 'function' && matchMedia('(max-width:800px)').matches;
+const phone = () => typeof matchMedia === 'function' && matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches;
 export const MODEL = () => (phone() ? 'Xenova/whisper-tiny.en' : 'Xenova/whisper-base.en');
 let ready = null; const listeners = new Set();
 export function load() {
