@@ -229,7 +229,7 @@ export async function take(options) {
   if (offer.size > S.most && !routes.some((r) => r.shared === false)) return { done: false, why: 'too-large' };
   const n = countOf(offer), pieces = placesOf(offer, 'to'), hashes = new Map(), lanes = routes.map((r) => newLane(r, offer, S, now)), answered = new Set();
   const before = await readJson(journal, 'taken'), lengthOf = (i) => (i < n - 1 ? offer.piece : offer.size - offer.piece * (n - 1));
-  const kept = async (i) => { const b = await journal.get(`piece-${i}`); if (!b) return null; const cut = new DataView(b.buffer, b.byteOffset, 2).getUint16(0); return openFrom(b.subarray(2 + cut), { me, them, name: td.decode(b.subarray(2, 2 + cut)), context: offer.id }); };
+  const kept = async (i) => { const b = await journal.get(`piece-${i}`); if (!b || b.length < 2) return null; const cut = new DataView(b.buffer, b.byteOffset, 2).getUint16(0); return openFrom(b.subarray(2 + cut), { me, them, name: td.decode(b.subarray(2, 2 + cut)), context: offer.id }); };
   if (before) before.hashes.forEach((h, i) => hashes.set(i, h));
   else for (let i = 0; i < n; i++) { const p = await kept(i); if (p && p.length === lengthOf(i)) hashes.set(i, sha(p)); }   // one half written, or spoiled, is asked for again
   let data = null, wrong = false, stopped = false, moved = now(), last = null, tell, wake = new Set();
@@ -269,8 +269,8 @@ export async function take(options) {
         await join();
       }
       if (wrong) return;
-      await lane.hands.del(name).catch(() => {});
       await say(lane, i, again); answered.add(name); news = true;   // for a piece held already too: the sender did not hear it
+      await lane.hands.del(name).catch(() => {});   // only once answered: a piece taken away with no answer would be sent, and paid for, again
     }));
     if (news) quick(lane, S, now()); else slower(lane, S, now());
   }

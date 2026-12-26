@@ -12,7 +12,7 @@ import { startRelay } from '../relay.mjs';
 import { serve as startMailbox } from '../mailbox/mailbox.mjs';
 import { DEFAULTS as PRICE } from '../relay-work.mjs';
 import { httpCarrier, mailboxCarrier } from '../net.mjs';
-import { claimFor, boxOf, passFor } from '../keys/def-ground/box.mjs';
+import { claimFor, boxOf, passFor, PASS_HEADER } from '../keys/def-ground/box.mjs';
 import { newBox } from '../keys/con-figure/pq-wrap.mjs';
 import { usePure, generateKey } from '../vendor/pharos/identity-pure.mjs';
 import * as P from '../hyphae/pass.mjs';
@@ -115,6 +115,18 @@ test('one acknowledgement that says the whole is held is enough: the receiver ma
   assert.equal((await get(offer, answering(() => false), { journal, set: { ...set, idle: 4000 } })).done, true);   // every piece kept, not one answer out
   const got = await get(offer, answering(() => !said++), { journal }); assert.ok(got.done); await got.finish();
   right([await sending, got], bytes);
+});
+
+test('a reply cut off half way is a broken line, never a refusal: nothing is asked again without the pass, and a put that was answered counts', async () => {
+  const asked = [], server = http.createServer((req, res) => { req.resume(); req.on('end', () => {
+    asked.push(req.headers[PASS_HEADER] ? 'pass' : 'bare'); if (!req.headers[PASS_HEADER]) { res.writeHead(401); return res.end('{}'); }
+    res.writeHead(req.method === 'PUT' ? 201 : 200, { 'content-length': 1000 }); res.write('x'.repeat(10)); setTimeout(() => res.destroy(), 30);
+  }); });
+  await new Promise((q) => server.listen(0, '127.0.0.1', q)); closers.push(() => { server.closeAllConnections(); server.close(); });
+  const c = httpCarrier(`http://127.0.0.1:${server.address().port}`, { spaceKey: key });
+  for (const ask of [() => c.get('a'), () => c.list()]) await assert.rejects(ask(), (e) => e.name === 'TypeError' && e.status === undefined);
+  await c.putNew('a', new Uint8Array(3));
+  assert.deepEqual(asked, ['pass', 'pass', 'pass']);
 });
 
 test('sender stopped and started again: what was confirmed is not sent twice', async () => {
