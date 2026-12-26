@@ -9,7 +9,7 @@ const app = process.env.APP_DIR || new URL('..', import.meta.url).pathname;
 const page = fs.readFileSync(app + '/index.html', 'utf8'), nearby = fs.readFileSync(app + '/nearby-ui.js', 'utf8');
 const between = (text, from, to) => { const a = text.indexOf(from), b = text.indexOf(to, a); assert.ok(a >= 0 && b > a, `${from} is no longer there`); return text.slice(a, b); };
 const baseCode = between(page, 'function onThisComputer(', "const NO_LINK='") + page.slice(page.indexOf("const NO_LINK='"), page.indexOf('\n', page.indexOf("const NO_LINK='")));
-const joinCode = between(nearby, 'function joinUrl(', '\n}\n') + '\n}';
+const joinCode = between(nearby, 'function joinUrl(', '\n}\n') + '\n}\n' + between(nearby, 'let nearbyAskWanted', '/** keep the card');   // a link for a phone may ask for Bluetooth
 const at = (url, routes, shell) => {
   const u = new URL(url), win = { EODB_ROUTES: routes, EODB_SHELL: shell };
   const cx = { location: { hostname: u.hostname, origin: u.origin, pathname: u.pathname }, window: win, URL, String };

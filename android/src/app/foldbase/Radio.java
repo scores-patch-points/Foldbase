@@ -94,8 +94,7 @@ final class Radio implements Bridge.Radio {
     @Override
     public void start() {
         main.post(() -> {
-            wanted = true;
-            if (!permitted() && !asked) request();
+            wanted = true;   // Android's question comes only from ask(), when the page has said why
             update();
         });
     }
@@ -192,7 +191,7 @@ final class Radio implements Bridge.Radio {
     private String problem() {
         BluetoothAdapter adapter = adapter();
         if (adapter == null || !activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) return "unsupported";
-        if (!permitted()) return "denied";
+        if (!permitted()) return asked ? "denied" : "unasked";
         if (!adapter.isEnabled()) return "off";
         if (Build.VERSION.SDK_INT < 31 && !activity.getSystemService(LocationManager.class).isLocationEnabled()) return "location";
         return null;
