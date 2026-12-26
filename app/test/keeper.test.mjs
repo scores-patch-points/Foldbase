@@ -121,3 +121,10 @@ test('left alone, it locks; and a second keeper is refused while one is there', 
   await k.listen({ idleMs: 40, onIdle: () => { locked = true; } }); const k2 = await makeKeeper(s); await assert.rejects(k2.listen(), /already unlocked/);
   await new Promise((r) => setTimeout(r, 250)); assert.ok(locked); k.close(); await assert.rejects(askKeeper(doorOf(d), { op: 'ask' }), /locked/); await s.close();
 });
+test('a row\'s id and a field\'s type are words somebody wrote: neither leaves as it is', async () => {
+  const at = path.join(tmp, 'ids'), one = new Session({ dir: at, words: WORDS, write: true, syncMs: 3_600_000 }), space = await one.create({ name: 'Quillon ids' }); createTable(space, { name: 'Patients', fields: [{ name: 'Age', type: 'number' }] }); await addRows(space, { table: 'Patients', rows: [{ Age: 41 }] });
+  const mine = await makeKeeper(one, {}); closing.push(() => one.close(), () => mine.close()); const l = (await mine.lease({ agent: 'x', expires: Date.now() + 1e6 })).lease, tb = space.view().find((e) => e.op === 'tb+').body.id;
+  space.append('row+', { tb, id: 'Ada.Quillon', v: {} }); space.append('fld+', { tb, id: 'f-odd', n: 'Odd', t: 'Vantreight' }); await space.settle();
+  const go = (tool, args) => mine.ask(l, tool, args, 'test'), o = await go('space_overview', {}), table = o.databases[0].tables[0].name;
+  clean(o); const r = await go('query', { table }); clean(r); assert.equal(r.rows.length, 2); assert.notEqual(r.rows[0][0], r.rows[1][0]); assert.deepEqual((await go('query', { table })).rows.map((x) => x[0]), r.rows.map((x) => x[0]), 'the same row, the same handle');
+});
