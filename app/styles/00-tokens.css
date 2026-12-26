@@ -44,6 +44,7 @@
   --tint: hsl(var(--th) 68% 52%);
   --canvas: var(--bg);
   --topH: 0px;
+  --podH: 0px;
 }
 
 :root[data-theme="light"] {
