@@ -207,3 +207,11 @@ test('a tab opened from another says so, so the two can share: a link, a duplica
   b = C.reduce(b, { t: 'update', id, patch: { signin: { site: 'a.test', state: 'using' }, jar: 'j1' } }); b = C.reduce(b, { t: 'close', id }); b = C.reduce(b, { t: 'reopen' });
   const back = b.tabs.find((t) => t.from === id && t.using); assert.ok(back && back.signin === null && back.jar === null, 'what the host said of the old one is not carried over as if it were so');
 });
+
+test('a close the page holds back (a file being edited) asks Leave or Stay, and Leave lets it close; the updater\'s own restart is not asked about', () => {
+  const main = read('desktop/main.cjs'), at = main.indexOf("wc.on('will-prevent-unload'");
+  assert.ok(at > main.indexOf('function makeWindow()') && at < main.indexOf("win.loadURL(`${origin}/index.html`)"), 'Electron neither asks nor closes without this handler');
+  const h = main.slice(at, main.indexOf('\n', at));
+  assert.ok(h.includes('dialog.showMessageBoxSync(win,') && h.includes("buttons: ['Leave', 'Stay']") && h.includes('=== 0) e.preventDefault()') && h.includes('cancelId: 1'), h);
+  assert.ok(h.includes('if (restarting) return;') && main.includes('restarting = true; app.quit();'), 'the updater waits for later instead');
+});

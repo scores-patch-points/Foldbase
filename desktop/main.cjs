@@ -147,6 +147,8 @@ function makeWindow() {
   wc.setWindowOpenHandler(({ url }) => { if (isWebUrl(url)) shell.openExternal(url); return { action: 'deny' }; });   // a link meant for another window goes to the person's own browser
   wc.on('will-navigate', (e, url) => { if (new URL(url).origin !== origin) { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); } });   // Foldbase's window shows Foldbase and nothing else
   win.on('closed', () => { win = null; });
+  // the page holds a close back (beforeunload: a file being edited, a copy under way); Electron then neither asks nor closes, so ask here. Not while the updater restarts: it waits for later.
+  wc.on('will-prevent-unload', (e) => { if (restarting) return; const { dialog } = require('electron'); if (dialog.showMessageBoxSync(win, { type: 'question', message: 'Leave Foldbase?', detail: 'What is not saved or not finished will be lost.', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1 }) === 0) e.preventDefault(); });
   if (old) wc.on('did-finish-load', () => wc.executeJavaScript(`typeof offerDownload==='function'&&offerDownload('This Mac app is old. Get a new one.',${JSON.stringify(DOWNLOAD)})`).catch(() => {}));
   win.loadURL(`${origin}/index.html`);
 }
@@ -161,7 +163,7 @@ async function checkNow(quiet, given) {
   if (out.restart && answer.response === 0) { app.relaunch(); app.exit(0); }
 }
 /** always on the newest copy, with no button to press (updates.cjs `keep`): never under the person's hands, and never while something typed in Foldbase or in a tab would be lost */
-let keeping = null;
+let keeping = null, restarting = false;
 const DOWNLOAD = 'https://github.com/scores-patch-points/Foldbase/releases/latest';
 const old = oldShell(process.versions.electron, (require('./package.json').devDependencies || {}).electron);
 function keepCurrent() {
@@ -180,7 +182,7 @@ function keepCurrent() {
     return true;
   };
   keeping = updates.keep({ away, safe, restart: () => {   // a page may refuse to be closed: then nothing starts again, and it is asked again later
-    const again = () => app.relaunch(); app.once('will-quit', again); app.quit(); setTimeout(() => { app.removeListener('will-quit', again); keeping.again(); }, 15000);
+    const again = () => app.relaunch(); app.once('will-quit', again); restarting = true; app.quit(); setTimeout(() => { restarting = false; app.removeListener('will-quit', again); keeping.again(); }, 15000);
   } });
   app.on('browser-window-blur', () => { left = Date.now(); keeping.left(); });
   app.on('browser-window-focus', () => { left = 0; keeping.back(); });
