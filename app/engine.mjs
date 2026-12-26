@@ -3169,6 +3169,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const all = (await savedBoxes()).filter((k) => (google ? !k.google : place ? k.place !== place : k.google || k.place || k.lock !== lock));
       await store.putSecret('kept-accounts', te.encode(JSON.stringify([...all, { seed, lock, label, role, ...(google ? { google } : place ? { place } : { looked: Date.now() }), ...(old ? { old } : {}), ...(due ? { due } : {}) }])));
     },
+    /** words typed and not yet saved (typed.js typedScratch): one sealed slot on this device, overwritten at each key, emptied after the save. Never the log */
+    async typingKeep(v) { await store.putSecret('typing', te.encode(v == null ? '' : JSON.stringify(v))); },
+    async typingLeft() { try { const v = await store.getSecret('typing'); return v && v.length ? JSON.parse(td.decode(v)) : null; } catch (e) { return null; } },
     /** the way in this device saved with Google: { google: its name, lock, label }, or null */
     async keptGoogle() { return (await savedBoxes()).find((k) => k.google) || null; },
     async keptRefreshed(left = []) {   // `left`: the ones that could not be written, which stay due by themselves

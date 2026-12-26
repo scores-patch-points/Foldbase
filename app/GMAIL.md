@@ -66,6 +66,16 @@ Read 2026-12-14:
 - The [OAuth policy](https://developers.google.com/identity/protocols/oauth2/policies) says: "A developer must not direct a Google OAuth 2.0 authorization request to an embedded user-agent under the developer's control." So the Allow step happens in your own browser.
 - No API creates the consent screen or a general OAuth client (the IAP one was [shut down](https://docs.cloud.google.com/iap/docs/programmatic-oauth-clients) on 2026-03-19). Google's own `gcloud` in Cloud Shell can create the project and turn on APIs, which is why that step is one command.
 
+## How soon typed words are kept (measured 25 Dec 2026)
+
+Headless Chrome at phone size, a stand-in IMAP server on this computer (`e2e/typing-kept.mjs`), 5 pauses, one run:
+
+- each key, to this device's sealed slot: median 18 ms (8 to 80). A crash before the pause loses nothing; the words come back as a new version, with Undo.
+- key, to the log (after the 600 ms pause): median 637 ms.
+- key, to the Gmail folder (an IMAP APPEND): median 1.7 s (1.67 to 3.1 s; the first was slowest). One push per pause, so no new timer.
+
+Not measured: a real Google account, the pipe and in-page TLS, a phone, the Android app's window.
+
 ## Not covered
 
 - The Android app: Google refuses sign-in in its window, so the button is not shown there.

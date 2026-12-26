@@ -73,3 +73,17 @@ function typedWatch({ doc, win, typed, save, ms = TYPED_MS, later = setTimeout, 
 }
 /** a field whose words are not yet written: the value it had when last written (or drawn) differs */
 const typedUnkept = (x) => !!x && (x.__kept === undefined ? x.defaultValue : x.__kept) !== x.value;
+
+/** "instantly": every key also overwrites one sealed slot on this device (not the log), so words typed just before a crash are not lost. A slot write waits for
+ *  the one before it and only the newest is written, so fast typing is never a queue. `saved(gen)` empties it after a pause's save, unless more was typed since.
+ *  put(v): writes v, or empties the slot for null. describe(el): what to keep for the field, or null. */
+function typedScratch({ put, describe }) {
+  let gen = 0, next, busy = null;
+  const pump = async () => { while (next !== undefined) { const v = next; next = undefined; try { await put(v); } catch (e) { /* the save at the pause still keeps it */ } } busy = null; };
+  const want = (v) => { next = v; if (!busy) busy = pump(); return busy; };
+  return {
+    get gen() { return gen; },
+    key(el) { gen++; const v = describe(el); return v ? want(v) : busy || Promise.resolve(); },
+    saved(g) { return g === gen ? want(null) : busy || Promise.resolve(); },
+  };
+}
