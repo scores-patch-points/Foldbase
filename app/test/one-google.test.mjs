@@ -167,3 +167,12 @@ test('page: Settings names the Gmail label the data is under', async () => {
   const p = page({ ENGINE: { google: () => ({ id: 'x', address: ME.address }), routeList: () => [], role: 'founder' } }); p.ctx.window.EODB_PIPE_WIDE = true;
   assert.match(vm.runInContext('vGoogle()', p.ctx), /In Gmail: the label \u2018Foldbase \(locked\)\u2019/);   // regex-ok: our own words
 });
+
+test('page: connecting Gmail in Mail is the same sign-in: a device with its own Foldbase opens the account\'s and brings its own in', async () => {
+  const m = await mailbox(), F = await device(m).open(); F.append('ws+', { id: 'w1', name: 'My database' }); await F.settle(); await signIn(m, F);
+  const mine = await device(m).open(), ways = await m.ways(), p = page({ ENGINE: mine });
+  p.ctx.keepNow = async () => true; p.store.set('eodb-spaces', JSON.stringify(['Work', 'Notes']));
+  await vm.runInContext('googleSignedIn', p.ctx)(signedIn(ways.open));
+  assert.equal(p.opened.length, 1, 'the account\'s opens'); assert.deepEqual(JSON.parse(p.store.get('eodb-bring')).from, ['Work', 'Notes']);
+  assert.match(fs.readFileSync(new URL('../gmail-ui.js', import.meta.url), 'utf8'), /async function gmailAppConnect[\s\S]*?googleSignedIn\(/, 'Mail\'s connect goes through it');   // regex-ok: our own source
+});

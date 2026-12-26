@@ -93,15 +93,17 @@ function vGoogle() {
 }
 async function googleSet() {
   const s = await googleAsk(); if (!s) return;
-  try {
-    if (ENGINE.role === 'guest') {   // this device did not make it: the maker's way in says which folder is this Foldbase's
-      let e = s.ways.open.find((x) => googleRoot(x.link) === ENGINE.rootPub);
-      if (!e && s.ways.locked.length) { const pw = await askSecret('Its extra password. It is checked on this device.', false); if (!pw) return; e = (await window.EODB_GOOGLE.unlockWays(s.ways.locked, pw, { sameAs: googleRoot })).find((x) => googleRoot(x.link) === ENGINE.rootPub); }
-      if (!e && s.ways.open.length) { await googleOne(s); return; }   // the account has its own: that one opens, and this device's own are brought in
-      if (!e) return alert('This Foldbase is not kept in that account. Set up Google on the device that made it.');
-      await ENGINE.setGoogle({ id: e.place, address: s.address, pass: s.pass }, DEFAULT_ROUTES); localStorage.setItem('eodb-gmail-app', JSON.stringify({ address: s.address, pass: s.pass }));
-    } else { if (UNSAVED && !await keepNow()) return; await googleOne(s); }
-  } catch (e) { alert('Not kept in Google: ' + ((e && e.message) || e)); } finally { s.car.close(); refreshLog(); D = fold(); render(); }
+  try { await googleSignedIn(s); } catch (e) { alert('Not kept in Google: ' + ((e && e.message) || e)); } finally { s.car.close(); refreshLog(); D = fold(); render(); }
+}
+/** what a sign-in does, from Settings or from Mail: this Foldbase is the account's, or the account's opens, or (with none) this one is kept there */
+async function googleSignedIn(s) {
+  if (ENGINE.role === 'guest') {   // this device did not make it: the maker's way in says which folder is this Foldbase's
+    let e = s.ways.open.find((x) => googleRoot(x.link) === ENGINE.rootPub);
+    if (!e && s.ways.locked.length) { const pw = await askSecret('Its extra password. It is checked on this device.', false); if (!pw) return; e = (await window.EODB_GOOGLE.unlockWays(s.ways.locked, pw, { sameAs: googleRoot })).find((x) => googleRoot(x.link) === ENGINE.rootPub); }
+    if (!e && s.ways.open.length) { await googleOne(s); return; }   // the account has its own: that one opens, and this device's own are brought in
+    if (!e) return alert('This Foldbase is not kept in that account. Set up Google on the device that made it.');
+    await ENGINE.setGoogle({ id: e.place, address: s.address, pass: s.pass }, DEFAULT_ROUTES); localStorage.setItem('eodb-gmail-app', JSON.stringify({ address: s.address, pass: s.pass }));
+  } else { if (UNSAVED && !await keepNow()) return; await googleOne(s); }
 }
 /** one Foldbase per account: open the one the mailbox holds, bringing this device's in, or keep this one there if it holds none */
 async function googleOne(s) {
