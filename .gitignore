@@ -49,3 +49,5 @@ android/debug.keystore
 
 # written by desktop/sync-status.cjs when the app runs from this folder: facts about sync, never to be committed
 sync-status.json
+# Reticulum fetched by --radio (app/reticulum/radio.mjs): fetched on a yes, never shipped or committed
+.foldbase-rns/

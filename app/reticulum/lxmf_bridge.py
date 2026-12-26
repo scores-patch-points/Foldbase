@@ -102,7 +102,7 @@ class Daemon:
                                      propagation_limit=args.propagation_limit, delivery_limit=args.delivery_limit)
         if args.propagation_node_enable:
             self.router.enable_propagation()
-        self.dest = self.router.register_delivery_identity(identity, display_name=args.display_name)
+        self.dest = self.router.register_delivery_identity(identity, display_name=args.display_name or None)   # "" sends no name
         self.router.register_delivery_callback(self.on_message)
         if args.propagation_node:
             self.router.set_outbound_propagation_node(bytes.fromhex(args.propagation_node))
@@ -215,6 +215,7 @@ class Daemon:
                 return
             log("dropped: message with an invalid signature from", RNS.prettyhexrep(m.source_hash)); return
         src = m.source_hash.hex()
+        self.last_heard = time.time()
         fields = m.fields or {}
         if self.args.verbose: log("received", fields.get(LXMF.FIELD_CUSTOM_TYPE, "text"), "from", src)
         kind = fields.get(LXMF.FIELD_CUSTOM_TYPE)
@@ -245,10 +246,24 @@ class Daemon:
             except OSError:
                 self.bots.discard(s)
 
+    def status(self):
+        """which interfaces, bytes each way, airtime and channel load where an RNode reports them, and when a message was last heard"""
+        out = []
+        for i in list(RNS.Transport.interfaces):
+            d = {"name": str(i), "online": bool(getattr(i, "online", False)), "bitrate": getattr(i, "bitrate", None), "rx": getattr(i, "rxb", 0), "tx": getattr(i, "txb", 0)}
+            for k in ("r_airtime_short", "r_airtime_long", "r_channel_load_short", "r_channel_load_long"):
+                v = getattr(i, k, None)
+                if isinstance(v, (int, float)):
+                    d[k[2:]] = v
+            out.append(d)
+        return {"t": "status", "address": self.address, "interfaces": out, "heard": getattr(self, "last_heard", None)}
+
     # ---- loopback clients ----
     def serve_client(self, sock):
         try:
             first = json.loads(read_frame(sock) or b"{}")
+            if first.get("t") == "status":
+                write_frame(sock, json.dumps(self.status()).encode()); return
             if first.get("t") == "bot":
                 self.bots.add(sock)
                 write_frame(sock, json.dumps({"t": "up", "address": self.address}).encode())
@@ -339,7 +354,7 @@ def main():
     p.add_argument("--require-shared", action="store_true", help="attach to a running rnsd/Sideband/MeshChat instance, or refuse")
     p.add_argument("--storage", required=True, help="directory for objects, known spaces and LXMF state")
     p.add_argument("--listen", default="127.0.0.1:7772")
-    p.add_argument("--display-name", default="eodb")
+    p.add_argument("--display-name", default="eodb", help="name in announces; \"\" for none (radio.mjs gives none)")
     p.add_argument("--method", choices=["direct", "propagated"], default="direct", help="direct (falls back to the propagation node if set) or always propagated")
     p.add_argument("--propagation-node", help="hex address of an LXMF propagation node to send through and collect from")
     p.add_argument("--propagation-node-enable", action="store_true", help="also act as a propagation node (needs enable_transport in the Reticulum config)")
