@@ -61,6 +61,7 @@ import * as Br from './branches.mjs';
 import { keptList } from './viewkept.mjs';
 import { syncMap, deviceOf as syncDeviceOf } from './syncmap.mjs';
 import { openWitness } from './witness.mjs';
+import { makeReadings } from './readings.mjs';
 import * as E from './keys/ins-figure/envelope.mjs';
 import * as PQ from './keys/con-figure/pq-wrap.mjs';
 import { pinStatus } from './keys/eva-pattern/pin-head.mjs';
@@ -4063,6 +4064,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   /** hear what the round trip found at a place the person just added or signed in to: f({ uri, name, class, why, words }), `words` empty when it is fine */
   space.onPlaceChecked = (f) => (care ? care.onChecked(f) : () => {});
   space.placeCare = care;
+  /** what Elinor read on this device, sealed in its own store (readings.mjs) */
+  space.readings = makeReadings({ get: (n) => store.getSecret(n), put: async (n, b) => { if (dead || shut) return; await store.putSecret(n, b); } });
   iceSet = () => space.iceServers();
   for (const add of extend) add(space);   // what the app adds to a finished space: Foldbase's tables and automations (space-app.mjs) unless the caller gives its own
   if (file) { try { await space.importFile(file); } catch (e) { space.close(); throw e; } }   // the files in it, now that there is somewhere to keep them

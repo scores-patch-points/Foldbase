@@ -1,5 +1,5 @@
 // elinor-bridge.mjs and elinor-worker.mjs: Foldbase asks the Elinor on this computer to read a page. What is held here is what must be true whichever Elinor it is: it is found only where it says it is running, a dictionary that
-// is silent, elsewhere or another edition stops the read, one page is read at a time and leaving ends it, a page that is not to be remembered leaves nothing, the worker is given none of this app's own settings and
+// is silent, elsewhere or another edition stops the read, one page is read at a time and leaving ends it, what it is given to read is never on the disk in plain, the worker is given none of this app's own settings and
 // can reach nothing but this computer. The reader is stood in for by a small made-up one; nothing here is Elinor's.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { findInstance, homesOf, dictionaryGap, makeElinor, slimRead, isHere, elinorRoute, KEEP_PAGES } from '../elinor-bridge.mjs';
+import { findInstance, homesOf, dictionaryGap, makeElinor, slimRead, isHere, elinorRoute } from '../elinor-bridge.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'elinor-'));
 const ENV = { PHAROS_HOME: '/x/pharos', PANINI_HOME: '/x/Panini', KHORA_PRIORS_DIR: '/x/priors', HL_DOOR: 'http://127.0.0.1:1' };
@@ -49,18 +49,19 @@ test('a read that left a capacity out is not passed on; a refusal is the reader\
   assert.deepEqual(fs.existsSync(path.join(t.dir, 'pages')) ? fs.readdirSync(path.join(t.dir, 'pages')) : [], [], 'a read that failed is not kept'); t.e.close();
 });
 
-test('a page that may be remembered is read once and kept in Foldbase\'s own folder; one that may not has a process and a log of its own, both gone when the read ends, and leaves nothing', async () => {
+test('nothing that was read is kept here: the reader\'s process stays for the next page only where it may, each log is in a passing folder with a key of its own that is only in memory, and is deleted with its process; forgetting ends both', async () => {
   // the reader keeps hold of the log it opened first: whatever it is told later, it writes there (found 2026-12-23 with the real one)
-  const t = make((m, c) => { c.log ||= c.env.PHAROS; fs.appendFileSync(path.join(c.log, 'entry'), m.text); return { ok: true, read: PAGE }; });
-  assert.equal((await t.e.read('Public.', { remember: true })).from, 'reader'); assert.equal((await t.e.read('Public.', { remember: true })).from, 'kept'); assert.equal(t.made[0].sent.length, 1);
+  const t = make((m, c) => { c.log ||= c.env.PHAROS; fs.appendFileSync(path.join(c.log, 'entry'), 'sealed'); return { ok: true, read: PAGE }; });
+  assert.equal((await t.e.read('Public.', { remember: true })).from, 'reader'); await t.e.read('Public.', { remember: true }); assert.equal(t.made.length, 1, 'the same process'); assert.equal(t.made[0].sent.length, 2, 'the page keeps readings (readings.mjs), not this');
   await t.e.read('My bank.'); await t.e.read('My mail.'); await t.e.read('Public too.', { remember: true }); assert.equal(t.made.length, 4, 'a process for each page not to be kept, and none of them read anything else');
-  for (const c of t.made.slice(1, 3)) { assert.equal(c.killed, true); assert.equal(c.sent.length, 1); assert.ok(c.log.startsWith(path.join(t.dir, 'passing'))); assert.equal(fs.existsSync(c.log), false); }
-  const all = () => fs.readdirSync(t.dir, { recursive: true }).map((f) => path.join(t.dir, f)).filter((f) => fs.statSync(f).isFile()).map((f) => fs.readFileSync(f, 'utf8')).join('\n'); assert.ok(all().includes('Public.') && !all().includes('My '));
-  await t.e.forget(); assert.equal(all(), '', 'forget takes the readings and the log'); assert.equal(t.made[3].killed, true, 'and the process that held them'); assert.ok(KEEP_PAGES > 0);
+  for (const c of t.made.slice(0, 3)) { assert.equal(c.killed, true); assert.ok(c.log.startsWith(path.join(t.dir, 'passing'))); assert.equal(fs.existsSync(c.log), false); }
+  const keys = t.made.map((c) => c.env.FOLDBASE_LOG_KEY); assert.equal(new Set(keys).size, 4, 'a key each'); for (const [i, c] of t.made.entries()) { assert.equal(c.env.PHAROS_SEAL, '1'); assert.ok(!JSON.stringify(c.args).includes(keys[i]) && !c.env.PHAROS_KEY_CMD.includes(keys[i]), 'and never in a command that others can list'); }
+  const all = () => fs.readdirSync(t.dir, { recursive: true }).map((f) => path.join(t.dir, f)).filter((f) => fs.statSync(f).isFile()).map((f) => fs.readFileSync(f, 'utf8')).join('\n'); assert.equal(all(), 'sealed', 'only the log of the process that is still there');
+  await t.e.forget(); assert.equal(all(), ''); assert.equal(t.made[3].killed, true, 'and the process that held them');
 });
 
-test('what a stopped app left of a page that was not to be kept is removed at the next start', () => {
-  const dir = tmp(); fs.mkdirSync(path.join(dir, 'passing', 'x'), { recursive: true }); makeElinor({ dir, find: () => INST }); assert.equal(fs.existsSync(path.join(dir, 'passing')), false);
+test('what a stopped app left, and the plain files older versions kept, are removed at the next start', () => {
+  const dir = tmp(); for (const d of ['passing', 'pages', 'log']) fs.mkdirSync(path.join(dir, d, 'x'), { recursive: true }); makeElinor({ dir, find: () => INST }); assert.deepEqual(fs.readdirSync(dir), []);
 });
 
 test('one page at a time in one process; leaving ends the read and the process, a page waiting its turn never starts, and the next read begins afresh', async () => {
@@ -79,12 +80,12 @@ test('a read that takes too long is stopped, a process that dies is said, and on
 
 test('the reader\'s process is given the install\'s settings and none of this app\'s: no key, no token', async () => {
   process.env.EODB_BRIDGE_TOKEN_TEST = 'secret'; const t = make(() => ({ ok: true, read: PAGE })); await t.e.read('a', { remember: true }); delete process.env.EODB_BRIDGE_TOKEN_TEST; const env = t.made[0].env;
-  assert.equal(JSON.stringify(env).includes('secret'), false); assert.deepEqual(Object.keys(env).filter((k) => !['PATH', 'HOME', 'TMPDIR', 'LANG', 'USER', ...Object.keys(ENV), 'PHAROS', 'PHAROS_CHATTER', 'WIKTIONARY_NO_FETCH', 'ELECTRON_RUN_AS_NODE'].includes(k)), []);
+  assert.equal(JSON.stringify(env).includes('secret'), false); assert.deepEqual(Object.keys(env).filter((k) => !['PATH', 'HOME', 'TMPDIR', 'LANG', 'USER', ...Object.keys(ENV), 'PHAROS', 'PHAROS_CHATTER', 'WIKTIONARY_NO_FETCH', 'PHAROS_SEAL', 'PHAROS_KEY_CMD', 'FOLDBASE_LOG_KEY', 'ELECTRON_RUN_AS_NODE'].includes(k)), []);
   assert.ok(env.PHAROS.startsWith(t.dir), 'its log is Foldbase\'s folder, not the install\'s'); t.e.close();
 });
 
 test('the worker itself, run for real over a made-up reader: it reads through readDocument, writes to the log it is given, and can reach nothing but this computer', async () => {
-  const home = tmp(), r = path.join(home, 'reader'); fs.mkdirSync(path.join(r, 'the-fold'), { recursive: true }); fs.mkdirSync(path.join(r, 'adapters', 'text'), { recursive: true }); fs.writeFileSync(path.join(home, 'package.json'), '{"type":"module"}');
+  const home = tmp(), pharos = tmp(), r = path.join(home, 'reader'); fs.mkdirSync(path.join(pharos, 'lib')); fs.writeFileSync(path.join(pharos, 'package.json'), '{"type":"module"}'); fs.writeFileSync(path.join(pharos, 'lib', 'disk.mjs'), 'export const sealDir = (d) => { globalThis.SEALED = d; return true; };'); fs.mkdirSync(path.join(r, 'the-fold'), { recursive: true }); fs.mkdirSync(path.join(r, 'adapters', 'text'), { recursive: true }); fs.writeFileSync(path.join(home, 'package.json'), '{"type":"module"}');
   fs.writeFileSync(path.join(r, 'the-fold', 'pharos-gate.mjs'), 'export const capacitiesOf = () => ({ used: ["pos"], available: ["pos"] });');
   fs.writeFileSync(path.join(r, 'adapters', 'text', 'non-personal.js'), 'export const timeNamesOf = () => new Set(["june"]);');
   fs.writeFileSync(path.join(r, 'reading.js'), `import fs from 'node:fs'; import path from 'node:path'; import net from 'node:net';
@@ -95,13 +96,21 @@ test('the worker itself, run for real over a made-up reader: it reads through re
       try { await fetch('http://example.com/' + encodeURIComponent(text)); tried.push('fetch got out'); } catch (e) { tried.push(String(e.cause && e.cause.message || e.message)); }
       tried.push(await reach((done) => { const s = net.connect(80, '93.184.216.34'); s.on('connect', () => done('net got out')); s.on('error', (e) => done(e.message)); }));
       fs.mkdirSync(process.env.PHAROS, { recursive: true }); fs.writeFileSync(path.join(process.env.PHAROS, 'log'), text);
-      return { sentences: [{ text, offset: 0 }], cast: [], eot: [], clauses: [], pronounsPresence: [], gaps: [{ gap: 'tried', detail: tried.join(' | ') + ' ' + JSON.stringify(o) }] };
+      return { sentences: [{ text, offset: 0 }], cast: [], eot: [], clauses: [], pronounsPresence: [], gaps: [{ gap: 'tried', detail: tried.join(' | ') + (globalThis.SEALED === process.env.PHAROS ? ' sealed first ' : ' NOT SEALED ') + JSON.stringify(o) }] };
     }`);
-  const dir = tmp(), e = makeElinor({ dir, get: door(), find: () => ({ ...INST, env: { ...ENV, PANINI_HOME: home } }) });
+  const dir = tmp(), e = makeElinor({ dir, get: door(), find: () => ({ ...INST, env: { ...ENV, PANINI_HOME: home, PHAROS_HOME: pharos } }) });
   const { read } = await e.read('June was warm.', { remember: true }); assert.equal(read.sentences.length, 1); assert.match(read.gaps[0].detail, /refused: the reader may not (look up|reach) example\.com/); assert.match(read.gaps[0].detail, /refused: the reader may not reach 93\.184\.216\.34/); assert.ok(!/got out/.test(read.gaps[0].detail)); // regex-ok: reading our own test's note
   assert.match(read.gaps[0].detail, /\{\}$/, 'no option of the reader is set: nothing is turned down'); // regex-ok: the same
-  assert.ok(fs.readdirSync(path.join(dir, 'pages')).length === 1); await assert.rejects(e.read('???'), (x) => x.code === 'LANGUAGE'); e.close();
+  assert.match(read.gaps[0].detail, /sealed first/); await assert.rejects(e.read('???'), (x) => x.code === 'LANGUAGE'); e.close();
+  const old = makeElinor({ dir: tmp(), get: door(), find: () => ({ ...INST, env: { ...ENV, PANINI_HOME: home } }) }); await assert.rejects(old.read('June was warm.'), (x) => x.code === 'UNSEALED', 'an Elinor that cannot seal its log reads nothing'); old.close();
   for (const h of ['localhost', '127.0.0.1', '::1']) assert.equal(isHere(h), true); for (const h of ['127.0.0.1.example.com', 'example.com', '', '10.0.0.2']) assert.equal(isHere(h), false, h);
+});
+
+test('the dictionary on this computer: a word\'s senses with the giver and the date, asked of a process of its own while a read goes on; without one it is said', async () => {
+  const w = tmp(); fs.writeFileSync(path.join(w, 'r.mjs'), `export class Dictionary { constructor(o) { this.o = o; } resolve(x, o) { return o.learn === false && x === 'gato' ? { found: true, entries: [{ w: 'gato', n: 'Spanish', c: 'es', p: 'noun', s: [{ g: ['cat'] }, { g: [] }] }] } : { found: false }; } }`);
+  const inst = { ...INST, dated: '2026-01', env: { ...ENV, WIKTIONARY_PACK: w, WIKTIONARY_READER: path.join(w, 'r.mjs') } }, e = makeElinor({ dir: tmp(), get: door(), find: () => inst });
+  const got = await e.word(['gato', 'Gato', 'zz']); assert.deepEqual(got, { entries: [{ word: 'gato', language: 'Spanish', code: 'es', kind: 'noun', senses: [{ says: ['cat'], of: '', tags: [] }] }], giver: 'Wiktionary', dated: '2026-01' }); await assert.rejects(e.word([' ']), (x) => x.code === 'EMPTY'); e.close();
+  await assert.rejects(makeElinor({ dir: tmp(), find: () => INST }).word('a'), (x) => x.code === 'NOT_READY');
 });
 
 const line = (i, w, pos) => `${i}\t${w}\t${w}\t${pos}\t_\t_\t0\t_\t_\t_`;
@@ -114,7 +123,9 @@ test('what is passed on is the reader\'s own judgement, by place: names by its p
     clauses: [{ subject: { start: at('She')[0], end: at('She')[1] }, object: { start: at('Byron', 1)[0], end: at('Byron', 1)[1] }, own: { start: 32, end: 49 }, polarity: '+' }, { subject: { start: at('Byron')[0], end: at('friend')[1] }, own: { start: 0, end: 5 }, polarity: '+' }], gaps: ['one', { gap: 'two', detail: 'x' }] };
   const r = slimRead(w, { text, language: 'eng', used: ['pos'], available: ['pos', 'z'], times: new Set(['june']) });
   assert.deepEqual(r.names.map((n) => [n.ref, n.name, n.spans.length]), [['a', 'ada', 1], ['b', 'Byron', 2]]); assert.equal(text.slice(...r.names[1].spans[1]), 'Byron', 'without the full stop that ends the sentence');
-  assert.deepEqual(r.pronouns, [{ ref: 'a', at: at('She') }]); assert.deepEqual(r.does, [{ ref: 'a', to: 'b', at: [32, 49], not: false }], 'Byron\'s friend is not Byron'); assert.deepEqual(r.capacities.missing, ['z']); assert.deepEqual(r.gaps.map((g) => g.gap), ['one', 'two']);
+  assert.deepEqual(r.pronouns, [{ ref: 'a', at: at('She') }]); assert.deepEqual(r.does, [{ ref: 'a', to: 'b', at: [32, 49], not: false }], 'Byron\'s friend is not Byron'); assert.deepEqual(r.says[0], { at: [32, 49], of: at('She'), to: at('Byron', 1), not: false }); assert.deepEqual(r.words[0], [0, 3, 'PROPN', 'ada']);
+  const more = slimRead({ ...w, someones: [{ id: 3, word: 'friend', at: [at('friend')] }, { id: 4, word: 'ada', at: [at('ada')] }], wordLinks: [{ at: at('long'), nothing: .4, possible: [{ to: at('ada'), belief: .6 }] }, { at: at('She'), nothing: 0, possible: [] }] }, { text, language: 'eng' });
+  assert.deepEqual(more.things, [{ id: '3', word: 'friend', spans: [at('friend')] }], 'what has a name is in the names already'); assert.deepEqual(more.maybe, [{ at: at('long'), none: .4, could: [{ at: at('ada'), belief: .6 }] }], 'and a word that is settled is not left open'); assert.deepEqual(r.capacities.missing, ['z']); assert.deepEqual(r.gaps.map((g) => g.gap), ['one', 'two']);
 });
 
 test('the routes: state, read and forget, each only by its own method; what is missing keeps its name', async () => {

@@ -178,6 +178,8 @@ nav.tabs button { white-space: nowrap; }
   flex-direction: column;
 }
 #ex-panel[hidden] { display: none; }
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) { body.ex-open .modal:not(.ctx) { right: min(420px,100vw); } }
+#ex-panel.over { z-index: 110; }   /* above an open note, which it is about */
 #ex-panel .ex-head {
   display: flex;
   gap: 10px;
@@ -200,7 +202,6 @@ nav.tabs button { white-space: nowrap; }
   overflow: auto;
   padding: 16px;
 }
-#ex-panel .ex-foot { padding: 10px 14px; border-top: 1px solid var(--line); }
 @media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #ex-panel {
     top: auto;
@@ -348,6 +349,30 @@ body.ex-open #bz-layer { right: min(420px,100vw)!important; }
 .lp-text blockquote { padding-left: 14px; border-left: 3px solid var(--line); }
 .lp-text .lp-small { margin: 0 0 .3em; font-size: 14px; color: var(--ink2); }
 .lp-tie { margin: 0 0 6px; }
+
+/* ---- the card about a word (livepage.js, wordat.js) ---- */
+#pr-panel h3 { overflow-wrap: anywhere; }
+#pr-panel:focus { outline: none; }
+#ex-panel #pr-panel .b { padding: 4px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 13px; }
+.lp-said { background: var(--accbg); color: inherit; border-radius: 3px; }
+.lp-around { border-left: 3px solid var(--acc); padding-left: 10px; margin: 0 0 12px; overflow-wrap: anywhere; }
+.lp-foot { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line); }
+.lp-no { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.lp-no pre { white-space: pre-wrap; }
+.lp-spin { display: inline-block; width: 11px; height: 11px; margin-right: 8px; vertical-align: -1px; border: 2px solid var(--line); border-top-color: var(--acc); border-radius: 50%; animation: lpspin 1s linear infinite; }
+@keyframes lpspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .lp-spin { animation: none; } }
+.wa-rec { display: grid; grid-template-columns: minmax(70px, auto) minmax(0, 1fr); gap: 4px 12px; margin: 0 0 10px; }
+.wa-rec dt { color: var(--mut); }
+.wa-rec dd { margin: 0; overflow-wrap: anywhere; }
+.wa-t { margin: 0 0 8px; }
+.wa-d { margin: 0 0 8px; }
+.wa-d ol { margin: 2px 0 4px; padding-left: 22px; }
+#pr-panel summary { cursor: pointer; color: var(--acc); }
+::highlight(wa-on) { background-color: color-mix(in srgb, var(--acc) 35%, transparent); }
+.wa-on { outline: 2px solid var(--acc) !important; outline-offset: 2px; }
+#wa-about { position: fixed; z-index: 115; box-shadow: 0 4px 18px rgba(0,0,0,.25); }
+#wa-about[hidden] { display: none; }
 .pr-m:focus-visible { outline: 2px solid var(--acc); }
 @media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .bz-livebody .pr-body { grid-template-columns: 1fr; grid-template-rows: minmax(0,1fr) 40vh; }
