@@ -107,3 +107,47 @@ test('11. started through a SYMLINKED path the server still starts and answers (
     assert.ok(up, 'the server answered /health');
   } finally { child.kill(); }
 });
+
+test('12. a link opens its own space\'s room and nothing else: not the other spaces, and nothing is removed with it', async () => {
+  const m = await box(), a = await pair([m.route]), b = await pair([m.route]);
+  const route = parseJoin(a.link).routes[0]; assert.ok(!a.link.includes(TOKEN) && !JSON.stringify(parseJoin(a.link)).includes(TOKEN), 'the mailbox\'s own token is in no link');
+  assert.ok(!JSON.stringify(a.G.viewAll()).includes(TOKEN) && !JSON.stringify(a.G.routeList()).includes(TOKEN), 'nor in what a joining device learns');
+  const [ca, cb] = [a, b].map((x) => { const { base, token } = parseMailboxRoute(parseJoin(x.link).routes[0]); return mailboxCarrier(base, token); }), [na, nb] = [await ca.list(), await cb.list()];
+  assert.ok(na.length && nb.length && !na.some((n) => nb.includes(n)), 'each lists its own');
+  assert.equal(await ca.get(nb[0]), null); await assert.rejects(ca.del(na[0]), (e) => e.status === 403); await assert.rejects(ca.del(nb[0]), (e) => e.status === 403);
+  assert.equal(await ca.get(`../${nb[0]}`), null); assert.deepEqual(await cb.list(), nb);
+  const { base, token } = parseMailboxRoute(route);
+  for (const forged of [token.replace('-use-', '-keep-'), token.replace(/^s-./, (x) => `s-${x[2] === '0' ? '1' : '0'}`), token.slice(0, -1)]) await assert.rejects(mailboxCarrier(base, forged).list(), (e) => e.status === 401);   // regex-ok: a token's shape
+  for (const [p, method] of [['/v1/big/x', 'GET'], [`/v1/vouch/${'0'.repeat(64)}`, 'PUT']]) assert.equal((await fetch(base + p, { method, headers: { authorization: `Bearer ${token}` } })).status, 401);
+  // sharing again gives the same room, and does not add another way
+  const again = parseJoin(await a.A.share({ routes: [m.route] })).routes; assert.deepEqual(again, [route]); await a.A.forage({ routes: [m.route] }); assert.deepEqual(a.A.shareRoutes(), [route]);
+});
+
+test('13. the device that made the space can still remove from its room; a link that may only read cannot use up the last of the mailbox', async () => {
+  const { spaceToken } = await import('../keys/def-ground/box.mjs'), id = 'ab'.repeat(16), m = await box({ quota: 10_000 });
+  const use = mailboxCarrier(m.url, await spaceToken(TOKEN, id, 'use')), keep = mailboxCarrier(m.url, await spaceToken(TOKEN, id, 'keep'));
+  let n = 0; for (;; n++) { try { await use.putNew(`w/${n}`, new Uint8Array(400)); } catch (e) { assert.equal(e.status, 413); break; } }
+  await keep.putNew('w/mine', new Uint8Array(400)); assert.equal((await use.list()).length, n + 1);
+  await keep.del('w/0'); assert.equal(await use.get('w/0'), null);
+});
+
+test('14. a mailbox from before such tokens is used as it was given; one taken off stays off', async () => {
+  const m = await box(), http = await import('node:http');
+  const old = http.createServer(async (req, res) => { if (String(req.headers.authorization).startsWith('Bearer s-')) { req.resume(); res.writeHead(401); return res.end('{}'); } const chunks = []; for await (const c of req) chunks.push(c); const r = await fetch(m.url + req.url, { method: req.method, headers: { authorization: req.headers.authorization }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) }); res.writeHead(r.status); res.end(Buffer.from(await r.arrayBuffer())); });
+  await new Promise((r) => old.listen(0, '127.0.0.1', r)); servers.push({ close: () => new Promise((r) => { old.closeAllConnections(); old.close(r); }) });
+  const route = `mailbox:http://127.0.0.1:${old.address().port}#${TOKEN}`, { A, link, G } = await pair([route]); assert.deepEqual(parseJoin(link).routes, [route]); assert.equal(G.view().length, BASE.length);
+  await A.addRoute(m.route); const own = A.shareRoutes().find((r) => r !== route); await A.removeRoute(own); await A.forage({ routes: [m.route] }); assert.deepEqual(A.shareRoutes(), [route]);
+});
+
+test('15. a mailbox that will not answer from this network still gets no token of its own into the link; a copy of the space without its keeping token makes it again', async () => {
+  const m = await box(), http = await import('node:http'); let away = true;
+  const gate = http.createServer(async (req, res) => { if (away) { req.resume(); res.writeHead(403); return res.end('only on its own network'); } const chunks = []; for await (const c of req) chunks.push(c); const r = await fetch(m.url + req.url, { method: req.method, headers: { authorization: req.headers.authorization }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) }); res.writeHead(r.status); res.end(Buffer.from(await r.arrayBuffer())); });
+  await new Promise((r) => gate.listen(0, '127.0.0.1', r)); servers.push({ close: () => new Promise((r) => { gate.closeAllConnections(); gate.close(r); }) });
+  const route = `mailbox:http://127.0.0.1:${gate.address().port}#${TOKEN}`, backend = B.memoryBackend(), one = () => openSpace({ name: 'eodb', backend, blobBackend: B.memoryBackend(), cells, autosync: false });
+  const A = await one(); A.append('ws+', { id: 'w1', name: 'x' }); const link = await A.share({ routes: [route] });
+  assert.ok(!JSON.stringify(parseJoin(link)).includes(TOKEN) && !JSON.stringify(A.viewAll()).includes(TOKEN));
+  away = false; await A.settle(); await A.syncOnce(); const own = A.shareRoutes()[0], c = mailboxCarrier(m.url, parseMailboxRoute(own).token); assert.ok((await c.list()).length, 'it is used once it answers');
+  assert.deepEqual(A.shareRoutes(), [own]); await A.close();
+  assert.ok(await backend.getMeta('secret:mailbox-keys')); await backend.putMeta('secret:mailbox-keys', null);
+  const again = await one(); assert.deepEqual(parseJoin(await again.share({ routes: [route] })).routes, [own]); assert.ok(await backend.getMeta('secret:mailbox-keys'), 'it may remove again'); await again.close();
+});

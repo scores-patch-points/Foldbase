@@ -106,3 +106,16 @@ test('the background worker starts from the package alone and answers', { skip: 
     assert.ok(answer.entries > 0 && answer.device, 'a space was opened and named');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('started through a folder reached by a link, it still builds', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eodb-ext-link-')), link = path.join(tmp, 'A copy'), out = path.join(tmp, 'saf');
+  try {
+    fs.symlinkSync(here, link);
+    const r = spawnSync(process.execPath, [path.join(link, 'package.mjs'), '--safari', out], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr); assert.ok(fs.existsSync(path.join(out, 'manifest.json')), `wrote nothing: ${r.stdout}${r.stderr}`);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('the popup and the panel call themselves Foldbase, as the store entry does', () => {
+  for (const page of ['popup.html', 'sidepanel.html']) assert.ok(!/EODB/.test(fs.readFileSync(path.join(here, page), 'utf8')), page);
+});

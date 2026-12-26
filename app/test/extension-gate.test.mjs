@@ -23,6 +23,7 @@ test('only a browser tab that could take the extension and has not is asked to',
   assert.equal(g.needsExtension({ navigator: { userAgent: 'Mozilla/5.0 (Android 15; Mobile) Gecko/140 Firefox/140' } }), false, 'a phone');
   assert.equal(g.needsExtension({ navigator: { userAgent: 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/17.5 Safari/605.1.15' } }), false, 'Safari is not asked yet');
   assert.equal(load(true).needsExtension({ navigator: chrome }), false, 'installed');
+  assert.equal(g.needsExtension({ navigator: chrome, EODB_PIPE_WIDE: 'wss://pipe.example/' }), false, 'a copy with a sealed line shows sites without it');
 });
 
 test('the notice gives each browser its own download and its own steps', () => {

@@ -133,7 +133,7 @@
       const url = await made;
       if (!copied) try { await navigator.clipboard.writeText(url); copied = true; } catch { /* offered through the share sheet instead */ }
       render(); stamp(id);
-      if (copied) snack('Link copied', 'Turn off', () => docLinkOff(id));
+      if (copied) snack('Link copied. Anyone with it can read this.', 'Turn off', () => docLinkOff(id));
       else snack('Link ready', 'Share', () => sendShare((DOC(id) || {}).title || 'Document', url));
     } catch (e) { snack(e.message); }
     making.delete(id);
@@ -151,6 +151,17 @@
   // tinted while there is a link: a phone has no room for the words, and a person has to be able to see that a document is out
   window.docLinkButton = (d) => (d.kind === 'sheet' || ENGINE.mirror ? '' : '<button class="b g su-link' + (linked(d.id) ? ' su-shared' : '') + '" aria-pressed="' + linked(d.id) + '" title="Copy link" aria-label="Copy link" onclick="' + call('docLinkCopy', d.id) + '">' + ic('link') + '</button>');
   window.docLinkMenu = (d) => (L && !ENGINE.mirror && linked(d.id) ? '<button onclick="' + call('docLinkOff', d.id) + '">' + ic('link') + ' Turn off link</button>' : '');
+  /** the documents that have a link out, whoever made it: for Shared and Who can see what. null: not known yet */
+  window.docLinksOut = () => {
+    if (!LOG.some((e) => e.op === 'link=')) return [];
+    if (!L) { load(); return null; }
+    return [...linksNow().out.keys()].map((id) => ({ id, name: (DOC(id) || {}).title || 'Untitled' }));
+  };
+  window.sitePagesOut = () => {
+    if (!LOG.some((e) => e.op === 'site-page=')) return [];
+    if (!P) { load(); return null; }
+    return P.foldSite(LOG, ENGINE.owner()).pages.map((p) => ({ id: p.doc, name: (DOC(p.doc) || {}).title || p.title || 'Untitled' }));
+  };
   window.docLinkStat = (d) => {
     const f = linksNow(), on = f && (f.live.get(d.id) || f.out.get(d.id));
     return on ? ' \u00b7 ' + (P.changed(on.page, d) ? 'Link shows an older version' : 'Shared by link') : '';
@@ -168,10 +179,6 @@
         if (erased.has(m.reader) || (m.deleted && !main)) continue;   // a document deleted on a draft branch is still there on main
         const link = await keysFor(m); if (!link) continue;   // another device can take it down
         try { await L.turnOff(link, m.relay, { headers: await relayKey(m.relay) }); erased.add(m.reader); } catch { failed = Date.now(); seen = -1; }
-      }
-      for (const m of state.live.values()) if (erased.has(m.reader)) {   // a delete that was undone brings its link back
-        const link = await keysFor(m); if (!link) continue;
-        try { await L.publishLink(link, m.relay, m.page, { headers: await relayKey(m.relay) }); erased.delete(m.reader); } catch { failed = Date.now(); seen = -1; }
       }
     }).catch(() => {}).finally(() => { sweeping = false; });
   };

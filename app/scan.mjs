@@ -24,7 +24,8 @@ export function pickDecoder(g = globalThis) {
   }
   return null;
 }
-export const canScan = (g = globalThis) => !!(g.navigator && g.navigator.mediaDevices && g.navigator.mediaDevices.getUserMedia) && !!pickDecoder(g);
+// the Android app gets no camera yet (android/web/config.js says when it does)
+export const canScan = (g = globalThis) => !(g.EODB_SHELL && !g.EODB_SHELL.capture) && !!(g.navigator && g.navigator.mediaDevices && g.navigator.mediaDevices.getUserMedia) && !!pickDecoder(g);
 
 /**
  * Point the camera and read until a code is found. `onText(text)` is called with each different thing read (a code that is not one of ours may be read first, so the caller decides whether to go on:

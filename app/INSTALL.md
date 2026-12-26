@@ -23,6 +23,7 @@ Status: **tested** means a test in this repo exercises it; **kit** means written
 | [Reticulum bridge (mesh, radio)](#reticulum-bridge) | node+python | carrier | reticulum | reticulum | tested |
 | [Reticulum for the web app (a bridge on this computer)](#reticulum-mailbox-bridge) | node+python | carrier | reticulum | mailbox | tested |
 | [LXMF daemon (store-and-forward sync, phone remote control)](#lxmf-daemon) | node+python | carrier | lxmf | lxmf | tested |
+| [Radio (LoRa) through Reticulum, turned on by a person](#radio) | node+python | carrier | lxmf, reticulum | lxmf | tested |
 | [Coding agent (OpenCode) through the app](#coding-agent) | node | tool | - | - | tested |
 | [Coding agent in the page (no server)](#browser-agent) | browser | tool | - | - | tested |
 | [Grounded code provenance (UDHR reading capacity)](#udhr-provenance) | both | tool | - | - | tested |
@@ -82,7 +83,7 @@ Foldbase in a window of its own (desktop/ in this repository): its own server ru
 - **Needs:** Node.js 18 or later and npm; Electron, installed once into desktop/ (about 100 MB)
 - **Joins a shared space:** opens a share link (#join=...) as a guest, or a sealed file with its password; stored under the space name the link carries
 - **Writes:** every op in the contract below, from its screens
-- **Files:** `desktop/README.md`, `desktop/package.json`, `desktop/main.cjs`, `desktop/preload.cjs`, `desktop/browser-host.cjs`, `desktop/browser-rules.cjs`, `desktop/signins.cjs`, `desktop/page-watch.cjs`, `desktop/system-info.cjs`, `desktop/net-status.cjs`, `desktop/passwords.cjs`, `desktop/extensions.cjs`, `desktop/updates.cjs`, `app/index.html`, `app/browser-ui.mjs`, `app/browser-core.mjs`, `app/page-doing.mjs`; **tests:** `app/test/desktop-host.test.mjs`, `app/test/desktop-signins.test.mjs`, `app/test/page-doing.test.mjs`, `app/test/desktop-passwords.test.mjs`, `app/test/desktop-updates.test.mjs`, `app/test/net-status.test.mjs`, `app/test/browser-core.test.mjs`
+- **Files:** `desktop/README.md`, `desktop/package.json`, `desktop/main.cjs`, `desktop/preload.cjs`, `desktop/browser-host.cjs`, `desktop/browser-rules.cjs`, `desktop/signins.cjs`, `desktop/page-watch.cjs`, `desktop/system-info.cjs`, `desktop/net-status.cjs`, `desktop/passwords.cjs`, `desktop/extensions.cjs`, `desktop/updates.cjs`, `desktop/server-port.cjs`, `app/index.html`, `app/browser-ui.mjs`, `app/browser-core.mjs`, `app/page-doing.mjs`; **tests:** `app/test/desktop-host.test.mjs`, `app/test/desktop-signins.test.mjs`, `app/test/page-doing.test.mjs`, `app/test/desktop-passwords.test.mjs`, `app/test/desktop-updates.test.mjs`, `app/test/net-status.test.mjs`, `app/test/browser-core.test.mjs`, `app/test/desktop-port.test.mjs`, `app/test/desktop-argv.test.mjs`
 - **Limits:** written and run by hand (a window opened, a tab loaded a site, the bridges answered); the Electron parts cannot run in this repository's tests, which hold the rules, the host contract and the window's promises; no installer yet (electron-builder), and the Mac launcher does not choose it over a browser window; its data is its own, not the browser's: link the devices or move a space by file; third-party cookies are not blocked; saved logins are sealed with this computer's own key and filled only into their site; unpacked extensions only, a subset of the extension platform, and a restart applies a change
 
 Install:
@@ -103,7 +104,7 @@ The web app inside a native shell that adds a Bluetooth radio: two phones that h
 - **Joins a shared space:** opens a foldbase://link code from another phone's screen, or a pasted link
 - **Writes:** every op in the contract below, from its screens
 - **Files:** `android/README.md`, `android/build.sh`, `app/nearby.mjs`, `app/nearby-ui.js`; **tests:** `app/test/nearby.test.mjs`, `android/test/shell.test.mjs`
-- **Limits:** run on an emulator (Android 14), not yet on a phone; phone to phone not yet run; it does not update itself: download it again; syncs nearby only while the app is on screen; saving files out of the app, recording voice notes and one-file links do not work in it yet
+- **Limits:** run on an emulator (Android 14), not yet on a phone; phone to phone not yet run; it updates itself (Android asks the first time; on Android 10 and 11, every time); syncs nearby only while the app is on screen; saving files out of the app, recording voice notes and one-file links do not work in it yet
 
 Install:
 ```
@@ -145,8 +146,8 @@ A space on disk, sealed under a passphrase, syncing for as long as it runs. With
 - **Needs:** Node 18+; a directory and a passphrase
 - **Joins a shared space:** yes (--join)
 - **Writes:** automation runs, node results and landed rows (with --worker); --note writes one marker entry; notes from allow-listed LXMF senders (with --lxmf-bot); with --infer, what models it serves, its claim on a request and the answer; with --infer-proxy, what is asked of it, as requests
-- **Files:** `app/headless.mjs`, `app/fs-backend.mjs`, `app/peek.mjs`, `app/tor.mjs`, `app/infer.mjs`, `app/infer-seal.mjs`, `app/keys/con-figure/pq-wrap.mjs`, `app/keys/seg-figure/sealed.mjs`, `app/infer-proxy.mjs`, `app/agent-door.mjs`, `app/agent-fold.mjs`; **tests:** `app/test/headless.test.mjs`, `app/test/worker.test.mjs`, `app/test/tor.test.mjs`, `app/test/infer.test.mjs`, `app/test/infer-seal.test.mjs`, `app/test/infer-headless.test.mjs`, `app/test/infer-proxy.test.mjs`, `app/test/agent-door.test.mjs`, `app/test/agent-fold.test.mjs`
-- **Limits:** a space it founds is named "eodb" unless --name is given (a joined space takes the link's name); with --infer: a request and its answer are entries of the space, sealed so that only the asking device and the device running the model read them; members see which device asked which, the model, when and how long, and the log keeps the sealed copy (a withdrawal hides it, it does not erase); the answer arrives whole, not word by word, and takes as long as the sync routes do (seconds, not milliseconds); a device too old to seal is not asked, and a request it writes is refused; with --infer-proxy, everything the Ask chat is asked to word (the passages it is working with) goes to the device that runs the model, which the chat's own local-only reader otherwise never does; with --infer-agents: an agent's prompt is built from what has been established, not from its whole transcript (agent-fold.mjs), and what is sent is read by the device running the model and kept, sealed, in the space; tool calls are asked for as structured output; nothing streams; with the small local models tried (1.5B to 2B) reading a file worked and editing one often did not
+- **Files:** `app/headless.mjs`, `app/local/stay.mjs`, `app/fs-backend.mjs`, `app/peek.mjs`, `app/tor.mjs`, `app/infer.mjs`, `app/infer-seal.mjs`, `app/keys/con-figure/pq-wrap.mjs`, `app/keys/seg-figure/sealed.mjs`, `app/infer-proxy.mjs`, `app/agent-door.mjs`, `app/agent-fold.mjs`; **tests:** `app/test/headless.test.mjs`, `app/test/stay.test.mjs`, `app/test/worker.test.mjs`, `app/test/tor.test.mjs`, `app/test/infer.test.mjs`, `app/test/infer-seal.test.mjs`, `app/test/infer-headless.test.mjs`, `app/test/infer-proxy.test.mjs`, `app/test/agent-door.test.mjs`, `app/test/agent-fold.test.mjs`
+- **Limits:** started from a download or an unchanged main, it keeps itself at the newest version, in <dir>/.foldbase-code (local/stay.mjs); --no-update keeps this one; Tor only does not update itself; a space it founds is named "eodb" unless --name is given (a joined space takes the link's name); with --infer: a request and its answer are entries of the space, sealed so that only the asking device and the device running the model read them; members see which device asked which, the model, when and how long, and the log keeps the sealed copy (a withdrawal hides it, it does not erase); the answer arrives whole, not word by word, and takes as long as the sync routes do (seconds, not milliseconds); a device too old to seal is not asked, and a request it writes is refused; with --infer-proxy, everything the Ask chat is asked to word (the passages it is working with) goes to the device that runs the model, which the chat's own local-only reader otherwise never does; with --infer-agents: an agent's prompt is built from what has been established, not from its whole transcript (agent-fold.mjs), and what is sent is read by the device running the model and kept, sealed, in the space; tool calls are asked for as structured output; nothing streams; with the small local models tried (1.5B to 2B) reading a file worked and editing one often did not
 
 Install:
 ```
@@ -172,7 +173,7 @@ A peer that answers HTTP over the space, with a token: tables, SQL, search, note
 - **Joins a shared space:** yes (--join)
 - **Writes:** auto-event entries from webhooks, and the runs they trigger; with --write, what the assistant connection writes
 - **Files:** `app/server.mjs`, `app/connect/api.mjs`, `app/connect/cli.mjs`, `app/relational.mjs`, `app/worker.mjs`; **tests:** `app/test/server.test.mjs`, `app/test/api.test.mjs`, `app/test/relational.test.mjs`
-- **Limits:** no direct or reticulum routes (the headless node has them); one token with full access to what the server may do: no per-person tokens or scopes; answers only this computer unless started with --host; it is plain HTTP, so put TLS in front of it before it goes further; webhooks are not rate limited
+- **Limits:** keeps itself at the newest version as the headless node does; --no-update keeps this one; no direct or reticulum routes (the headless node has them); one token with full access to what the server may do: no per-person tokens or scopes; answers only this computer unless started with --host; it is plain HTTP, so put TLS in front of it before it goes further; webhooks are not rate limited
 
 Install:
 ```
@@ -194,7 +195,7 @@ A space for an AI assistant over the Model Context Protocol: databases, tables, 
 - **Joins a shared space:** yes (FOLDBASE_LINK, or the join_space tool)
 - **Writes:** with FOLDBASE_WRITE=1: tables, fields, rows, cell values, notes, files, forms and collected answers, share links
 - **Files:** `app/connect/mcp.mjs`, `app/connect/tools.mjs`, `app/connect/data.mjs`, `app/connect/session.mjs`; **tests:** `app/test/mcp.test.mjs`, `app/test/mcp-package.test.mjs`
-- **Limits:** reads no text out of PDF or Word files and calculates no formulas: the app in a browser does both; run against a local relay and inbox on one computer, never against a hosted relay; tried with a test client, not yet inside Claude Desktop or another assistant
+- **Limits:** npx fetches the newest version each time the assistant starts it; one left running stays as it is until then; reads no text out of PDF or Word files and calculates no formulas: the app in a browser does both; run against a local relay and inbox on one computer, never against a hosted relay; tried with a test client, not yet inside Claude Desktop or another assistant
 
 Install:
 ```
@@ -309,6 +310,27 @@ Run:
 python3 app/reticulum/lxmf_bridge.py --storage ~/.eodb/lxmf [--propagation-node <hash>]   # prints its LXMF address
 node app/headless.mjs ... --lxmf-bridge 127.0.0.1:7772 [--lxmf-bot --bot-allow <your LXMF address>]
 python3 app/reticulum/lxmf_send.py --identity ~/.eodb/me --to <node address> --text status   # or use Sideband
+```
+
+## Radio (LoRa) through Reticulum, turned on by a person
+<a id="radio"></a>
+
+Turns on Reticulum for a headless node (--radio), serve.mjs (--radio) or the desktop app (Settings > Radio). After a yes to its licence, the pinned rns and lxmf are fetched into a folder of its own, checked by sha256. A home node with --read-for reads web pages for the person's own devices and sends the words back in small pieces.
+
+- **Needs:** Python 3.11 or newer on the computer; a yes to the Reticulum License (never in anything able to purposely harm people, never to make AI training data). What comes over Reticulum is never used to make AI training data, and Elinor does not read it.; for LoRa: an RNode radio (EU 868 settings are written; other regions in Reticulum's own config)
+- **Joins a shared space:** through the lxmf: routes of a share link
+- **Writes:** nothing: pages read for one's own devices are not kept, and their addresses are not logged
+- **Files:** `app/reticulum/radio.mjs`, `app/reticulum/rns-pins.json`, `app/page-words.mjs`, `app/lxmf-bot.mjs`, `desktop/radio.cjs`, `app/index.html`; **tests:** `app/test/radio.test.mjs`, `app/test/radio-rns.test.mjs`
+- **Limits:** never run with a real radio: tested over a loopback link held to 2000 bit/s; not in a browser or the Android app (Settings says so); only EU 868 radio settings; US 915 waits on a rules question; with no radio named it only joins a Reticulum already running on the computer (rnsd, Sideband, MeshChat); pages: one at a time per device, about 5 KB of words an hour for the whole node (not measured on air); reticulum: sync routes still need bridge.py connect started by hand; the first page read took 270 s on a loaded machine, mostly finding the path
+
+Install:
+```
+nothing by hand: fetched on the first --radio --reticulum-licence yes, into <dir>/.foldbase-rns; --radio off removes it, with the yes to the licence
+```
+Run:
+```
+node app/headless.mjs --dir ~/foldbase --passphrase "$PW" --radio --reticulum-licence yes [--rnode /dev/ttyACM0 --region eu868] [--read-for <your device's LXMF address>]
+desktop app: Settings > Copies and files > Radio (LoRa)
 ```
 
 ## Coding agent (OpenCode) through the app

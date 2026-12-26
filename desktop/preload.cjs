@@ -6,9 +6,12 @@ const { contextBridge, ipcRenderer } = require('electron');
 const CH = 'foldbase:browser:';
 const PH = 'foldbase:passwords:';
 const XH = 'foldbase:extensions:';
-const call = (name, ...args) => ipcRenderer.invoke(CH + name, ...args);
-const pcall = (name, ...args) => ipcRenderer.invoke(PH + name, ...args);
-const xcall = (name, ...args) => ipcRenderer.invoke(XH + name, ...args);
+/** Electron puts "Error invoking remote method '<channel>': Error: " before what the main process said: the screen shows only what was said */
+const plain = (message) => { const m = String(message || ''), head = "Error invoking remote method '"; if (!m.startsWith(head)) return m; const rest = m.slice(m.indexOf("': ", head.length) + 3); const at = rest.indexOf(': '); return at > 0 && rest.slice(0, at).endsWith('Error') && !rest.slice(0, at).includes(' ') ? rest.slice(at + 2) : rest; };
+const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args).catch((e) => { throw new Error(plain(e && e.message)); });
+const call = (name, ...args) => invoke(CH + name, ...args);
+const pcall = (name, ...args) => invoke(PH + name, ...args);
+const xcall = (name, ...args) => invoke(XH + name, ...args);
 const chromium = (navigator.userAgent.split('Chrome/')[1] || '').split(' ')[0];
 
 const browser = {
@@ -72,9 +75,10 @@ const extensions = {
   restart: () => xcall('restart'),
 };
 /** what this computer has to lend: processor, memory, disk */
-const system = () => ipcRenderer.invoke('foldbase:system');
+const system = () => invoke('foldbase:system');
+const update = () => invoke('foldbase:update');   // the page met something from a newer Foldbase: look now. Takes nothing from the page
 /** setting up the person's own Cloudflare server and claiming it, done by the app itself (claim-run.cjs). One channel; what it answers is listed there. */
-const ask = (what, arg) => ipcRenderer.invoke('foldbase:cloud', what, arg);
+const ask = (what, arg) => invoke('foldbase:cloud', what, arg);
 const cloud = {
   start: (options) => ask('start', options),
   state: () => ask('state'),
@@ -88,11 +92,14 @@ const cloud = {
   subscribe(listener) { const f = (_event, now) => listener(now); ipcRenderer.on('foldbase:cloud:event', f); return () => ipcRenderer.removeListener('foldbase:cloud:event', f); },
 };
 /** the person's own Google (gmail-signin.cjs): reading their Gmail, and keeping a space in their Drive. The sign-in happens in their own browser and the tokens stay in the main process. The page gets mail, or a file's locked bytes, never a token. */
-const gask = (what, arg) => ipcRenderer.invoke('foldbase:gmail', what, arg);
+const gask = (what, arg) => invoke('foldbase:gmail', what, arg);
 const drive = { status: () => gask('drivestatus'), signIn: () => gask('drivesignin'), forget: () => gask('driveforget'), call: (ask) => gask('drive', ask) };
 const gmail = { status: () => gask('status'), setup: (client) => gask('setup', client), signIn: () => gask('signin'), cancel: () => gask('cancel'), signOut: () => gask('signout'), get: (path) => gask('get', path), unread: () => gask('unread'), pickup: () => gask('pickup'), discard: () => gask('discard'), view: (url) => gask('view', url), place: (box) => gask('place', box), hide: () => gask('hide'), drive };
 /** this computer as a public place, and places only a program can reach (reach.cjs) */
-const rask = (what, ...a) => ipcRenderer.invoke(`foldbase:reach:${what}`, ...a);
+const rask = (what, ...a) => invoke(`foldbase:reach:${what}`, ...a);
 const reach = { status: () => rask('status'), start: () => rask('start'), stop: () => rask('stop'), allow: (boxes, space) => rask('allow', boxes, space), subscribe(listener) { const f = (_event, now) => listener(now); ipcRenderer.on('foldbase:reach:event', f); return () => ipcRenderer.removeListener('foldbase:reach:event', f); } };
 const places = { add: (kind, secret) => rask('add', kind, secret) };
-contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places });
+/** Radio (LoRa) through Reticulum, run by the main process (radio.cjs): the page gets status and switches, never a serial port */
+const dask = (what, ...a) => invoke(`foldbase:radio:${what}`, ...a);
+const radio = { status: () => dask('status'), start: (o) => dask('start', o), stop: () => dask('stop'), remove: () => dask('remove'), ask: (to, url) => dask('ask', to, url) };
+contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio });

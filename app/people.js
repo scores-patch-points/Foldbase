@@ -279,7 +279,7 @@ function compose(replyTo, toList, files) {
     '<label class="note" style="display:block;margin-top:8px">Protection <select id="cenc" class="txt" style="width:auto" onchange="encHint()"><option value="">None: readable by the mail provider</option><option value="key">Encrypt to their key</option><option value="pw">Encrypt with a password you tell them separately</option></select></label>' +
     '<div id="chint" class="note"></div><div id="cerr" class="note" style="color:var(--bad)"></div>' +
     '<button class="b p wide u-mt8" id="csend" onclick="sendMailNow()">' + ic('arrow-right') + ' Send</button>');
-  document.getElementById('modal').classList.add('on'); if (matchMedia('(max-width:800px)').matches) document.getElementById('modal').classList.add('bottom');
+  document.getElementById('modal').classList.add('on'); if (matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches) document.getElementById('modal').classList.add('bottom');
   drawAtts(); focusId(DRAFT.to ? 'ctxt' : 'cto');
 }
 function drawAtts() { const e = document.getElementById('catts'); if (e) e.innerHTML = DRAFT.att.map((a, i) => '<span class="chipb on">' + ic('paperclip') + ' ' + esc(a.name) + ' <button class="b g" aria-label="Remove ' + esc(a.name) + '" onclick="DRAFT.att.splice(' + i + ',1);drawAtts()">' + ic('x') + '</button></span>').join(''); }
@@ -378,7 +378,7 @@ async function mountCalendar() {
   const me = CAL = { el, api: null, sig: '' };
   try {
     const lib = await editorLib('calendar'); if (CAL !== me) return;
-    me.api = lib.mount(el, { events: gridEvents(), phone: matchMedia('(max-width:800px)').matches, onSelect: (r) => { if (!ENGINE.mirror) eventForm(null, r); }, onClick: (id) => eventSheet(id),
+    me.api = lib.mount(el, { events: gridEvents(), phone: matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches, onSelect: (r) => { if (!ENGINE.mirror) eventForm(null, r); }, onClick: (id) => eventSheet(id),
       onMove: (id, start, end, allDay, revert) => moveEvent(id, start, end, allDay, revert) });
     me.sig = calSig(); me.key = calKey(); me.refresh = () => { const sig = calSig(); if (sig !== me.sig) { me.sig = sig; me.api.setEvents(gridEvents()); } };
   } catch (e) { el.textContent = 'The calendar could not be loaded: ' + (e && e.message || e); if (CAL === me) CAL = null; }
@@ -405,7 +405,7 @@ function eventForm(id, range) {
   const end = ex && ex.end ? new Date(ex.end) : range && range.end && !range.allDay ? new Date(range.end) : new Date(start.getTime() + 36e5);
   bottomSheet(ex ? 'Edit event' : 'New event', '<input id="etitle" class="txt" placeholder="Title" aria-label="Title" value="' + esc(ex ? ex.title : '') + '">' +
     '<select id="esrc" class="txt u-mt8" aria-label="Calendar">' + w.map((x) => '<option value="' + esc(x.id) + '"' + ((ex ? ex.sid : U.calnew) === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' +
-    '<div style="display:flex;gap:8px;margin-top:8px"><input id="eday" class="txt" type="date" value="' + day(start) + '" aria-label="Day"><input id="etime" class="txt" type="time" value="' + tm(start) + '" aria-label="From"><input id="eend" class="txt" type="time" value="' + tm(end) + '" aria-label="To"></div>' +
+    '<div class="ewhen"><input id="eday" class="txt" type="date" value="' + day(start) + '" aria-label="Day"><input id="etime" class="txt" type="time" value="' + tm(start) + '" aria-label="From"><input id="eend" class="txt" type="time" value="' + tm(end) + '" aria-label="To"></div>' +
     '<label class="note" style="display:block;margin-top:6px"><input id="eall" type="checkbox"' + (all ? ' checked' : '') + '> All day</label><input id="eplace" class="txt u-mt6" placeholder="Place" aria-label="Place" value="' + esc(ex ? ex.place : '') + '"><textarea id="enotes" class="txt u-mt6 u-wide" rows="2" placeholder="Notes" aria-label="Notes">' + esc(ex ? ex.notes : '') + '</textarea><div id="eerr" class="note" style="color:var(--bad)"></div><button class="b p wide u-mt8" onclick="saveEvent(' + (ex ? "'" + ex.id + "'" : 'null') + ')">' + (ex ? 'Save' : 'Add') + '</button>');
   // Tor Browser reports UTC wherever the person is, so a time typed as local would be saved hours out
   if (['Atlantic/Reykjavik', 'UTC', 'Etc/UTC'].includes(Intl.DateTimeFormat().resolvedOptions().timeZone)) document.getElementById('etime').parentNode.insertAdjacentHTML('afterend', '<div class="note u-mt6">This browser says its time zone is UTC, so enter times in UTC.</div>');

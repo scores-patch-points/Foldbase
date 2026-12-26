@@ -354,10 +354,34 @@ function scan(buf, base, c, f) {
   return i;
 }
 
+// ---- stand-ins ---------------------------------------------------------------
+// An entry let go from memory leaves a STAND-IN: its id, cell, time and what it came after. That is all the order asks of an entry, so every entry that stays is placed exactly where it was, and an entry that
+// comes later and names one let go finds it. A stand-in is never shown: entries(), fold() and status() leave it out; trail() has it, for whoever asks what came after what. Memory only: the bytes stay.
+export const stubOf = (e) => (e.gone ? e : { v: 1, gone: true, id: e.id, cell: e.cell, kind: '~', addr: '~', by: '~', at: e.at, body: null, basis: {}, of: [], seen: [...new Set([...e.seen, ...e.of])] });
+let THINNED = 0;
+/** put stand-ins for these ids in this handle's parsed streams (memory only: the bytes stay). Gives how many were let go. */
+export function thin(h, ids) {
+  let n = 0;
+  if (!ids || !ids.size) return 0;
+  for (const f of h.store.list()) { let c; try { c = parseFile(h.store, f); } catch (err) { continue; } for (let i = 0; i < c.ents.length; i++) if (ids.has(c.ents[i].id) && !c.ents[i].gone) { c.ents[i] = stubOf(c.ents[i]); n++; } }
+  if (n) { h.thinned = ++THINNED; KEPT.delete(h); }
+  return n;
+}
+/** every entry whole again, read from the bytes, in the order of the log: for a place that must be given everything */
+export function awake(h) {
+  const order = viewOf(h).order; if (!order.some((e) => e.gone)) return order.slice();   // nothing let go: nothing to read
+  const out = new Map();
+  for (const f of h.store.list()) { let st; try { st = h.store.stat(f); } catch (err) { continue; } const c = { ents: [], corrupt: [], frames: false }; scan(h.store.read(f, 0, st.size), 0, c, f); for (const e of c.ents) out.set(e.id, e); }
+  return order.map((e) => (e.gone ? out.get(e.id) : e)).filter(Boolean);
+}
+/** put back, whole, everything let go from memory: for work that must weigh every entry */
+export function wake(h) { if (!h.thinned) return; for (const f of h.store.list()) CACHE.delete(h.store.id + '/' + f); h.thinned = 0; KEPT.delete(h); }
+
 // One parsed stream, cached by store and name. Streams are append-only, so when one grew only the bytes after the
 // last complete record are read; otherwise (shrunk, replaced) it is re-parsed from the start.
 const CACHE = new Map();
 function parseFile(store, f) {
+  if (store.parsed) return store.parsed(f);   // an overlay: already parsed
   const key = store.id + '/' + f;
   const st = store.stat(f); // throws if the stream vanished
   let c = CACHE.get(key);
@@ -370,11 +394,17 @@ function parseFile(store, f) {
   c.pos = from + used;
   c.pending = used < buf.length ? { file: f, offset: c.pos, reason: 'truncated tail' } : null;
   Object.assign(c, { gen: st.gen, size: st.size, stamp: st.stamp });
-  CACHE.set(key, c);
+  if (!store.passing) CACHE.set(key, c);   // a piece read once (a store marked `passing`) is not kept
   return c;
 }
 /** the parsed state of one stream of this pharos: { ents, corrupt, pending } (throws if the stream is gone) */
 export const streamInfo = (h, name) => parseFile(h.store, name);
+/** entries already parsed, as a handle of their own, beside `base`'s streams if given: for judging them (access, the gate) with nothing copied, encoded or parsed again, and nothing kept after. Never written. */
+export function overlay(name, ents, base = null) {
+  const top = '~over.phr', mine = { ents, corrupt: [], pending: null, frames: ents.some((e) => e.kind === 'frame'), gen: 0, size: ents.length, stamp: 0 };
+  const store = { id: 'overlay', dir: null, ensure() {}, list: () => (base ? [...base.store.list(), top] : [top]), stat: (f) => (f === top ? mine : base.store.stat(f)), parsed: (f) => (f === top ? mine : parseFile(base.store, f)), read() { throw new Error('an overlay is not read'); }, append() { throw new Error('an overlay is not written'); } };
+  return { name, dir: null, writer: 'check', by: 'check', store, file: null };
+}
 
 // Union of every stream in the store, deduped by id. Damaged records are reported, never fatal.
 function load(h) {
@@ -388,7 +418,7 @@ function load(h) {
     let c;
     try { c = parseFile(h.store, f); } catch (err) { continue; } // vanished between listing and reading
     stamps.push([f, c.gen, c.size, c.stamp]);
-    for (const e of c.ents) if (!entries.has(e.id)) entries.set(e.id, e);
+    for (const e of c.ents) { const had = entries.get(e.id); if (!had || (had.gone && !e.gone)) entries.set(e.id, e); }   // a whole entry wins over what stands for it
     corrupt.push(...c.corrupt.map((x) => ({ ...x })));
     if (c.pending) corrupt.push({ ...c.pending });
     if (c.frames) frames = true;
@@ -654,12 +684,14 @@ export function weave(h, input) {
   return entry;
 }
 
-export function entries(h) { return viewOf(h).order.slice(); } // a copy: the kept view's own list changes as the log grows
+/** every entry in causal order, stand-ins included (a copy) */
+export const trail = (h) => viewOf(h).order.slice();
+export function entries(h) { return viewOf(h).order.filter((e) => !e.gone); } // a copy: the kept view's own list changes as the log grows
 
 export function fold(h, filter = {}) {
   const v = viewOf(h);
   const ok = (x) => (!filter.cell || x.cell === filter.cell) && (!filter.kind || x.kind === filter.kind) && (!filter.addr || x.addr === filter.addr);
-  const live = v.order.filter((e) => e.kind !== 'retract' && !v.retracted.has(e.id));
+  const live = v.order.filter((e) => e.kind !== 'retract' && !e.gone && !v.retracted.has(e.id));
   let conflicts = null; // found when asked for, over the live entries taken here: walking back from the newest entry of every address with differing bodies costs the length of the log for each (tools/upstream/lazy-conflicts)
   return {
     entries: live.filter(ok),
@@ -683,7 +715,7 @@ export function unsettled(h, filter = {}) {
   for (const id of v.broken) first = Math.min(first, v.idx.get(id));
   const places = new Map();
   for (const e of v.order) {
-    if (e.kind === 'retract' || e.kind === 'frame' || v.retracted.has(e.id)) continue;
+    if (e.gone || e.kind === 'retract' || e.kind === 'frame' || v.retracted.has(e.id)) continue;
     if ((filter.cell && e.cell !== filter.cell) || (filter.kind && e.kind !== filter.kind) || (filter.addr && e.addr !== filter.addr)) continue;
     const k = e.addr + '\u0000' + e.cell;
     (places.get(k) || places.set(k, []).get(k)).push(e);
@@ -734,7 +766,7 @@ export function ground(h) {
 
 export function status(h) {
   const v = viewOf(h);
-  const live = v.order.filter((e) => e.kind !== 'retract' && !v.retracted.has(e.id));
+  const live = v.order.filter((e) => e.kind !== 'retract' && !e.gone && !v.retracted.has(e.id));
   let conflicts = null; // as in fold: found when asked for
   return {
     name: h.name, dir: h.dir, entries: v.entries.size, live: live.length, retracted: v.retracted.size,

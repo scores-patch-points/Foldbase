@@ -1,0 +1,36 @@
+--- a/lib/carrier.mjs
++++ b/lib/carrier.mjs
+@@ -50,7 +50,7 @@
+ 
+ /** the verified entries of one segment's bytes (damaged records are counted, not returned) */
+ export function segmentEntries(name, bytes) { const c = core.streamInfo({ store: memStore(name, bytes) }, name); return { ents: c.ents, damaged: c.corrupt.length + (c.pending ? 1 : 0) }; }
+-const memStore = (f, bytes) => ({ id: 'seg:' + f + ':' + hash8(bytes), list: () => [f], stat: () => ({ size: bytes.length, gen: 0, stamp: 0 }), read: (_n, a, b) => bytes.subarray(a, b) });
++const memStore = (f, bytes) => ({ passing: true, id: 'seg:' + f + ':' + hash8(bytes), list: () => [f], stat: () => ({ size: bytes.length, gen: 0, stamp: 0 }), read: (_n, a, b) => bytes.subarray(a, b) });
+ 
+ /**
+  * Bring segments from the carrier into this replica. Newest first within each writer, so a budget gets the most recent work.
+@@ -66,7 +66,8 @@
+   for (const [w, segs] of lane) { if (writers ? !writers.includes(w) : w === h.writer) continue; for (const s of segs.slice().reverse()) if (!known.has(s.name)) todo.push(s); }
+   todo.sort((a, b) => b.seq - a.seq);
+   const cap = budget.segments ?? Infinity; const bad = []; let segments = 0, entries = 0, left = 0, waiting = 0;
+-  for (const s of todo) {
++  const got = [], whole = [];   // every piece read first, then judged once: judging looks at the whole log, however little arrived
++  try { for (const s of todo) {
+     if (segments >= cap) { left++; continue; }
+     const bytes = await carrier.get(s.name);
+     if (!bytes) { bad.push({ name: s.name, why: 'listed but not readable yet' }); continue; }
+@@ -76,10 +77,11 @@
+     const valid = []; let forged = 0;
+     for (const e of c.ents) { if (core.invalidEntry(e)) { forged++; continue; } valid.push(e); }
+     if (forged) bad.push({ name: s.name, why: `${forged} entries failed their own id check` });
+-    const r = intake(h, valid, { policy, cap: quarantineCap });
+-    entries += r.accepted.length; segments++; waiting = r.quarantined;
+-    if (!c.pending && !c.corrupt.length && !forged) known.add(s.name);
++    for (const e of valid) got.push(e);
++    segments++;
++    if (!c.pending && !c.corrupt.length && !forged) whole.push(s.name);
+   }
++  } finally { if (segments) { const r = intake(h, got, { policy, cap: quarantineCap }); entries = r.accepted.length; waiting = r.quarantined; for (const n of whole) known.add(n); } }   // a place that fails half way: what was read is kept
+   return { segments, entries, bad, gaps: gaps(await carrier.list()), left, quarantined: waiting };
+ }
+ 

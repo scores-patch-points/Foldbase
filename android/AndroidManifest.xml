@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.foldbase">
 
-    <!-- relays, when there is internet -->
+    <!-- relays, when there is internet, and updates -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- updates: large ones wait for a connection that is not metered; and the app may replace itself, on Android 12 and later without asking -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- phone to phone. Android 12 and later: -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
@@ -24,7 +28,11 @@
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_rules"
+        android:networkSecurityConfig="@xml/network"
         android:usesCleartextTraffic="false">
+
+        <receiver android:name=".Installer$Result" android:exported="false" />
+        <service android:name=".Installer$Job" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <activity
             android:name=".MainActivity"

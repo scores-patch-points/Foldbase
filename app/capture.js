@@ -15,6 +15,7 @@ const capMedia = () => (typeof navigator !== 'undefined' && navigator.mediaDevic
 /** whether this browser can record this kind: the screen needs getDisplayMedia (not on a phone), the camera needs getUserMedia, both need MediaRecorder */
 function capSupported(kind) {
   const m = capMedia(); if (!m || typeof MediaRecorder === 'undefined') return false;
+  if (kind === 'camera' && typeof canCapture === 'function' && !canCapture()) return false;   // the page's word (index.html): the Android app is not given the camera or the microphone
   return kind === 'screen' ? typeof m.getDisplayMedia === 'function' : kind === 'camera' ? typeof m.getUserMedia === 'function' : false;
 }
 /** the best type this browser records in, or '' to let it choose */

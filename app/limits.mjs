@@ -51,6 +51,8 @@ export const LANES = Object.freeze({
   retry: [2_000, 10_000, 60_000, 600_000],   // hand-set: waits after a place did not answer
   keepFree: 5 * 1024 * MB,   // hand-set: what a home server or a kept-on-this-device copy leaves free on the disk
 });
+/** what anyone who is not the box's keeper may fill of it: a view-only link opens the box for adding too, and the rest stays for the device that made the space (keys/def-ground/box.mjs). Hand-set. */
+export const OTHERS_SHARE = 0.8;
 /** is this the name of a file's object? (`blob/`, or `b1/` where the place has an account: net.mjs) */
 export const isFileObject = (name) => typeof name === 'string' && (name.startsWith('blob/') || name.startsWith('b1/'));
 
@@ -70,14 +72,15 @@ export function fromVars(vars = {}, prefix = '') {
 /**
  * may this put go in? `use` is what the box holds now ({ bytes, objects }), `isNew` whether the box has nothing yet, `boxes` and `total` what the whole relay holds.
  * `file`: it is a file's object, and files stop at their share of the box and of the relay, so that they never crowd out records. A box that calls its files records is still held to the box's own limits.
+ * `others`: the box has a keeper, and this put does not carry its claim.
  * Null when it may, else the refusal. Putting the same object again is no put: ask only for objects that are not there.
  */
-export function mayPut(L, { size, use, isNew, boxes, total, file = false }) {
-  const part = file ? LANES.fileShare : 1;
+export function mayPut(L, { size, use, isNew, boxes, total, file = false, others = false }) {
+  const part = file ? LANES.fileShare : 1, own = others ? Math.min(part, OTHERS_SHARE) : part;
   if (isNew && L.boxes && boxes >= L.boxes) return { status: 507, why: FULL_RELAY };
   if (L.totalBytes && total + size > L.totalBytes * part) return { status: 507, why: FULL_RELAY };
-  if (L.boxBytes && use.bytes + size > L.boxBytes * part) return { status: 507, why: FULL_BOX };
-  if (L.boxObjects && use.objects + 1 > L.boxObjects * part) return { status: 507, why: FULL_BOX };
+  if (L.boxBytes && use.bytes + size > L.boxBytes * own) return { status: 507, why: FULL_BOX };
+  if (L.boxObjects && use.objects + 1 > L.boxObjects * own) return { status: 507, why: FULL_BOX };
   return null;
 }
 /** may one more pairing drop wait? */

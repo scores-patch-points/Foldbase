@@ -11,6 +11,7 @@ const KINDS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'blockquote', 'pre', 't
 function take(MOST, KINDS) {   // a table with no heading cell is only a way of laying a page out: what is in it is paragraphs
   const LEAVE = 'script,style,noscript,template,nav,aside,form,button,input,select,textarea,svg,canvas,iframe,object,dialog,[role=navigation],[role=complementary],[role=search],[role=banner],[role=contentinfo],[role=dialog],[role=menu],[role=menubar],[role=toolbar],[role=textbox],[aria-hidden=true],[hidden],[contenteditable]:not([contenteditable=false])';
   const weigh = (root) => { let n = 0; for (const p of root.querySelectorAll('p,li,blockquote,pre')) if (!p.closest('nav,aside,footer,[role=navigation]')) n += (p.textContent || '').trim().length; return n; };
+  if (document.querySelector('meta[name="foldbase-reader"][content="never"]')) return { title: '', blocks: [], cut: false, never: true };   // a page that says it is never to be read (Foldbase's own: what is in a space may have come over Reticulum)
   const body = document.body; if (!body) return null;
   const whole = weigh(body); let root = body, least = Infinity;
   for (const c of document.querySelectorAll('main,[role=main],article')) { const n = weigh(c), all = (c.textContent || '').length; if (n * 2 >= whole && n > 0 && all < least) { root = c; least = all; } }
@@ -33,7 +34,7 @@ function take(MOST, KINDS) {   // a table with no heading cell is only a way of 
 }
 const PAGE_TEXT = `(${take.toString()})(${MOST},${JSON.stringify(KINDS)})`;
 
-/** what came back, made safe to hold: strings only, one line each with its spaces closed up, known kinds only, no empty blocks, and never part of a page passed off as all of it */
+/** what came back, made safe to hold (a page marked never-read gives back nothing, and says so): strings only, one line each with its spaces closed up, known kinds only, no empty blocks, and never part of a page passed off as all of it */
 function cleanPage(got) {
   const blocks = []; let n = 0;
   for (const b of Array.isArray(got && got.blocks) ? got.blocks : []) {
@@ -41,6 +42,7 @@ function cleanPage(got) {
     if (!/[\p{L}\p{N}]/u.test(text)) continue;   // regex-ok: a letter or a digit of any script: a block of marks alone is nothing to read
     n += text.length + 2; blocks.push({ kind: KINDS.includes(b.kind) ? b.kind : 'p', text });
   }
+  if (got && got.never === true) return { title: '', blocks: [], cut: false, never: true };
   const cut = !!(got && got.cut) || n > MOST;
   return { title: String((got && got.title) || '').slice(0, 200), blocks: cut ? [] : blocks, cut };
 }

@@ -27,8 +27,9 @@ function reached(entry) {
   return [...seen];
 }
 
-test('foldbase-mcp and foldbase are commands, and everything they load is in the package', () => {
-  for (const command of ['foldbase-mcp', 'foldbase']) {
+test('every command the package names is there, and everything it loads is in the package', () => {
+  for (const command of ['foldbase-mcp', 'foldbase']) assert.ok(pkg.bin[command], `package.json names ${command}`);
+  for (const command of Object.keys(pkg.bin)) {
     const entry = pkg.bin[command];
     assert.ok(entry, `package.json names ${command}`);
     assert.ok(fs.readFileSync(path.join(repo, entry), 'utf8').startsWith('#!/usr/bin/env node\n'));

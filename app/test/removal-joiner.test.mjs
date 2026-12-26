@@ -104,7 +104,8 @@ test('4. a deletion of theirs that was not of anything of the kind a person writ
   const sig = I.signIds(s2, await keyOf(goes), [word.id]).entry;
   core.appendTo(goes._handle, goes._handle.writer + '.phr', [word, sig]);
   await sync(goes, maker);
-  assert.ok(maker.raw().some((x) => x.id === word.id), 'control: the deletion reached the maker');
+  assert.equal(maker.raw().some((x) => x.id === word.id), false, 'what it names is not here, so it waits');
+  core.appendTo(maker._handle, 'old.phr', [word, sig]); assert.ok(maker.raw().some((x) => x.id === word.id), 'control: a log from before that holds the deletion');
   core.appendTo(stays._handle, stays._handle.writer + '.phr', [grant]);
   await sync(stays, maker);
   const friendIn = () => A.verifyAccess(maker._handle, { roots: rootOf(maker) }).caps.some((c) => c.subject === friend.pub);

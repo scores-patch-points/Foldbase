@@ -139,7 +139,7 @@ export function publish(dir, { origin } = {}) {
   } finally { fs.rmSync(made, { recursive: true, force: true }); }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {   // real paths: started through a link it still runs
   const value = (f) => { const i = process.argv.indexOf(f); return i > 0 ? process.argv[i + 1] : undefined; };
   const into = value('--publish'), safari = value('--safari');
   if (safari) {
