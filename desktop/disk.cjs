@@ -23,6 +23,7 @@ const holders = (at) => run('/usr/sbin/lsof', ['-F', 'c', at]).catch(() => '').t
 function createProjectDisk({ root = ROOT, approve, seal, unseal, watch = watcher, beforeClose = async () => {}, changed = () => {}, retryMs = 15000, size = '2t' }) {
   const sealed = path.join(root, '.sealed'), mounts = path.join(root, 'open'), logFile = path.join(sealed, 'log');
   const open = new Map();   // id -> { name, until, timer, busy }
+  let shuts = 0;   // how often everything was told to close: a disk still being opened then is closed as soon as it is there
   const idOk = (id) => { if (typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id)) throw new Error('not a disk'); return id; };   // regex-ok: an id format
   const imageOf = (id) => path.join(sealed, `${idOk(id)}.sparsebundle`), mountOf = (id) => path.join(mounts, idOk(id));
   const dirs = () => { for (const d of [root, sealed, mounts]) fs.mkdirSync(d, { recursive: true, mode: 0o700 }); };
@@ -51,7 +52,7 @@ function createProjectDisk({ root = ROOT, approve, seal, unseal, watch = watcher
     if (s.closing) return s.closing;
     s.closing = (async () => {
       clearTimeout(s.timer);
-      await beforeClose(id, why).catch(() => {});   // what changed goes back into Foldbase; if it cannot now, it stays sealed here for next time
+      await Promise.race([beforeClose(id, why).catch(() => {}), s.now]);   // what changed goes back into Foldbase; if it cannot now, it stays sealed here for next time
       if (await detach(id)) { open.delete(id); gone(id); say('closed', id, why); changed(); return { closed: true }; }
       s.busy = await holders(mountOf(id)); s.closing = null; changed();
       s.timer = setTimeout(() => close(id, why).catch(() => {}), retryMs); s.timer.unref?.();
@@ -66,7 +67,7 @@ function createProjectDisk({ root = ROOT, approve, seal, unseal, watch = watcher
     async open({ id, key, name, minutes }) {
       idOk(id);
       if (open.has(id)) return { path: mountOf(id) };
-      const mins = Number(minutes); if (!(mins > 0)) throw new Error('for how long?');
+      const asked = shuts, mins = Number(minutes); if (!(mins > 0)) throw new Error('for how long?');
       if (typeof key !== 'string' || !key) throw new Error('no key');
       await approve(String(name || '').slice(0, 80), mins);   // throws unless the person says yes themselves
       dirs();
@@ -74,17 +75,20 @@ function createProjectDisk({ root = ROOT, approve, seal, unseal, watch = watcher
       if (!fs.existsSync(image)) await run('/usr/bin/hdiutil', ['create', '-size', size, '-type', 'SPARSEBUNDLE', '-fs', 'APFS', '-encryption', 'AES-256', '-stdinpass', '-volname', 'Foldbase project', image], key);
       fs.mkdirSync(at, { recursive: true, mode: 0o700 });
       if (!attached(at)) await run('/usr/bin/hdiutil', ['attach', '-stdinpass', '-nobrowse', '-owners', 'on', '-mountpoint', at, image], key);
-      const until = Date.now() + mins * 60000, s = { name: String(name || ''), until, busy: [] };
+      const until = Date.now() + mins * 60000, s = { name: String(name || ''), until, busy: [] }; s.now = new Promise((r) => { s.hurry = r; });
       open.set(id, s);
       try { fs.chmodSync(at, 0o700); fs.writeFileSync(path.join(at, '.metadata_never_index'), ''); fs.mkdirSync(path.join(at, 'Scratch'), { recursive: true }); } catch {}
       watch(at, until);
       s.timer = setTimeout(() => close(id, 'time').catch(() => {}), mins * 60000); s.timer.unref?.();
       say('opened', id, `${mins} min`); changed();
+      if (shuts !== asked) { s.hurry(); await close(id, 'closed while it opened'); throw new Error('It was closed while it opened.'); }
       return { path: at };
     },
     close,
     /** close every one of them -> those still held, and by what */
-    async closeAll(why) { const out = []; for (const id of [...open.keys()]) { const r = await close(id, why); if (!r.closed) out.push({ id, name: open.get(id)?.name, busy: r.busy }); } return out; },
+    async closeAll(why) { shuts++; const out = []; await Promise.all([...open.keys()].map(async (id) => { const r = await close(id, why); if (!r.closed) out.push({ id, name: open.get(id)?.name, busy: r.busy }); })); return out; },
+    /** the same, at once: nothing is waited for. What changed and was not taken back yet stays sealed on the disk until it is opened again */
+    closeNow(why) { for (const s of open.values()) s.hurry(); return this.closeAll(why); },
     /** at start: a disk left attached by a run that ended badly is closed, and the log says so */
     async sweep() {
       let ids = []; try { ids = fs.readdirSync(mounts); } catch { return; }
@@ -126,9 +130,16 @@ function createProjectDisk({ root = ROOT, approve, seal, unseal, watch = watcher
   };
 }
 
-/** a program of its own that detaches the disk if this one dies, or is late: a crash does not leave it open */
+/** A program of its own that detaches the disk if this one dies, or is a minute late: a crash does not leave it open. Never forced: while a program holds
+ *  a file it tries again. The system's shell runs it, not this app: the copy of the app the vault answers (vault/app-copy.mjs) cannot run as Node.
+ *  Asked with: the mount, this program's number, when it should be closed (seconds), how often to look (seconds). */
+const WATCH = `up=$(/usr/bin/dirname "$1")
+while /bin/sleep "$4"; do
+  [ "$(/usr/bin/stat -f %d "$1" 2>/dev/null)" != "$(/usr/bin/stat -f %d "$up" 2>/dev/null)" ] && [ -d "$1" ] || { /bin/rmdir "$1" 2>/dev/null; exit 0; }
+  /bin/ps -p "$2" >/dev/null && [ "$(/bin/date +%s)" -lt "$3" ] || /usr/bin/hdiutil detach "$1"
+done`;
 function watcher(at, until) {
-  const c = spawn(process.execPath, [path.join(__dirname, 'disk-watch.cjs'), at, String(process.pid), String(until)], { detached: true, stdio: 'ignore', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+  const c = spawn('/bin/sh', ['-c', WATCH, 'foldbase-disk-watch', at, String(process.pid), String(Math.ceil(until / 1000) + 60), String((Number(process.env.FOLDBASE_WATCH_MS) || 3000) / 1000)], { detached: true, stdio: 'ignore', cwd: '/', env: {} });
   c.unref();
   return c;
 }

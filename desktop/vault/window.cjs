@@ -5,7 +5,7 @@ const load = (f) => import(require('node:url').pathToFileURL(path.join(__dirname
 
 async function createVaultWindow({ BrowserWindow, ipcMain, config, acts = {}, changed = () => {}, closed = () => {} }) {
   const { createFlow } = await load('flow.mjs'); let win = null, told = Promise.resolve();
-  const flow = createFlow(config, { acts, changed: (s) => { if (win && !win.isDestroyed()) win.webContents.send('foldbase:vault:changed', s); told = told.then(() => changed(s)).catch((e) => console.warn('Foldbase: the vault:', e.message)); } });
+  const flow = createFlow(config, { acts, changed: (s, why) => { if (win && !win.isDestroyed()) win.webContents.send('foldbase:vault:changed', s); told = told.then(() => changed(s, why)).catch((e) => console.warn('Foldbase: the vault:', e.message)); } });
   ipcMain.handle('foldbase:vault', (e, what, value) => { if (!win || e.sender !== win.webContents || e.senderFrame !== win.webContents.mainFrame) throw new Error('not for this page'); return flow.do(String(what), value); });
   const show = () => {
     if (win) { win.show(); return win.focus(); }

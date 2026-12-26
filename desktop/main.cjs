@@ -246,7 +246,7 @@ function wireDisks() {
     },
     seal: (text) => safeStorage.encryptString(text).toString('base64'),
     unseal: (line) => safeStorage.decryptString(Buffer.from(line, 'base64')),
-    beforeClose: (id) => within(600000, page(`diskBefore(${JSON.stringify(id)})`)),
+    beforeClose: (id) => (vault && vault.on && !vault.isOpen() ? Promise.resolve() : within(600000, page(`diskBefore(${JSON.stringify(id)})`))),   // locked, there is nowhere to put it: it stays sealed on the disk
   });
   for (const what of ['status', 'open', 'close', 'drop', 'list', 'manifest', 'put', 'read', 'remove']) ipcMain.handle(K + what, (e, ...a) => { if (!win || e.sender !== win.webContents || !e.senderFrame.url.startsWith(`${origin}/`)) throw new Error('not for this page'); return disks[what](...a); });
   const shut = (why) => disks.closeAll(why).catch(() => {});
@@ -266,6 +266,8 @@ app.whenReady().then(async () => {
   app.setAboutPanelOptions({ applicationName: 'Foldbase', applicationVersion: `${require('./package.json').version}${updates.short() ? ` (${updates.short()})` : ''}` });
   const userData = app.getPath('userData');
   const { safeStorage, session: ses } = require('electron');
+  const disk = wireDisks();
+  if (app.hasSingleInstanceLock()) await disk.sweep().catch(() => {});   // one a crash left attached is closed, and before the vault is asked for: that may be never answered
   vault = await require('./vault/start.cjs').start({ app, BrowserWindow, ipcMain, session: ses, dialog: require('electron').dialog, powerMonitor: require('electron').powerMonitor });   // null unless a vault was installed on this Mac
   if (vault === 'quit') { vault = null; app.quit(); return; }
   const inside = vault && vault.on, files = inside ? vault.files : require('node:fs'); pages = inside ? vault.session : ses.defaultSession;
@@ -277,8 +279,6 @@ app.whenReady().then(async () => {
   require('./gmail-signin.cjs').createGmail({ safeStorage, fs: files, path, dir: userData, openExternal: (url) => shell.openExternal(url), browserSession: (window) => browsers.profile(window, 'google'), browserDownload: (passes) => browsers.downloaded(passes), View: require('electron').WebContentsView, userAgent: app.userAgentFallback, standin: process.env.FOLDBASE_GOOGLE_STANDIN || '', downloads: app.getPath('downloads'), clipboard: require('electron').clipboard, gcloudPath: process.env.FOLDBASE_GCLOUD ?? null, serverHears, keyRelay: process.env.FOLDBASE_GOOGLE_STANDIN ? process.env.FOLDBASE_KEY_RELAY || '' : '', ...(process.env.FOLDBASE_GOOGLE_STANDIN && process.env.FOLDBASE_CALLBACK_PORT ? { callbackPort: Number(process.env.FOLDBASE_CALLBACK_PORT) } : {}) }).register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });   // Sign in with Gmail, for Mail
   reachHost = require('./reach.cjs').createReachHost({ dir: userData, app, safeStorage, dialog: require('electron').dialog, origin: () => origin, emit: (s) => { if (win && !win.isDestroyed()) win.webContents.send('foldbase:reach:event', s); } });
   reachHost.register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });
-  const disk = wireDisks();
-  await disk.sweep().catch(() => {});   // one a crash left attached is closed
   radioHost = require('./radio.cjs').createRadioHost({ dir: userData }); radioHost.register(ipcMain, { own: (url) => !!origin && url.startsWith(`${origin}/`) });   // Radio (LoRa): nothing fetched before a yes
   const ext = inside ? [] : await extensions.start().catch((e) => [{ folder: '', name: '', ok: false, error: (e && e.message) || String(e) }]);
   console.log(`Foldbase: ${ext.filter((e) => e.ok).length} extension(s) loaded${ext.some((e) => !e.ok) ? ` (${ext.filter((e) => !e.ok).length} failed)` : ''}`);
@@ -291,7 +291,7 @@ app.whenReady().then(async () => {
   pages.setPermissionCheckHandler((contents, permission) => !!contents && own(contents) && ['media', 'clipboard-sanitized-write', 'fullscreen'].includes(permission));
   // recording the screen from Foldbase (capture.js): the system's own picker where there is one, else the first screen
   pages.setDisplayMediaRequestHandler((_request, callback) => { desktopCapturer.getSources({ types: ['screen', 'window'] }).then((s) => callback(s.length ? { video: s[0] } : {})).catch(() => callback({})); }, { useSystemPicker: true });
-  menu(); makeWindow(); if (vault) vault.attach({ window: () => win, disks: () => disks.closeAll('the vault locked'), make: makeWindow, typed: savedTyped, tabs: (w) => browsers.dispose(w), origin: () => origin, own: (url) => url.startsWith(`${origin}/`) }); console.log('Foldbase: window opened');
+  menu(); makeWindow(); if (vault) vault.attach({ window: () => win, disks: () => disks.closeAll('the vault locked'), disksNow: () => disks.closeNow('the vault locked').catch(() => {}), make: makeWindow, typed: savedTyped, tabs: (w) => browsers.dispose(w), origin: () => origin, own: (url) => url.startsWith(`${origin}/`) }); console.log('Foldbase: window opened');
   if (updates.available()) keepCurrent();
   require('./sync-status.cjs').watch(() => win, path.join(__dirname, '..', 'sync-status.json'));   // sync facts only, written for diagnosis; nothing comes in through it
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length && !(vault && vault.on)) makeWindow(); });

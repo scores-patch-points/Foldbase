@@ -34,9 +34,12 @@ async function start({ app, BrowserWindow, ipcMain, session, dialog, powerMonito
   process.on('SIGUSR1', () => {});   // else any program of the person's could turn Node's debugger on with it
 
   // ---- the vault's window, and what it may ask of the rest -------------------------------------------------------
-  let home = null, main = null, waiting = null, leaving = false, over = false, moving = null, looked = {};
+  let home = null, main = null, waiting = null, leaving = null, over = false, open = false, moving = null, looked = {};
   const own = () => { const ask = asker(vw.vault); return { ask, async get(name) { const r = await ask('get', name); if (!r.ok) throw new Error(r.message); return r.there ? Buffer.from(r.body).toString('utf8') : null; }, async put(name, text) { const r = await ask('put', name, Buffer.from(text)); if (!r.ok) throw new Error(r.message); } }; };
+  /** before it locks, however that was asked: what is typed goes in, an open disk gives back what changed on it, and what is on its way is written */
+  const leave = () => (leaving ||= Promise.resolve(main && main.window() ? main.typed(main.window()) : null).then(() => main && main.disks && Promise.race([main.disks(), new Promise((r) => setTimeout(r, DISKS_MS).unref())])).then(() => home && home.settled(2000)).catch(() => {}).finally(() => { leaving = null; }));
   const acts = {
+    leave,
     /** what the open screen has to offer: move it in, take the old copy away, or neither */
     async more(h) { looked = h; if (!h.home) return { next: hasPageData(fs, path, dir) ? 'move' : 'restart' }; const old = await own().get('d/old'); return { next: old === 'seen' || old === 'going' ? 'remove' : null }; },
     move: async () => { await (moving ||= moveIn().finally(() => { moving = null; })); return { screen: 'moved' }; },
@@ -44,9 +47,9 @@ async function start({ app, BrowserWindow, ipcMain, session, dialog, powerMonito
     removeOld: async () => { if (!home) throw new Error('Open Foldbase from the vault first.'); const o = own(), was = await o.get('d/old'); if (was !== 'seen' && was !== 'going') throw new Error('Open Foldbase from the vault first.'); await o.put('d/old', 'going'); await exports.step('removing'); const left = await removeOld(); if (left.length) throw new Error('Not all of it could be removed. Try again.'); await o.put('d/old', 'gone'); return { screen: 'removed' }; },
   };
   const vw = await createVaultWindow({ BrowserWindow, ipcMain, config, acts,
-    changed: (s) => { if (s === 'open') opened(); else if (s === 'locked') locked(); },
+    changed: (s, why) => { open = s === 'open'; if (s === 'open') opened(); else if (s === 'locked') { if (home && main && main.disksNow && why !== 'idle') main.disksNow(); return locked(); } },
     closed: () => { if (waiting) { const w = waiting; waiting = null; w(false); } } });
-  const away = () => { if (!vw.vault() || leaving) return; leaving = true; Promise.resolve(main && main.window() ? main.typed(main.window()) : null).then(() => main && main.disks && Promise.race([main.disks(), new Promise((r) => setTimeout(r, DISKS_MS).unref())])).then(() => home && home.settled(2000)).catch(() => {}).then(() => vw.do('lock')).finally(() => { leaving = false; }); };   // what is typed goes in first. The vault sees the screen lock for itself too, a few seconds later
+  const away = () => { if (vw.vault() && !leaving) vw.do('lock'); };   // the vault sees the screen lock for itself too, a few seconds later
   for (const e of ['suspend', 'lock-screen', 'shutdown', 'user-did-resign-active']) powerMonitor.on(e, away);
 
   let hello = null; for (let i = 0; !hello; i++) { hello = await vw.hello().catch(() => null); if (!hello && i >= 10) { i = 0; if (say('The vault did not answer.', 'It holds your Foldbase. Nothing was changed.', ['Try again', 'Quit']) === 1) return 'quit'; } if (!hello) await new Promise((r) => setTimeout(r, 500)); }
@@ -109,7 +112,7 @@ async function start({ app, BrowserWindow, ipcMain, session, dialog, powerMonito
       main = m; vw.hide();
       const seen = setInterval(async () => { const w = main.window(); if (!w || w.isDestroyed() || !vw.vault()) return; if (!await w.webContents.executeJavaScript('!!window.ENGINE').catch(() => false)) return; clearInterval(seen); const o = own(); try { const was = await o.get('d/old'); if (was === 'here') await o.put('d/old', 'seen'); else if (was === 'going') { if (!(await removeOld()).length) await o.put('d/old', 'gone'); } } catch { /* next time */ } }, 2000); seen.unref();   // it opened from the vault: only now may the old copy be offered for removal
     },
-    settled: (ms) => home.settled(ms), end: () => { over = true; vw.end(); },
+    settled: (ms) => home.settled(ms), isOpen: () => !!vw.vault() && open, end: () => { over = true; vw.end(); },
   };
 }
 exports.start = start; exports.STAYS = STAYS;
