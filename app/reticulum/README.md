@@ -36,6 +36,7 @@ node app/headless.mjs --dir ./d --passphrase "$PW" --join "eodb-join:1:..."
 - `reticulum:` sync routes still need `bridge.py connect` started by hand; run it with `<dir>/.foldbase-rns/venv/bin/python`.
 
 Tested (2026-12-25, one Mac, load 30-110): `app/test/radio.test.mjs` 9/9 (test 6 run apart, with `EODB_RNS_WHEELHOUSE` naming wheels fetched from pypi.org: they install under the pins and import). `app/test/radio-rns.test.mjs` 1/1 (rns 1.6.2, lxmf 1.3.2, Python 3.15.2): two instances over a loopback link held to 2000 bit/s each way (`app/test/pace-link.mjs` in a PipeInterface). 846 bytes of words came back in 4 pieces; 5.7 KB crossed the link both ways; 270 s, mostly finding the path. One run.
+After the review fixes it failed twice, at load 135-200: the device took 148 s and 343 s to learn the home node's address, and the test's 360 s ran out before any page was read. Not yet run at lower load, so not known whether a change caused it.
 Found: rns 1.6.2's `force_shared_instance_bitrate` cannot stand in for LoRa. Below 62,500 bit/s it leaves the interface MTU unset (`Interface.optimise_mtu`), and the first packet in kills the client (`TypeError` in `Transport.preprocess_inbound`). Seen once at 2000 bit/s.
 Not tested: any real radio; the desktop card in the app; headless `--radio` fetching from pypi.org (the refusal is tested, the fetch from a local folder is tested).
 
