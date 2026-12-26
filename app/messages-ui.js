@@ -87,7 +87,7 @@ const cardWord = (c) => (!c ? '' : c.k === 'doc' ? c.title : c.k === 'intro' ? '
 
 /* one Invite for everything: to a person already here it is a message; to anybody else, a link sent by an app the two share */
 function inviteSheet(card, name) {
-  if (card) MSG.card = card; else MSG.card = null; askNotices();
+  MSG.card = card || null; MSG.ct = ''; askNotices();
   const people = talksNow().pairs.filter((p) => !p.blocked);
   msgSheet(card ? 'Invite to ' + card.title : 'Invite', (card && card.k === 'doc' ? '<p class="note">They can read it.</p>' : '')
     + (card && people.length ? '<div class="ibox">' + people.map((p) => '<button class="irow" onclick="inviteKnown(\'' + p.id + '\')">' + avatar(p.name) + '<b>' + esc(p.name) + '</b></button>').join('') + '</div><div class="gt">SOMEONE NEW</div>' : '')
@@ -97,21 +97,23 @@ function inviteSheet(card, name) {
 function inviteKnown(id) { const c = MSG.card; closeM(); return msgTry(async () => { await (await pairsNow()).send(id, '', c); MSG.open = { via: 'pair', id }; goSection('messages'); }); }
 function inviteMake() {
   const name = val('ivto'), me = val('ivme'); if (!name || !me) { document.getElementById(name ? 'ivme' : 'ivto').focus(); return; }
-  return inviteGo(name, me, MSG.card);
+  return inviteGo(name, me, MSG.card, MSG.ct);
 }
-function inviteGo(name, me, card) {
+function inviteGo(name, me, card, ct) {
   keepMyName(me); askNotices(); msgSheet('Invite ' + name, '<p class="note">Making it…</p>');
   return msgTry(async () => {
-    try { if (!await keepNow()) throw new Error('This Foldbase could not be saved.'); const { link } = await (await pairsNow()).invite({ name, me, card }); await launcher(link, name, me, card ? card.title : ''); }
+    try { if (!await keepNow()) throw new Error('This Foldbase could not be saved.'); const { link } = await (await pairsNow()).invite({ name, me, card, ct }); await launcher(link, name, me, card ? card.title : '', ct); }
     catch (e) { closeM(); throw e; }
   });
 }
 /** a name is enough once this person has said their own */
-const inviteTo = (name) => { talksNow(); const me = myName(); return me ? inviteGo(name, me, null) : inviteSheet(null, name); };
+const inviteTo = (name, ct) => { talksNow(); const me = myName(); if (me) return inviteGo(name, me, null, ct); inviteSheet(null, name); MSG.ct = ct || ''; };
+/** the talk with a contact: the one begun from it, or, where none says, one under the same name */
+const talkWith = (list, name, ct) => (ct && list.find((c) => c.ct === ct)) || list.find((c) => c.name === name && !(ct && c.ct)) || null;
 
 /** the link, and the apps it can go by. Each opens on this device with the words filled in; the link goes to no web page on the way */
-async function launcher(link, name, me, title) {
-  const said = me + ' invited you to ' + (title ? '“' + title + '”' : 'chat') + ': ' + link, e = encodeURIComponent, c = PIM().contacts.find((x) => (x.name || '') === name) || {}, tel = String((c.phones || [])[0] || '').split(' ').join(''), mail = (c.emails || [])[0] || '';
+async function launcher(link, name, me, title, ct) {
+  const said = me + ' invited you to ' + (title ? '“' + title + '”' : 'chat') + ': ' + link, e = encodeURIComponent, c = PIM().contacts.find((x) => (ct ? x.id === ct : (x.name || '') === name)) || {}, tel = String((c.phones || [])[0] || '').split(' ').join(''), mail = (c.emails || [])[0] || '';
   MSG.sending = { link, said, title: title || 'Chat' };
   const go = (icon, word, href) => '<a class="lbtn" href="' + esc(href) + '">' + ic(icon) + '<span>' + word + '</span></a>', act = (icon, word, f) => '<button class="lbtn" onclick="' + f + '">' + ic(icon) + '<span>' + word + '</span></button>';
   let qr = ''; try { qr = await qrFor(link); } catch { /* the link is enough */ }
@@ -123,7 +125,7 @@ async function launcher(link, name, me, title) {
 const inviteShare = () => sendShare(MSG.sending.title, MSG.sending.link).then((r) => { if (r === 'copied') snack('Copied'); });
 const inviteCopy = () => navigator.clipboard.writeText(MSG.sending.link).then(() => snack('Copied'), () => openSheet('<input class="u-w100" readonly value="' + esc(MSG.sending.link) + '" onclick="this.select()">'));
 function inviteMatrix() { MSG.mxTo = MSG.mx.rooms().filter((r) => !r.invite); msgSheet('Matrix', '<div class="ibox">' + MSG.mxTo.map((r, i) => '<button class="irow" onclick="msgTry(async()=>{await MSG.mx.send(MSG.mxTo[' + i + '].id,MSG.sending.said);closeM();snack(\'Sent\')})">' + avatar(r.name) + '<b>' + esc(r.name) + '</b></button>').join('') + '</div>'); }
-function inviteAgain(id) { const i = MSG.talks.invites.find((x) => x.id === id), l = MSG.pairs.linkOf(id); if (l) return msgTry(() => launcher(l, i.name, i.me, i.title)); }
+function inviteAgain(id) { const i = MSG.talks.invites.find((x) => x.id === id), l = MSG.pairs.linkOf(id); if (l) return msgTry(() => launcher(l, i.name, i.me, i.title, i.ct)); }
 const inviteEnd = (id) => msgTry(async () => { await (await pairsNow()).endInvite(id); });
 const inviteOpts = (id) => { const i = MSG.talks.invites.find((x) => x.id === id); msgSheet(i.name, '<div class="ibox"><button class="srow" onclick="inviteAgain(\'' + id + '\')">' + ic('upload-simple') + '<span>Send again</span></button><button class="srow danger" onclick="closeM();inviteEnd(\'' + id + '\')">' + ic('x') + '<span>End invite</span></button></div>'); };
 
@@ -245,8 +247,8 @@ setInterval(msgTick, 3000);
 /** for the search palette */
 function msgJumps() { try { return msgList().map((c) => ({ icon: 'chat-text', label: c.name, hint: 'Message', run: () => { MSG.open = { via: c.via, id: c.id }; MSG.draft = ''; goSection('messages'); } })); } catch { return []; } }
 /** from a contact: the talk with them, or an invite with the name filled in */
-function msgTo(name) {
-  const had = msgList().find((c) => c.name === name && !c.out); MSG.open = had ? { via: had.via, id: had.id } : null; goSection('messages'); if (!had) inviteTo(name);
+function msgTo(name, ct) {
+  talksNow(); const had = talkWith(msgList().filter((c) => !c.out), name, ct); MSG.open = had ? { via: had.via, id: had.id } : null; goSection('messages'); if (!had) { const out = talkWith(MSG.talks.invites.filter((i) => !i.over && !i.title), name, ct); return out ? inviteAgain(out.id) : inviteTo(name, ct); }
 }
 /** a document: made readable by its link (doc-link.mjs), and that is what is sent */
 function docInvite(id) { return msgTry(async () => { snack('Making it ready…'); const url = await docLinkFor(id); inviteSheet({ k: 'doc', title: (DOC(id) || {}).title || 'Document', url }); }); }
@@ -271,9 +273,9 @@ function msgNewList() {
   else if ('@#!'.includes(typed[0] || ' ') && typed.includes(':')) add(typed, 'Matrix', () => (MSG.mx ? msgTry(async () => { const id = typed[0] === '@' ? await MSG.mx.start(typed) : await MSG.mx.join(typed); closeM(); MSG.open = { via: 'matrix', id }; }) : mxAsk()), 'chat-text');
   else if (q.length === 32 && [...q].every((c) => '0123456789abcdef'.includes(c))) add(typed.slice(0, 8), 'Radio', () => { closeM(); MSG.open = { via: 'lora', id: q }; msgDraw(); }, 'broadcast');
   else {
-    const talks = msgList().filter((c) => !c.out && !c.blocked && hit(c.name)), had = new Set(talks.map((c) => c.name));
+    const talks = msgList().filter((c) => !c.out && !c.blocked && hit(c.name)), all = msgList().filter((c) => !c.out);
     for (const c of talks.slice(0, 50)) add(c.name, VIA[c.via] ? VIA[c.via][1] : '', () => { closeM(); MSG.open = { via: c.via, id: c.id }; MSG.draft = ''; MSG.focus = true; msgDraw(); });
-    for (const c of PIM().contacts.filter((x) => x.name && !had.has(x.name) && hit(x.name)).slice(0, 100)) { const out = MSG.talks.invites.find((i) => i.name === c.name && !i.over && !i.title); add(c.name, out ? 'Invited' : 'Invite', () => (out ? inviteAgain(out.id) : inviteTo(c.name))); }
+    for (const c of PIM().contacts.filter((x) => x.name && !talkWith(all, x.name, x.id) && hit(x.name)).slice(0, 100)) { const out = talkWith(MSG.talks.invites.filter((i) => !i.over && !i.title), c.name, c.id); add(c.name, out ? 'Invited' : 'Invite', () => (out ? inviteAgain(out.id) : inviteTo(c.name, c.id))); }
     if (typed && !rows.some((x) => x.name.toLowerCase() === q)) add('Invite ' + typed, '', () => inviteTo(typed), 'plus');
     if (!typed) add('Invite someone', '', () => inviteSheet(), 'plus');
   }
@@ -291,7 +293,7 @@ function msgList() {
   const out = [];
   for (const p of MSG.talks.pairs) {
     const l = p.messages[p.messages.length - 1], i = p.messages.filter((m) => !m.mine).pop();
-    out.push({ via: 'pair', id: p.id, name: p.name, last: l ? l.x || cardWord(l.card) : 'Connected', at: l ? l.at : p.at, inAt: p.blocked ? -1 : i ? i.at : p.side === 'a' ? p.at : -1, mine: l ? l.mine : true, blocked: p.blocked, request: p.messages.some((m) => asksMe(p, m)) });
+    out.push({ via: 'pair', id: p.id, ct: p.ct || '', name: p.name, last: l ? l.x || cardWord(l.card) : 'Connected', at: l ? l.at : p.at, inAt: p.blocked ? -1 : i ? i.at : p.side === 'a' ? p.at : -1, mine: l ? l.mine : true, blocked: p.blocked, request: p.messages.some((m) => asksMe(p, m)) });
   }
   for (const i of MSG.talks.invites) out.push({ via: 'invite', id: i.id, name: i.name, last: 'Invited' + (i.title ? ' to ' + i.title : ''), at: i.until - 7 * 864e5, mine: true, out: true, inAt: -1 });
   if (MSG.mx) for (const r of MSG.mx.rooms()) out.push({ via: 'matrix', id: r.id, name: r.name, last: r.invite ? 'Invite' : r.last, at: r.at, invite: r.invite, request: r.invite, mine: r.mine });

@@ -130,7 +130,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   /** put, where the same name already being there is as good */
   const put = async (box, name, bytes) => { try { await box.putNew(name, bytes); } catch (e) { if (e.status !== 409) throw e; } };
 
-  async function invite({ name, me, card = null }) {
+  async function invite({ name, me, card = null, ct = '' }) {   // `ct`: the contact it is for, so that two people of one name stay two
     mine();
     const relays = relaysOf(routes()); if (!relays.length) throw new PairError('place');
     const secret = hex(random(32)), one = newBox(), until = now() + INVITE_MS, id = newId();
@@ -139,7 +139,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     for (const r of relays) { try { await (await inviteBox(r, secret)).putNew('key/offer', offer); at = r; break; } catch { /* the next one */ } }
     if (!at) throw new PairError('offline');
     const meet = [at, ...relays.filter((r) => r !== at)];
-    await space.appendSealed('dm-invite+', { id, name: short(name) || 'Someone', me: short(me), title: card ? short(card.title, 200) : '', ...(card ? { card: cleanCard(card) } : {}), relays: meet, until, s: JSON.stringify({ secret, one: hex(one.secret) }) });
+    await space.appendSealed('dm-invite+', { id, name: short(name) || 'Someone', me: short(me), title: card ? short(card.title, 200) : '', ...(card ? { card: cleanCard(card) } : {}), ...(ct ? { ct } : {}), relays: meet, until, s: JSON.stringify({ secret, one: hex(one.secret) }) });
     await wrote(); return { id, link: inviteLink({ relays: meet, secret }, base()), until };
   }
   /** what an invite says, before anything is answered */
@@ -200,7 +200,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
       const a = bytes && await unseal(await keyFrom(secret), 'accept', bytes), r = a && a.at <= i.until && await unwrapKey(unhex(one), a.w);
       if (r && isHex(r, 64)) {
         const s = await pairSecret(secret, r), id = await pairId(s);
-        await space.appendSealed('dm-pair+', { id, name: i.name === 'Someone' ? short(a.name) : i.name, said: short(a.name), me: i.me, side: 'a', relays: i.relays, at: now(), s });
+        await space.appendSealed('dm-pair+', { id, name: i.name === 'Someone' ? short(a.name) : i.name, said: short(a.name), me: i.me, side: 'a', relays: i.relays, at: now(), ...(i.ct ? { ct: i.ct } : {}), s });
         if (i.card) { await space.append('dm-out+', { id, pair: id, x: '', at: now(), card: i.card }); await space.append('dm-done+', { of: id, pair: id, st: 'got' }); }   // it went with the invite
         n++;
       } else if (!bytes && !i.over) continue;
