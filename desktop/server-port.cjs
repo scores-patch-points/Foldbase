@@ -30,8 +30,14 @@ function portOfData(fs, path, dir) {
     return [...seen].sort((a, b) => b[1] - a[1]).map(([p]) => p)[0] || 0;
   } catch { return 0; }
 }
-/** has the page kept anything here yet (its storage folders) */
-const hasPageData = (fs, path, dir) => ['IndexedDB', 'Local Storage'].some((d) => fs.existsSync(path.join(dir, d)));
+/** has the page kept anything here yet? Chromium makes an empty Local Storage as it starts, before any page: that is not data. Its log is plain bytes, so an origin in it shows;
+ *  a compacted table (.ldb) may be compressed, so one is always taken for data, as is anything that cannot be read */
+function hasPageData(fs, path, dir) {
+  if (fs.existsSync(path.join(dir, 'IndexedDB'))) return true;
+  const ls = path.join(dir, 'Local Storage'), db = path.join(ls, 'leveldb');
+  if (!fs.existsSync(ls)) return false;
+  try { return !fs.existsSync(db) || fs.readdirSync(db).some((name) => name.endsWith('.ldb') || (name.endsWith('.log') && fs.readFileSync(path.join(db, name)).includes('http://127.0.0.1:'))); } catch { return true; }
+}
 
 /**
  * The port to serve on, or 0 when the person chose to quit.
