@@ -206,6 +206,25 @@ test('not told of an allowance, transfers still share one: kept by the folder of
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'allowance', 'allowance'))).used, P.PASS.day, 'it is on disk, so a restart does not forget it');
 });
 
+test('a body that never ends is given up; an honest slow one is not', async () => {
+  const timers = [];
+  const serve = async (f) => { const srv = http.createServer(f); await new Promise((q) => srv.listen(0, '127.0.0.1', q)); closers.push(() => { timers.forEach(clearInterval); srv.closeAllConnections(); srv.close(); }); return `http://127.0.0.1:${srv.address().port}`; };
+  const endless = await serve((q, res) => { res.writeHead(200); timers.push(setInterval(() => res.write(Buffer.alloc(400, 32)), 100)); });   // 4 KB/s for ever
+  const slow = await serve((q, res) => { res.writeHead(200); let n = 0; const i = setInterval(() => { res.write(Buffer.alloc(500, 7)); if (++n === 30) { clearInterval(i); res.end(); } }, 100); timers.push(i); });   // 15 KB at 5 KB/s, much longer than waitMs
+  assert.equal((await httpCarrier(slow, { spaceKey: key, waitMs: 500 }).get('key/a')).length, 15_000);
+  const t = Date.now(), o = offerOf(crypto.randomBytes(100), { until: Date.now() + 3000 });
+  const [s, g] = await Promise.all([give(o, Buffer.alloc(0), []), get(o, [{ id: 'e', every: 60, carrier: httpCarrier(endless, { spaceKey: key, waitMs: 500 }) }], { set: { ...set, idle: 1000 } })]);
+  assert.equal(s.done, false); assert.equal(g.done, false); assert.ok(Date.now() - t < 6000, `${Date.now() - t}`);
+});
+
+test('junk under the name of a piece already held draws no answer', async () => {
+  const r = await relay(), bytes = crypto.randomBytes(100 * KB), offer = offerOf(bytes), c = via(r.url), journal = P.memoryJournal(), first = [];
+  let puts = 0;
+  const receiving = get(offer, [{ id: 'r', every: 60, carrier: { ...c, putNew: async (n, b) => { puts++; return c.putNew(n, b); }, list: async () => { const l = await c.list(); const at = first[0]; if (at) for (let k = 0; k < 3; k++) await c.putNew(`${at}/${crypto.randomBytes(8).toString('hex')}`, crypto.randomBytes(1)).catch(() => {}); return l; } } }], { journal, set: { ...set, idle: 1500 } });
+  const sent = await give(offer, bytes, [{ id: 'r', every: 60, carrier: { ...c, putNew: async (n, b) => { first.push(n.slice(0, n.lastIndexOf('/'))); return c.putNew(n, b); } } }]);
+  const got = await receiving; got.finish?.(); assert.equal(sent.done, true, sent.why); assert.equal(got.done, true); assert.ok(puts <= 8, `${puts} acknowledgements for 5 pieces`);
+});
+
 // last in this file: it spends the program's whole day
 test('not told of an allowance and on no disk: every call spends from the program\'s one day, not from a fresh one', async () => {
   const r = await relay(), bytes = crypto.randomBytes(10 * KB);

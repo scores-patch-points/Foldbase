@@ -96,12 +96,13 @@ export async function solve({ box, name, size, hour, bits, most = MOST_BITS, spe
  * send a put, and if the answer is that it costs work, do the work and send it again. `send(headers)` -> a Response; `of()` -> { box, name, size } of the put.
  * A price this device will not pay is thrown as a 507, which the sync pass reads as "that place is full" and never as "send smaller pieces".
  */
-export async function paying(send, of) {
+export async function paying(send, of, again) {
   let r = await send({});
   for (let tries = 0; r.status === 428 && tries < 3; tries++) {   // the price can rise between the asking and the paying
     const a = readAsk(await r.text().catch(() => '')); if (!a) break;
     const header = await solve({ ...(await of()), ...a });
     if (!header) throw Object.assign(new Error('this relay is busy enough that it asks for more work than this device will do'), { status: 507 });
+    if (again) await again();   // the whole body goes out once more: a caller that counts what it sends counts this too
     r = await send({ [WORK_HEADER]: header });
   }
   if (r.status === 428) throw Object.assign(new Error('this relay would not take the work that was done for it'), { status: 507 });

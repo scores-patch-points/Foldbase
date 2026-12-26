@@ -25,7 +25,7 @@ export const PASS = Object.freeze({
   stall: 30_000,        // a piece nobody took for this long goes by another route, if there is one
   idle: 10 * 60_000,    // nothing has moved for this long: stop, and keep the journal
   linger: 60_000,       // how long the receiver stays to repeat its last acknowledgement
-  lost: 3, bad: 4,      // so many pieces lost, or false objects shown, and a route is left alone
+  lost: 3,              // so many pieces lost and a route is left, if there is another; so many puts refused, and it is tried more and more rarely
   days: 7, day: LANES.sharedSpace,
 });
 const hex = (u) => Array.from(u, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -78,7 +78,7 @@ export function offerWhy(o, { now = Date.now() } = {}) {
 /** names are made from the offer's secret; the end of each is random, so a second try never meets what is left of the first */
 const placeOf = (o, side, i) => `key/${sha(te.encode(`${AAD}|${o.id}|${side}|${i}`))}`;
 const placesOf = (o, side) => new Map(Array.from({ length: countOf(o) }, (_, i) => [placeOf(o, side, i), i]));
-const found = (names, places) => { const out = []; for (const n of Array.isArray(names) ? names : []) { if (typeof n !== 'string') continue; const i = places.get(n.slice(0, n.lastIndexOf('/'))); if (i !== undefined) out.push([n, i]); } return out; };
+const found = (names, places) => { const out = []; for (const n of new Set(Array.isArray(names) ? names : [])) { if (typeof n !== 'string') continue; const i = places.get(n.slice(0, n.lastIndexOf('/'))); if (i !== undefined) out.push([n, i]); } return out; };
 
 // ---- journals and the allowance ----------------------------------------------------------------------------------------------------------------------------------------------------
 /** what survives a break: { get, put, del, keys }. This one survives nothing; pass-disk.mjs keeps one in a folder. */
@@ -103,10 +103,15 @@ export function dailyAllowance({ journal = memoryJournal(), most = PASS.day, now
 export const programAllowance = dailyAllowance();
 
 // ---- routes --------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+// whatever a carrier is, no call to it holds a transfer past its own limits. (What was asked may still go on underneath until the carrier's own limit.)
+const within = (carrier, ms) => {
+  const bound = (f) => (...a) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error('the route did not answer in time')), ms()); Promise.resolve(f.apply(carrier, a)).then(ok, no).finally(() => clearTimeout(t)); });
+  return Object.fromEntries(['list', 'get', 'putNew', 'del', 'release', 'releases'].filter((k) => carrier[k]).map((k) => [k, bound(carrier[k])]));
+};
 /** how this transfer puts and removes on a route. A mailbox removes for whoever shows an object's release word (box.mjs); a relay for the box's keeper. */
 function handsOn(route, offer) {
   const c = route.carrier;
-  return c.release ? { put: (n, b) => c.putNew(n, b, { release: offer.release }), del: (n) => c.release(n, offer.release) } : { put: (n, b) => c.putNew(n, b), del: (n) => c.del(n) };
+  return c.release ? { put: (n, b, again) => c.putNew(n, b, { release: offer.release, again }), del: (n) => c.release(n, offer.release) } : { put: (n, b, again) => c.putNew(n, b, { again }), del: (n) => c.del(n) };
 }
 /** does this route let us remove what we put? Asked first with a name that is not there, so that a place that never lets us is left with nothing. Throws if it does not answer. */
 async function canRemove(route, hands) {
@@ -115,7 +120,12 @@ async function canRemove(route, hands) {
   try { await c.del(n); await hands.put(n, globalThis.crypto.getRandomValues(new Uint8Array(16))); await c.del(n); } catch (e) { return !refused(e); }
   return (await c.get(n)) === null;
 }
-const newLane = (route, offer) => ({ route, hands: handsOn(route, offer), next: 0, wait: 0, fails: 0, lost: 0, refused: 0, bad: new Set(), out: false, lying: new Map() });
+const newLane = (given, offer, S, now) => {
+  const route = { ...given, carrier: within(given.carrier, () => Math.max(1, Math.min(S.idle, offer.until - now()))) };
+  return { route, hands: handsOn(route, offer), next: 0, wait: 0, fails: 0, lost: 0, refused: 0, since: 0, hold: 0, bad: new Set(), out: false, lying: new Map() };
+};
+/** what goes out again (a relay asking work) is counted again */
+const counted = (route, allowance, size) => async () => { if (route.shared !== false && !(await allowance.spend(size))) throw Object.assign(new Error('the day\'s allowance is spent'), { status: 507 }); };
 const defaults = (o) => ({ now: Date.now, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), ...o, set: { ...PASS, ...(o.set || {}) } });
 const quick = (lane, S, t) => { lane.wait = S.look; lane.next = t + S.look; };
 const slower = (lane, S, t) => { lane.wait = Math.min(Math.max(S.look, lane.wait * 2), lane.route.every || S.every); lane.next = t + lane.wait; };
@@ -133,7 +143,7 @@ export async function send(options) {
   const allowed = routes.filter((r) => r.shared === false || offer.size <= S.most); if (!allowed.length) return { done: false, why: routes.length ? 'too-large' : 'no-route' };
   const n = countOf(offer), pieceOf = (i) => bytes.subarray(i * offer.piece, (i + 1) * offer.piece), acks = placesOf(offer, 'back'), mine = placesOf(offer, 'to');
   const acked = new Set(((await readJson(journal, 'acked')) || []).filter((i) => Number.isInteger(i) && i >= 0 && i < n));
-  const lanes = allowed.map((r) => newLane(r, offer)), tidy = [], stats = { sent: 0, bytes: 0, by: {} };
+  const lanes = allowed.map((r) => newLane(r, offer, S, now)), tidy = [], stats = { sent: 0, bytes: 0, by: {} };
   let whole = false, moved = now(), wake = () => {};
   const putting = new Set(), nap = (ms) => new Promise((r) => { wake = r; sleep(ms).then(r); });
   const away = (lane, name) => tidy.push(lane.hands.del(name).catch(() => {}));
@@ -154,7 +164,7 @@ export async function send(options) {
       if (!blob) continue;
       const plain = await openFrom(blob, { me, them, name, context: offer.id });
       let a = null; try { a = plain && JSON.parse(td.decode(plain)); } catch { a = null; }
-      if (!a || a.i !== i || a.sha !== sha(pieceOf(i))) { lane.bad.add(name); if (lane.bad.size >= S.bad) return leave(lane); continue; }
+      if (!a || a.i !== i || a.sha !== sha(pieceOf(i))) { lane.bad.add(name); continue; }   // that name only: anybody with the box's pass can plant one
       if (a.all === offer.sha) whole = true;
       if (acked.size === n && !whole && Array.isArray(a.lacks)) { for (const k of a.lacks) acked.delete(k); await writeJson(journal, 'acked', [...acked]); }   // its journal lost some
       if (!acked.has(i)) { acked.add(i); await writeJson(journal, 'acked', [...acked]); }
@@ -169,13 +179,13 @@ export async function send(options) {
       if (!e.sure) { lane.lying.delete(name); continue; }   // that put failed, and nothing of it is there
       e.gone ||= t; if (t - e.gone >= S.grace) { lane.lying.delete(name); lost = true; }
     }
-    if (lost && ++lane.lost >= S.lost) return leave(lane);   // counted once a look: a restart loses everything at once, and is one fault
+    if (lost && ++lane.lost >= S.lost && lanes.some((l) => l !== lane && !l.out)) return leave(lane);   // counted once a look: a restart loses everything at once, and is one fault
     if (news) { moved = now(); quick(lane, S, moved); } else slower(lane, S, now());
   }
   /** the route to put on now: the first that is not left alone and not resting, tried for removing before its first piece */
   async function best() {
-    for (const lane of [...lanes].sort((a, b) => !!a.stalled - !!b.stalled)) {
-      if (lane.out || lane.refused >= S.lost || (lane.fails && lane.next > now())) continue;
+    for (const lane of [...lanes].sort((a, b) => !!a.stalled - !!b.stalled || a.refused - b.refused)) {
+      if (lane.out || lane.hold > now() || (lane.fails && lane.next > now())) continue;
       if (!lane.open) { try { if (!(lane.open = await canRemove(lane.route, lane.hands))) { lane.out = true; continue; } } catch { failed(lane, S, now()); continue; } }
       return lane;
     }
@@ -186,21 +196,22 @@ export async function send(options) {
     if (acked.size === n && whole) { for (const l of lanes) for (const m of l.lying.keys()) away(l, m); for (const k of await journal.keys()) await journal.del(k); return end({ done: true }); }
     if (now() >= offer.until) { for (const l of lanes) for (const m of l.lying.keys()) away(l, m); return end({ done: false, why: 'expired' }); }
     if (now() - moved >= S.idle) return end({ done: false, why: 'quiet' });
-    if (lanes.every((l) => l.out || (l.refused >= S.lost && !l.lying.size))) return end({ done: false, why: 'no-route' });   // one that takes nothing more is still listened to for what lies there
+    const shut = (l) => l.refused >= S.lost && !l.lying.size && now() - l.since >= S.stall;   // refused over a while, not in one blink
+    if (lanes.every((l) => l.out || shut(l))) return end({ done: false, why: 'no-route' });   // one that takes nothing more is still listened to for what lies there
     for (let i; (i = nextPiece()) >= 0;) {
       const lane = await best(); if (!lane) break;
       const size = Math.min(offer.piece, offer.size) + 8 * KB, used = [...lane.lying.values()].reduce((s, e) => s + e.size, 0); if (used + size > S.window) break;
       const name = `${placeOf(offer, 'to', i)}/${random(8)}`, blob = await sealTo(pieceOf(i), { me, them, name, context: offer.id });
       if (lane.route.shared !== false && !(await allowance.spend(blob.length))) return end({ done: false, why: 'allowance' });
       const e = { i, size: blob.length, at: now(), gone: 0, sure: false, putting: true }; lane.lying.set(name, e);
-      const job = lane.hands.put(name, blob).then(() => { e.sure = true; e.at = now(); lane.refused = 0; if (!lane.lying.has(name)) away(lane, name); stats.sent++; stats.bytes += blob.length; stats.by[lane.route.id] = (stats.by[lane.route.id] || 0) + 1; quick(lane, S, now()); },
-        () => { failed(lane, S, now()); lane.refused++; })   // it may have arrived all the same: the next look tells
+      const job = lane.hands.put(name, blob, counted(lane.route, allowance, blob.length)).then(() => { e.sure = true; e.at = now(); lane.refused = 0; if (!lane.lying.has(name)) away(lane, name); stats.sent++; stats.bytes += blob.length; stats.by[lane.route.id] = (stats.by[lane.route.id] || 0) + 1; quick(lane, S, now()); },
+        () => { failed(lane, S, now()); if (!lane.refused++) lane.since = now(); lane.hold = now() + Math.min(S.slowest, S.look * 2 ** Math.min(lane.refused, 10)); })   // it may have arrived all the same: the next look tells
         .then(() => { e.putting = false; putting.delete(job); wake(); });
       putting.add(job);
     }
     const open = lanes.filter((l) => !l.out && l.open), due = open.filter((l) => l.next <= now());
     if (due.length) await Promise.all(due.map(look));
-    else await nap(Math.max(5, Math.min(S.every, ...lanes.filter((l) => !l.out && (l.open || l.next > now())).map((l) => l.next - now()))));
+    else await nap(Math.max(5, Math.min(S.every, ...lanes.filter((l) => !l.out && (l.open || l.next > now())).map((l) => Math.max(l.next, l.hold) - now()))));
   }
 }
 
@@ -212,11 +223,11 @@ export async function send(options) {
  * The journal holds pieces as they came, still sealed.
  */
 export async function take(options) {
-  const { offer, me, them, routes, journal = memoryJournal(), now, sleep, set: S } = defaults(options);
+  const { offer, me, them, routes, journal = memoryJournal(), allowance = journal.allowance || programAllowance, now, sleep, set: S } = defaults(options);
   const no = offerWhy(offer, { now: now() }); if (no) return { done: false, why: no };
   if (offer.from !== them.pub || offer.to !== me.pub) return { done: false, why: 'the offer is not between these devices' };
   if (offer.size > S.most && !routes.some((r) => r.shared === false)) return { done: false, why: 'too-large' };
-  const n = countOf(offer), pieces = placesOf(offer, 'to'), hashes = new Map(), lanes = routes.map((r) => newLane(r, offer));
+  const n = countOf(offer), pieces = placesOf(offer, 'to'), hashes = new Map(), lanes = routes.map((r) => newLane(r, offer, S, now)), answered = new Set();
   const before = await readJson(journal, 'taken'), lengthOf = (i) => (i < n - 1 ? offer.piece : offer.size - offer.piece * (n - 1));
   const kept = async (i) => { const b = await journal.get(`piece-${i}`); if (!b) return null; const cut = new DataView(b.buffer, b.byteOffset, 2).getUint16(0); return openFrom(b.subarray(2 + cut), { me, them, name: td.decode(b.subarray(2, 2 + cut)), context: offer.id }); };
   if (before) before.hashes.forEach((h, i) => hashes.set(i, h));
@@ -236,19 +247,22 @@ export async function take(options) {
   const say = async (lane, i, again) => {
     const name = `${placeOf(offer, 'back', i)}/${random(8)}`, note = { i, sha: hashes.get(i), all: data || before ? offer.sha : null };
     if (again && !note.all) note.lacks = Array.from({ length: n }, (_, k) => k).filter((k) => !hashes.has(k)).slice(0, 200);
-    await lane.hands.put(name, await sealTo(te.encode(JSON.stringify(note)), { me, them, name, context: offer.id }));
+    const blob = await sealTo(te.encode(JSON.stringify(note)), { me, them, name, context: offer.id }), spend = counted(lane.route, allowance, blob.length);
+    await spend();
+    await lane.hands.put(name, blob, spend);
     if (note.all) last = { lane, name, gone: 0 };
   };
   async function look(lane) {
     const names = await lane.route.carrier.list(); let news = false;
     if (last && last.lane === lane && !(Array.isArray(names) && names.includes(last.name))) last.gone ||= now();
-    await Promise.all(found(names, pieces).filter(([name]) => !lane.bad.has(name)).slice(0, 16).map(async ([name, i]) => {   // the window holds only a few
+    await Promise.all(found(names, pieces).filter(([name]) => !lane.bad.has(name) && !answered.has(name)).slice(0, 16).map(async ([name, i]) => {   // the window holds only a few
       if (stopped || broken) return;
       const again = hashes.has(i);
+      // opened and checked whether or not it is held already: an answer goes only to what the sender itself put there, and once
+      const blob = await lane.route.carrier.get(name); if (!blob) return;
+      const plain = await openFrom(blob, { me, them, name, context: offer.id });
+      if (!plain || plain.length !== lengthOf(i) || (again && sha(plain) !== hashes.get(i))) { lane.bad.add(name); return; }   // left where it is: it may be nobody's of ours
       if (!again) {
-        const blob = await lane.route.carrier.get(name); if (!blob) return;
-        const plain = await openFrom(blob, { me, them, name, context: offer.id });
-        if (!plain || plain.length !== lengthOf(i)) { lane.bad.add(name); if (lane.bad.size >= S.bad) lane.out = true; return; }   // left where it is: it may be nobody's of ours
         const head = te.encode(name), rec = new Uint8Array(2 + head.length + blob.length); new DataView(rec.buffer).setUint16(0, head.length); rec.set(head, 2); rec.set(blob, 2 + head.length);
         try { await journal.put(`piece-${i}`, rec); } catch (e) { broken = e; tell(); return; }   // no room, say: nothing is acknowledged
         hashes.set(i, sha(plain)); news = true; moved = now();
@@ -256,7 +270,7 @@ export async function take(options) {
       }
       if (wrong) return;
       await lane.hands.del(name).catch(() => {});
-      await say(lane, i, again); news = true;   // for a piece held already too: the sender did not hear it
+      await say(lane, i, again); answered.add(name); news = true;   // for a piece held already too: the sender did not hear it
     }));
     if (news) quick(lane, S, now()); else slower(lane, S, now());
   }
