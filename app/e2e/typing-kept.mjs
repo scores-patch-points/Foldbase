@@ -1,6 +1,7 @@
 // typing-kept.mjs: how soon typed words are kept, in a real browser at phone size: on this device at each key (the sealed slot), in the log at the pause,
 // and in the person's Gmail folder after it. Then the browser is killed between a key and the pause, and opened again: the words must be there.
-// Gmail is a stand-in IMAP server on this computer (test/mail-standins.mjs), reached through a test-only dial (window.EODB_IMAP_DIAL), never Google.
+// Gmail is a stand-in IMAP server on this computer (test/mail-standins.mjs), never Google. The app has no test door: this script hands the page its own copy of sealed-net.mjs
+// (through the DevTools protocol, with the service worker bypassed) whose sealedLine dials the stand-in.
 //   node app/e2e/typing-kept.mjs        (SHOTS=<folder> keeps pictures; skips without Chrome)
 // NOT MEASURED here: a real Google account, the pipe and in-page TLS (the stand-in is plain IMAP on loopback), a phone's own speed.
 import fs from 'node:fs';
@@ -19,7 +20,7 @@ const appends = [];   // when the stand-in was asked to file each message
 
 // the page's IMAP line, carried by the DevTools protocol to the stand-in: the page calls __imapOut, Node answers with __imapIn / __imapOver
 const DIAL = `(()=>{const lines={};let n=0;window.__imapIn=(id,b)=>{const l=lines[id];if(l)l.take(Uint8Array.from(atob(b),(c)=>c.charCodeAt(0)));};window.__imapOver=(id)=>{const l=lines[id];if(l){delete lines[id];l.over();}};
- window.EODB_IMAP_DIAL=(take,over)=>{const id=++n;lines[id]={take,over};__imapOut(JSON.stringify({id,op:'open'}));const b64=(u)=>{let s='';for(const c of u)s+=String.fromCharCode(c);return btoa(s);};
+ window.__IMAP_DIAL=(take,over)=>{const id=++n;lines[id]={take,over};__imapOut(JSON.stringify({id,op:'open'}));const b64=(u)=>{let s='';for(const c of u)s+=String.fromCharCode(c);return btoa(s);};
   return Promise.resolve({send:(u)=>__imapOut(JSON.stringify({id,op:'send',b:b64(typeof u==='string'?new TextEncoder().encode(u):u)})),close:()=>__imapOut(JSON.stringify({id,op:'close'}))});};})();`;
 
 async function open() {
@@ -28,6 +29,15 @@ async function open() {
   cdp.on((m) => {
     if (m.sessionId !== s) return;
     if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+    if (m.method === 'Fetch.requestPaused') {   // sealed-net.mjs, as served, with its sealedLine going to the stand-in instead
+      const id = m.params.requestId;
+      cdp.send('Fetch.getResponseBody', { requestId: id }, s).then((r) => {
+        const src = r.base64Encoded ? Buffer.from(r.body, 'base64').toString('utf8') : r.body;
+        const mine = src.replace('export async function sealedLine(', 'async function sealedLineAsServed(') + '\nexport async function sealedLine(host, port, take, over) { return window.__IMAP_DIAL(take, over); }\n';
+        return cdp.send('Fetch.fulfillRequest', { requestId: id, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/javascript' }, { name: 'Cache-Control', value: 'no-store' }], body: Buffer.from(mine).toString('base64') }, s);
+      }).catch((e) => errors.push('stand-in line: ' + e.message));
+      return;
+    }
     if (m.method !== 'Runtime.bindingCalled' || m.params.name !== '__imapOut') return;
     const { id, op, b: bytes } = JSON.parse(m.params.payload);
     if (op === 'open') { const c = net.connect(imapPort, '127.0.0.1'); socks.set(id, c); c.on('data', (d) => cdp.send('Runtime.evaluate', { expression: `__imapIn(${id},'${d.toString('base64')}')` }, s).catch(() => {})); c.on('close', () => cdp.send('Runtime.evaluate', { expression: `__imapOver(${id})` }, s).catch(() => {})); c.on('error', () => {}); }
@@ -36,6 +46,8 @@ async function open() {
   });
   for (const d of ['Page', 'Runtime']) await cdp.send(`${d}.enable`, {}, s);
   await cdp.send('Runtime.addBinding', { name: '__imapOut' }, s);
+  await cdp.send('Network.enable', {}, s); await cdp.send('Network.setBypassServiceWorker', { bypass: true }, s);
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*sealed-net.mjs*', requestStage: 'Response' }] }, s);
   const v = SHAPES.phone; await cdp.send('Emulation.setDeviceMetricsOverride', { width: v.width, height: v.height, deviceScaleFactor: 1, mobile: true }, s);
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: DIAL }, s);
   const run = async (expression) => { const r = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, s); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
@@ -45,7 +57,10 @@ async function open() {
   await cdp.send('Page.navigate', { url: `http://127.0.0.1:${web.port}/` }, s);
   const kill = () => { b.process.kill('SIGKILL'); for (const c of socks.values()) c.destroy(); cdp.close(); };
   const close = async () => { await cdp.send('Browser.close').catch(() => {}); cdp.close(); await new Promise((r) => (b.process.exitCode !== null ? r() : b.process.on('exit', r))); };
-  return { run, until, key, shot, kill, close, errors };
+  const tab = async () => { const t = await openTab(cdp); await cdp.send('Runtime.enable', {}, t); await cdp.send('Page.enable', {}, t); await cdp.send('Page.navigate', { url: `http://127.0.0.1:${web.port}/` }, t);
+    const r2 = async (expression) => { const r = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, t); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
+    return { run: r2, until: async (e, ms = 60000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await r2(e).catch(() => false)) return true; return false; } }; };
+  return { run, until, key, shot, kill, close, errors, tab };
 }
 const READY = 'typeof D!=="undefined"&&!!D&&!!window.ENGINE&&!document.querySelector(".bootwrap")';
 const textOf = (id) => `(DOC(${JSON.stringify(id)})||{blocks:[]}).blocks.map((b)=>b.x).join(' ')`;
@@ -80,13 +95,22 @@ try {
   const id = await b.run('KEEP_SNAP().id');
   await b.shot('typing-1-note');
 
+  // a second tab of the same Foldbase neither reads back nor empties the words the first is typing
+  await b.key('typed-in-tab-one'); await b.until('ENGINE.typingLeft().then((v)=>!!v&&JSON.stringify(v).includes("typed-in-tab-one"))', 2000);
+  const t2 = await b.tab(); ok('a second tab opens', await t2.until(READY + '&&typeof TYPING_MINE!=="undefined"', 120000)); await sleep(1500);
+  ok('the second tab does not keep the slot', (await t2.run('TYPING_MINE')) === false && (await b.run('TYPING_MINE')) === true);
+  ok('and it did not write the first tab\'s words as "unsaved"', !(await t2.run('(document.getElementById("snack")||{}).textContent||""')).includes('Unsaved') && (await t2.run('LOG.filter((e)=>e.op==="doc+").length')) === (await b.run('LOG.filter((e)=>e.op==="doc+").length')));
+  await t2.run('window.close()').catch(() => {});
+
   // killed between a key and the pause: no save, no page hiding, nothing
   await b.key('lost-before-the-pause'); await b.until('ENGINE.typingLeft().then((v)=>!!v&&JSON.stringify(v).includes("lost-before-the-pause"))', 2000);
-  b.kill(); await sleep(500);
+  const killedAt = Date.now(); b.kill(); await sleep(500);
   b = await open();
   ok('opened again after the kill', await b.until(READY, 120000), b.errors.join(' / '));
   ok('the words typed just before the kill are back', await b.until(`${textOf(id)}.includes('lost-before-the-pause')`, 15000), await b.run(textOf(id)).catch((e) => e.message));
-  ok('and the person is told, with Undo', await b.run('(document.getElementById("snack")||{}).textContent||""').then((t) => t.includes('Unsaved words kept')));
+  await b.until('((document.getElementById("snack")||{}).textContent||"").includes("Unsaved words kept")', 15000);   // told once they are on this device's disk
+  const told = await b.run('(document.getElementById("snack")||{}).textContent||""');
+  ok('and the person is told, with Undo', told.includes('Unsaved words kept') && told.includes('Undo'), told + ' ' + JSON.stringify(await b.run(`LOG.filter((e)=>JSON.stringify(e.body||{}).includes('lost-before')).map((e)=>[e.op,e.ts-${killedAt}])`)));
   await b.shot('typing-2-back');
   ok('they become a saved version, and so go to Gmail too', await (async () => { const n = appends.length; for (let k = 0; k < 200 && appends.length === n; k++) await sleep(50); return appends.length > n; })());
   await b.close();

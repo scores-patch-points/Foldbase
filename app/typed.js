@@ -6,7 +6,7 @@ const TYPED_MS = 600;   // typed gap: as long as a document waits (editing.js SA
  *  `save(s, final)` writes what changed since the last save and gives the note's id (null while there is nothing to keep).
  *  s: { ws, list, title, text, rows: [{ key, x, done }], color, pinned, labels, vanishMs, asDoc }. The note is made at the first save with words in it.
  *  A title left empty is taken from the first words, and brought up to date when the note is closed or left (`final`). */
-function keepWriter({ append: put, uid, html, now = () => Date.now() }) {
+function keepWriter({ append: put, uid, html, now = () => Date.now(), id: planned = null }) {   // `id`: the id the note is to have when it is made, so words kept before then name it (typingBack)
   let id = null, title = '', meta = '', kind = 'note', para = null, made = [];   // made: every entry this note has written, so an emptied note can be taken back whole
   const append = async (op, body) => { const e = await put(op, body); if (op !== 'retract' && e && e.id) made.push(e.id); return e; };
   const empty = (s) => !s.title && !s.text && !s.rows.some((r) => r.x) && !s.asDoc;
@@ -17,7 +17,7 @@ function keepWriter({ append: put, uid, html, now = () => Date.now() }) {
   async function write(s, final) {
     if (!id) {
       if (!s.title && !s.text && !s.rows.some((r) => r.x) && !(final && s.asDoc)) return null;
-      id = uid('d'); title = s.title || named(s); kind = final && s.asDoc ? 'doc' : 'note';
+      id = planned || uid('d'); planned = null; title = s.title || named(s); kind = final && s.asDoc ? 'doc' : 'note';
       await append('doc+', { id, ws: s.ws, title, kind });
       meta = metaOf(s);
       if (s.color !== 'none' || s.pinned || s.labels.length || s.vanishMs) await append('doc=', metaBody(s));
@@ -55,7 +55,8 @@ function keepWriter({ append: put, uid, html, now = () => Date.now() }) {
     return id;
   }
   let chain = Promise.resolve(null);
-  return { save: (s, final) => (chain = chain.catch(() => null).then(() => write(s, final))), get id() { return id; } };
+  return { save: (s, final) => (chain = chain.catch(() => null).then(() => write(s, final))), get id() { return id; }, get next() { return id || planned; },
+    blockOf: (key) => (rows.get(key) || {}).b || null, get para() { return para ? para.b : null; } };
 }
 
 /** the page's side. Typing in a field `typed(el)` says is kept, then a pause, saves; so does leaving the page (hidden, pagehide, beforeunload).

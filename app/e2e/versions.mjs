@@ -29,6 +29,12 @@ try {
   await shot('versions-1-note-list');
   await b.run(`[...document.querySelectorAll('#sheet .hv')].pop().click()`);   // the oldest: "One"
   ok('an old version opens, read only', await b.until(`document.querySelector('#sheet .ned-body').innerText.includes('One')&&!document.querySelector('#sheet .ned-body').innerText.includes('three')`, 3000));
+  ok('each row says the words that version wrote, and which is now', await b.run(`noteHist(${JSON.stringify(id)});[...document.querySelectorAll('#sheet .hv')].every((r)=>!!r.querySelector('.hvsaid'))&&document.querySelector('#sheet .hv').innerText.includes('Now')`));
+  await b.run(`[...document.querySelectorAll('#sheet .hv')].pop().click()`);
+  await b.run('history.back()');   // the phone's Back
+  ok('Back from a version goes to the list, not out of the note', await b.until(`!document.querySelector('#sheet [data-seq].ned')&&document.querySelectorAll('#sheet .hv').length===4&&document.getElementById('modal').classList.contains('on')`, 3000));
+  await b.run(`[...document.querySelectorAll('#sheet .hv')].pop().click()`);
+  await b.until(`!!document.querySelector('#sheet .ned[data-seq]')`, 3000);
   await b.run(`[...document.querySelectorAll('#sheet button')].find((x)=>x.textContent==='Compare').click()`);
   ok('Compare shows what was there and what is now', await b.until(`!!document.querySelector('#sheet .hcmp .gone')&&!!document.querySelector('#sheet .hcmp .put')`, 3000));
   await shot('versions-2-note-compare');
@@ -39,12 +45,16 @@ try {
   ok('a restore only adds to the log', after.length > before.length && before.every((x, i) => after[i] === x));
   const nv = await b.run(`(async()=>{const H=await import('./history.mjs');return H.versions(LOG,${JSON.stringify(id)}).map((v)=>v.entries.length);})()`);
   ok('and is itself a version', nv.length === 5, JSON.stringify(nv));
+  await b.run(`[...document.querySelectorAll('#snack button')].find((x)=>x.textContent==='Undo').click()`);
+  ok('Undo puts back what was there before the restore, as one more version', await b.until(`DOC(${JSON.stringify(id)}).blocks.map((x)=>x.x).join(' ')==='One two three'`, 5000) && (await b.run(`(async()=>{const H=await import('./history.mjs');return H.versions(LOG,${JSON.stringify(id)}).length;})()`)) === 6);
 
   // two days on: the same versions are one for that day
   await b.run('window.__now=Date.now;Date.now=()=>window.__now()+2*864e5');
   await b.run(`noteHist(${JSON.stringify(id)})`);
   const later = await b.run(`({heads:[...document.querySelectorAll('#sheet .gt')].map((x)=>x.textContent),n:document.querySelectorAll('#sheet .hv').length})`);
   ok('two days later they are one, under EARLIER', JSON.stringify(later.heads) === '["EARLIER"]' && later.n === 1, JSON.stringify(later));
+  await b.run(`document.querySelector('#sheet .hvmore').click()`);
+  ok('and every one of that day can still be opened', await b.until(`document.querySelectorAll('#sheet .hv').length===6`, 3000), await b.run(`document.querySelectorAll('#sheet .hv').length`));
   await shot('versions-3-two-days-on');
   await b.run('Date.now=window.__now;closeM()');
 
