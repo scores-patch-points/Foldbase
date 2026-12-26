@@ -5411,17 +5411,17 @@ async function fileCards(q,view,said,onChunk){
 /* ---- Elinor (app/elinor/): a member of this space that runs on a computer of yours. A message marked for her waits in the log until she answers. ---- */
 function elinorFold(S,b,e){const c=(S.chats||[]).find(x=>x.id===b.chat),m=c&&c.msgs.find(x=>x.id===b.id);if(!m)return;
  if(b.to==='elinor')m.to='elinor';if(typeof b.re==='string'){m.re=b.re;if(b.offer&&typeof b.offer.sends==='string')m.offer=b.offer.sends.slice(0,400);if(b.mouth){m.mouth=true;m.plain=String(b.plain||'');}}}
-async function elinorWrong(eid,re){const right=await window.askFor('What was right? (optional)','');if(right===null)return;await appendQ('mark+',{of:eid,re,...(right.trim()?{right:right.trim().slice(0,2000)}:{})});D=fold();render();}
+async function elinorWrong(eid,re){const right=await window.askFor('What was right? (optional)','');if(right===null)return;const said=right.trim().slice(0,2000),c=curChat(),x=Chat.msgEntry(c.id,uid('m'),{role:'user',text:'That\'s wrong.'+(said?' Right: '+said:'')});x.body.to='elinor';x.body.mark={of:eid,re,...(said?{right:said}:{})};await putEntry(x);D=fold();render();}
 async function elinorLook(chat,re){const x=Chat.msgEntry(chat,uid('m'),{role:'user',text:'Look on the web'});x.body.to='elinor';x.body.look={re};await putEntry(x);D=fold();render();}
 function elinorDecorate(){const c=curChat(),box=document.getElementById('cmsgs');if(!c||!box)return;const shown=Chat.windowed(c.msgs,U.showAll).shown,els=box.querySelectorAll(':scope > .cmsg');if(els.length!==shown.length)return;
- const marked=new Set(),looked=new Set();for(const e of LOG){if(e.op==='mark+')marked.add(e.body.of);else if(e.op==='chatmsg+'&&e.body.look)looked.add(e.body.look.re);}
+ const marked=new Set(),looked=new Set();for(const e of LOG){if(e.op!=='chatmsg+')continue;if(e.body.mark)marked.add(e.body.mark.of);else if(e.body.look)looked.add(e.body.look.re);}
  shown.forEach((m,i)=>{if(!m.re||m.role==='user')return;const at=els[i].querySelector('.cbody');if(!at)return;
   if(m.mouth)at.insertAdjacentHTML('beforeend','<details class="cground"><summary>worded by the mouth</summary>'+md(m.plain)+'</details>');
   at.insertAdjacentHTML('beforeend','<div style="display:flex;gap:8px;margin-top:6px">'
    +(m.offer&&!looked.has(m.re)&&!ENGINE.mirror?'<button class="chipb" data-look>Look on the web</button>':'')
    +(ENGINE.mirror?'':marked.has(m.eid)?'<small>Marked wrong</small>':'<button class="chipb" data-wrong>That\'s wrong</button>')+'</div>');
   const w=at.querySelector('[data-wrong]'),l=at.querySelector('[data-look]');if(w)w.onclick=()=>elinorWrong(m.eid,m.re);if(l)l.onclick=()=>elinorLook(c.id,m.re);});
- const last=c.msgs[c.msgs.length-1];if(last&&last.to==='elinor'&&last.role==='user')box.insertAdjacentHTML('beforeend','<div class="note" style="padding:4px 12px">Waiting for Elinor. She answers when her computer is on.</div>');}
+ const marks=new Set(LOG.filter(e=>e.op==='chatmsg+'&&e.body.mark).map(e=>e.body.id));const last=c.msgs[c.msgs.length-1];if(last&&last.to==='elinor'&&last.role==='user'&&!marks.has(last.id))box.insertAdjacentHTML('beforeend','<div class="note" style="padding:4px 12px">Waiting for Elinor. She answers when her computer is on.</div>');}
 /* ---- a model on another device (remote-chat.mjs): one line says where answers come from, one switch shares this computer's model ---- */
 let HERE=null,SHARE_SAID='';   // HERE: can this device answer by itself (null: not yet asked)
 const farSaved=()=>{try{return localStorage.getItem('eodb-chat-model')||'';}catch{return'';}};

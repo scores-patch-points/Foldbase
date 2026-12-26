@@ -65,13 +65,14 @@ export async function makeCourier({ session, dir }) {
     const carried = new Set(desk.mine().filter((e) => e.kind === 'space.message' || e.kind === 'space.look').map((e) => e.body.id)), all = msgs();
     for (const e of all) {
       const b = e.body; if (b.to !== 'elinor' || b.role !== 'user' || carried.has(b.id)) continue;
+      if (b.mark) continue;   // a mark on a reply of hers is not said to her: it is carried below
       if (b.look) {   // the words that may be sent are the ones SHE offered, read from her own reply, never from the press
         const offered = all.find((x) => x.body.re === b.look.re && x.body.offer);
         if (offered) desk.say('space.look', b.id, { id: b.id, chat: b.chat, question: offered.body.offer.question, sends: offered.body.offer.sends });
       } else desk.say('space.message', b.id, { id: b.id, chat: b.chat, text: String(b.text || '') });
     }
-    const marked = new Set(desk.mine().filter((e) => e.kind === 'space.mark').map((e) => e.body.of));
-    for (const e of view) if (e.op === 'mark+' && !dead.has(e.id) && e.body && !marked.has(e.body.of)) desk.say('space.mark', e.body.of, { of: e.body.of, re: e.body.re || null, why: e.body.why || '', ...(e.body.right ? { right: String(e.body.right) } : {}) });
+    const marked = new Set(desk.mine().filter((e) => e.kind === 'space.mark').map((e) => e.body.id));
+    for (const e of all) { const b = e.body; if (b.mark && b.role === 'user' && !marked.has(b.id)) desk.say('space.mark', b.id, { id: b.id, of: b.mark.of, re: b.mark.re || null, ...(b.mark.right ? { right: String(b.mark.right) } : {}) }); }
     // 4. what she says
     const posted = new Set(msgs().map((e) => e.body.re).filter(Boolean)), asked = new Map(all.map((e) => [e.body.id, e.body]));
     const taken = new Set();   // removed only after every reply was looked at: two replies may name one file

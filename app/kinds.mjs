@@ -69,8 +69,6 @@ export const APP_KINDS = [
   { op: 'chat+', kind: 'chat', cell: 'INS·Figure', addr: (b) => `chat:${b.id}` },
   { op: 'chatmsg+', kind: 'chatmsg', cell: 'INS·Figure', addr: (b) => `chatmsg:${b.chat}:${b.id}` },
   { op: 'chat=', kind: 'chat-set', cell: 'DEF·Figure', addr: (b) => `chat:${b.id}:set` },
-  // a person's mark that a reply is wrong (app/elinor/): kept for whoever answers to learn from
-  { op: 'mark+', kind: 'mark', cell: 'EVA·Figure', addr: (b, n) => `mark:${b.of}:${n()}` },
   { op: 'vfile+', kind: 'vfile', cell: 'INS·Figure', addr: (b) => `vfile:${b.project}:${b.sequence}` },
   // a video a device serves: its title, length and poster; the file stays on that device
   { op: 'media+', kind: 'media', cell: 'INS·Figure', addr: (b) => `media:${b.id}` },
