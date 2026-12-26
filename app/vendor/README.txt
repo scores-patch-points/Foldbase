@@ -109,3 +109,5 @@ Also vendored, never edited: the orbit map the suite draws names and their ties 
 Holodeck commit: b0d242d6120c7cd8fa44dcc2a3e909d964c4e64b (origin/main, 2026-12-02 for the map). To update: copy the two files from a newer commit, replace their two lines in VENDOR.sha256, and change the commit here. They read the page's colour variables (--ink, --acc, --s1 ...), which this page already names the same way.
 
 The editors (editors/), the QR reader and writer, and the single files beside this one are pinned in VENDOR.sha256 too, under their own names: app/test/vendor.test.mjs fails on any script, style or program here that no line names. After changing one: shasum -a 256 <file>, and replace its line.
+
+matrix/: matrix-js-sdk 45.4.0 and matrix-sdk-crypto-wasm 19.3.1 (both Apache-2.0, LICENSE beside them), bundled with MIT parts by tools/matrix/build.sh. Not Element's code: Element is AGPL, which Foldbase never takes in.
