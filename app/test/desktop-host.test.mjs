@@ -232,3 +232,13 @@ test('a finished download says so, with Show; a failed one says it failed; a clo
   const at = ui.indexOf('function apply(a) {'), end = ui.indexOf('\n  }\n', at);
   assert.ok(ui.slice(at, end).includes('prompts = prompts.filter((p) => p.id == null || b.tabs.some((t) => t.id === p.id));'), 'every change to the tabs drops the questions of tabs that are gone');
 });
+
+test('an error from the main process reaches the screen as it was said, without Electron\'s "Error invoking remote method" and channel name', () => {
+  const pre = read('desktop/preload.cjs'), line = pre.split('\n').find((l) => l.startsWith('const plain = (message) =>'));
+  assert.ok(line, 'one place strips it'); const plain = new Function(`${line}; return plain;`)();
+  assert.equal(plain("Error invoking remote method 'foldbase:extensions:add': Error: that folder holds no extension (no manifest.json with a name)"), 'that folder holds no extension (no manifest.json with a name)');
+  assert.equal(plain("Error invoking remote method 'foldbase:passwords:save': Error: no safe place keeps a secret on this computer"), 'no safe place keeps a secret on this computer');
+  assert.equal(plain("Error invoking remote method 'x': TypeError: bad: thing"), 'bad: thing'); assert.equal(plain("Error invoking remote method 'x': said: more"), 'said: more'); assert.equal(plain('said as it is'), 'said as it is');
+  assert.ok(pre.includes('const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args).catch((e) => { throw new Error(plain(e && e.message)); });'));
+  assert.equal(pre.split('ipcRenderer.invoke(').length - 1, 1, 'every message to the main process goes through it');
+});
