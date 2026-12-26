@@ -80,19 +80,18 @@ test('the layer draws one button for each box of each mention, an admitted name 
   api.mkClear();
 });
 
-test('Explore reads the block through its places and marks its names; closing the panel takes the marks away; text that is not a block of the page (an object of yours) is read as before and marks nothing', () => {
+test('in Explore, the names of the text clicked are marked where they stand on the screen, by the places they were read from; closing the panel takes the marks away; with the mode off, and for a thing of yours with no place on the screen, nothing is marked', () => {
   const p = page([{ t: 'Captain Edward Smith commanded the RMS Titanic. ' }, { t: 'The RMS Titanic left Southampton.', block: true }]);
-  const els = new Map(), body = { classes: new Set(), classList: { toggle: (c, on) => (on ? body.classes.add(c) : body.classes.delete(c)), add: (c) => body.classes.add(c), remove: (c) => body.classes.delete(c) }, appendChild: (e) => e };
+  const els = new Map(), body = { classList: { toggle() {}, add() {}, remove() {} }, appendChild: (e) => e };
   const doc = Object.assign(p.doc, { readyState: 'complete', addEventListener() {}, getElementById: (id) => els.get(id) || null, createElement: () => { const e = { innerHTML: '', hidden: false, setAttribute() {} }; Object.defineProperty(e, 'id', { set(v) { els.set(v, e); } }); return e; }, body });
-  const { api, ctx } = load({ document: doc, snack() {}, browserPlace() {} });
-  vm.runInContext(read('explore.js') + '\n;globalThis.ex = { exTarget, exOpen, exClose, exTakes };', ctx);
-  p.root.closest = (sel) => (sel.includes('#side') || sel.includes('data-menu') ? null : p.root);   // the page's own blocks, and nothing of its ways of going somewhere
-  const t = ctx.ex.exTarget(p.root); assert.equal(t.source, 'on this screen'); assert.ok(t.flat && t.block === p.root, 'it carries where each character came from'); assert.match(t.id, /^p[0-9a-z]+$/, 'and an id made from the text');
-  assert.ok(ctx.ex.exOpen(t)); assert.ok(api.PR.mentions.length > 2); assert.equal(api.PR.id, t.id);
-  const html = els.get('ex-marks').innerHTML; assert.match(html, /data-n="RMS Titanic"/);
-  ctx.ex.exClose(); assert.equal(els.get('ex-marks').innerHTML, '', 'marks are gone with the panel');
-  const o = { title: 'A note', text: 'Ada Lovelace wrote it.', source: 'A note in your space', id: 'note:n1' };
-  assert.ok(ctx.ex.exOpen(o)); assert.equal(api.PR.id, 'note:n1'); assert.equal(els.get('ex-marks').innerHTML, '', 'a thing of yours has no place on the screen to mark');
+  const { ctx } = load({ document: doc, snack() {}, browserPlace() {} });
+  vm.runInContext(['explore.js', 'livepage.js', 'wordat.js'].map(read).join('\n') + '\n;globalThis.wa = { waMarks, waBlock, waParts, exClose, setExplore, mkFlatten, setPR(v) { PR = v; } };', ctx); const w = ctx.wa;
+  const flat = w.mkFlatten(p.root), cut = flat.breaks[0] + 1, blocks = [w.waBlock(flat.text.slice(0, cut - 1), { flat, root: p.root, from: 0 }), w.waBlock(flat.text.slice(cut), { flat, root: p.root, from: cut })], second = blocks[0].text.length + 2 + 4;   // "The " and the empty line between blocks
+  const pr = { src: { blocks }, blocks: w.waParts(blocks)[0], mentions: [{ surface: 'RMS Titanic', start: second, end: second + 11, referent: 'r1', sentence: 1 }], picked: null }; w.setPR(pr);
+  w.waMarks(pr); assert.equal((els.get('ex-marks') || { innerHTML: '' }).innerHTML, '', 'the mode is off');
+  w.setExplore(true); w.waMarks(pr); assert.match(els.get('ex-marks').innerHTML, /data-n="RMS Titanic"/); assert.equal(flat.text.slice(cut + 4, cut + 15), 'RMS Titanic'); assert.equal(vm.runInContext('MK.mentions[0].start', ctx), cut + 4, 'the second one, where it stands');
+  w.exClose(); assert.equal(els.get('ex-marks').innerHTML, '', 'marks are gone with the panel');
+  const own = { src: { blocks: [{ text: 'Ada wrote it.' }] }, blocks: [{ text: 'Ada wrote it.', j: 0, from: 0 }], mentions: [{ surface: 'Ada', start: 0, end: 3 }] }; w.setPR(own); w.waMarks(own); assert.equal(els.get('ex-marks').innerHTML, '');
 });
 
 test('the marks layer is not Explore\'s to take: a click on a mark is the mark\'s own', () => {

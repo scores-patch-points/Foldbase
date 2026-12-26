@@ -1,12 +1,11 @@
-// explore.js: the mode where you click into anything and a side panel opens with what it is about. While Explore is on, a click on a thing in the app (a note, a document, a file, a table, a search result, a line of text, a
-// bookmark) does not open it: it opens the panel beside it, which reads what you clicked through the reader (pageread.js) and, where this computer has it, through Panini (panini.js: who did what to whom), shows the names
-// it found, and for any name you pick says where else it is: in the other things you have explored, on Wikipedia when you ask, and in the canonical repositories' documents (canon-bridge.mjs on this computer's server).
+// explore.js: the side panel, and the mode where every click asks. While Explore is on, a click on anything in the app does not open it: the panel beside it says what the word under the click is about, read by Elinor (wordat.js,
+// livepage.js), or what the thing clicked (a note, a file in a list) is about. Without the mode the panel is opened by the gestures in wordat.js.
 // Escape closes the panel, and a second Escape leaves the mode; Ctrl or Cmd with Shift and E, and the search box ("Explore") turn it on and off, and it says so when they do. It has no button of its own on the screen. The mode is for looking: while it is on, a click in the
 // content does not act. The sidebar, the tab bar, sheets and the panel itself work as they always do. It is kept on this device only, like how the page looks.
 'use strict';
 
 const EX_KEY = 'eodb-explore';
-let EX_ON = false, EX_TEXT = '';
+let EX_ON = false;
 try { EX_ON = localStorage.getItem(EX_KEY) === '1'; } catch (e) { /* off */ }
 
 /* ---- what was clicked: its text, and what to call it ---- */
@@ -23,16 +22,12 @@ function exObject(k, key) {
     return { title: it.name || 'Untitled', text, source: (EX_KINDS[it.k] || 'Something') + ' in your Foldbase', id: it.k + ':' + it.key };
   } catch (e) { return null; }
 }
-/** what the click was on: a thing the page keeps, else the block of text it was in */
-function exTarget(el) {
-  if (!el || typeof el.closest !== 'function') return null;
+/** what the click was on: { src, place, word }: the word under it in what it belongs to (wordat.js), else the thing the page keeps, whole */
+function exTarget(e) {
+  const el = e.target; if (!el || typeof el.closest !== 'function') return null;
   const obj = el.closest('[data-menu]');
-  if (obj && obj.getAttribute('data-menu') === 'item') { const t = exObject(obj.getAttribute('data-k'), obj.getAttribute('data-key') || ''); if (t) return t; }
-  const blk = el.closest(EX_BLOCK);
-  let flat = null; try { if (blk && blk.ownerDocument && typeof mkFlatten === 'function') flat = mkFlatten(blk); } catch (e) { flat = null; }   // the block's visible text with where each character came from (marks.js), so the names can be marked in place
-  const text = flat && flat.text ? flat.text : String((blk && (blk.innerText || blk.textContent)) || '').replace(/\s+/g, ' ').trim();   // regex-ok: white space in text taken from the screen, not read
-  if (!text) return null;
-  return { title: text.length > 60 ? text.slice(0, 57) + '…' : text, text: text.slice(0, 20000), source: 'on this screen', id: typeof prId === 'function' ? prId(text) : '', block: flat && flat.text ? blk : null, flat: flat && flat.text ? flat : null };
+  if (obj && obj.getAttribute('data-menu') === 'item') { const k = obj.getAttribute('data-k'), key = obj.getAttribute('data-key') || '', src = waThing((k === 'file' ? 'file:' : 'doc:') + key); if (src && src.blocks.length) return { src, place: null, word: '' }; const t = exObject(k, key); if (t) return { src: { id: '', title: t.title, kind: t.source, keep: false, blocks: t.text.split('\n').map((x) => waBlock(x)) }, place: null, word: '' }; }
+  return waFrom(e);
 }
 /** whether a click is the mode's to take: not on the page's ways of going somewhere, and inside the Browser only on what it lists (its bookmarks and tiles), not on its bars */
 function exTakes(el) {
@@ -51,30 +46,20 @@ function toggleExplore() { setExplore(!EX_ON); }
 
 /* ---- the panel ---- */
 function exPanel() { let p = document.getElementById('ex-panel'); if (!p) { p = document.createElement('div'); p.id = 'ex-panel'; p.setAttribute('role', 'complementary'); p.setAttribute('aria-label', 'What this is about'); document.body.appendChild(p); } return p; }
-function exOpen(t) {
-  if (typeof exploreRead !== 'function' || !exploreRead(t.title, t.text, t.source, t.id, t.flat ? t.flat.breaks : null)) return false;
-  EX_TEXT = t.text; const p = exPanel(); p.hidden = false; document.body.classList.add('ex-open');
-  p.innerHTML = '<div class="ex-head"><b>' + exEsc(t.title) + '</b><small>' + exEsc(t.source) + '</small><button type="button" class="b g" aria-label="Close the panel" onclick="exClose()">' + exIcon('x') + '</button></div>'
-    + '<aside id="pr-panel" aria-live="polite">' + prPanelHtml(null) + '</aside><div class="ex-foot"><button type="button" class="b g" onclick="exAsPage()">Open as a page</button></div>';
-  if (typeof browserPlace === 'function') browserPlace();
-  if (t.flat && t.block && typeof mkShow === 'function') mkShow(t.block, t.flat, (typeof PR !== 'undefined' && PR && PR.mentions) || []); else if (typeof mkClear === 'function') mkClear();   // the names, marked where they stand
-  return true;
-}
-function exClose() { if (typeof mkClear === 'function') mkClear(); const p = document.getElementById('ex-panel'); if (p) p.hidden = true; if (typeof document !== 'undefined' && document.body) document.body.classList.remove('ex-open'); if (typeof browserPlace === 'function') browserPlace(); }
-function exAsPage() { if (typeof PR !== 'undefined' && PR && typeof openRead === 'function') { exClose(); openRead(PR.title, EX_TEXT, PR.source); } }
+function exClose() { if (typeof mkClear === 'function') mkClear(); if (typeof CSS !== 'undefined' && CSS.highlights) CSS.highlights.delete('wa-on'); const back = WA_BACK, inside = document.activeElement && document.activeElement.closest && document.activeElement.closest('#ex-panel'); WA_BACK = null; if (inside && back && back.isConnected) back.focus({ preventScroll: true }); const p = document.getElementById('ex-panel'); if (p) p.hidden = true; if (typeof document !== 'undefined' && document.body) document.body.classList.remove('ex-open'); if (typeof browserPlace === 'function') browserPlace(); }
 const exEsc = (s) => (typeof esc === 'function' ? esc(s) : String(s));
 
 /** the click and the keys. A capture listener: the mode sees the click before the thing does. */
 function exClick(e) {
   if (!EX_ON) return;
   const el = e.target; if (!exTakes(el)) return;
-  const t = exTarget(el); if (!t) return;
+  const t = exTarget(e); if (!t) return;
   e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation();
-  exOpen(t);
+  waOpen(t);
 }
 function exKey(e) {
   if ((e.metaKey || e.ctrlKey) && e.shiftKey && String(e.key).toLowerCase() === 'e') { e.preventDefault(); toggleExplore(); return; }
-  if (e.key === 'Escape' && EX_ON) { const p = document.getElementById('ex-panel'); if (p && !p.hidden) exClose(); else setExplore(false); }
+  if (e.key === 'Escape' && EX_ON) setExplore(false);   // an open panel has taken the key already (wordat.js)
 }
 if (typeof document !== 'undefined' && document.addEventListener) { document.addEventListener('click', exClick, true); document.addEventListener('keydown', exKey); if (document.readyState !== 'loading') exSync(); else document.addEventListener('DOMContentLoaded', exSync); }
 

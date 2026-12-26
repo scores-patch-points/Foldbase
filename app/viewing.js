@@ -108,6 +108,7 @@ async function mountViewer() {
     if (kind === 'pdf') {
       const pages = document.createElement('div'); pages.className = 'pdfpages'; el.appendChild(pages);
       const view = await lib.pdf(pages, b.bytes); if (VW !== me) { view.destroy(); return; } me.destroy = () => view.destroy();
+      view.words().then((w) => { me.words = w; }, () => {});   // for a word clicked in it (wordat.js)
       const z = document.createElement('div'); z.className = 'zoom'; z.innerHTML = '<button aria-label="Zoom out">−</button><span>' + view.pages + (view.pages === 1 ? ' page' : ' pages') + '</span><button aria-label="Zoom in">+</button>';
       z.firstChild.onclick = () => view.zoom(1 / 1.3); z.lastChild.onclick = () => view.zoom(1.3); el.appendChild(z); return;
     }
