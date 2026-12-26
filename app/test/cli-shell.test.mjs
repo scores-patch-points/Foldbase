@@ -37,6 +37,9 @@ test('a mistyped option, or one with no value, is refused', async () => {
   assert.ok(!fs.existsSync(path.join(tmp, 'typo')), 'and nothing was made');
   plain(await cli(['create', '--name', '--write'], D('typo')), /--name needs a value/);
   const r = await cli(['--dir'], {}, MCP); assert.notEqual(r.code, 0); assert.match(r.err, /--dir needs a folder/);
+  for (const name of ['Rename', 'rewrite', 'Unhelp', 'xxport']) {   // a value whose tail is an option's name is still a value
+    const made = await cli(['create', '--name', name, '--write'], D('v-' + name)); assert.equal(made.code, 0, `${name}: ${made.err}`);
+  }
 });
 
 test('with no space, the words name the shell\'s own commands', async () => {
@@ -60,6 +63,10 @@ test('shred takes the id add-file shows (or the name); one that matches nothing 
   assert.equal(await files(), 0, 'the file is gone');
   await cli(['add-file', file, '--write'], D('sh'));
   assert.equal((await cli(['shred', 'plan.txt', '--write'], D('sh'))).code, 0); assert.equal(await files(), 0, 'by its name too');
+  const big = path.join(tmp, 'Notes.md'); fs.writeFileSync(big, 'keep me');
+  await cli(['add-file', big, '--write'], D('sh'));
+  plain(await cli(['shred', 'notes.md', '--write'], D('sh')), /exact name/);
+  assert.equal(await files(), 1, 'a name that differs in case shreds nothing: it cannot be undone');
 });
 
 test('ordinary mistakes are said in plain words, without a stack', async () => {
@@ -89,4 +96,12 @@ test('serve --webdav without --write: the volume reads, and a save or a delete c
   c.kill('SIGINT'); await new Promise((r) => c.on('close', r));
   const names = (await cli(['call', 'list_files'], d)).json.files.map((f) => f.name);
   assert.deepEqual(names, ['keep.txt']);
+});
+
+test('a fault in the program keeps its stack, even when Node gave it a code', async () => {
+  const { plainly } = await import('../cli-start.mjs');
+  let fault; try { path.join(1); } catch (e) { fault = e; }
+  assert.equal(fault.code, 'ERR_INVALID_ARG_TYPE');
+  assert.equal(plainly(fault, {}), null, 'null: the handler prints the stack');
+  assert.match(plainly(Object.assign(new Error('x'), { code: 'ENOENT', syscall: 'open', path: '/no' }), {}), /no file or folder/);
 });

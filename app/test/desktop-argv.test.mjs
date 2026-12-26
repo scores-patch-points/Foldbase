@@ -16,6 +16,6 @@ test('the server the desktop app loads starts when argv[1] is a switch', () => {
 
 test('every "am I the program run?" check asks whether argv[1] is a file before its real path', () => {
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.name === 'node_modules' || e.name.startsWith('.') ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : /\.(mjs|cjs|js)$/.test(e.name) ? [path.join(d, e.name)] : []));   // regex-ok: file names
-  const bad = walk(app).filter((f) => fs.readFileSync(f, 'utf8').split('\n').some((l) => l.includes('realpathSync(') && l.includes('argv[1]') && !l.includes('existsSync(process.argv[1])')));
+  const bad = [...walk(app), ...walk(path.join(app, '..', 'extension'))].filter((f) => fs.readFileSync(f, 'utf8').split('\n').some((l) => l.includes('realpathSync(') && l.includes('argv[1]') && !l.includes('existsSync(process.argv[1])')));
   assert.deepEqual(bad.map((f) => path.relative(app, f)), []);
 });

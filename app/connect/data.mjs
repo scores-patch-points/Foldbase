@@ -211,7 +211,9 @@ export function fileHash(space, ref) {
     const a = space.shredAudit(ref);
     if (a.refs.length || a.tombstones.length || a.local?.held) return ref;
   }
-  return findFile(m, ref).hash;
+  const f = findFile(m, ref);
+  if (f.id !== ref && f.hash !== ref && f.name !== ref) throw new Refused(`there is no file named exactly "${ref}" (did you mean "${f.name}"?). Shredding cannot be undone, so give the exact name or the id`, 404);   // never a near match for a delete that cannot be undone
+  return f.hash;
 }
 /** the file's bytes, fetched first if this computer does not hold them */
 export async function fileBytes(space, ref) {

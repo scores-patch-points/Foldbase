@@ -9,6 +9,27 @@ function keptPort(fs, path, dir) {
 function keepPort(fs, path, dir, port) {
   try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, FILE), JSON.stringify({ port })); } catch { /* not kept: the next launch starts from `wanted` again */ }
 }
+/** the port the page's data is under, read from its storage's own names, or 0. For data kept before the port was saved: the old code moved one port up
+ *  when 8893 was taken, so such data may be under 8894 or later. IndexedDB names a folder per origin (http_127.0.0.1_<port>.indexeddb.leveldb); with
+ *  more than one, the one written last. Local Storage keeps the origin inside its files, read only when IndexedDB names none. */
+function portOfData(fs, path, dir) {
+  const ours = (n) => { const p = Number(n); return Number.isInteger(p) && p > 0 && p < 65536 ? p : 0; };
+  try {
+    const idb = path.join(dir, 'IndexedDB'), found = [];
+    for (const name of fs.existsSync(idb) ? fs.readdirSync(idb) : []) {
+      const m = /^http_127\.0\.0\.1_(\d+)\.indexeddb\.(leveldb|blob)$/.exec(name); if (!m || !ours(m[1])) continue;   // regex-ok: a folder name Chromium makes
+      found.push({ port: ours(m[1]), at: fs.statSync(path.join(idb, name)).mtimeMs });
+    }
+    if (found.length) return found.sort((a, b) => b.at - a.at)[0].port;
+    const ls = path.join(dir, 'Local Storage', 'leveldb'), seen = new Map();
+    for (const name of fs.existsSync(ls) ? fs.readdirSync(ls) : []) {
+      if (!/\.(log|ldb)$/.test(name)) continue;   // regex-ok: leveldb file names
+      const full = path.join(ls, name), at = fs.statSync(full).mtimeMs;
+      for (const m of fs.readFileSync(full).toString('latin1').matchAll(/http:\/\/127\.0\.0\.1:(\d+)/g)) { const p = ours(m[1]); if (p && !(seen.get(p) >= at)) seen.set(p, at); }   // regex-ok: an origin inside a storage file
+    }
+    return [...seen].sort((a, b) => b[1] - a[1]).map(([p]) => p)[0] || 0;
+  } catch { return 0; }
+}
 /** has the page kept anything here yet (its storage folders) */
 const hasPageData = (fs, path, dir) => ['IndexedDB', 'Local Storage'].some((d) => fs.existsSync(path.join(dir, d)));
 
@@ -24,4 +45,4 @@ async function pickPort({ given, kept, fallback, hasData, listen, ask, span = 10
   throw new Error(`no free port from ${home} to ${home + span - 1}`);
 }
 
-module.exports = { keptPort, keepPort, hasPageData, pickPort, FILE };
+module.exports = { keptPort, keepPort, portOfData, hasPageData, pickPort, FILE };

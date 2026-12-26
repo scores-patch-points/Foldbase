@@ -1,10 +1,10 @@
 // nearby-ui.js: what the page says about phones beside it (nearby.mjs). Only the Android app (android/) has a radio; in a browser these show nothing and
 // links stay web addresses. Uses the page's ic() and bootScreen().
 
-/** a link for another device: a web address here, or one that opens the app from the other phone's camera */
-function joinUrl(link, key) {
+/** a link for another device: a web address here, or one that opens the app from the other phone's camera. `quiet`: made by the page on its own (on opening), not by the person, so Android is not asked for Bluetooth for it */
+function joinUrl(link, key, quiet = false) {
   const part = '#' + (key || 'join') + '=' + link;
-  if (window.EODB_SHELL) { nearbyAskSoon(); return 'foldbase://link' + part; }   // a link for a phone: now Android may ask for Bluetooth
+  if (window.EODB_SHELL) { if (!quiet) nearbyAskSoon(); return 'foldbase://link' + part; }   // a link for a phone: now Android may ask for Bluetooth
   const base = linkBase();   // a page on this computer links through its hosted relay's address, never its own
   if (!base) throw new Error(NO_LINK);
   // Our hosted relay also serves a copy of the app, which is updated by hand and can be far behind. A link to it opens foldbase.org instead (the routes travel inside the link).

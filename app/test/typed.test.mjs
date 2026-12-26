@@ -146,3 +146,35 @@ test('the page, the desktop app and the Android app use it', () => {
   assert.ok(main.includes('await savedTyped(); app.relaunch(); app.exit(0);') && main.includes("savedTyped().then(() => { app.relaunch(); app.exit(0); })"), 'and before a restart that skips closing');
   assert.ok(droid.includes('web.evaluateJavascript(SAVE_TYPED, null);'), 'the Android app writes when it is put away');
 });
+
+test('a new note emptied before it is closed is taken back whole: nothing is left, not an empty "Note"', async () => {
+  const g = log(), W = keepWriter(g);
+  await W.save(note({ text: 'throwaway' }), false);
+  assert.deepEqual(g.ops(), ['doc+', 'blk+']);
+  assert.equal(await W.save(note(), false), W.id, 'a pause with it empty keeps it for now: the person may still be typing');
+  assert.equal(await W.save(note(), true), null, 'closing it empty keeps nothing');
+  const back = g.L.filter((e) => e.op === 'retract').map((e) => e.body.of);
+  assert.deepEqual(back.sort(), g.L.map((e, i) => (e.op === 'retract' ? null : 'e' + (i + 1))).filter((x) => x && g.L[+x.slice(1) - 1].op !== 'retract').sort(), 'every entry the note wrote, its words too, is withdrawn');
+  assert.equal(W.id, null);
+  await W.save(note({ text: 'again' }), false);
+  assert.ok(W.id, 'typing again makes a new note');
+});
+
+test('an emptied list withdraws its rows once each, never a withdrawal', async () => {
+  const g = log(), W = keepWriter(g);
+  await W.save(note({ list: true, rows: [{ key: 'a', x: 'milk' }, { key: 'b', x: 'eggs' }] }), false);
+  await W.save(note({ list: true, rows: [{ key: 'a', x: 'milk' }] }), false);
+  const firstBack = g.L.findIndex((e) => e.op === 'retract');
+  await W.save(note({ list: true, rows: [{ key: 'a', x: '' }] }), true);
+  const ofs = g.L.filter((e) => e.op === 'retract').map((e) => e.body.of);
+  assert.equal(new Set(ofs).size, ofs.length, 'nothing withdrawn twice');
+  assert.ok(!ofs.includes('e' + (firstBack + 1)), 'the earlier withdrawal is not itself withdrawn (that would bring the row back)');
+  assert.equal(W.id, null);
+});
+
+test('"Make this a document" on a note already made at a pause opens the document only after the sheet\'s own Back has landed', () => {
+  const page = read('app/index.html'), close = page.slice(page.indexOf('window.KEEP_CLOSE=async()=>{if(window.KEEP_NEW===save)'));
+  const line = close.slice(0, close.indexOf('\n'));
+  assert.ok(line.indexOf('await backSettled()') > 0 && line.indexOf('await backSettled()') < line.indexOf('openFull(id)'), line.slice(0, 300));
+  assert.ok(page.includes('const backSettled=()=>SHEETBACK?'), 'it waits only while a Back the app started is under way');
+});

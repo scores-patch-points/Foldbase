@@ -55,6 +55,7 @@ test('a plain link on a new Foldbase is view only (the control: the rules give t
 test('Devices > "Add a device or person": the device that opens the link can change things', async () => {
   const { A, cx, run } = await founder();
   await run('shareSpace()');
+  assert.ok(A.shareEnds && A.shareEnds > new Date().toISOString(), 'the Sharing card can still say when the link ends');
   const G = await joins(A, cx.U.shareLink);
   assert.equal(G.mirror, false, 'the screen says whoever opens it can change things');
 });
@@ -66,12 +67,13 @@ test('"Email a link to your phone": the phone can change things', async () => {
   assert.equal(G.mirror, false);
 });
 
-test('"By file" with a password: the device opened by the file can change things, as "add to it" says', async () => {
+test('"By file" with a password: the file carries a link that follows the rules (as its sheet says), not the maker\'s own standing way in', async () => {
   const { A, cx, run } = await founder();
   await run('makeFile()');
   const bytes = new Uint8Array(await cx.HANDED.blob.arrayBuffer());
   const G = await open({ join: await openFileLink(bytes, 'eight chars'), file: bytes });
-  assert.equal(G.mirror, false);
+  const arrival = RS.viewOf(A).arrival;
+  assert.equal(G.mirror, arrival !== 'writes', `the rules say '${arrival}'`);
 });
 
 test('the link made quietly on opening, shown under Sharing as one that can change things, can', async () => {

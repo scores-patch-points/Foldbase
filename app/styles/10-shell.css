@@ -29,6 +29,10 @@
   }
   #storebar { bottom: calc(140px + env(safe-area-inset-bottom))!important; }   /* above the + button */
   body:has(#upbar) #storebar { bottom: calc(198px + env(safe-area-inset-bottom))!important; }
+  /* stacked, never on top of each other: + , then the update bar, then Safari's notice, then "not sent yet" */
+  body:has(#upbar) #keepbar { bottom: calc(198px + env(safe-area-inset-bottom)); }
+  body:has(#keepbar) #storebar { bottom: calc(206px + env(safe-area-inset-bottom))!important; }
+  body:has(#keepbar):has(#upbar) #storebar { bottom: calc(264px + env(safe-area-inset-bottom))!important; }
 }
 
 /* ---- keepbar: Safari may delete; never over the + button or the sidebar ---- */

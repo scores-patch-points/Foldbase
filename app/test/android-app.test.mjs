@@ -13,7 +13,8 @@ const between = (text, from, to) => { const a = text.indexOf(from), b = text.ind
 test('Android asks for Bluetooth only once the person has chosen to reach a phone, with the reason on screen', () => {
   const start = between(radio, 'public void start() {', 'public void stop()');
   assert.ok(!start.includes('request()'), 'opening a shared space does not by itself make Android ask');
-  assert.ok(radio.includes('return asked ? "denied" : "unasked";'), 'not asked yet is not the same as refused');
+  assert.ok(radio.includes('return asked() ? "denied" : "unasked";'), 'not asked yet is not the same as refused');
+  assert.ok(/getSharedPreferences\("radio"[^;]*\)\.edit\(\)\.putBoolean\("asked", true\)/.test(radio), 'and that it was asked is kept across a restart');   // regex-ok: Java source
   const asks = [], said = []; let st = { wanted: true, radio: 'stopped', phones: 0 }, watch = null;
   const hub = { status: () => st, ask: () => asks.push(st.radio), onStatus: (f) => { watch = f; return () => {}; } };
   const ctx = vm.createContext({ window: { EODB_SHELL: {}, EODB_NEARBY: hub }, document: { getElementById: () => null }, ic: () => '', linkBase: () => null, NO_LINK: 'x', said });
@@ -26,6 +27,19 @@ test('Android asks for Bluetooth only once the person has chosen to reach a phon
   radioIs('denied'); vm.runInContext("joinUrl('eodb-join:1:abc')", ctx); assert.deepEqual(asks, ['unasked'], 'refused: the person presses Allow, which leads to the settings');
 });
 
+test('the link the page makes by itself on opening a shared space does not make Android ask', () => {
+  const asks = []; let st = { wanted: true, radio: 'unasked', phones: 0 }, watch = null;
+  const hub = { status: () => st, ask: () => asks.push(st.radio), onStatus: (f) => { watch = f; return () => {}; } };
+  const ctx = vm.createContext({ window: { EODB_SHELL: {}, EODB_NEARBY: hub }, document: { getElementById: () => null }, ic: () => '', linkBase: () => null, NO_LINK: 'x' });
+  vm.runInContext(nearby, ctx); vm.runInContext('nearbyWatch(window.EODB_NEARBY)', ctx); watch();
+  const line = page.split('\n').find((l) => l.includes("ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share("));
+  assert.ok(line, 'the quiet link on opening is no longer there');
+  const call = /U\.shareLink=l&&!guard\('ask'\)\?(joinUrl\([^)]*\))/.exec(line);   // regex-ok: a fixed piece of the page
+  assert.ok(call, line.slice(0, 200));
+  vm.runInContext(`var l='eodb-join:1:abc'; ${call[1]}`, ctx);
+  assert.deepEqual(asks, [], 'opening the space asked nothing');
+});
+
 test('the app offers no voice note, listening or scanning, which need a camera or microphone Android does not give it', () => {
   const g = (shell) => ({ EODB_SHELL: shell, navigator: { mediaDevices: { getUserMedia() {} } }, BarcodeDetector: function () {} });
   assert.equal(canScan(g(undefined)), true); assert.equal(canScan(g({})), false); assert.equal(canScan(g({ capture: true })), true);
@@ -36,6 +50,10 @@ test('the app offers no voice note, listening or scanning, which need a camera o
   assert.ok(page.includes("(canCapture()?mi('voice'") && page.includes("(x[0]!=='voice'||canCapture())") && page.includes('canListen:canCapture()&&'));
   const cfg = {}; new Function('window', read('../android/web/config.js'))({ addEventListener() {}, set EODB_SHELL(v) { cfg.shell = v; }, set EODB_ROUTES(v) {} });
   assert.equal(cfg.shell.capture, undefined, 'the app says so until Android is asked for them');
+  const join = between(page, 'function joinOpen(){', '\n');
+  assert.ok(join.includes('if(canCapture()&&(window.AudioContext'), 'the Join sheet does not start listening by itself where there is no microphone');
+  const cap = (shell) => vm.runInNewContext(read('capture.js') + `\n;function canCapture(){return !window.EODB_SHELL||!!window.EODB_SHELL.capture;}\ncapSupported('camera')`, { window: { EODB_SHELL: shell }, navigator: { mediaDevices: { getUserMedia() {}, getDisplayMedia() {} } }, MediaRecorder: function () {} });
+  assert.deepEqual([cap(undefined), cap({}), cap({ capture: true })], [true, false, true], 'no Camera recording on the Videos page in the app');
 });
 
 test('Send in the app, which has no share sheet, says the link was copied', async () => {
