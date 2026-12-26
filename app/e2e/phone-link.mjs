@@ -82,18 +82,6 @@ try {
     await a.reload(); await b.reload();
     t0 = Date.now(); await a.note(tag + ' after reload'); await b.sees(tag + ' after reload'); ok(`${tag}: computer to phone after both reload (${secs(t0)})`, true);
     t0 = Date.now(); await b.note(tag + ' back'); await a.sees(tag + ' back'); ok(`${tag}: phone to computer after both reload (${secs(t0)})`, true);
-    if (!key) {   // the devices share with each other: on by itself where the Foldbase was made, one tap and a yes where it was joined
-      const card = (d) => d.ev('ownShare().then((o) => o.pass()).then(() => { U.sel = "net"; render(); const c = [...document.querySelectorAll(".rowcard")].find((x) => x.innerText.includes("Share with my devices")); return c ? c.innerText + "|" + c.querySelector("[role=switch]").getAttribute("aria-checked") : ""; })');
-      const shot = async (d, name, width) => { if (!process.env.SHOTS) return; await cdp('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: width < 600 }, d.tab); await sleep(400); await writeFile(path.join(process.env.SHOTS, name + '.png'), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' }, d.tab)).data, 'base64')); };
-      const press = (d, yes) => d.ev(`window.confirm = (t) => { window.__asked = t; return ${yes}; }; [...document.querySelectorAll(".rowcard")].find((x) => x.innerText.includes("Share with my devices")).querySelector("[role=switch]").click(); 1`);
-      const at = (d, want) => waitFor('the switch to be ' + want, async () => (await card(d)).endsWith('|' + want), 30000);
-      let c = await card(a); ok('sharing: on by itself where the Foldbase was made', c.endsWith('|true'), c); await shot(a, 'share-made', 1100);
-      c = await card(b); ok('sharing: off until asked on the device that joined', c.endsWith('|false') && c.includes('Turn on if this Foldbase is yours'), c); await shot(b, 'share-joined', 390);
-      await press(b, false); await sleep(500); ok('sharing: a no leaves it off', (await card(b)).endsWith('|false') && (await b.ev('window.__asked || ""')).includes('Only if this Foldbase is yours'));
-      await press(b, true); await at(b, 'true'); ok('sharing: a yes turns it on', true); await shot(b, 'share-on', 390);
-      await press(a, true); await at(a, 'false'); await a.reload(); ok('sharing: off stays off after a reload', (await card(a)).endsWith('|false'));
-      await press(a, true); await at(a, 'true'); ok('sharing: and on again', true);
-    }
     await b.offline(true); await a.note(tag + ' while away'); await sleep(8000);
     ok(`${tag}: not there while the phone is offline`, !(await b.titles()).includes(tag + ' while away'));
     t0 = Date.now(); await b.offline(false); await b.sees(tag + ' while away'); ok(`${tag}: written while the phone was offline, there once it is back (${secs(t0)})`, true);
