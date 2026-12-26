@@ -4,7 +4,7 @@
 /** a link for another device: a web address here, or one that opens the app from the other phone's camera */
 function joinUrl(link, key) {
   const part = '#' + (key || 'join') + '=' + link;
-  if (window.EODB_SHELL) return 'foldbase://link' + part;
+  if (window.EODB_SHELL) { nearbyAskSoon(); return 'foldbase://link' + part; }   // a link for a phone: now Android may ask for Bluetooth
   const base = linkBase();   // a page on this computer links through its hosted relay's address, never its own
   if (!base) throw new Error(NO_LINK);
   // Our hosted relay also serves a copy of the app, which is updated by hand and can be far behind. A link to it opens foldbase.org instead (the routes travel inside the link).
@@ -19,6 +19,7 @@ function nearbySays(s) {
   const word = {
     on: ['Looking for phones that have this Foldbase. Keep Foldbase open on both.', null],
     off: ['Bluetooth is off, so phones nearby cannot be reached.', 'Turn on Bluetooth'],
+    unasked: ['Allow Bluetooth to sync with phones beside you, with no internet.', 'Allow'],
     denied: ['Foldbase is not allowed to use Bluetooth, so phones nearby cannot be reached.', 'Allow'],
     location: ['On this version of Android, location has to be on for Bluetooth to find other phones.', 'Turn on location'],
     unsupported: ['This phone cannot do Bluetooth Low Energy, so it cannot sync with a phone beside it.', null],
@@ -40,14 +41,28 @@ function nearbyRemovalNote() {
   return window.EODB_SHELL ? '\n\nA phone that only syncs over Bluetooth hears of this the next time it is beside this one. Until then, it and the removed device can still sync with each other.' : '';
 }
 
+/**
+ * Android asks for Bluetooth only once the person has chosen to reach a phone (made a link for one, or is joining by one), never on its own: the radio
+ * starts as soon as a shared space opens, which may be right after making a Foldbase, with nothing on screen to say why.
+ */
+let nearbyAskWanted = false;
+function nearbyAskSoon() { nearbyAskWanted = true; nearbyAskIfDue(); }
+function nearbyAskIfDue() {
+  const hub = window.EODB_NEARBY;
+  if (!nearbyAskWanted || !hub || hub.status().radio !== 'unasked') return;
+  nearbyAskWanted = false;
+  hub.ask();
+}
+
 /** keep the card true while it is on screen */
 function nearbyWatch(hub) {
-  hub.onStatus(() => { const card = document.getElementById('nearbycard'); if (card) card.outerHTML = vNearby(); });
+  hub.onStatus(() => { nearbyAskIfDue(); const card = document.getElementById('nearbycard'); if (card) card.outerHTML = vNearby(); });
 }
 
 /** joining with no internet: wait for the other phone. false if the person gave up. */
 async function findPhone(find) {
   let gaveUp = false;
+  nearbyAskSoon();   // this screen says why
   bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">' + ic('broadcast') + '</div><h2>Looking for the other phone</h2>'
     + '<p class="sub">Keep Foldbase open on both phones, close together.</p><p class="sub" id="nstate"></p>'
     + '<button class="b p" id="nask" style="display:none"></button><button class="b g u-mt10" id="ncancel">Cancel</button></div></div>');
