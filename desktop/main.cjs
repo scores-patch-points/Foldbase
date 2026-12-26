@@ -58,7 +58,7 @@ function wireFoldbaseTraffic(ses) {
   });
 }
 
-const PORT = Number(process.env.FOLDBASE_PORT || 8893);   // typed gap: the port of this app's own server. The page's data is kept per address, so it is the same one every launch.
+const PORT = 8893;   // typed gap: the first port of this app's own server. The page's data is kept per address, so after the first launch it is the one kept (server-port.cjs).
 const PATHS = ['/oc', '/mail', '/panini', '/elinor', '/search', '/canon', '/prepare', '/vlc'];   // the bridges' own addresses: the key is sent only with these
 if (process.env.FOLDBASE_DEBUG_PORT) app.commandLine.appendSwitch('remote-debugging-port', String(Number(process.env.FOLDBASE_DEBUG_PORT)));   // a developer's aid; loopback only
 
@@ -68,11 +68,12 @@ app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(
 
 async function startServer() {
   const { server } = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'serve.mjs')).href);
-  for (let port = PORT; port < PORT + 10; port++) {
-    const up = await new Promise((resolve) => { const bad = () => resolve(false), ok = () => { server.off('error', bad); resolve(true); }; server.once('error', bad); server.once('listening', ok); server.listen(port, '127.0.0.1'); });
-    if (up) return port;
-  }
-  throw new Error(`no free port from ${PORT} to ${PORT + 9}`);
+  const fs = require('node:fs'), dir = app.getPath('userData'), given = Number(process.env.FOLDBASE_PORT) || 0;
+  const listen = (port) => new Promise((resolve) => { const bad = () => resolve(false), ok = () => { server.off('error', bad); resolve(true); }; server.once('error', bad); server.once('listening', ok); server.listen(port, '127.0.0.1'); });
+  const ask = async (port) => (await require('electron').dialog.showMessageBox({ type: 'warning', message: `Another program is using port ${port}.`, detail: 'Your Foldbase is kept under that port. Close the other program, then try again.', buttons: ['Try again', 'Quit'], defaultId: 0, cancelId: 1 })).response === 0;
+  const port = await pickPort({ given, kept: keptPort(fs, path, dir), fallback: PORT, hasData: hasPageData(fs, path, dir), listen, ask });
+  if (port && !given) keepPort(fs, path, dir, port);   // FOLDBASE_PORT is a one-off: it does not move where the data is looked for next time
+  return port;
 }
 /** this window is given the server's key as the cookie the pairing page would have made, so the bridges answer it */
 async function pair(url) {
@@ -81,6 +82,7 @@ async function pair(url) {
   for (const p of PATHS) await session.defaultSession.cookies.set({ url, name: COOKIES.bridge, value: encodeURIComponent(key), path: p, httpOnly: true, sameSite: 'strict', expirationDate: Math.floor(Date.now() / 1000) + 31536000 });
 }
 
+const { keptPort, keepPort, hasPageData, pickPort } = require('./server-port.cjs');
 const { createPasswords } = require('./passwords.cjs');
 const { createExtensions } = require('./extensions.cjs');
 // Stores are made once the app is ready (the user-data folder is set at the top).
@@ -219,7 +221,7 @@ app.whenReady().then(async () => {
   reachHost.register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });
   const ext = await extensions.start().catch((e) => [{ folder: '', name: '', ok: false, error: (e && e.message) || String(e) }]);
   console.log(`Foldbase: ${ext.filter((e) => e.ok).length} extension(s) loaded${ext.some((e) => !e.ok) ? ` (${ext.filter((e) => !e.ok).length} failed)` : ''}`);
-  const port = await startServer(); origin = `http://127.0.0.1:${port}`; console.log('Foldbase: its server is on', origin);
+  const port = await startServer(); if (!port) { app.quit(); return; } origin = `http://127.0.0.1:${port}`; console.log('Foldbase: its server is on', origin);
   await reachHost.restore();   // before the page looks for them
   await pair(origin); console.log('Foldbase: the bridges\' key is in this window\'s session');
   const own = (contents) => contents.getURL().startsWith(origin);   // the permissions below are for Foldbase's own window; a page in a tab is asked about through the screen
