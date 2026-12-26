@@ -55,6 +55,14 @@ export function wordOf(names) {
   return `${names.length}.${a >>> 0}.${b >>> 0}`;
 }
 
+/** a carrier whose `names` are read a few at a time instead of one after another. Each is read once and handed over once */
+export function readAhead(names, carrier, width = 6) {   // typed gap: hand-set; what a browser opens to one host
+  const got = new Map(), todo = [...names]; let i = 0, began = false;
+  const waits = new Map(todo.map((n) => { let ok, no; const p = new Promise((a, b) => { ok = a; no = b; }); p.catch(() => {}); return [n, { p, ok, no }]; }));
+  const run = async () => { while (i < todo.length) { const n = todo[i++], w = waits.get(n); try { w.ok(await carrier.get(n)); } catch (e) { w.no(e); } } };
+  return { ...carrier, get: (n) => { const w = waits.get(n); if (!w || got.has(n)) return carrier.get(n); if (!began) { began = true; for (let k = 0; k < width; k++) run(); } got.set(n, true); waits.delete(n); return w.p; } };
+}
+
 /** work on one thing at a time for each name; what waits goes in order */
 export function turns() {
   const last = new Map();

@@ -20,7 +20,7 @@ import { ids as networkIds, nodeId as nodeIdOf } from './network-id.mjs';
 import { plan as networkPlan } from './network-plan.mjs';
 import { routeMemory, unreachable } from './route-memory.mjs';
 import { routeActivity } from './route-activity.mjs';
-import { makeLane, wordOf, turns as takeTurns } from './lane.mjs';
+import { makeLane, wordOf, readAhead, turns as takeTurns } from './lane.mjs';
 import * as Sw from './sweep.mjs';
 import { makePlaceCare } from './place-care.mjs';
 import { makeReaper, deleteLines, blobNameUnder } from './place-delete.mjs';
@@ -736,7 +736,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         const send = (headers) => fetch(url, { method: 'PUT', headers, body: out, signal: AbortSignal.timeout(5000) }), mine = await space.relayHeaders(url);
         // a crowded relay asks some work for a drop (relay-pairs.mjs)
         const r = await paying((more) => send({ ...mine, ...more }).catch((e) => { if (e.name !== 'TypeError') throw e; return send(more); }), async () => ({ box: 'pair', name: url.slice(-32), size: out.length })); if (!r.ok) throw new Error(`the relay would not take the introduction (${r.status})`); },
-      async take() { const { url, key } = await parts(); const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(5000) }); if (r.status === 404) return null; if (!r.ok) throw new Error(`the relay did not answer (${r.status})`);
+      async take() { const { url, key } = await parts(); const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(5000) }); if (r.status === 404) { r.body?.cancel().catch(() => {}); return null; }   // an answer left unread keeps the connection until the limit above
+        if (!r.ok) throw new Error(`the relay did not answer (${r.status})`);
         const b = new Uint8Array(await r.arrayBuffer()); if (b.length > DROP_MAX) return null; try { return await N.openBytes(key, 'eodb-signal/1', label, b); } catch (e) { return null; } },
     };
   };
@@ -971,7 +972,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   };
   // What the page is told of a route: whether it answered, and why not. It counts what goes through the sealed carrier, as it always has: one file that will not go is told of as that file
   // (`stuck`), not as a route that is down.
-  const track = (uri, c) => { const mark = (ok, err) => { if (err && err.status === 403 && boxedBase(uri) !== null) needsKey.add(uri); if (routeHealth.get(uri)?.ok !== ok) stir++; routeHealth.set(uri, { ok, error: ok ? null : String(err && err.message || err), at: Date.now() }); };
+  const track = (uri, c) => { const mark = (ok, err) => { if (err && err.status === 409) return;   // "that name is taken" is an answer, not a place that is down
+    if (err && err.status === 403 && boxedBase(uri) !== null) needsKey.add(uri); if (routeHealth.get(uri)?.ok !== ok) stir++; routeHealth.set(uri, { ok, error: ok ? null : String(err && err.message || err), at: Date.now() }); };
     return { ...(c.verify === false ? { verify: false } : {}), version: (n) => (c.version ? c.version(n) : undefined), list: async () => { const t0 = shadow ? tnow() : 0; try { const r = await c.list(); mark(true); if (listFailed.delete(uri)) clearWaits(uri); if (shadow) shadow.listed(uri, r, tnow() - t0); if (pacer) pacer.listed(uri, Array.isArray(r) ? r.length : 0); if (ladder) ladder.listed(uri, Array.isArray(r) ? r : []); return r; } catch (e) { mark(false, e); listFailed.add(uri); if (shadow) shadow.failed(uri, e); throw e; } }, get: async (n) => { try { const r = await c.get(n); mark(true); if (r) saw(uri, n, r); if (shadow) shadow.answered(uri); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); throw e; } }, putNew: async (n, b) => { try { const r = await c.putNew(n, b); needsKey.delete(uri); mark(true); if (shadow) { shadow.answered(uri); shadow.pushed(uri, n); } if (pacer) pacer.put(uri, n); if (ladder) ladder.pushed(uri, n); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); if (ladder && e && e.status === 409) ladder.pushed(uri, n); /* the route holds another version under this name and does not list it: a send that did not show */ throw e; } } }; };
   // the same carrier with its calls counted, for the connections that are not guarded (a device connected straight, a phone beside this one)
   const watched = (uri, c) => { const w = Object.create(c); for (const k of ['list', 'get', 'putNew']) if (typeof c[k] === 'function') w[k] = (...a) => activity.run(uri, k, () => c[k](...a)); return w; };
@@ -1784,7 +1786,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     // taken first: a key change among it is known before anything is sent
     for (const n of share.skip || []) syncState.known.add(n);
     if (!syncState.policy) syncState.policy = admission(gate(h, { roots }), h, function () { return kept; }, roots, addressed);
-    const known = syncState.known, got = await C.fetch(h, { list: () => names, get: carrier.get }, { policy: syncState.policy, known: { has: (n) => known.has(n), add: (n) => { known.add(n); if (share.key === key) laneRead.push([key, n]); } } });
+    const known = syncState.known, got = await C.fetch(h, readAhead(names.filter((n) => { const p = C.parseName(n); return p && p.writer !== h.writer && !known.has(n); }), { list: () => names, get: carrier.get }), { policy: syncState.policy, known: { has: (n) => known.has(n), add: (n) => { known.add(n); if (share.key === key) laneRead.push([key, n]); } } });
     if (got.segments) laneTook++;
     if (got.entries) { recompute(); await openOwnerFields(); changed(); status(); }
     let failed = null;
@@ -1840,7 +1842,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     watchPlaces();
     idler = idlePace && !hiding ? makeIdlePacer(ms, typeof idlePace === 'object' ? idlePace : {}) : null; syncState.idler = idler;
     if (idler) wakeIdle = () => { idler.touch(); arm(ms); };
-    if (autosync && !pacer && !ladder && !idler && !lane) { lane = makeLane({ routes: lanePlaces, work: laneWork, rests: (uri) => !!memory.state(uri)?.retryIn || quietPushed(uri) || Date.now() - (lastList.get(uri)?.at || 0) < syncState.base / 4 }); laneTimer = setTimeout(beat, ms); laneTimer.unref?.(); }
+    if (autosync && !pacer && !ladder && !idler && !lane) { lane = makeLane({ routes: lanePlaces, work: laneWork, rests: (uri) => !!memory.state(uri)?.retryIn || quietPushed(uri) || Date.now() - (lastList.get(uri)?.at || 0) < syncState.base / 4 }); laneTimer = setTimeout(beat, 0); laneTimer.unref?.(); }
     arm(ms);
   };
   const abandon = () => { shut = true; lane?.close(); clearTimeout(laneTimer); if (pulse) pulse.stop(); clearInterval(syncState.timer); hangUp(); stopListen(); store.close(); blobStore.close(); };   // an open that fails must not leave channels and timers running
