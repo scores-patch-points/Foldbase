@@ -76,7 +76,7 @@ async function diskProject(pid) {
     + '<p class="note">Put Premiere’s cache and previews in Scratch. Open until ' + esc(new Date(on.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) + '.</p>'
     + (on.busy && on.busy.length ? '<p class="note" role="alert">Still open: ' + esc(on.busy.join(', ')) + ' is using it. Close it there.</p>' : '')
     + '<button class="b p wide" onclick="diskStop(\'' + pid + '\')">Close</button>');
-  bottomSheet(head, '<p class="note">These files as a disk, sealed when closed.</p>' + DISK_WARN
+  bottomSheet(head, '<p class="note">These files as a disk, sealed when closed. A file you delete for good stays on it until you open it again.</p>' + DISK_WARN
     + [1, 4, 8].map((n) => '<button class="b wide u-mt8" onclick="diskStart(\'' + pid + '\',' + n * 60 + ')">Open for ' + n + (n > 1 ? ' hours' : ' hour') + '</button>').join('')
     + (s.images.includes(id) ? '<button class="b g wide u-mt8" onclick="diskDrop(\'' + pid + '\')">Remove the disk from this Mac</button>' : ''));
 }
