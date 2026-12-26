@@ -61,11 +61,12 @@ test('planted: a real code from somebody else is named, says what it would repla
   assert.deepEqual(again, { app: 'Google app 111', newSecret: true });
 });
 
-test('the mailbox: a device signed in with the app password gets the key by itself', async () => {
+test('the mailbox: a device signed in with the app password is offered the key, and keeps it on a yes', async () => {
   const { car, shelf, g } = await mailbox(), from = device(MINE), to = device();
   assert.deepEqual(await from.h.toMail(car, { fresh: true }), { filed: true });
   assert.ok(!g.plain().includes(MINE.clientSecret), 'locked, not in the clear');
-  assert.deepEqual(await to.h.fromMail(shelf()), { found: true, kept: true, app: 'Google app 111' }); assert.deepEqual(to.key, MINE);
+  assert.deepEqual(await to.h.fromMail(shelf()), { found: true, app: 'Google app 111' }); assert.equal(to.key, null, 'not without a yes');
+  await to.h.accept(); assert.deepEqual(to.key, MINE);
   assert.equal((await to.h.fromMail(shelf())).same, true); assert.equal((await to.h.toMail(shelf())).filed, false);
   assert.deepEqual((await waysIn(shelf())).open, [], 'a key is never taken for a way into a Foldbase');
 });
@@ -79,7 +80,7 @@ test('planted: a message sent to the mailbox, even one filtered into the folder,
   const to = device();
   assert.deepEqual(await to.h.fromMail(shelf()), { found: false }); assert.equal(to.key, null);
   g.file('INBOX', raw); assert.deepEqual(await to.h.fromMail(shelf()), { found: false }, 'nor one outside the folder');
-  g.file('Foldbase (locked)', raw); assert.equal((await to.h.fromMail(shelf())).kept, true, 'the control: filed by a signed-in device, it is read');
+  g.file('Foldbase (locked)', raw); assert.equal((await to.h.fromMail(shelf())).found, true, 'the control: filed by a signed-in device, it is read');
 });
 
 test('planted: nothing else in the folder is a key: a way in, a shared entry, another password\'s lock', async () => {

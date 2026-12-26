@@ -38,6 +38,7 @@ test('one file: made once, written over after, made again only if it is gone', a
     if (u.pathname === '/drive/v3/files') return res(200, { files: [...files.keys()].slice(0, 1).map((x) => ({ id: x })) });
     if (u.pathname.startsWith('/upload/') && init.method !== 'PUT') { if (id && !files.has(id)) return res(404, {}); pending = id || `file-000000${++n}`; if (!id) assert.equal(JSON.parse(init.body).appProperties.foldbase, 'html'); return res(200, {}, { location: 'https://drive.test/upload/session' }); }
     if (init.method === 'PUT') { files.set(pending, init.body); return res(200, { id: pending }); }
+    if (u.searchParams.get('fields') === 'ownedByMe') return res(200, { ownedByMe: true });
     return res(200, files.get(id));
   };
   const d = H.driveFile({ token: () => 'T', api: 'https://drive.test', fetcher });

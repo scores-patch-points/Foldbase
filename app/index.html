@@ -2586,10 +2586,12 @@ function askPassphrase(kind,premsg,spare,leave,mine){return new Promise(done=>{
 /* ---- linking devices: a join link opened directly, sealed under a password (for email), or pasted into an installed app ---- */
 /* "Open with Foldbase" in Drive (drive-html.mjs): sign in for that one file, then its code. `gapp` in the Open URL is the person's own client ID, for a browser that has none */
 function openFromDrive(id){
-  const given=new URLSearchParams(location.search).get('gapp'),client=window.EODB_GMAIL.isClientId(given)?given:gmailClientId();
+  const given=new URLSearchParams(location.search).get('gapp'),mine=gmailClientId(),named=window.EODB_GMAIL.isClientId(given)?given:'',client=mine||named,app=c=>'Google app '+c.split('-')[0];
   bootScreen('<div class="bootwrap"><div class="bootcard"><h2>Foldbase.html</h2><p class="sub" id="dsays" role="status"></p><button class="b p" id="dgo" type="button">Sign in with Google</button><div id="dcode" hidden><input id="dkey" class="txt" placeholder="Code" aria-label="Code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="b p u-mt10" id="dopen" type="button">Open</button></div><button class="b u-mt10" type="button" id="dno">Cancel</button></div></div>');
   const el=i=>document.getElementById(i),says=t=>{el('dsays').textContent=t;};el('dno').onclick=()=>location.replace(location.pathname);
   if(!window.EODB_GMAIL.isClientId(client)){el('dgo').hidden=true;says('This browser has no Google app yet. Add your client ID to the Open URL, after ?gapp=');return;}
+  if(mine&&named&&named!==mine){el('dgo').hidden=true;says('This link is for another Google app ('+app(named)+'). Not opened.');return;}
+  if(!mine){el('dgo').textContent='Yes, use '+app(client);says(app(client)+'. Only if you made this link yourself on your own device.');}
   let phr=null;
   el('dgo').onclick=async()=>{says('');try{
     const go=window.EODB_GMAIL.signInWeb({clientId:client,scope:EODB_DHTML.FILE_SCOPE+' https://www.googleapis.com/auth/drive.install',at:gmailAt()});const got=await go.done;says('Fetching\u2026');
@@ -2602,9 +2604,11 @@ function openFromDrive(id){
     if((await B.keymodeFor(name))==null)await B.addFromFile(name,link,sealed);rememberSpace(name,null);sessionStorage.setItem('eodb-space',name);location.replace(location.pathname);
   }catch(e){says('That code did not open it.');console.warn(e);}};
 }
-/* a join link opened in a phone's or a Mac's browser: the installed app can take it instead. The page carries on as before */
+/* a join link opened in a phone's or a Mac's browser: the installed app can take it instead. The page carries on as before.
+   The link holds the key, and any app may claim foldbase:, so it goes only to Android's intent naming this app's package; elsewhere the app is only opened, and the code is pasted or scanned there */
+const appHref=link=>/Android/.test(navigator.userAgent)?'intent://link#join='+link+'#Intent;scheme=foldbase;package=app.foldbase;end':'foldbase://link';   // regex-ok: which system this browser is on
 function openInApp(link){if(window.EODB_SHELL||window.foldbaseHost||!/Android|Macintosh/.test(navigator.userAgent))return;   // regex-ok: which system this browser is on
- const a=document.createElement('a');a.id='openinapp';a.className='b';a.textContent='Open in app';a.href='foldbase://link#join='+link;a.style.cssText='position:fixed;right:10px;bottom:10px;z-index:2147482000';a.onclick=()=>setTimeout(()=>a.remove(),500);document.documentElement.appendChild(a);setTimeout(()=>a.remove(),20000);}
+ const a=document.createElement('a');a.id='openinapp';a.className='b';a.textContent='Open in app';a.href=appHref(link);a.style.cssText='position:fixed;right:10px;bottom:10px;z-index:2147482000';a.onclick=()=>setTimeout(()=>a.remove(),500);document.documentElement.appendChild(a);setTimeout(()=>a.remove(),20000);}
 function goJoin(link){history.replaceState(null,'',location.pathname+location.search+'#join='+link);location.reload();}
 function openSealedLink(token){
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Link this device</h2><p class="sub">Enter the password you chose when you made this link.</p><input id="lpw" type="password" placeholder="Link password" autocomplete="off"><div class="berr" id="lerr" style="display:none"></div><button class="b p u-mt10" id="lgo">Link this device</button></div></div>');
@@ -4100,7 +4104,8 @@ function besideClose(){besideStop();closeM();}
    minutes (link.mjs). Null when that cannot be done (no internet, no relay, no address another device can open): the sheet then shows the long code, which needs none of them. */
 async function besideShort(code){
   try{if(window.EODB_SHELL)return null;const base=phoneBase();if(!base)return null;const relay=relayAt(new URL(base).origin);
-    const made=(async()=>{const c=await EODB_LINK.offerCode(code,relay,await ENGINE.relayHeaders(relay));if(typeof googleKeyRide==='function')await googleKeyRide(c,relay);return c;})();   // one code for both: their Google key, if there is one, waits beside the linkmade.catch(()=>{});let t=null;
+    const made=(async()=>{const c=await EODB_LINK.offerCode(code,relay,await ENGINE.relayHeaders(relay));if(typeof googleKeyRide==='function')await googleKeyRide(c,relay);return c;})();   // one code for both: their Google key, if there is one, waits beside the link
+    made.catch(()=>{});let t=null;
     const c=await Promise.race([made,new Promise(r=>{t=setTimeout(()=>r(null),6000);})]);clearTimeout(t);   // typed gap: how long a person waits for the short code before the long one is shown
     return c?{code:c,relay,url:base+'#p='+c}:null;
   }catch(e){return null;}

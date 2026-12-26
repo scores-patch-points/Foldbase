@@ -32,7 +32,7 @@ Asks for all of Gmail, Drive, Calendar and Contacts. The token is sealed with th
 The **key** (client ID and secret) can travel; a sign-in token never does. Each device signs in itself. Code: `google-key.mjs`.
 
 - **A code.** Settings → Sign in with → Google app → **Other device** shows a QR and a code. On the other device: **Get key**, scan or paste. The key waits on the relay sealed under a key only the code holds, once, for ten minutes. The device shows which Google app it is and keeps it only on a yes.
-- **Your Gmail.** A device signed in with the app password files the key in the `Foldbase (locked)` label, and another one signed in the same way picks it up. A message that was sent to you is never believed. The lock is the public word the ways in use: whoever can open your mailbox, and Google, can read the key.
+- **Your Gmail.** A device signed in with the app password files the key in the `Foldbase (locked)` label, and another one signed in the same way is offered it, and keeps it only on a yes. A key that itself came by a link or a code is never filed there. A message that was sent to you is never believed. The lock is the public word the ways in use: whoever can open your mailbox, and Google, can read the key.
 
 A key is never put in place of a different one without asking. Nothing looks a key up by email address. **Remove** takes it off this device and out of your Gmail; other devices keep theirs.
 
@@ -42,7 +42,7 @@ At rest: the desktop app seals it with the computer's key; a browser and the And
 
 Settings → Sign in with → **Keep it there** (after Sign in with Google). One file, the app and your data, sealed under a code that is in neither the file nor Drive. About 28 MB, of which the data may be 30 MB at most; sent again after a change, at most every ten minutes, while Foldbase is open and signed in. Download it and open it: it asks for the code. Google sign-in does not work in a saved file.
 
-**Open with Foldbase** in Drive needs one console page: APIs & Services → Google Drive API → **Drive UI integration**:
+**Open with Foldbase** opens only a file you own. A browser that already has a Google app refuses a link naming another; one that has none shows the app's number and asks first. It needs one console page: APIs & Services → Google Drive API → **Drive UI integration**:
 
 | Field | Value |
 |---|---|
