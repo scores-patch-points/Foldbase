@@ -308,6 +308,7 @@ function safeHtml(h){if(h==null)return null;const doc=new DOMParser().parseFromS
 const ENT_LISTS={'rows+':['rows'],'shs=':['tabs'],'shc=':['cells'],'doc=':['labels'],'infer-node=':['models'],'voice-t=':['words'],'ice=':['urls']},ENT_OWN=new Set(['__proto__','constructor','prototype','toString','valueOf','toJSON']);
 function entPlain(v,d=0){if(!v||typeof v!=='object')return v;if(d>40)return null;
  if(Array.isArray(v)){let out=null;for(let i=0;i<v.length;i++){const x=entPlain(v[i],d+1);if(x!==v[i])(out=out||v.slice())[i]=x;}return out||v;}
+ if(d&&(Object.hasOwn(v,'toString')||Object.hasOwn(v,'valueOf')))return '';   // a value that says how it is to be turned into text cannot be shown as text: it is emptied
  let out=null;for(const k of Object.keys(v)){if(ENT_OWN.has(k)){delete (out=out||{...v})[k];continue;}const x=entPlain(v[k],d+1);if(x!==v[k])(out=out||{...v})[k]=x;}return out||v;}
 function safeEntry(e){if(!e.body||typeof e.body!=='object'||Array.isArray(e.body))return null;const b=entPlain(e.body),o={...b};
  for(const k of ENT_LISTS[e.op]||[])if(k in o&&o[k]!=null){if(!Array.isArray(o[k]))delete o[k];else if(o[k].some(x=>x==null))o[k]=o[k].filter(x=>x!=null);}
