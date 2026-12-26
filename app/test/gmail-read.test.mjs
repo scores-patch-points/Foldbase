@@ -39,7 +39,7 @@ test('a link out of the unread feed is followed only back to Gmail', () => {
 test('only three reads can be asked of Gmail', () => {
   for (const ok of ['/gmail/v1/users/me/profile', '/gmail/v1/users/me/messages?labelIds=INBOX', '/gmail/v1/users/me/messages/18af_-9?format=raw']) assert.equal(readPath(ok), ok, ok);
   for (const no of ['/gmail/v1/users/me/messages/send/', '/gmail/v1/users/me/messages/a/trash', '/gmail/v1/users/me/messages/a/../../drafts', '/gmail/v1/users/me/settings/filters', '/gmail/v1/users/other/profile',
-    '//evil.example/gmail/v1/users/me/profile', 'https://evil.example/gmail/v1/users/me/profile', '/drive/v3/files', '/gmail/v1/users/me/messages/%2e%2e%2fsend', '']) assert.equal(readPath(no), null, no);
+    '//evil.example/gmail/v1/users/me/profile', '/gmail/v1/users/me/messages?access_token=x', '/gmail/v1/users/me/messages/a1?alt=media', 'https://evil.example/gmail/v1/users/me/profile', '/drive/v3/files', '/gmail/v1/users/me/messages/%2e%2e%2fsend', '']) assert.equal(readPath(no), null, no);
   assert.ok(isClientId(CLIENT)); for (const no of ['', 'abc', `${CLIENT}.evil.example`, 'x y.apps.googleusercontent.com']) assert.ok(!isClientId(no), no);
 });
 
