@@ -66,7 +66,7 @@ export async function makeCourier({ session, dir }) {
     for (const e of all) {
       const b = e.body; if (b.to !== 'elinor' || b.role !== 'user' || carried.has(b.id)) continue;
       if (b.look) {   // the words that may be sent are the ones SHE offered, read from her own reply, never from the press
-        const offered = all.find((x) => x.body.re === b.look && x.body.offer);
+        const offered = all.find((x) => x.body.re === b.look.re && x.body.offer);
         if (offered) desk.say('space.look', b.id, { id: b.id, chat: b.chat, question: offered.body.offer.question, sends: offered.body.offer.sends });
       } else desk.say('space.message', b.id, { id: b.id, chat: b.chat, text: String(b.text || '') });
     }
