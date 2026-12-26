@@ -121,3 +121,9 @@ test('one relay that lies or is down does not stop a talk that has another', asy
   for (const m of bad.store.values()) m.fill(7); await a.P.tick(); assert.deepEqual(said(a, id), ['<through']);
   await bad.close(); await a.P.send(id, 'still'); await a.P.tick(); await b.P.tick(); assert.deepEqual(said(b, id), ['>through', '<still']);
 });
+
+test('one failed look at the only relay is not a minute of silence', async () => {
+  const { a, b, id } = await met(); await b.P.send(id, 'hello'); await b.P.tick();
+  const real = globalThis.fetch; globalThis.fetch = async () => { throw new Error('no line'); }; try { await a.P.tick(); } finally { globalThis.fetch = real; }
+  assert.deepEqual(said(a, id), []); await a.P.tick(); assert.deepEqual(said(a, id), ['<hello']);
+});

@@ -740,6 +740,10 @@ body.inchat .cinput {
 /* ---- messages ---- */
 .msg-form { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
 .msg-form input { flex: 1; min-width: 160px; }
+.msg-form.stack { flex-direction: column; }
+.msg-form.stack > * { flex: none; width: 100%; min-height: 46px; justify-content: center; }
+.nwl { margin-top: 10px; }
+.nwl .av svg { font-size: 18px; }
 .msg-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--acc); }
 .ibox { max-height: 50vh; overflow: auto; }
 .irow { display: flex; gap: 12px; align-items: center; width: 100%; min-height: 64px; padding: 8px 10px; background: none; border: 0; border-radius: 12px; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
@@ -773,7 +777,7 @@ button.icard { cursor: pointer; }
 .iask h1 { font-size: 22px; margin: 0; }
 .iask input, .iask .b { width: 100%; min-height: 44px; justify-content: center; }
 .iask .link { width: auto; margin: 0; }
-.launch { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.launch { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
 .lbtn { display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: center; min-height: 72px; border: 1px solid var(--line); border-radius: 14px; background: none; color: var(--ink); font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; }
 .lbtn svg { font-size: 22px; }
 .iqr { display: block; width: 180px; margin: 14px auto 6px; border-radius: 10px; }

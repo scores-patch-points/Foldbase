@@ -114,6 +114,7 @@ export function talks(space, now = Date.now()) {
 /** `space`: the person's own. `routes()`: where their invites may meet. `onChange()`: something was written. */
 export function pairs(space, { routes = () => [], base = () => globalThis.location?.href, now = Date.now, onChange = () => {}, WS } = {}) {
   const period = () => Math.floor(now() / PERIOD_MS), opened = new Map(), looked = new Map(), names = new Map(), watchers = new Map(), down = new Map();
+  const isDown = (r) => (down.get(r) || 0) > Date.now();   // passed over for a minute, and only while another place answers
   let busy = null, again = false, shut = false;
   const wrote = async () => { await space.settle(); onChange(); };
   const mine = () => { if (space.mirror || !space.owner().here || (space.audience && space.audience() === 'others')) throw new PairError('shared'); };
@@ -215,7 +216,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     await Promise.all(p.relays.map(async (relay) => { for (let k = at + ((now() % PERIOD_MS) > PERIOD_MS - 2 * DAY ? 1 : 0); k >= first; k--) {
       // this month at every look; last month now and then; older ones once
       const mark = relay + p.id + k, last = looked.get(mark) || 0; if (k < at && last && (k < at - 1 || now() - last < 600_000)) continue;
-      const box = await boxAt(relay, p, k); let names; if ((down.get(relay) || 0) > Date.now()) break; try { names = new Set(await box.list()); } catch { down.set(relay, Date.now() + 60_000); break; }
+      const box = await boxAt(relay, p, k); let names; if (isDown(relay) && p.relays.some((r) => !isDown(r))) break; try { names = new Set(await box.list()); } catch { down.set(relay, Date.now() + 60_000); break; }
       looked.set(mark, now());
       for (const m of waiting) if (!m.got && names.has(await nameFor(p, 'got', k, other(p.side), m.id))) { m.got = true; await space.append('dm-done+', { of: m.id, pair: p.id, st: 'got' }); n++; }
       const skip = new Set(); for (const m of p.messages) { skip.add(await nameFor(p, 'msg', k, m.mine ? p.side : other(p.side), m.id)); skip.add(await nameFor(p, 'got', k, m.mine ? other(p.side) : p.side, m.id)); }
