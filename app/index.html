@@ -2737,10 +2737,10 @@ function onThisComputer(){return ['localhost','127.0.0.1','[::1]'].includes(loca
 // foldbase.org is GitHub Pages: it serves files and nothing else, so what a relay does (sync, pairing codes, the key sign-in's box) goes to the Cloudflare one
 const FILES_ONLY={'https://foldbase.org':'https://foldbase.prometheoid.workers.dev','https://www.foldbase.org':'https://foldbase.prometheoid.workers.dev'};
 const relayAt=origin=>FILES_ONLY[origin]||origin;
-// The hosted copies start with every path we can offer, so no one company going down stops syncing: a relay on Cloudflare (two Workers), one on Google, and five public Nostr relays run by others. A Nostr relay holds nothing
+// The hosted copies start with every path we can offer, so no one company going down stops syncing: a relay on Cloudflare (two Workers), one on Google, a mailbox at Hetzner, and five public Nostr relays run by others. A Nostr relay holds nothing
 // of the space: it only carries a sealed, short-lived introduction when direct connections are on, and it is left out while "Use no outside services" is on. A copy anyone else hosts gets only its own.
 const HOSTED=['https://foldbase.org','https://www.foldbase.org','https://foldbase.prometheoid.workers.dev','https://eodb.prometheoid.workers.dev'];
-const MORE_RELAYS=['relay:https://hyphae.social/relay','relay:https://eodb.prometheoid.workers.dev'];
+const MORE_RELAYS=['relay:https://hyphae.social/relay','relay:https://eodb.prometheoid.workers.dev','mailbox:https://matrix.foldbase.org'];   // the last is a mailbox server at Hetzner, outside the US: it keeps sealed bytes on disk and takes a put that has paid its work
 const INTRODUCERS=['wss://relay.damus.io','wss://nos.lol','wss://relay.primal.net','wss://nostr.mom','wss://relay.snort.social'].map(u=>'nostr:'+u);
 const DEFAULT_ROUTES=window.EODB_ROUTES||(onThisComputer()||location.protocol==='file:'?[]:[...new Set(['relay:'+relayAt(location.origin)].concat(HOSTED.includes(location.origin)||/^https:\/\/([a-z0-9-]+\.)*foldbase\.org$/.test(location.origin)?MORE_RELAYS.concat(localStorage.getItem('eodb-private')==='on'?[]:INTRODUCERS):[]))]);
 /* FORAGING (engine.forage): the space is kept in every trusted default place, not only the one it was made with, and straight connections are on where that is safe. Looked at on opening, when the network
