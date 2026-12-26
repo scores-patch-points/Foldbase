@@ -74,6 +74,22 @@ test('an expired link lets nobody new in', async () => {
   assert.equal(F.devices().length, 1);
 });
 
+test('a fresh link opened on a device whose clock is 15 minutes ahead: refused, and the words name this device\'s clock and the time it says, not the connection', async () => {
+  const { F, routes } = await founder();
+  const link = await F.deviceLink({ routes, name: 'Phone' }); await F.settle(); await F.syncOnce();
+  offset = 15 * MIN;   // the joining device's clock only: the link was made a moment ago
+  const said = () => new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }), before = said();   // the minute may turn while it opens
+  await assert.rejects(open({ join: link }), (e) => ['LINK_ENDED', 'LINK_EXPIRED'].includes(e.code) && e.message.includes('ask for a new one') && e.message.includes("check this device's date and time") && (e.message.includes(before) || e.message.includes(said())));
+});
+
+test('the page, shown that error, does not blame the connection', async () => {
+  const fs = await import('node:fs'), vm = await import('node:vm');
+  const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), at = page.indexOf('function failOpen(');
+  const run = (err) => { const cx = vm.createContext({ window: { __ENGINE_ERROR: err }, document: { body: {} }, esc: (x) => String(x) }); vm.runInContext(page.slice(at, page.indexOf('\n', at)), cx); try { vm.runInContext('failOpen()', cx); } catch (e) { /* it throws after drawing */ } return cx.document.body.innerHTML; };
+  for (const code of ['LINK_ENDED', 'LINK_EXPIRED']) assert.ok(!run({ code, message: 'x' }).includes('Check your connection'), code);
+  assert.ok(run({ code: 'NO_ROUTE', message: 'x' }).includes('Check your connection'), 'control: a network failure still says so');
+});
+
 test('removing a device that stayed keeps it out, and it cannot write', async () => {
   const { F, O, routes } = await joined({ autosync: true });
   await sync(O, F); offset = 11 * MIN; await works(F, O, 'first');
