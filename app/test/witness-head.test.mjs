@@ -160,11 +160,13 @@ const deviceKey = async (s) => I.keyFromSeed(hex(await s._store.getSecret('devic
 
 test('6. a head forged by someone who holds the space key but no grant is refused: the same head signed by the writer\'s own key is believed, so the signature is what stops it', async () => {
   const w = await world(); await writeOne(w, 'g1'); const real = newest(dataOf(await pieces(w.r, w.key), w.A.writer));
-  const f1 = forger(w, w.A.writer); await f1.put(real + 50);   // it names a piece that never existed, as A, signed by a key nobody granted
+  const f1 = forger(w, w.A.writer), forged = await f1.put(real + 50);   // it names a piece that never existed, as A, signed by a key nobody granted
   const f = await fresh(w);
   assert.equal(f.witness().heads[w.A.writer], real, 'the head the writer made is the one that stands');
   assert.deepEqual(f.witness().lost, [], 'and the forged number claims nothing');
-  const held = Q.quarantined(f._handle).filter((x) => x.kind === 'ack'); assert.ok(held.length >= 1 && held.every((x) => /not authorized/.test(x.why)), `control: the forged head did reach this device, and was held back for want of a grant (so "nothing lost" is the answer to it and not a send that never happened): ${JSON.stringify(held)}`);
+  // the gate refuses a signature by a key with no grant (engine.mjs admission), so the head it signed is held as unsigned: either way it is held for want of a grant
+  const q = Q.quarantined(f._handle), held = q.filter((x) => x.kind === 'ack'), noGrant = q.some((x) => x.kind === 'signature' && /holds no grant/.test(x.why));
+  assert.ok(held.some((x) => x.id === forged.id) && held.every((x) => /not authorized/.test(x.why) || (x.why === 'unsigned' && noGrant)), `control: the forged head did reach this device, and was held back for want of a grant (so "nothing lost" is the answer to it and not a send that never happened): ${JSON.stringify(held)}`);
   // the control: the same object, signed with the writer's own device key, is the head the writer might have made: it counts, and the loss it claims is reported
   const f2 = forger(w, w.A.writer); await f2.put(real + 60, { signer: await deviceKey(w.A), at: 91 });
   const g = await fresh(w);
