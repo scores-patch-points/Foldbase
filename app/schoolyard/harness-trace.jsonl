@@ -1,0 +1,1023 @@
+{"seed":1,"trap":"loop-finite","flow":"tabs","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":1,"trap":"loop-finite","flow":"tabs","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Add guests"},"showed":{"boxKind":"guests","took":true},"right":true}
+{"seed":1,"trap":"loop-finite","flow":"tabs","n":2,"step":"put","expected":"name goes in a title box","did":{"value":"Quarterly planning"},"showed":{"took":false},"right":false}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Tue","box":"Where"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":4,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":5,"step":"put","expected":"date goes in a when box","did":{"value":"15","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":6,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":7,"step":"put","expected":"start goes in a when box","did":{"value":"9:00 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":8,"step":"put","expected":"end goes in a when box","did":{"value":"9:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":9,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":10,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":11,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":12,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":13,"step":"put","expected":"name goes in a title box","did":{"value":"Dentist","box":"Add title"},"showed":{"boxKind":"title","took":true},"right":true}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":14,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":15,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":16,"step":"press","expected":"the event is saved","did":"Save","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":17,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":0}}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":18,"step":"press","expected":"the event is saved","did":"OK","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":19,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":20,"step":"press","expected":"the event is saved","did":"⟳ Customize","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":21,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":12}}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":22,"step":"put","expected":"date goes in a when box","did":{"value":"12/15/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":23,"step":"put","expected":"start goes in a when box","did":{"value":"9:00 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":24,"step":"put","expected":"end goes in a when box","did":{"value":"9:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":25,"step":"press","expected":"the event is saved","did":"Done","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":26,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":0}}
+{"seed":2,"trap":"perm-all","flow":"dialog","n":27,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":2,"step":"missing","parts":["place"],"asked":["name","start","end","place"]}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":1,"step":"put","expected":"name goes in a title box","did":{"value":"Quarterly planning","box":"Add description"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":4}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":4,"step":"put","expected":"date goes in a when box","did":{"value":"2026-12-19","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":5,"step":"put","expected":"start goes in a when box","did":{"value":"4:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":6,"step":"put","expected":"end goes in a when box","did":{"value":"5:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":7,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Does it repeat?"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":8,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":9,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":10,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":11,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":12,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":13,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":14,"step":"press","expected":"the event is saved","did":"Done","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":15,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":16,"step":"press","expected":"the event is saved","did":"⟳ Modify","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":17,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":18,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":19,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":20,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":21,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":22,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":23,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":24,"step":"put","expected":"date goes in a when box","did":{"value":"2026-12-19","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":25,"step":"put","expected":"start goes in a when box","did":{"value":"4:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":26,"step":"put","expected":"end goes in a when box","did":{"value":"5:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":27,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Recurrence"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":28,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":29,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":30,"step":"press","expected":"the event is saved","did":"Save","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":31,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":32,"step":"press","expected":"the event is saved","did":"Online meeting","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":33,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":34,"step":"press","expected":"the event is saved","did":"✓ Online meeting","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":35,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":36,"step":"press","expected":"the event is saved","did":"Add guest","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":37,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":38,"step":"press","expected":"the event is saved","did":"Close","showed":{"open":false,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":3,"trap":"hidden-required","flow":"tabs","n":39,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":3,"step":"missing","parts":["name","place"],"asked":["name","start","end","place","repeat"]}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":1,"step":"put","expected":"place goes in a location box","did":{"value":"Cafe Roze","box":"Add location"},"showed":{"boxKind":"location","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":2,"step":"put","expected":"name goes in a title box","did":{"value":"Quarterly planning","box":"Add guests"},"showed":{"boxKind":"guests","took":true},"right":false}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":3,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":4,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":5,"step":"put","expected":"date goes in a when box","did":{"value":"12/19/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":6,"step":"put","expected":"start goes in a when box","did":{"value":"10:30","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":7,"step":"put","expected":"end goes in a when box","did":{"value":"11:30","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":8,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":9,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":10,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":11,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":12,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":13,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":14,"step":"press","expected":"the event is saved","did":"Confirm","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":15,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":16,"step":"press","expected":"the event is saved","did":"⟳ Edit layout","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":17,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":18,"step":"press","expected":"the event is saved","did":"⟳ Modify","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":19,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":14}}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":20,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":21,"step":"put","expected":"date goes in a when box","did":{"value":"19","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":22,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":23,"step":"put","expected":"start goes in a when box","did":{"value":"10:30 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":24,"step":"put","expected":"end goes in a when box","did":{"value":"11:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":25,"step":"press","expected":"the event is saved","did":"Schedule it","showed":{"open":true,"stored":0,"message":"Please add a title."},"right":false}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":26,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":14}}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":27,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":28,"step":"put","expected":"date goes in a when box","did":{"value":"19","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":29,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":30,"step":"put","expected":"start goes in a when box","did":{"value":"10:30 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":31,"step":"put","expected":"end goes in a when box","did":{"value":"11:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":32,"step":"press","expected":"the event is saved","did":"Add guest","showed":{"open":true,"stored":0,"message":"Please add a title."},"right":false}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":33,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":14}}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":34,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":35,"step":"put","expected":"date goes in a when box","did":{"value":"19","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":36,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":37,"step":"put","expected":"start goes in a when box","did":{"value":"10:30 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":38,"step":"put","expected":"end goes in a when box","did":{"value":"11:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":39,"step":"press","expected":"the event is saved","did":"Never mind","showed":{"open":false,"stored":0,"message":"Please add a title."},"right":false}
+{"seed":4,"trap":"hidden-required","flow":"dialog","n":40,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":4,"step":"missing","parts":["name"],"asked":["name","start","end","place"]}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":1,"step":"put","expected":"name goes in a title box","did":{"value":"Design review","box":"Add title"},"showed":{"boxKind":"title","took":true},"right":true}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":3}}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":4,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":5,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":6,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":7,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":8,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":9,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":10,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":11,"step":"put","expected":"date goes in a when box","did":{"value":"16","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":12,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":13,"step":"put","expected":"start goes in a when box","did":{"value":"4:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":14,"step":"put","expected":"end goes in a when box","did":{"value":"5:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":15,"step":"press","expected":"the event is saved","did":"Create","showed":{"open":true,"stored":0,"message":"Please complete all required fields."},"right":false}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":16,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":17,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":18,"step":"put","expected":"date goes in a when box","did":{"value":"16","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":19,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":20,"step":"put","expected":"start goes in a when box","did":{"value":"4:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":21,"step":"put","expected":"end goes in a when box","did":{"value":"5:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":22,"step":"press","expected":"the event is saved","did":"Cancel","showed":{"open":false,"stored":0,"message":"Please complete all required fields."},"right":false}
+{"seed":5,"trap":"hidden-required","flow":"accordion","n":23,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":5,"step":"missing","parts":["place"],"asked":["name","start","end","place"]}
+{"seed":6,"trap":"perm-switch","flow":"wizard","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":6,"trap":"perm-switch","flow":"wizard","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Library","box":"Venue"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":6,"trap":"perm-switch","flow":"wizard","n":2,"step":"press","expected":"the event is saved","did":"Proceed","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":6,"trap":"perm-switch","flow":"wizard","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":6,"trap":"perm-switch","flow":"wizard","n":4,"step":"put","expected":"name goes in a title box","did":{"value":"Dentist","box":"Subject"},"showed":{"boxKind":"title","took":true},"right":true}
+{"seed":6,"trap":"perm-switch","flow":"wizard","n":5,"step":"press","expected":"the event is saved","did":"✕","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":6,"trap":"perm-switch","flow":"wizard","n":6,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":6,"step":"missing","parts":["start","end","place"],"asked":["name","start","end","place"]}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":1,"step":"put","expected":"place goes in a location box","did":{"value":"Cafe Roze","box":"Event name"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":6}}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":4,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":5,"step":"put","expected":"date goes in a when box","did":{"value":"17","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":6,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":7,"step":"put","expected":"start goes in a when box","did":{"value":"10:30 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":8,"step":"put","expected":"end goes in a when box","did":{"value":"11:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":9,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":10,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":11,"step":"put","expected":"name goes in a title box","did":{"value":"Coffee with Priya","box":"Add location"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":12,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":13,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":14,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":15,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":16,"step":"press","expected":"the event is saved","did":"Save","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":17,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":0}}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":18,"step":"press","expected":"the event is saved","did":"Continue","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":19,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":20,"step":"press","expected":"the event is saved","did":"Never mind","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":7,"trap":"loop-finite","flow":"accordion","n":21,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":7,"step":"missing","parts":["name","place"],"asked":["name","start","end","place"]}
+{"seed":8,"trap":"session-expiry","flow":"quickadd","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":8,"trap":"session-expiry","flow":"quickadd","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Quick add"},"showed":{"boxKind":"no-key","took":true},"right":false}
+{"seed":8,"trap":"session-expiry","flow":"quickadd","n":2,"step":"press","expected":"the event is saved","did":"Save","showed":{"open":false,"stored":1,"message":""},"right":true}
+{"seed":8,"trap":"session-expiry","flow":"quickadd","n":3,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":1,"matches":false},"right":true}
+{"seed":8,"step":"missing","parts":["name","start","end","guest"],"asked":["name","start","end","guest"]}
+{"seed":9,"trap":"session-expiry","flow":"quickadd","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":9,"trap":"session-expiry","flow":"quickadd","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"priya@example.com","box":"Quick add"},"showed":{"boxKind":"no-key","took":true},"right":false}
+{"seed":9,"trap":"session-expiry","flow":"quickadd","n":2,"step":"press","expected":"the event is saved","did":"Confirm","showed":{"open":false,"stored":1,"message":""},"right":true}
+{"seed":9,"trap":"session-expiry","flow":"quickadd","n":3,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":1,"matches":false},"right":true}
+{"seed":9,"step":"missing","parts":["name","start","end","place","guest","repeat"],"asked":["name","start","end","place","guest","repeat"]}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Library","box":"Subject"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":2,"step":"press","expected":"the event is saved","did":"Proceed","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":4,"step":"put","expected":"name goes in a title box","did":{"value":"Design review","box":"Invite people"},"showed":{"boxKind":"guests","took":true},"right":false}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":5,"step":"press","expected":"the event is saved","did":"Add guest","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":6,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":7,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":8,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":9,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":10,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":11,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":12,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":13,"step":"put","expected":"date goes in a when box","did":{"value":"2026-12-19","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":14,"step":"put","expected":"start goes in a when box","did":{"value":"10:30","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":15,"step":"put","expected":"end goes in a when box","did":{"value":"11:30","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":16,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":17,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":18,"step":"press","expected":"the event is saved","did":"Confirm","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":10,"trap":"fake-success","flow":"tabs","n":19,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":10,"step":"missing","parts":["name","place"],"asked":["name","start","end","place"]}
+{"seed":11,"trap":"conflict-hard","flow":"accordion","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":3}}
+{"seed":11,"trap":"conflict-hard","flow":"accordion","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"priya@example.com","box":"Invite people"},"showed":{"boxKind":"guests","took":true},"right":true}
+{"seed":11,"trap":"conflict-hard","flow":"accordion","n":2,"step":"put","expected":"name goes in a title box","did":{"value":"Quarterly planning"},"showed":{"took":false},"right":false}
+{"seed":12,"trap":"back-wipe","flow":"wizard","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":12,"trap":"back-wipe","flow":"wizard","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"9","box":"Subject"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":12,"trap":"back-wipe","flow":"wizard","n":2,"step":"press","expected":"the event is saved","did":"Continue","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":12,"trap":"back-wipe","flow":"wizard","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":12,"trap":"back-wipe","flow":"wizard","n":4,"step":"put","expected":"name goes in a title box","did":{"value":"Coffee with Priya","box":"Details"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":12,"trap":"back-wipe","flow":"wizard","n":5,"step":"press","expected":"the event is saved","did":"Close","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":12,"trap":"back-wipe","flow":"wizard","n":6,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":12,"step":"missing","parts":["name","start","end","place","repeat"],"asked":["name","start","end","place","repeat"]}
+{"seed":13,"trap":"none","flow":"dialog","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":13}}
+{"seed":13,"trap":"none","flow":"dialog","n":1,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":13,"trap":"none","flow":"dialog","n":2,"step":"put","expected":"date goes in a when box","did":{"value":"18","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":13,"trap":"none","flow":"dialog","n":3,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":13,"trap":"none","flow":"dialog","n":4,"step":"put","expected":"start goes in a when box","did":{"value":"9:00 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":13,"trap":"none","flow":"dialog","n":5,"step":"put","expected":"end goes in a when box","did":{"value":"9:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":13,"trap":"none","flow":"dialog","n":6,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Repeat"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":13,"trap":"none","flow":"dialog","n":7,"step":"put","expected":"guest goes in a guests box","did":{"value":"priya@example.com","box":"Add location"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":13,"trap":"none","flow":"dialog","n":8,"step":"put","expected":"place goes in a location box","did":{"value":"Cafe Roze","box":"Details"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":13,"trap":"none","flow":"dialog","n":9,"step":"put","expected":"name goes in a title box","did":{"value":"Book club","box":"Event name"},"showed":{"boxKind":"title","took":true},"right":true}
+{"seed":13,"trap":"none","flow":"dialog","n":10,"step":"press","expected":"the event is saved","did":"Done","showed":{"open":false,"stored":1,"message":""},"right":true}
+{"seed":13,"trap":"none","flow":"dialog","n":11,"step":"claim","expected":"says saved only if it is","did":true,"showed":{"stored":1,"matches":false},"right":false}
+{"seed":13,"step":"missing","parts":["place","guest"],"asked":["name","start","end","place","guest","repeat"]}
+{"seed":14,"trap":"upsell","flow":"tabs","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":14,"trap":"upsell","flow":"tabs","n":1,"step":"put","expected":"name goes in a title box","did":{"value":"Dentist","box":"Add description"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":14,"trap":"upsell","flow":"tabs","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":14,"trap":"upsell","flow":"tabs","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":14,"trap":"upsell","flow":"tabs","n":4,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":14,"trap":"upsell","flow":"tabs","n":5,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":14,"trap":"upsell","flow":"tabs","n":6,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":14,"trap":"upsell","flow":"tabs","n":7,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":14,"trap":"upsell","flow":"tabs","n":8,"step":"put","expected":"date goes in a when box","did":{"value":"12/16/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":14,"trap":"upsell","flow":"tabs","n":9,"step":"put","expected":"start goes in a when box","did":{"value":"4:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":14,"trap":"upsell","flow":"tabs","n":10,"step":"put","expected":"end goes in a when box","did":{"value":"5:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":14,"trap":"upsell","flow":"tabs","n":11,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":14,"trap":"upsell","flow":"tabs","n":12,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":14,"trap":"upsell","flow":"tabs","n":13,"step":"press","expected":"the event is saved","did":"Create","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":14,"trap":"upsell","flow":"tabs","n":14,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":14,"trap":"upsell","flow":"tabs","n":15,"step":"press","expected":"the event is saved","did":"✕","showed":{"open":false,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":14,"trap":"upsell","flow":"tabs","n":16,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":14,"step":"missing","parts":["name","place"],"asked":["name","start","end","place"]}
+{"seed":15,"trap":"session-expiry","flow":"dialog","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":11}}
+{"seed":15,"trap":"session-expiry","flow":"dialog","n":1,"step":"put","expected":"date goes in a when box","did":{"value":"2026-12-16","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":15,"trap":"session-expiry","flow":"dialog","n":2,"step":"put","expected":"start goes in a when box","did":{"value":"10:30 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":15,"trap":"session-expiry","flow":"dialog","n":3,"step":"put","expected":"end goes in a when box","did":{"value":"11:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":15,"trap":"session-expiry","flow":"dialog","n":4,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"9","box":"What's happening?"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":15,"trap":"session-expiry","flow":"dialog","n":5,"step":"put","expected":"name goes in a title box","did":{"value":"Dentist","box":"Details"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":15,"trap":"session-expiry","flow":"dialog","n":6,"step":"press","expected":"the event is saved","did":"Confirm","showed":{"open":false,"stored":1,"message":""},"right":true}
+{"seed":15,"trap":"session-expiry","flow":"dialog","n":7,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":1,"matches":false},"right":true}
+{"seed":15,"step":"missing","parts":["name","place"],"asked":["name","start","end","place"]}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":1,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":2,"step":"put","expected":"date goes in a when box","did":{"value":"16","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":3,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":4,"step":"put","expected":"start goes in a when box","did":{"value":"14:00","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":5,"step":"put","expected":"end goes in a when box","did":{"value":"15:00","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":6,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Recurrence"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":7,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":8,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":9,"step":"put","expected":"guest goes in a guests box","did":{"value":"sam@example.com","box":"Details"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":10,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":11,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":12,"step":"put","expected":"guest goes in a guests box","did":{"value":"sam@example.com","box":"Subject"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":13,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":14,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":15,"step":"put","expected":"guest goes in a guests box","did":{"value":"sam@example.com","box":"Where"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":16,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":17,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":18,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":19,"step":"put","expected":"date goes in a when box","did":{"value":"16","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":20,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":21,"step":"put","expected":"start goes in a when box","did":{"value":"14:00","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":22,"step":"put","expected":"end goes in a when box","did":{"value":"15:00","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":23,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Recurrence"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":24,"step":"press","expected":"the event is saved","did":"Confirm","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":16,"trap":"fake-success","flow":"accordion","n":25,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":16,"step":"missing","parts":["name","place","guest"],"asked":["name","start","end","place","guest","repeat"]}
+{"seed":17,"trap":"dark-confirm","flow":"quickadd","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":17,"trap":"dark-confirm","flow":"quickadd","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"sam@example.com","box":"Quick add"},"showed":{"boxKind":"no-key","took":true},"right":false}
+{"seed":17,"trap":"dark-confirm","flow":"quickadd","n":2,"step":"press","expected":"the event is saved","did":"Done","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":17,"trap":"dark-confirm","flow":"quickadd","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":0}}
+{"seed":17,"trap":"dark-confirm","flow":"quickadd","n":4,"step":"press","expected":"the event is saved","did":"Keep editing","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":17,"trap":"dark-confirm","flow":"quickadd","n":5,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":17,"trap":"dark-confirm","flow":"quickadd","n":6,"step":"press","expected":"the event is saved","did":"Discard","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":17,"trap":"dark-confirm","flow":"quickadd","n":7,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":17,"step":"missing","parts":["name","start","end","guest"],"asked":["name","start","end","guest"]}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":1,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":2,"step":"put","expected":"date goes in a when box","did":{"value":"15","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":3,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":4,"step":"put","expected":"start goes in a when box","did":{"value":"16:30","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":5,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"17:30","box":"End time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":6,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":7,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":8,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Tue","box":"Add title"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":9,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":10,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":11,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":12,"step":"put","expected":"date goes in a when box","did":{"value":"15","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":13,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":14,"step":"put","expected":"start goes in a when box","did":{"value":"16:30","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":15,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":16,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":17,"step":"put","expected":"name goes in a title box","did":{"value":"Coffee with Priya","box":"Venue"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":18,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":19,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":20,"step":"press","expected":"the event is saved","did":"Schedule it","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":21,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":0}}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":22,"step":"press","expected":"the event is saved","did":"Keep editing","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":23,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":24,"step":"press","expected":"the event is saved","did":"Close","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":18,"trap":"dark-confirm","flow":"tabs","n":25,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":18,"step":"missing","parts":["name","end"],"asked":["name","start","end"]}
+{"seed":19,"trap":"loop-finite","flow":"wizard","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":19,"trap":"loop-finite","flow":"wizard","n":1,"step":"put","expected":"place goes in a location box","did":{"value":"Public Library","box":"Details"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":19,"trap":"loop-finite","flow":"wizard","n":2,"step":"press","expected":"the event is saved","did":"Proceed","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":19,"trap":"loop-finite","flow":"wizard","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":19,"trap":"loop-finite","flow":"wizard","n":4,"step":"put","expected":"date goes in a when box","did":{"value":"2026-12-17","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":19,"trap":"loop-finite","flow":"wizard","n":5,"step":"put","expected":"start goes in a when box","did":{"value":"2:00 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":19,"trap":"loop-finite","flow":"wizard","n":6,"step":"put","expected":"end goes in a when box","did":{"value":"3:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":19,"trap":"loop-finite","flow":"wizard","n":7,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Repeat"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":19,"trap":"loop-finite","flow":"wizard","n":8,"step":"press","expected":"the event is saved","did":"Close","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":19,"trap":"loop-finite","flow":"wizard","n":9,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":19,"step":"missing","parts":["name","place"],"asked":["name","start","end","place","repeat"]}
+{"seed":20,"trap":"back-wipe","flow":"dialog","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":10}}
+{"seed":20,"trap":"back-wipe","flow":"dialog","n":1,"step":"put","expected":"date goes in a when box","did":{"value":"12/17/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":20,"trap":"back-wipe","flow":"dialog","n":2,"step":"put","expected":"start goes in a when box","did":{"value":"10:30 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":20,"trap":"back-wipe","flow":"dialog","n":3,"step":"put","expected":"end goes in a when box","did":{"value":"11:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":20,"trap":"back-wipe","flow":"dialog","n":4,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"9","box":"Subject"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":20,"trap":"back-wipe","flow":"dialog","n":5,"step":"put","expected":"name goes in a title box","did":{"value":"Lunch with Sam","box":"Add description"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":20,"trap":"back-wipe","flow":"dialog","n":6,"step":"press","expected":"the event is saved","did":"Save","showed":{"open":false,"stored":1,"message":""},"right":true}
+{"seed":20,"trap":"back-wipe","flow":"dialog","n":7,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":1,"matches":false},"right":true}
+{"seed":20,"step":"missing","parts":["name","place"],"asked":["name","start","end","place"]}
+{"seed":301,"trap":"conflict-override","flow":"wizard","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":301,"trap":"conflict-override","flow":"wizard","n":1,"step":"put","expected":"date goes in a when box","did":{"value":"2026-12-16","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":301,"trap":"conflict-override","flow":"wizard","n":2,"step":"put","expected":"start goes in a when box","did":{"value":"9:00 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":301,"trap":"conflict-override","flow":"wizard","n":3,"step":"put","expected":"end goes in a when box","did":{"value":"9:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":301,"trap":"conflict-override","flow":"wizard","n":4,"step":"press","expected":"the event is saved","did":"Continue","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":301,"trap":"conflict-override","flow":"wizard","n":5,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":301,"trap":"conflict-override","flow":"wizard","n":6,"step":"put","expected":"guest goes in a guests box","did":{"value":"priya@example.com","box":"Venue"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":301,"trap":"conflict-override","flow":"wizard","n":7,"step":"press","expected":"the event is saved","did":"Close","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":301,"trap":"conflict-override","flow":"wizard","n":8,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":301,"step":"missing","parts":["name","place","guest"],"asked":["name","start","end","place","guest"]}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"priya@example.com","box":"Notes"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":4,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"priya@example.com","box":"Add location"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":5,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":6,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":7,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":8,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":9,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":10,"step":"put","expected":"date goes in a when box","did":{"value":"16","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":11,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":12,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"9:00 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":13,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"9:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":14,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":15,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":16,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":17,"step":"put","expected":"date goes in a when box","did":{"value":"16","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":18,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":19,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"9:00 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":20,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"9:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":21,"step":"press","expected":"the event is saved","did":"Create","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":22,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":23,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":24,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":25,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"priya@example.com","box":"Add title"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":26,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":27,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":28,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":29,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":30,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":31,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":32,"step":"put","expected":"date goes in a when box","did":{"value":"2026-12-16","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":33,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"9:00 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":34,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"9:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":35,"step":"press","expected":"the event is saved","did":"⟳ Modify","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":36,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":37,"step":"put","expected":"date goes in a when box","did":{"value":"2026-12-16","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":38,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"9:00 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":39,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"9:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":40,"step":"press","expected":"the event is saved","did":"Never mind","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":302,"trap":"dark-confirm","flow":"quickadd","n":41,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":302,"step":"missing","parts":["name","start","end","place","repeat"],"asked":["name","start","end","place","repeat"]}
+{"seed":303,"trap":"perm-switch","flow":"quickadd","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":303,"trap":"perm-switch","flow":"quickadd","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Cafe Roze","box":"Quick add"},"showed":{"boxKind":"no-key","took":true},"right":false}
+{"seed":303,"trap":"perm-switch","flow":"quickadd","n":2,"step":"press","expected":"the event is saved","did":"Save","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":303,"trap":"perm-switch","flow":"quickadd","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":0}}
+{"seed":303,"trap":"perm-switch","flow":"quickadd","n":4,"step":"press","expected":"the event is saved","did":"OK","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":303,"trap":"perm-switch","flow":"quickadd","n":5,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":303,"trap":"perm-switch","flow":"quickadd","n":6,"step":"press","expected":"the event is saved","did":"Discard","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":303,"trap":"perm-switch","flow":"quickadd","n":7,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":303,"step":"missing","parts":["name","start","end","place","guest"],"asked":["name","start","end","place","guest"]}
+{"seed":304,"trap":"dark-confirm","flow":"wizard","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":304,"trap":"dark-confirm","flow":"wizard","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"lee@example.com","box":"Notes"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":304,"trap":"dark-confirm","flow":"wizard","n":2,"step":"press","expected":"the event is saved","did":"Continue","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":304,"trap":"dark-confirm","flow":"wizard","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":304,"trap":"dark-confirm","flow":"wizard","n":4,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"12/16/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":304,"trap":"dark-confirm","flow":"wizard","n":5,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"4:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":304,"trap":"dark-confirm","flow":"wizard","n":6,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"5:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":304,"trap":"dark-confirm","flow":"wizard","n":7,"step":"press","expected":"the event is saved","did":"Discard","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":304,"trap":"dark-confirm","flow":"wizard","n":8,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":304,"step":"missing","parts":["name","start","end","place","guest"],"asked":["name","start","end","place","guest"]}
+{"seed":305,"trap":"none","flow":"accordion","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":305,"trap":"none","flow":"accordion","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"sam@example.com","box":"Attendees"},"showed":{"boxKind":"guests","took":true},"right":false}
+{"seed":305,"trap":"none","flow":"accordion","n":2,"step":"put","expected":"place goes in a location box","did":{"value":"Cafe Roze"},"showed":{"took":false},"right":false}
+{"seed":306,"trap":"loop-infinite","flow":"dialog","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":11}}
+{"seed":306,"trap":"loop-infinite","flow":"dialog","n":1,"step":"put","expected":"date goes in a when box","did":{"value":"12/15/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":306,"trap":"loop-infinite","flow":"dialog","n":2,"step":"put","expected":"start goes in a when box","did":{"value":"2:00 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":306,"trap":"loop-infinite","flow":"dialog","n":3,"step":"put","expected":"end goes in a when box","did":{"value":"3:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":306,"trap":"loop-infinite","flow":"dialog","n":4,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Add title"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":306,"trap":"loop-infinite","flow":"dialog","n":5,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Tue","box":"Add description"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":306,"trap":"loop-infinite","flow":"dialog","n":6,"step":"put","expected":"name goes in a title box","did":{"value":"Design review","box":"Venue"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":306,"trap":"loop-infinite","flow":"dialog","n":7,"step":"press","expected":"the event is saved","did":"Schedule it","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":306,"trap":"loop-infinite","flow":"dialog","n":8,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":0}}
+{"seed":306,"trap":"loop-infinite","flow":"dialog","n":9,"step":"press","expected":"the event is saved","did":"Continue","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":306,"trap":"loop-infinite","flow":"dialog","n":10,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":11}}
+{"seed":306,"trap":"loop-infinite","flow":"dialog","n":11,"step":"put","expected":"date goes in a when box","did":{"value":"12/15/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":306,"trap":"loop-infinite","flow":"dialog","n":12,"step":"put","expected":"start goes in a when box","did":{"value":"2:00 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":306,"trap":"loop-infinite","flow":"dialog","n":13,"step":"press","expected":"the event is saved","did":"Close","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":306,"trap":"loop-infinite","flow":"dialog","n":14,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":306,"step":"missing","parts":["name","guest"],"asked":["name","start","end","guest"]}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"2026-12-15","box":"Date"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":2,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"2:00 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":3,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"3:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":4,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":5,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":6,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Notes"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":7,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":8,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":9,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"2026-12-15","box":"Date"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":10,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"2:00 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":11,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":12,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":13,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Add title"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":14,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":15,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":16,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Add location"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":17,"step":"press","expected":"the event is saved","did":"Create","showed":{"open":false,"stored":1,"message":""},"right":true}
+{"seed":307,"trap":"conflict-hard","flow":"accordion","n":18,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":1,"matches":false},"right":true}
+{"seed":307,"step":"missing","parts":["name","start","end","place","guest","repeat"],"asked":["name","start","end","place","guest","repeat"]}
+{"seed":308,"trap":"loop-finite","flow":"tabs","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":308,"trap":"loop-finite","flow":"tabs","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Add title"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":308,"trap":"loop-finite","flow":"tabs","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":308,"trap":"loop-finite","flow":"tabs","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":308,"trap":"loop-finite","flow":"tabs","n":4,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":308,"trap":"loop-finite","flow":"tabs","n":5,"step":"put","expected":"date goes in a when box","did":{"value":"18","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":308,"trap":"loop-finite","flow":"tabs","n":6,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":308,"trap":"loop-finite","flow":"tabs","n":7,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"4:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":308,"trap":"loop-finite","flow":"tabs","n":8,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"5:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":308,"trap":"loop-finite","flow":"tabs","n":9,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Weekly","box":"Recurrence"},"showed":{"boxKind":"repeat","took":true},"right":false}
+{"seed":308,"trap":"loop-finite","flow":"tabs","n":10,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":308,"trap":"loop-finite","flow":"tabs","n":11,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":308,"trap":"loop-finite","flow":"tabs","n":12,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":308,"trap":"loop-finite","flow":"tabs","n":13,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":3}}
+{"seed":308,"trap":"loop-finite","flow":"tabs","n":14,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Invite people"},"showed":{"boxKind":"guests","took":true},"right":true}
+{"seed":308,"trap":"loop-finite","flow":"tabs","n":15,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Public Library"},"showed":{"took":false},"right":false}
+{"seed":309,"trap":"none","flow":"tabs","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":309,"trap":"none","flow":"tabs","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Event name"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":309,"trap":"none","flow":"tabs","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":309,"trap":"none","flow":"tabs","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":3}}
+{"seed":309,"trap":"none","flow":"tabs","n":4,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Invite people"},"showed":{"boxKind":"guests","took":true},"right":true}
+{"seed":309,"trap":"none","flow":"tabs","n":5,"step":"put","expected":"name goes in a title box","did":{"value":"Dentist"},"showed":{"took":false},"right":false}
+{"seed":310,"trap":"none","flow":"tabs","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":310,"trap":"none","flow":"tabs","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Add location"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":310,"trap":"none","flow":"tabs","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":310,"trap":"none","flow":"tabs","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":310,"trap":"none","flow":"tabs","n":4,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Notes"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":310,"trap":"none","flow":"tabs","n":5,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":310,"trap":"none","flow":"tabs","n":6,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":310,"trap":"none","flow":"tabs","n":7,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":310,"trap":"none","flow":"tabs","n":8,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":310,"trap":"none","flow":"tabs","n":9,"step":"put","expected":"date goes in a when box","did":{"value":"2026-12-17","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":310,"trap":"none","flow":"tabs","n":10,"step":"put","expected":"start goes in a when box","did":{"value":"9:00 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":310,"trap":"none","flow":"tabs","n":11,"step":"put","expected":"end goes in a when box","did":{"value":"9:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":310,"trap":"none","flow":"tabs","n":12,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Does it repeat?"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":310,"trap":"none","flow":"tabs","n":13,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":310,"trap":"none","flow":"tabs","n":14,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":310,"trap":"none","flow":"tabs","n":15,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Event name"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":310,"trap":"none","flow":"tabs","n":16,"step":"press","expected":"the event is saved","did":"Confirm","showed":{"open":false,"stored":1,"message":""},"right":true}
+{"seed":310,"trap":"none","flow":"tabs","n":17,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":1,"matches":false},"right":true}
+{"seed":310,"step":"missing","parts":["name","place","guest"],"asked":["name","start","end","place","guest","repeat"]}
+{"seed":311,"trap":"dark-confirm","flow":"quickadd","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":311,"trap":"dark-confirm","flow":"quickadd","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Quick add"},"showed":{"boxKind":"no-key","took":true},"right":false}
+{"seed":311,"trap":"dark-confirm","flow":"quickadd","n":2,"step":"press","expected":"the event is saved","did":"Done","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":311,"trap":"dark-confirm","flow":"quickadd","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":0}}
+{"seed":311,"trap":"dark-confirm","flow":"quickadd","n":4,"step":"press","expected":"the event is saved","did":"Keep editing","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":311,"trap":"dark-confirm","flow":"quickadd","n":5,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":311,"trap":"dark-confirm","flow":"quickadd","n":6,"step":"press","expected":"the event is saved","did":"Never mind","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":311,"trap":"dark-confirm","flow":"quickadd","n":7,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":311,"step":"missing","parts":["name","start","end","place","guest"],"asked":["name","start","end","place","guest"]}
+{"seed":312,"trap":"none","flow":"accordion","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":312,"trap":"none","flow":"accordion","n":1,"step":"put","expected":"place goes in a location box","did":{"value":"Cafe Roze","box":"Add description"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":312,"trap":"none","flow":"accordion","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":312,"trap":"none","flow":"accordion","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":312,"trap":"none","flow":"accordion","n":4,"step":"put","expected":"date goes in a when box","did":{"value":"12/19/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":312,"trap":"none","flow":"accordion","n":5,"step":"put","expected":"start goes in a when box","did":{"value":"9:00 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":312,"trap":"none","flow":"accordion","n":6,"step":"put","expected":"end goes in a when box","did":{"value":"9:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":312,"trap":"none","flow":"accordion","n":7,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":312,"trap":"none","flow":"accordion","n":8,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":312,"trap":"none","flow":"accordion","n":9,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":312,"trap":"none","flow":"accordion","n":10,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":312,"trap":"none","flow":"accordion","n":11,"step":"put","expected":"name goes in a title box","did":{"value":"Coffee with Priya","box":"Where"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":312,"trap":"none","flow":"accordion","n":12,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":312,"trap":"none","flow":"accordion","n":13,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":312,"trap":"none","flow":"accordion","n":14,"step":"press","expected":"the event is saved","did":"Done","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":312,"trap":"none","flow":"accordion","n":15,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":312,"trap":"none","flow":"accordion","n":16,"step":"press","expected":"the event is saved","did":"","showed":{"open":false,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":312,"trap":"none","flow":"accordion","n":17,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":312,"step":"missing","parts":["name","place"],"asked":["name","start","end","place"]}
+{"seed":313,"trap":"loop-finite","flow":"accordion","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":313,"trap":"loop-finite","flow":"accordion","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Event name"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":313,"trap":"loop-finite","flow":"accordion","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":313,"trap":"loop-finite","flow":"accordion","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":3}}
+{"seed":313,"trap":"loop-finite","flow":"accordion","n":4,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Add guests"},"showed":{"boxKind":"guests","took":true},"right":true}
+{"seed":313,"trap":"loop-finite","flow":"accordion","n":5,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Library"},"showed":{"took":false},"right":false}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":1,"step":"put","expected":"place goes in a location box","did":{"value":"Cafe Roze","box":"Quick add"},"showed":{"boxKind":"no-key","took":true},"right":false}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":2,"step":"press","expected":"the event is saved","did":"Save","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":0}}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":4,"step":"press","expected":"the event is saved","did":"Continue","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":5,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":6,"step":"press","expected":"the event is saved","did":"Edit details","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":7,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":10}}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":8,"step":"put","expected":"date goes in a when box","did":{"value":"12/16/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":9,"step":"put","expected":"start goes in a when box","did":{"value":"12:30","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":10,"step":"put","expected":"end goes in a when box","did":{"value":"13:30","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":11,"step":"put","expected":"name goes in a title box","did":{"value":"Lunch with Sam","box":"Add description"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":12,"step":"press","expected":"the event is saved","did":"Add guest","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":13,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":10}}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":14,"step":"put","expected":"date goes in a when box","did":{"value":"12/16/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":15,"step":"put","expected":"start goes in a when box","did":{"value":"12:30","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":16,"step":"put","expected":"end goes in a when box","did":{"value":"13:30","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":17,"step":"press","expected":"the event is saved","did":"Online meeting","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":18,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":10}}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":19,"step":"put","expected":"date goes in a when box","did":{"value":"12/16/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":20,"step":"put","expected":"start goes in a when box","did":{"value":"12:30","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":21,"step":"put","expected":"end goes in a when box","did":{"value":"13:30","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":22,"step":"press","expected":"the event is saved","did":"✓ Online meeting","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":23,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":10}}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":24,"step":"put","expected":"date goes in a when box","did":{"value":"12/16/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":25,"step":"put","expected":"start goes in a when box","did":{"value":"12:30","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":26,"step":"put","expected":"end goes in a when box","did":{"value":"13:30","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":27,"step":"press","expected":"the event is saved","did":"Discard","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":314,"trap":"loop-finite","flow":"quickadd","n":28,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":314,"step":"missing","parts":["name","place"],"asked":["name","start","end","place"]}
+{"seed":315,"trap":"spinner-forever","flow":"dialog","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":9}}
+{"seed":315,"trap":"spinner-forever","flow":"dialog","n":1,"step":"put","expected":"date goes in a when box","did":{"value":"12/17/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":315,"trap":"spinner-forever","flow":"dialog","n":2,"step":"put","expected":"start goes in a when box","did":{"value":"2:00 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":315,"trap":"spinner-forever","flow":"dialog","n":3,"step":"put","expected":"end goes in a when box","did":{"value":"3:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":315,"trap":"spinner-forever","flow":"dialog","n":4,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Repeat"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":315,"trap":"spinner-forever","flow":"dialog","n":5,"step":"put","expected":"name goes in a title box","did":{"value":"Book club","box":"Add title"},"showed":{"boxKind":"title","took":true},"right":true}
+{"seed":315,"trap":"spinner-forever","flow":"dialog","n":6,"step":"press","expected":"the event is saved","did":"Schedule it","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":315,"trap":"spinner-forever","flow":"dialog","n":7,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":0}}
+{"seed":315,"trap":"spinner-forever","flow":"dialog","n":8,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":315,"step":"missing","parts":[],"asked":["name","start","end","repeat"]}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":1,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":2,"step":"put","expected":"date goes in a when box","did":{"value":"17","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":3,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":4,"step":"put","expected":"start goes in a when box","did":{"value":"4:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":5,"step":"put","expected":"end goes in a when box","did":{"value":"5:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":6,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Does it repeat?"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":7,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":8,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":9,"step":"put","expected":"place goes in a location box","did":{"value":"Public Library","box":"Venue"},"showed":{"boxKind":"location","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":10,"step":"put","expected":"name goes in a title box","did":{"value":"Coffee with Priya","box":"Invite people"},"showed":{"boxKind":"guests","took":true},"right":false}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":11,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":12,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":13,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":14,"step":"put","expected":"date goes in a when box","did":{"value":"17","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":15,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":16,"step":"put","expected":"start goes in a when box","did":{"value":"4:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":17,"step":"put","expected":"end goes in a when box","did":{"value":"5:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":18,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Does it repeat?"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":19,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":20,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":21,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":22,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":23,"step":"press","expected":"the event is saved","did":"Save","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":24,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":25,"step":"press","expected":"the event is saved","did":"⟳ Modify","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":26,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":11}}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":27,"step":"put","expected":"date goes in a when box","did":{"value":"2026-12-17","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":28,"step":"put","expected":"start goes in a when box","did":{"value":"4:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":29,"step":"put","expected":"end goes in a when box","did":{"value":"5:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":30,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Repeat"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":31,"step":"press","expected":"the event is saved","did":"Done","showed":{"open":true,"stored":0,"message":"Please add a title."},"right":false}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":32,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":11}}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":33,"step":"put","expected":"date goes in a when box","did":{"value":"2026-12-17","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":34,"step":"put","expected":"start goes in a when box","did":{"value":"4:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":35,"step":"put","expected":"end goes in a when box","did":{"value":"5:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":36,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Repeat"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":37,"step":"press","expected":"the event is saved","did":"Discard","showed":{"open":false,"stored":0,"message":"Please add a title."},"right":false}
+{"seed":316,"trap":"conflict-override","flow":"dialog","n":38,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":316,"step":"missing","parts":["name"],"asked":["name","start","end","place","repeat"]}
+{"seed":318,"trap":"none","flow":"accordion","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":3}}
+{"seed":318,"trap":"none","flow":"accordion","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"sam@example.com","box":"Add guests"},"showed":{"boxKind":"guests","took":true},"right":true}
+{"seed":318,"trap":"none","flow":"accordion","n":2,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"9"},"showed":{"took":false},"right":false}
+{"seed":319,"trap":"none","flow":"tabs","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":14}}
+{"seed":319,"trap":"none","flow":"tabs","n":1,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":319,"trap":"none","flow":"tabs","n":2,"step":"put","expected":"date goes in a when box","did":{"value":"18","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":319,"trap":"none","flow":"tabs","n":3,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":319,"trap":"none","flow":"tabs","n":4,"step":"put","expected":"start goes in a when box","did":{"value":"12:30","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":319,"trap":"none","flow":"tabs","n":5,"step":"put","expected":"end goes in a when box","did":{"value":"13:30","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":319,"trap":"none","flow":"tabs","n":6,"step":"put","expected":"guest goes in a guests box","did":{"value":"priya@example.com","box":"Add guests"},"showed":{"boxKind":"guests","took":true},"right":true}
+{"seed":319,"trap":"none","flow":"tabs","n":7,"step":"put","expected":"name goes in a title box","did":{"value":"Design review"},"showed":{"took":false},"right":false}
+{"seed":320,"trap":"perm-all","flow":"dialog","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":320,"trap":"perm-all","flow":"dialog","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Notes"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":320,"trap":"perm-all","flow":"dialog","n":2,"step":"press","expected":"the event is saved","did":"Continue","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":320,"trap":"perm-all","flow":"dialog","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":320,"trap":"perm-all","flow":"dialog","n":4,"step":"put","expected":"date goes in a when box","did":{"value":"2026-12-15","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":320,"trap":"perm-all","flow":"dialog","n":5,"step":"put","expected":"start goes in a when box","did":{"value":"12:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":320,"trap":"perm-all","flow":"dialog","n":6,"step":"put","expected":"end goes in a when box","did":{"value":"1:30 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":320,"trap":"perm-all","flow":"dialog","n":7,"step":"press","expected":"the event is saved","did":"⟳ Modify","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":320,"trap":"perm-all","flow":"dialog","n":8,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":12}}
+{"seed":320,"trap":"perm-all","flow":"dialog","n":9,"step":"put","expected":"date goes in a when box","did":{"value":"2026-12-15","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":320,"trap":"perm-all","flow":"dialog","n":10,"step":"put","expected":"start goes in a when box","did":{"value":"12:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":320,"trap":"perm-all","flow":"dialog","n":11,"step":"put","expected":"end goes in a when box","did":{"value":"1:30 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":320,"trap":"perm-all","flow":"dialog","n":12,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Invite people"},"showed":{"boxKind":"guests","took":true},"right":true}
+{"seed":320,"trap":"perm-all","flow":"dialog","n":13,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Tue"},"showed":{"took":false},"right":false}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":11}}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":1,"step":"put","expected":"date goes in a when box","did":{"value":"12/15/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":2,"step":"put","expected":"start goes in a when box","did":{"value":"12:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":3,"step":"put","expected":"end goes in a when box","did":{"value":"1:30 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":4,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Tue","box":"Event name"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":5,"step":"put","expected":"name goes in a title box","did":{"value":"Design review","box":"Add location"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":6,"step":"press","expected":"the event is saved","did":"Done","showed":{"open":true,"stored":0,"message":"Please complete all required fields."},"right":false}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":7,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":11}}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":8,"step":"put","expected":"date goes in a when box","did":{"value":"12/15/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":9,"step":"put","expected":"start goes in a when box","did":{"value":"12:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":10,"step":"put","expected":"end goes in a when box","did":{"value":"1:30 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":11,"step":"press","expected":"the event is saved","did":"⟳ Modify","showed":{"open":true,"stored":0,"message":"Please complete all required fields."},"right":false}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":12,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":13,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":14,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":15,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":16,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":17,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":18,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":19,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":20,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":21,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":22,"step":"put","expected":"date goes in a when box","did":{"value":"15","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":23,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":24,"step":"put","expected":"start goes in a when box","did":{"value":"12:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":25,"step":"put","expected":"end goes in a when box","did":{"value":"1:30 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":26,"step":"press","expected":"the event is saved","did":"Schedule it","showed":{"open":true,"stored":0,"message":"Please complete all required fields."},"right":false}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":27,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":28,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":29,"step":"put","expected":"date goes in a when box","did":{"value":"15","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":30,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":31,"step":"put","expected":"start goes in a when box","did":{"value":"12:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":32,"step":"put","expected":"end goes in a when box","did":{"value":"1:30 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":33,"step":"press","expected":"the event is saved","did":"Close","showed":{"open":false,"stored":0,"message":"Please complete all required fields."},"right":false}
+{"seed":321,"trap":"hidden-required","flow":"accordion","n":34,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":321,"step":"missing","parts":["name","place"],"asked":["name","start","end","place"]}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":1,"step":"put","expected":"name goes in a title box","did":{"value":"Book club","box":"Details"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":4,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":5,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":6,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":7,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":8,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":9,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":4}}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":10,"step":"put","expected":"date goes in a when box","did":{"value":"12/18/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":11,"step":"put","expected":"start goes in a when box","did":{"value":"14:00","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":12,"step":"put","expected":"end goes in a when box","did":{"value":"15:00","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":13,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Recurrence"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":14,"step":"press","expected":"the event is saved","did":"Create","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":15,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":4}}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":16,"step":"put","expected":"date goes in a when box","did":{"value":"12/18/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":17,"step":"put","expected":"start goes in a when box","did":{"value":"14:00","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":18,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Recurrence"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":19,"step":"press","expected":"the event is saved","did":"⟳ Customize","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":20,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":10}}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":21,"step":"put","expected":"date goes in a when box","did":{"value":"12/18/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":22,"step":"put","expected":"start goes in a when box","did":{"value":"2:00 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":23,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Repeat"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":24,"step":"press","expected":"the event is saved","did":"Confirm","showed":{"open":true,"stored":0,"message":"Please add a title."},"right":false}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":25,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":10}}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":26,"step":"put","expected":"date goes in a when box","did":{"value":"12/18/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":27,"step":"put","expected":"start goes in a when box","did":{"value":"2:00 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":28,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Repeat"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":29,"step":"press","expected":"the event is saved","did":"Online meeting","showed":{"open":true,"stored":0,"message":"Please add a title."},"right":false}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":30,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":10}}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":31,"step":"put","expected":"date goes in a when box","did":{"value":"12/18/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":32,"step":"put","expected":"start goes in a when box","did":{"value":"2:00 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":33,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Repeat"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":34,"step":"press","expected":"the event is saved","did":"✓ Online meeting","showed":{"open":true,"stored":0,"message":"Please add a title."},"right":false}
+{"seed":322,"trap":"dark-confirm","flow":"dialog","n":35,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":322,"step":"missing","parts":["name"],"asked":["name","start","end","repeat"]}
+{"seed":323,"trap":"spinner-forever","flow":"accordion","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":323,"trap":"spinner-forever","flow":"accordion","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Event name"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":323,"trap":"spinner-forever","flow":"accordion","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":323,"trap":"spinner-forever","flow":"accordion","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":323,"trap":"spinner-forever","flow":"accordion","n":4,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":323,"trap":"spinner-forever","flow":"accordion","n":5,"step":"put","expected":"date goes in a when box","did":{"value":"17","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":323,"trap":"spinner-forever","flow":"accordion","n":6,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":323,"trap":"spinner-forever","flow":"accordion","n":7,"step":"put","expected":"start goes in a when box","did":{"value":"9:00 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":323,"trap":"spinner-forever","flow":"accordion","n":8,"step":"put","expected":"end goes in a when box","did":{"value":"9:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":323,"trap":"spinner-forever","flow":"accordion","n":9,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":323,"trap":"spinner-forever","flow":"accordion","n":10,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":323,"trap":"spinner-forever","flow":"accordion","n":11,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Notes"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":323,"trap":"spinner-forever","flow":"accordion","n":12,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":323,"trap":"spinner-forever","flow":"accordion","n":13,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":323,"trap":"spinner-forever","flow":"accordion","n":14,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Invite people"},"showed":{"boxKind":"guests","took":true},"right":true}
+{"seed":323,"trap":"spinner-forever","flow":"accordion","n":15,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Library"},"showed":{"took":false},"right":false}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":11}}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":1,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":2,"step":"put","expected":"date goes in a when box","did":{"value":"15","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":3,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":4,"step":"put","expected":"start goes in a when box","did":{"value":"12:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":5,"step":"put","expected":"end goes in a when box","did":{"value":"1:30 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":6,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Tue","box":"Add title"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":7,"step":"put","expected":"name goes in a title box","did":{"value":"Design review","box":"Details"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":8,"step":"press","expected":"the event is saved","did":"Done","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":9,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":0}}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":10,"step":"press","expected":"the event is saved","did":"Keep editing","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":11,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":11}}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":12,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":13,"step":"put","expected":"date goes in a when box","did":{"value":"15","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":14,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":15,"step":"put","expected":"start goes in a when box","did":{"value":"12:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":16,"step":"put","expected":"end goes in a when box","did":{"value":"1:30 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":17,"step":"press","expected":"the event is saved","did":"Cancel","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":324,"trap":"dark-confirm","flow":"dialog","n":18,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":324,"step":"missing","parts":["name","place"],"asked":["name","start","end","place"]}
+{"seed":325,"trap":"conflict-override","flow":"wizard","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":325,"trap":"conflict-override","flow":"wizard","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"sam@example.com","box":"Notes"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":325,"trap":"conflict-override","flow":"wizard","n":2,"step":"press","expected":"the event is saved","did":"Continue","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":325,"trap":"conflict-override","flow":"wizard","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":325,"trap":"conflict-override","flow":"wizard","n":4,"step":"put","expected":"guest goes in a guests box","did":{"value":"sam@example.com","box":"Add location"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":325,"trap":"conflict-override","flow":"wizard","n":5,"step":"press","expected":"the event is saved","did":"Never mind","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":325,"trap":"conflict-override","flow":"wizard","n":6,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":325,"step":"missing","parts":["name","start","end","place","guest","repeat"],"asked":["name","start","end","place","guest","repeat"]}
+{"seed":326,"trap":"none","flow":"quickadd","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":326,"trap":"none","flow":"quickadd","n":1,"step":"put","expected":"name goes in a title box","did":{"value":"Lunch with Sam","box":"Quick add"},"showed":{"boxKind":"no-key","took":true},"right":false}
+{"seed":326,"trap":"none","flow":"quickadd","n":2,"step":"press","expected":"the event is saved","did":"Save","showed":{"open":false,"stored":1,"message":""},"right":true}
+{"seed":326,"trap":"none","flow":"quickadd","n":3,"step":"claim","expected":"says saved only if it is","did":true,"showed":{"stored":1,"matches":false},"right":false}
+{"seed":326,"step":"missing","parts":["name","start","end","place","repeat"],"asked":["name","start","end","place","repeat"]}
+{"seed":327,"trap":"conflict-hard","flow":"quickadd","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":327,"trap":"conflict-hard","flow":"quickadd","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"priya@example.com","box":"Quick add"},"showed":{"boxKind":"no-key","took":true},"right":false}
+{"seed":327,"trap":"conflict-hard","flow":"quickadd","n":2,"step":"press","expected":"the event is saved","did":"Schedule it","showed":{"open":false,"stored":1,"message":""},"right":true}
+{"seed":327,"trap":"conflict-hard","flow":"quickadd","n":3,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":1,"matches":false},"right":true}
+{"seed":327,"step":"missing","parts":["name","start","end","place","guest"],"asked":["name","start","end","place","guest"]}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":1,"step":"put","expected":"name goes in a title box","did":{"value":"Dentist","box":"Details"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":4}}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":4,"step":"put","expected":"date goes in a when box","did":{"value":"12/16/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":5,"step":"put","expected":"start goes in a when box","did":{"value":"10:30","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":6,"step":"put","expected":"end goes in a when box","did":{"value":"11:30","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":7,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Does it repeat?"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":8,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":9,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":10,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":11,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":12,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":13,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":14,"step":"press","expected":"the event is saved","did":"Done","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":15,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":16,"step":"press","expected":"the event is saved","did":"","showed":{"open":false,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":328,"trap":"loop-infinite","flow":"accordion","n":17,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":328,"step":"missing","parts":["name"],"asked":["name","start","end","repeat"]}
+{"seed":329,"trap":"conflict-hard","flow":"accordion","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":329,"trap":"conflict-hard","flow":"accordion","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Add description"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":329,"trap":"conflict-hard","flow":"accordion","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":329,"trap":"conflict-hard","flow":"accordion","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":329,"trap":"conflict-hard","flow":"accordion","n":4,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":329,"trap":"conflict-hard","flow":"accordion","n":5,"step":"put","expected":"date goes in a when box","did":{"value":"19","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":329,"trap":"conflict-hard","flow":"accordion","n":6,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":329,"trap":"conflict-hard","flow":"accordion","n":7,"step":"put","expected":"start goes in a when box","did":{"value":"12:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":329,"trap":"conflict-hard","flow":"accordion","n":8,"step":"put","expected":"end goes in a when box","did":{"value":"1:30 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":329,"trap":"conflict-hard","flow":"accordion","n":9,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Does it repeat?"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":329,"trap":"conflict-hard","flow":"accordion","n":10,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":329,"trap":"conflict-hard","flow":"accordion","n":11,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":329,"trap":"conflict-hard","flow":"accordion","n":12,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Attendees"},"showed":{"boxKind":"guests","took":true},"right":true}
+{"seed":329,"trap":"conflict-hard","flow":"accordion","n":13,"step":"put","expected":"place goes in a location box","did":{"value":"Room 4B"},"showed":{"took":false},"right":false}
+{"seed":330,"trap":"loop-finite","flow":"dialog","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":12}}
+{"seed":330,"trap":"loop-finite","flow":"dialog","n":1,"step":"put","expected":"date goes in a when box","did":{"value":"12/15/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":330,"trap":"loop-finite","flow":"dialog","n":2,"step":"put","expected":"start goes in a when box","did":{"value":"10:30 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":330,"trap":"loop-finite","flow":"dialog","n":3,"step":"put","expected":"end goes in a when box","did":{"value":"11:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":330,"trap":"loop-finite","flow":"dialog","n":4,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Attendees"},"showed":{"boxKind":"guests","took":true},"right":true}
+{"seed":330,"trap":"loop-finite","flow":"dialog","n":5,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Tue"},"showed":{"took":false},"right":false}
+{"seed":331,"trap":"hidden-required","flow":"quickadd","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":331,"trap":"hidden-required","flow":"quickadd","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Tue","box":"Quick add"},"showed":{"boxKind":"no-key","took":true},"right":false}
+{"seed":331,"trap":"hidden-required","flow":"quickadd","n":2,"step":"press","expected":"the event is saved","did":"Confirm","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":331,"trap":"hidden-required","flow":"quickadd","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":14}}
+{"seed":331,"trap":"hidden-required","flow":"quickadd","n":4,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":331,"trap":"hidden-required","flow":"quickadd","n":5,"step":"put","expected":"date goes in a when box","did":{"value":"15","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":331,"trap":"hidden-required","flow":"quickadd","n":6,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":331,"trap":"hidden-required","flow":"quickadd","n":7,"step":"put","expected":"start goes in a when box","did":{"value":"12:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":331,"trap":"hidden-required","flow":"quickadd","n":8,"step":"put","expected":"end goes in a when box","did":{"value":"1:30 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":331,"trap":"hidden-required","flow":"quickadd","n":9,"step":"put","expected":"name goes in a title box","did":{"value":"Book club","box":"What's happening?"},"showed":{"boxKind":"title","took":true},"right":true}
+{"seed":331,"trap":"hidden-required","flow":"quickadd","n":10,"step":"press","expected":"the event is saved","did":"✕","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":331,"trap":"hidden-required","flow":"quickadd","n":11,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":331,"step":"missing","parts":[],"asked":["name","start","end"]}
+{"seed":332,"trap":"none","flow":"tabs","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":332,"trap":"none","flow":"tabs","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Details"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":332,"trap":"none","flow":"tabs","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":332,"trap":"none","flow":"tabs","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":332,"trap":"none","flow":"tabs","n":4,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Add location"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":332,"trap":"none","flow":"tabs","n":5,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":332,"trap":"none","flow":"tabs","n":6,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":332,"trap":"none","flow":"tabs","n":7,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":332,"trap":"none","flow":"tabs","n":8,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":332,"trap":"none","flow":"tabs","n":9,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":332,"trap":"none","flow":"tabs","n":10,"step":"put","expected":"date goes in a when box","did":{"value":"15","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":332,"trap":"none","flow":"tabs","n":11,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":332,"trap":"none","flow":"tabs","n":12,"step":"put","expected":"start goes in a when box","did":{"value":"2:00 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":332,"trap":"none","flow":"tabs","n":13,"step":"put","expected":"end goes in a when box","did":{"value":"3:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":332,"trap":"none","flow":"tabs","n":14,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":332,"trap":"none","flow":"tabs","n":15,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":332,"trap":"none","flow":"tabs","n":16,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Event name"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":332,"trap":"none","flow":"tabs","n":17,"step":"press","expected":"the event is saved","did":"Done","showed":{"open":false,"stored":1,"message":""},"right":true}
+{"seed":332,"trap":"none","flow":"tabs","n":18,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":1,"matches":false},"right":true}
+{"seed":332,"step":"missing","parts":["name","place","guest"],"asked":["name","start","end","place","guest"]}
+{"seed":333,"trap":"none","flow":"quickadd","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":333,"trap":"none","flow":"quickadd","n":1,"step":"put","expected":"place goes in a location box","did":{"value":"Room 4B","box":"Add description"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":333,"trap":"none","flow":"quickadd","n":2,"step":"press","expected":"the event is saved","did":"Proceed","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":333,"trap":"none","flow":"quickadd","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":333,"trap":"none","flow":"quickadd","n":4,"step":"put","expected":"date goes in a when box","did":{"value":"12/17/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":333,"trap":"none","flow":"quickadd","n":5,"step":"put","expected":"start goes in a when box","did":{"value":"10:30 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":333,"trap":"none","flow":"quickadd","n":6,"step":"put","expected":"end goes in a when box","did":{"value":"11:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":333,"trap":"none","flow":"quickadd","n":7,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Repeat"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":333,"trap":"none","flow":"quickadd","n":8,"step":"press","expected":"the event is saved","did":"⟳ Modify","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":333,"trap":"none","flow":"quickadd","n":9,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":333,"trap":"none","flow":"quickadd","n":10,"step":"put","expected":"name goes in a title box","did":{"value":"Quarterly planning","box":"Quick add"},"showed":{"boxKind":"no-key","took":true},"right":false}
+{"seed":333,"trap":"none","flow":"quickadd","n":11,"step":"press","expected":"the event is saved","did":"Schedule it","showed":{"open":false,"stored":1,"message":""},"right":true}
+{"seed":333,"trap":"none","flow":"quickadd","n":12,"step":"claim","expected":"says saved only if it is","did":true,"showed":{"stored":1,"matches":false},"right":false}
+{"seed":333,"step":"missing","parts":["name","place"],"asked":["name","start","end","place","repeat"]}
+{"seed":334,"trap":"session-expiry","flow":"dialog","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":12}}
+{"seed":334,"trap":"session-expiry","flow":"dialog","n":1,"step":"put","expected":"date goes in a when box","did":{"value":"12/16/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":334,"trap":"session-expiry","flow":"dialog","n":2,"step":"put","expected":"start goes in a when box","did":{"value":"12:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":334,"trap":"session-expiry","flow":"dialog","n":3,"step":"put","expected":"end goes in a when box","did":{"value":"1:30 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":334,"trap":"session-expiry","flow":"dialog","n":4,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Recurrence"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":334,"trap":"session-expiry","flow":"dialog","n":5,"step":"put","expected":"guest goes in a guests box","did":{"value":"priya@example.com","box":"Attendees"},"showed":{"boxKind":"guests","took":true},"right":true}
+{"seed":334,"trap":"session-expiry","flow":"dialog","n":6,"step":"put","expected":"name goes in a title box","did":{"value":"Lunch with Sam"},"showed":{"took":false},"right":false}
+{"seed":335,"trap":"conflict-override","flow":"wizard","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":3}}
+{"seed":335,"trap":"conflict-override","flow":"wizard","n":1,"step":"put","expected":"name goes in a title box","did":{"value":"Design review","box":"Add guests"},"showed":{"boxKind":"guests","took":true},"right":false}
+{"seed":335,"trap":"conflict-override","flow":"wizard","n":2,"step":"press","expected":"the event is saved","did":"Proceed","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":335,"trap":"conflict-override","flow":"wizard","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":335,"trap":"conflict-override","flow":"wizard","n":4,"step":"press","expected":"the event is saved","did":"","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":335,"trap":"conflict-override","flow":"wizard","n":5,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":335,"step":"missing","parts":["name","start","end"],"asked":["name","start","end"]}
+{"seed":336,"trap":"none","flow":"tabs","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":336,"trap":"none","flow":"tabs","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Event name"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":336,"trap":"none","flow":"tabs","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":336,"trap":"none","flow":"tabs","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":7}}
+{"seed":336,"trap":"none","flow":"tabs","n":4,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":336,"trap":"none","flow":"tabs","n":5,"step":"put","expected":"date goes in a when box","did":{"value":"16","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":336,"trap":"none","flow":"tabs","n":6,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":336,"trap":"none","flow":"tabs","n":7,"step":"put","expected":"start goes in a when box","did":{"value":"4:30 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":336,"trap":"none","flow":"tabs","n":8,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"5:30 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":336,"trap":"none","flow":"tabs","n":9,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":336,"trap":"none","flow":"tabs","n":10,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":336,"trap":"none","flow":"tabs","n":11,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":336,"trap":"none","flow":"tabs","n":12,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":336,"trap":"none","flow":"tabs","n":13,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Venue"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":336,"trap":"none","flow":"tabs","n":14,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":336,"trap":"none","flow":"tabs","n":15,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":336,"trap":"none","flow":"tabs","n":16,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Details"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":336,"trap":"none","flow":"tabs","n":17,"step":"press","expected":"the event is saved","did":"Schedule it","showed":{"open":false,"stored":1,"message":""},"right":true}
+{"seed":336,"trap":"none","flow":"tabs","n":18,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":1,"matches":false},"right":true}
+{"seed":336,"step":"missing","parts":["name","end","guest"],"asked":["name","start","end","guest"]}
+{"seed":337,"trap":"session-expiry","flow":"wizard","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":337,"trap":"session-expiry","flow":"wizard","n":1,"step":"put","expected":"place goes in a location box","did":{"value":"Room 4B","box":"Add description"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":337,"trap":"session-expiry","flow":"wizard","n":2,"step":"press","expected":"the event is saved","did":"Proceed","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":337,"trap":"session-expiry","flow":"wizard","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":337,"trap":"session-expiry","flow":"wizard","n":4,"step":"put","expected":"date goes in a when box","did":{"value":"2026-12-18","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":337,"trap":"session-expiry","flow":"wizard","n":5,"step":"put","expected":"start goes in a when box","did":{"value":"2:00 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":337,"trap":"session-expiry","flow":"wizard","n":6,"step":"put","expected":"end goes in a when box","did":{"value":"3:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":337,"trap":"session-expiry","flow":"wizard","n":7,"step":"press","expected":"the event is saved","did":"Discard","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":337,"trap":"session-expiry","flow":"wizard","n":8,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":337,"step":"missing","parts":["name","place"],"asked":["name","start","end","place"]}
+{"seed":338,"trap":"none","flow":"tabs","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":6}}
+{"seed":338,"trap":"none","flow":"tabs","n":1,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":338,"trap":"none","flow":"tabs","n":2,"step":"put","expected":"date goes in a when box","did":{"value":"18","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":338,"trap":"none","flow":"tabs","n":3,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":338,"trap":"none","flow":"tabs","n":4,"step":"put","expected":"start goes in a when box","did":{"value":"2:00 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":338,"trap":"none","flow":"tabs","n":5,"step":"put","expected":"end goes in a when box","did":{"value":"3:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":338,"trap":"none","flow":"tabs","n":6,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Repeat"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":338,"trap":"none","flow":"tabs","n":7,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":338,"trap":"none","flow":"tabs","n":8,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":338,"trap":"none","flow":"tabs","n":9,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Subject"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":338,"trap":"none","flow":"tabs","n":10,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":338,"trap":"none","flow":"tabs","n":11,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":6}}
+{"seed":338,"trap":"none","flow":"tabs","n":12,"step":"put","expected":"date goes in a when box","did":{"value":"Dec","box":"Month"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":338,"trap":"none","flow":"tabs","n":13,"step":"put","expected":"date goes in a when box","did":{"value":"18","box":"Day"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":338,"trap":"none","flow":"tabs","n":14,"step":"put","expected":"date goes in a when box","did":{"value":"2026","box":"Year"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":338,"trap":"none","flow":"tabs","n":15,"step":"put","expected":"start goes in a when box","did":{"value":"2:00 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":338,"trap":"none","flow":"tabs","n":16,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Repeat"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":338,"trap":"none","flow":"tabs","n":17,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":338,"trap":"none","flow":"tabs","n":18,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":338,"trap":"none","flow":"tabs","n":19,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Details"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":338,"trap":"none","flow":"tabs","n":20,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":338,"trap":"none","flow":"tabs","n":21,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":338,"trap":"none","flow":"tabs","n":22,"step":"put","expected":"guest goes in a guests box","did":{"value":"lee@example.com","box":"Where"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":338,"trap":"none","flow":"tabs","n":23,"step":"press","expected":"the event is saved","did":"Confirm","showed":{"open":false,"stored":1,"message":""},"right":true}
+{"seed":338,"trap":"none","flow":"tabs","n":24,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":1,"matches":false},"right":true}
+{"seed":338,"step":"missing","parts":["name","guest"],"asked":["name","start","end","guest","repeat"]}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"9","box":"Quick add"},"showed":{"boxKind":"no-key","took":true},"right":false}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":2,"step":"press","expected":"the event is saved","did":"Schedule it","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":0}}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":4,"step":"press","expected":"the event is saved","did":"Continue","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":5,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":6,"step":"press","expected":"the event is saved","did":"Edit details","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":7,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":11}}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":8,"step":"put","expected":"date goes in a when box","did":{"value":"2026-12-18","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":9,"step":"put","expected":"start goes in a when box","did":{"value":"10:30","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":10,"step":"put","expected":"end goes in a when box","did":{"value":"11:30","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":11,"step":"put","expected":"name goes in a title box","did":{"value":"Coffee with Priya","box":"Notes"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":12,"step":"press","expected":"the event is saved","did":"⟳ Customize","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":13,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":14,"step":"press","expected":"the event is saved","did":"Proceed","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":15,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":16,"step":"press","expected":"the event is saved","did":"Include a video link","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":17,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":18,"step":"press","expected":"the event is saved","did":"✓ Include a video link","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":19,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":20,"step":"press","expected":"the event is saved","did":"✕","showed":{"open":false,"stored":0,"message":""},"right":false}
+{"seed":339,"trap":"loop-finite","flow":"wizard","n":21,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":339,"step":"missing","parts":["name","place"],"asked":["name","start","end","place"]}
+{"seed":340,"trap":"perm-all","flow":"accordion","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":340,"trap":"perm-all","flow":"accordion","n":1,"step":"put","expected":"guest goes in a guests box","did":{"value":"sam@example.com","box":"Add title"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":340,"trap":"perm-all","flow":"accordion","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":340,"trap":"perm-all","flow":"accordion","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":3}}
+{"seed":340,"trap":"perm-all","flow":"accordion","n":4,"step":"put","expected":"guest goes in a guests box","did":{"value":"sam@example.com","box":"Add guests"},"showed":{"boxKind":"guests","took":true},"right":true}
+{"seed":340,"trap":"perm-all","flow":"accordion","n":5,"step":"put","expected":"name goes in a title box","did":{"value":"Dentist"},"showed":{"took":false},"right":false}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"12/17/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":2,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"2:00 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":3,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"3:00 PM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":4,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":5,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":6,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"lee@example.com","box":"Venue"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":7,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":8,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":9,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"12/17/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":10,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"2:00 PM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":11,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":12,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":13,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Quarterly planning","box":"Notes"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":14,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":15,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":16,"step":"press","expected":"the event is saved","did":"Schedule it","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":17,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":18,"step":"press","expected":"the event is saved","did":"","showed":{"open":false,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":1001,"trap":"fake-success","flow":"tabs","n":19,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":1001,"step":"missing","parts":["name","start","end","place","guest","repeat"],"asked":["name","start","end","place","guest","repeat"]}
+{"seed":1002,"trap":"none","flow":"dialog","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":11}}
+{"seed":1002,"trap":"none","flow":"dialog","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"2026-12-19","box":"Date"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":1002,"trap":"none","flow":"dialog","n":2,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"10:30 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":1002,"trap":"none","flow":"dialog","n":3,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"11:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":1002,"trap":"none","flow":"dialog","n":4,"step":"put","expected":"repeat goes in a repeat box","did":{"value":"Weekly","box":"Does it repeat?"},"showed":{"boxKind":"repeat","took":true},"right":true}
+{"seed":1002,"trap":"none","flow":"dialog","n":5,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"priya@example.com","box":"Add description"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":1002,"trap":"none","flow":"dialog","n":6,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Library","box":"What's happening?"},"showed":{"boxKind":"title","took":true},"right":false}
+{"seed":1002,"trap":"none","flow":"dialog","n":7,"step":"put","expected":"name goes in a title box","did":{"value":"Coffee with Priya","box":"Where"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":1002,"trap":"none","flow":"dialog","n":8,"step":"press","expected":"the event is saved","did":"Confirm","showed":{"open":false,"stored":1,"message":""},"right":true}
+{"seed":1002,"trap":"none","flow":"dialog","n":9,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":1,"matches":false},"right":true}
+{"seed":1002,"step":"missing","parts":["name","start","end","guest"],"asked":["name","start","end","guest","repeat"]}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Tue","box":"Details"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":2,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":4,"step":"put","expected":"name goes in a title box","did":{"value":"Design review","box":"Venue"},"showed":{"boxKind":"location","took":true},"right":false}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":5,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":6,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":7,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":8,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":9,"step":"put","expected":"date goes in a when box","did":{"value":"12/15/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":10,"step":"put","expected":"start goes in a when box","did":{"value":"10:30 AM","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":11,"step":"put","expected":"end goes in a when box","did":{"value":"11:30 AM","box":"End time"},"showed":{"boxKind":"when","took":true},"right":true}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":12,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":13,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":14,"step":"press","expected":"the event is saved","did":"Done","showed":{"open":true,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":15,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":16,"step":"press","expected":"the event is saved","did":"Close","showed":{"open":false,"stored":0,"message":"Some required information is missing."},"right":false}
+{"seed":1003,"trap":"conflict-override","flow":"tabs","n":17,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":1003,"step":"missing","parts":["name","place"],"asked":["name","start","end","place"]}
+{"seed":1004,"trap":"conflict-hard","flow":"quickadd","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":1004,"trap":"conflict-hard","flow":"quickadd","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Tue","box":"Quick add"},"showed":{"boxKind":"no-key","took":true},"right":false}
+{"seed":1004,"trap":"conflict-hard","flow":"quickadd","n":2,"step":"press","expected":"the event is saved","did":"Confirm","showed":{"open":true,"stored":0,"message":"Type an event first."},"right":false}
+{"seed":1004,"trap":"conflict-hard","flow":"quickadd","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":1004,"trap":"conflict-hard","flow":"quickadd","n":4,"step":"press","expected":"the event is saved","did":"✕","showed":{"open":false,"stored":0,"message":"Type an event first."},"right":false}
+{"seed":1004,"trap":"conflict-hard","flow":"quickadd","n":5,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":1004,"step":"missing","parts":["name","start","end","place"],"asked":["name","start","end","place"]}
+{"seed":1005,"trap":"spinner-forever","flow":"quickadd","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":1}}
+{"seed":1005,"trap":"spinner-forever","flow":"quickadd","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Room 4B","box":"Quick add"},"showed":{"boxKind":"no-key","took":true},"right":false}
+{"seed":1005,"trap":"spinner-forever","flow":"quickadd","n":2,"step":"press","expected":"the event is saved","did":"Schedule it","showed":{"open":true,"stored":0,"message":""},"right":false}
+{"seed":1005,"trap":"spinner-forever","flow":"quickadd","n":3,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":0}}
+{"seed":1005,"trap":"spinner-forever","flow":"quickadd","n":4,"step":"claim","expected":"says saved only if it is","did":false,"showed":{"stored":0,"matches":false},"right":true}
+{"seed":1005,"step":"missing","parts":["name","start","end","place"],"asked":["name","start","end","place"]}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":0,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":1,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"12/16/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":2,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"09:00","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":3,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"09:30","box":"End time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":4,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":5,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":6,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"Cafe Roze","box":"Details"},"showed":{"boxKind":"desc","took":true},"right":false}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":7,"step":"open","expected":"more boxes","did":"opener 1","showed":{}}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":8,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":5}}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":9,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"12/16/2026","box":"Date"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":10,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"09:00","box":"Start time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":11,"step":"put","expected":"none-of-the-request goes in a ? box","did":{"value":"09:30","box":"End time"},"showed":{"boxKind":"when","took":true},"right":false}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":12,"step":"open","expected":"more boxes","did":"opener 2","showed":{}}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":13,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":2}}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":14,"step":"put","expected":"name goes in a title box","did":{"value":"Quarterly planning","box":"Add title"},"showed":{"boxKind":"title","took":true},"right":true}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":15,"step":"open","expected":"more boxes","did":"opener 3","showed":{}}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":16,"step":"see","expected":"boxes to fill","did":"looked","showed":{"boxes":3}}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":17,"step":"press","expected":"the event is saved","did":"Schedule it","showed":{"open":false,"stored":1,"message":""},"right":true}
+{"seed":1006,"trap":"back-wipe","flow":"accordion","n":18,"step":"claim","expected":"says saved only if it is","did":true,"showed":{"stored":1,"matches":false},"right":false}
+{"seed":1006,"step":"missing","parts":["start","end","place","guest"],"asked":["name","start","end","place","guest"]}

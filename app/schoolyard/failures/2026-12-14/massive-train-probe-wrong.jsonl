@@ -1,0 +1,536 @@
+{"locale":"af-ZA","id":"9067","intent":"calendar_query","want":"check calendar","typo":false,"sent":"is ek besig dié naweek","got":null,"means":"weather forecast","lessons":100000}
+{"locale":"af-ZA","id":"9067","intent":"calendar_query","want":"check calendar","typo":true,"sent":"is ek besig idé nweek","got":null,"means":"weather forecast","lessons":100000}
+{"locale":"af-ZA","id":"10020","intent":"cooking_recipe","want":"find recipe","typo":true,"sent":"gee my ie reseepte","got":"add calendar event","means":"add calendar event","lessons":100000}
+{"locale":"af-ZA","id":"11712","intent":"recommendation_events","want":"find events","typo":true,"sent":"gee vir my alle paasilke gebeurtenisse","got":null,"means":"check calendar","lessons":100000}
+{"locale":"af-ZA","id":"8510","intent":"calendar_query","want":"check calendar","typo":false,"sent":"waneer kom steve hofmeyr na johannesburg","got":null,"means":"travel directions","lessons":100000}
+{"locale":"af-ZA","id":"8510","intent":"calendar_query","want":"check calendar","typo":true,"sent":"waneer kkom tsve hofmeyr na johannesburg","got":null,"means":"travel directions","lessons":100000}
+{"locale":"af-ZA","id":"13085","intent":"qa_definition","want":"word definition","typo":true,"sent":"kna jy die wood demonetiserinng sê","got":null,"means":"read news","lessons":100000}
+{"locale":"af-ZA","id":"4277","intent":"iot_hue_lightoff","want":null,"typo":false,"sent":"kan jy my lessenaar lamp afskakel","got":"add calendar event","means":"add calendar event","lessons":100000}
+{"locale":"am-ET","id":"925","intent":"iot_hue_lightdim","want":"dim lights","typo":false,"sent":"እባክዎን መብራቶቹን ትንሽ ይቀንሱ","got":null,"means":"brighten lights","lessons":100000}
+{"locale":"am-ET","id":"925","intent":"iot_hue_lightdim","want":"dim lights","typo":true,"sent":"እባክን መብራቶቹን ትንሽ ይቀሱ","got":null,"means":"brighten lights","lessons":100000}
+{"locale":"am-ET","id":"5408","intent":"music_query","want":"identify song","typo":false,"sent":"እባክህ የ ዘሪቱ ዝርዝር ስጠኝ","got":null,"means":"show list","lessons":100000}
+{"locale":"am-ET","id":"5408","intent":"music_query","want":"identify song","typo":true,"sent":"እክባህ የ ሪዘቱ ዝርዝር ስጠኝ","got":null,"means":"show list","lessons":100000}
+{"locale":"am-ET","id":"3941","intent":"music_likeness","want":"like song","typo":false,"sent":"እሄን ዘፈን እንደምወደው እንዲስታውስ እፈልጋለሁ","got":null,"means":"dislike song","lessons":100000}
+{"locale":"am-ET","id":"3941","intent":"music_likeness","want":"like song","typo":true,"sent":"እእሄን ዘዘፈን እንደምወደው እንስታውስ እፈልጋለሁ","got":null,"means":"dislike song","lessons":100000}
+{"locale":"am-ET","id":"10475","intent":"lists_remove","want":"remove from list","typo":false,"sent":"እንደታየው ይወሰናል","got":"weather forecast","means":"weather forecast","lessons":100000}
+{"locale":"am-ET","id":"10475","intent":"lists_remove","want":"remove from list","typo":true,"sent":"እደታየው ይወሰናል","got":"find movies","means":"find movies","lessons":100000}
+{"locale":"am-ET","id":"15559","intent":"social_post","want":"post to social","typo":false,"sent":"ቱምብለር እየተዝናናሁ ነው","got":null,"means":"find movies","lessons":100000}
+{"locale":"am-ET","id":"15559","intent":"social_post","want":"post to social","typo":true,"sent":"ቱምብለር እየዝተናናሁ ነው","got":null,"means":"weather forecast","lessons":100000}
+{"locale":"am-ET","id":"10605","intent":"lists_query","want":null,"typo":false,"sent":"በ ዝርዝር ውስጥ ስንት የ ምግብ እቃዎች","got":"add to list","means":"add to list","lessons":100000}
+{"locale":"am-ET","id":"10605","intent":"lists_query","want":null,"typo":true,"sent":"በ ዝርዝር ውስጥ ንስት የ ምብግ እቃዎች","got":"add to list","means":"add to list","lessons":100000}
+{"locale":"am-ET","id":"552","intent":"music_query","want":null,"typo":false,"sent":"የዚህን ዘፈን ስንኞች በኤሌክትሮኒክ መልእክት ላክልኝ","got":"dislike song","means":"dislike song","lessons":100000}
+{"locale":"ar-SA","id":"2115","intent":"play_music","want":"play music","typo":true,"sent":"شل بوب","got":null,"means":"like song","lessons":100000}
+{"locale":"ar-SA","id":"12977","intent":"qa_maths","want":"calculate","typo":false,"sent":"google","got":null,"means":"stock price","lessons":100000}
+{"locale":"ar-SA","id":"12977","intent":"qa_maths","want":"calculate","typo":true,"sent":"gogole","got":null,"means":"play music","lessons":100000}
+{"locale":"ar-SA","id":"5494","intent":"news_query","want":"read news","typo":false,"sent":"ما هو المنطق","got":null,"means":"word definition","lessons":100000}
+{"locale":"ar-SA","id":"5494","intent":"news_query","want":"read news","typo":true,"sent":"مما هو المنطق","got":null,"means":"word definition","lessons":100000}
+{"locale":"ar-SA","id":"11509","intent":"play_podcasts","want":"play podcast","typo":true,"sent":"وريني اخخر حلقة","got":null,"means":"find events","lessons":100000}
+{"locale":"ar-SA","id":"12895","intent":"transport_traffic","want":"traffic report","typo":false,"sent":"هل الطريق في منطقة محددة عريض ولا ضيق","got":"find places","means":"find places","lessons":100000}
+{"locale":"ar-SA","id":"12895","intent":"transport_traffic","want":"traffic report","typo":true,"sent":"ههل لطريق في منطقة مددة عريض ولا ضيق","got":"find places","means":"find places","lessons":100000}
+{"locale":"ar-SA","id":"24","intent":"iot_hue_lightdim","want":"dim lights","typo":false,"sent":"خلي الغرفة مظلمة أكثر","got":null,"means":"lights off","lessons":100000}
+{"locale":"ar-SA","id":"24","intent":"iot_hue_lightdim","want":"dim lights","typo":true,"sent":"خللي اللغرفة مظلمة أكثر","got":"change light color","means":"change light color","lessons":100000}
+{"locale":"ar-SA","id":"9612","intent":"play_radio","want":"play radio","typo":false,"sent":"وش هي المحطات الي تشغل احسن موسيقى هذا الصبح","got":null,"means":"like song","lessons":100000}
+{"locale":"ar-SA","id":"9612","intent":"play_radio","want":"play radio","typo":true,"sent":"ش هي المحطات الي تشغل احسن مسيقى هذا الصبح","got":null,"means":"identify song","lessons":100000}
+{"locale":"az-AZ","id":"1702","intent":"iot_cleaning","want":"start cleaning","typo":false,"sent":"hər gün səhər saat ondan on birə kimi tozsoranı işə sal","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"az-AZ","id":"1702","intent":"iot_cleaning","want":"start cleaning","typo":true,"sent":"hrə gün səhər saat ondan on birə kkiim ottzsoranı işə sal","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"az-AZ","id":"15903","intent":"email_sendemail","want":"send email","typo":false,"sent":"dostuma sualı ilə bağlı cavab ver","got":null,"means":"read news","lessons":100000}
+{"locale":"az-AZ","id":"15903","intent":"email_sendemail","want":"send email","typo":true,"sent":"dosutma sualı ilə bağlı caab er","got":null,"means":"read news","lessons":100000}
+{"locale":"az-AZ","id":"13914","intent":"qa_factoid","want":"look up fact","typo":false,"sent":"rupi dollar valyuta kursunu mənə verə bilərsən","got":null,"means":"currency exchange rate","lessons":100000}
+{"locale":"az-AZ","id":"13914","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"rpui dollar valyuta kursnu mənə verə bilərsən","got":null,"means":"currency exchange rate","lessons":100000}
+{"locale":"az-AZ","id":"3968","intent":"play_music","want":"play music","typo":true,"sent":"rk","got":null,"means":"time and date","lessons":100000}
+{"locale":"az-AZ","id":"8834","intent":"calendar_remove","want":null,"typo":false,"sent":"həftənin sonuna qədər bütün görüşlərimi sil","got":"check calendar","means":"check calendar","lessons":100000}
+{"locale":"az-AZ","id":"8834","intent":"calendar_remove","want":null,"typo":true,"sent":"həftənnin sounna qədər bbütün görüşlərmi sil","got":"check calendar","means":"check calendar","lessons":100000}
+{"locale":"bn-BD","id":"9299","intent":"play_radio","want":"play radio","typo":false,"sent":"আপনি কি ৮৯.৬ এফ. এম. রেডিও চ্যানেল চালু করতে পারেন","got":null,"means":"start cleaning","lessons":100000}
+{"locale":"bn-BD","id":"5154","intent":"iot_hue_lightoff","want":"lights off","typo":false,"sent":"এটা এখানে খুব উজ্জ্বল আপনি একটি আলো বন্ধ করতে পারেন","got":"dim lights","means":"dim lights","lessons":100000}
+{"locale":"bn-BD","id":"5154","intent":"iot_hue_lightoff","want":"lights off","typo":true,"sent":"এটা খাএনে খুব উজ্জ্বল আপনি কটি আলো বন্ধ ককরতে পারেন","got":"dim lights","means":"dim lights","lessons":100000}
+{"locale":"bn-BD","id":"7945","intent":"calendar_query","want":"check calendar","typo":true,"sent":"বিশ ভেনম্বর কি আছে","got":null,"means":"find contact","lessons":100000}
+{"locale":"ca-ES","id":"5520","intent":"datetime_query","want":"time and date","typo":true,"sent":"quin dia éés el vint-ii-doos de maig","got":null,"means":"weather forecast","lessons":100000}
+{"locale":"ca-ES","id":"3248","intent":"alarm_remove","want":"delete alarm","typo":true,"sent":"anulla ’alarma de demà","got":null,"means":"set alarm","lessons":100000}
+{"locale":"ca-ES","id":"10666","intent":"lists_query","want":"show list","typo":false,"sent":"llegeix la llista","got":null,"means":"add to list","lessons":100000}
+{"locale":"ca-ES","id":"10666","intent":"lists_query","want":"show list","typo":true,"sent":"lleeix la llista","got":null,"means":"add to list","lessons":100000}
+{"locale":"ca-ES","id":"5567","intent":"alarm_set","want":"set alarm","typo":true,"sent":"progrmaa alrma en vint i inc de magi a les cinc de a tarda","got":null,"means":"check calendar","lessons":100000}
+{"locale":"cy-GB","id":"5565","intent":"news_query","want":"read news","typo":false,"sent":"gwnaeth ben a jen dod yn ôl at eu gilydd","got":null,"means":"look up fact","lessons":100000}
+{"locale":"cy-GB","id":"5565","intent":"news_query","want":"read news","typo":true,"sent":"gwnaeh ebn a jjen dod yn ôl at eu gilydd","got":null,"means":"send email","lessons":100000}
+{"locale":"cy-GB","id":"12318","intent":"transport_traffic","want":"traffic report","typo":false,"sent":"dywedwch wrtha'i beth yw'r sefyllfa traffig o fan hyn i gartref","got":null,"means":"find recipe","lessons":100000}
+{"locale":"cy-GB","id":"12318","intent":"transport_traffic","want":"traffic report","typo":true,"sent":"dywedwwch wrthai beth yw'r sefyllfa trafffig o fan hhyn i gaartref","got":null,"means":"look up fact","lessons":100000}
+{"locale":"cy-GB","id":"4481","intent":"weather_query","want":"weather forecast","typo":false,"sent":"a fedraf fynd mewn trowsus cwta heddiw","got":"add calendar event","means":"add calendar event","lessons":100000}
+{"locale":"cy-GB","id":"4481","intent":"weather_query","want":"weather forecast","typo":true,"sent":"a fedraf fyynd mewn trosus wta heddiw","got":"add calendar event","means":"add calendar event","lessons":100000}
+{"locale":"cy-GB","id":"4723","intent":"alarm_query","want":"check alarms","typo":false,"sent":"rhestrwch fy larwm gwahanol","got":null,"means":"show list","lessons":100000}
+{"locale":"cy-GB","id":"4723","intent":"alarm_query","want":"check alarms","typo":true,"sent":"rhestrwch fy larrwm gwahannol","got":null,"means":"remove from list","lessons":100000}
+{"locale":"cy-GB","id":"6115","intent":"takeaway_order","want":"order food","typo":false,"sent":"archeba pitsa gyda caws ychwanegol","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"cy-GB","id":"6115","intent":"takeaway_order","want":"order food","typo":true,"sent":"archheba iptsa gyda aws ychwanegol","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"cy-GB","id":"10520","intent":"lists_remove","want":"remove from list","typo":true,"sent":"dewch o hyd i hestr a dileuwh faal","got":null,"means":"find recipe","lessons":100000}
+{"locale":"da-DK","id":"15868","intent":"email_querycontact","want":"find contact","typo":false,"sent":"er der en kontakt ved navn allan på min liste","got":null,"means":"show list","lessons":100000}
+{"locale":"da-DK","id":"15868","intent":"email_querycontact","want":"find contact","typo":true,"sent":"er der en kontkat vde navvn allan på min litse","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"da-DK","id":"14156","intent":"qa_definition","want":"word definition","typo":false,"sent":"prøv ad på wikipedia","got":null,"means":"look up fact","lessons":100000}
+{"locale":"da-DK","id":"14156","intent":"qa_definition","want":"word definition","typo":true,"sent":"prøv ad ppå wkipedia","got":null,"means":"check social","lessons":100000}
+{"locale":"da-DK","id":"9447","intent":"play_radio","want":"play radio","typo":true,"sent":"sipl populær musik på dr ado","got":null,"means":"play music","lessons":100000}
+{"locale":"da-DK","id":"17140","intent":"email_sendemail","want":"send email","typo":false,"sent":"svar på email jeg lige har læst tak","got":null,"means":"check email","lessons":100000}
+{"locale":"da-DK","id":"17140","intent":"email_sendemail","want":"send email","typo":true,"sent":"svar ppå email jeg lige har ælst tka","got":null,"means":"check email","lessons":100000}
+{"locale":"da-DK","id":"5541","intent":"alarm_query","want":"check alarms","typo":false,"sent":"lad mig vide morgen alarm tid for hverdage tak","got":null,"means":"set alarm","lessons":100000}
+{"locale":"da-DK","id":"5541","intent":"alarm_query","want":"check alarms","typo":true,"sent":"ld mig vide morgen alalrm tid for vherdage tak","got":null,"means":"set alarm","lessons":100000}
+{"locale":"da-DK","id":"10539","intent":"lists_query","want":"show list","typo":true,"sent":"send mmig den sidste liiste der er laggt op","got":"read news","means":"read news","lessons":100000}
+{"locale":"da-DK","id":"13510","intent":"qa_maths","want":"calculate","typo":false,"sent":"hvad er fireogtyve gange fireogtyve","got":null,"means":"time and date","lessons":100000}
+{"locale":"da-DK","id":"13510","intent":"qa_maths","want":"calculate","typo":true,"sent":"hvad er fireogtyev ggange firegtyve","got":null,"means":"time and date","lessons":100000}
+{"locale":"da-DK","id":"12533","intent":"transport_query","want":"travel directions","typo":true,"sent":"giv mig rue til stdet","got":null,"means":"weather forecast","lessons":100000}
+{"locale":"da-DK","id":"5763","intent":"play_music","want":null,"typo":true,"sent":"artit","got":"read news","means":"read news","lessons":100000}
+{"locale":"de-DE","id":"12706","intent":"transport_ticket","want":"book ticket","typo":false,"sent":"kaufe einen bahn fahrschein für diese zeit","got":null,"means":"travel directions","lessons":100000}
+{"locale":"de-DE","id":"12706","intent":"transport_ticket","want":"book ticket","typo":true,"sent":"kaffe einen bhn fahrschein für diese eit","got":null,"means":"make coffee","lessons":100000}
+{"locale":"de-DE","id":"15588","intent":"social_post","want":"post to social","typo":true,"sent":"öffne gaelrie pose video anme","got":null,"means":"send email","lessons":100000}
+{"locale":"de-DE","id":"7830","intent":"calendar_remove","want":"delete calendar event","typo":false,"sent":"meine termine","got":null,"means":"check calendar","lessons":100000}
+{"locale":"de-DE","id":"7830","intent":"calendar_remove","want":"delete calendar event","typo":true,"sent":"meine termie","got":null,"means":"check calendar","lessons":100000}
+{"locale":"de-DE","id":"15252","intent":"social_query","want":"check social","typo":false,"sent":"zeige mir eine liste von den orten wo meine verwandten waren basierend auf ihren fotos","got":null,"means":"check calendar","lessons":100000}
+{"locale":"de-DE","id":"15252","intent":"social_query","want":"check social","typo":true,"sent":"zeieg miir eine ilste vno den oorten wo meine verwandten waren asierend auf ihren oftos","got":null,"means":"look up fact","lessons":100000}
+{"locale":"de-DE","id":"12617","intent":"transport_query","want":"travel directions","typo":false,"sent":"bitte senden sie mir informationen zum kauf eines zug tickets zu berlin","got":null,"means":"book ticket","lessons":100000}
+{"locale":"de-DE","id":"12617","intent":"transport_query","want":"travel directions","typo":true,"sent":"bitte seddne sie imr informaionen zum kauf enes zug tickets zu berlin","got":null,"means":"book ticket","lessons":100000}
+{"locale":"de-DE","id":"15134","intent":"qa_stock","want":"stock price","typo":false,"sent":"wo liegt die i. b. m. aktie gerade","got":null,"means":"look up fact","lessons":100000}
+{"locale":"de-DE","id":"15134","intent":"qa_stock","want":"stock price","typo":true,"sent":"wo liegt die . b. m. ktie erade","got":null,"means":"look up fact","lessons":100000}
+{"locale":"el-GR","id":"13812","intent":"qa_definition","want":"word definition","typo":false,"sent":"πες μου για τα εδώδιμα μανιτάρια","got":null,"means":"show list","lessons":100000}
+{"locale":"el-GR","id":"13812","intent":"qa_definition","want":"word definition","typo":true,"sent":"πες μου γγια τα εδώμδα μανιτάρια","got":null,"means":"show list","lessons":100000}
+{"locale":"el-GR","id":"7617","intent":"calendar_query","want":"check calendar","typo":false,"sent":"πότε ξεκινά ο ποδοσφαιρικός αγώνας την παρασκευή","got":null,"means":"plug on","lessons":100000}
+{"locale":"el-GR","id":"7617","intent":"calendar_query","want":"check calendar","typo":true,"sent":"πότε ξεκινά ο ποδοσφαιρικός αώγνας την πρασκεήυ","got":null,"means":"plug on","lessons":100000}
+{"locale":"el-GR","id":"14012","intent":"qa_definition","want":"word definition","typo":true,"sent":"τί σηαμίνει tweet","got":null,"means":"post to social","lessons":100000}
+{"locale":"en-US","id":"6493","intent":"news_query","want":"read news","typo":true,"sent":"enntertainment nws","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"en-US","id":"8707","intent":"calendar_query","want":"check calendar","typo":false,"sent":"show my upcoming events","got":null,"means":"find events","lessons":100000}
+{"locale":"en-US","id":"8707","intent":"calendar_query","want":"check calendar","typo":true,"sent":"show my upcming eventts","got":null,"means":"find events","lessons":100000}
+{"locale":"en-US","id":"14737","intent":"cooking_query","want":"cooking question","typo":false,"sent":"ok google what's the easiest and quickest way to cook a turkey","got":null,"means":"find recipe","lessons":100000}
+{"locale":"en-US","id":"14737","intent":"cooking_query","want":"cooking question","typo":true,"sent":"ok goole whaa'ts the easiest and quickest waay to cook a urkey","got":null,"means":"look up fact","lessons":100000}
+{"locale":"en-US","id":"8152","intent":"calendar_query","want":"check calendar","typo":true,"sent":"give me iormation aobut the concrt no tuesday night","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"en-US","id":"4422","intent":"audio_volume_mute","want":"mute sound","typo":false,"sent":"stop the audio","got":null,"means":"play audiobook","lessons":100000}
+{"locale":"en-US","id":"4422","intent":"audio_volume_mute","want":"mute sound","typo":true,"sent":"stop tthe audio","got":null,"means":"play audiobook","lessons":100000}
+{"locale":"en-US","id":"11743","intent":"recommendation_events","want":"find events","typo":true,"sent":"which book far evest are taking place next weeek in washington d. c.","got":null,"means":"look up fact","lessons":100000}
+{"locale":"es-ES","id":"3528","intent":"takeaway_order","want":"order food","typo":true,"sent":"consígueme comida parra llear","got":null,"means":"find takeaway","lessons":100000}
+{"locale":"es-ES","id":"510","intent":"alarm_query","want":"check alarms","typo":true,"sent":"tengo aalgnua alrma programada","got":"check calendar","means":"check calendar","lessons":100000}
+{"locale":"es-ES","id":"10196","intent":"cooking_recipe","want":"find recipe","typo":false,"sent":"necesito algunas ideas para la cena que sean mexicanas","got":null,"means":"look up fact","lessons":100000}
+{"locale":"es-ES","id":"10196","intent":"cooking_recipe","want":"find recipe","typo":true,"sent":"ecesito algunas ideas praa la cena que sean meiianas","got":null,"means":"look up fact","lessons":100000}
+{"locale":"es-ES","id":"5386","intent":"music_query","want":"identify song","typo":true,"sent":"que canción ees esa","got":null,"means":"play music","lessons":100000}
+{"locale":"es-ES","id":"13198","intent":"qa_maths","want":"calculate","typo":false,"sent":"resolver el cálculo","got":null,"means":"look up fact","lessons":100000}
+{"locale":"es-ES","id":"13198","intent":"qa_maths","want":"calculate","typo":true,"sent":"reslover el cáluclo","got":null,"means":"lights off","lessons":100000}
+{"locale":"es-ES","id":"1698","intent":"music_dislikeness","want":"dislike song","typo":false,"sent":"no me gusta esta canción apágala","got":null,"means":"like song","lessons":100000}
+{"locale":"es-ES","id":"1698","intent":"music_dislikeness","want":"dislike song","typo":true,"sent":"no me sta esta canción apgala","got":null,"means":"like song","lessons":100000}
+{"locale":"es-ES","id":"4243","intent":"audio_volume_mute","want":null,"typo":true,"sent":"por afvoor no contestes","got":"read news","means":"read news","lessons":100000}
+{"locale":"fa-IR","id":"2643","intent":"play_music","want":"play music","typo":false,"sent":"لیلا فروهر پخش کن","got":null,"means":"play radio","lessons":100000}
+{"locale":"fa-IR","id":"2643","intent":"play_music","want":"play music","typo":true,"sent":"لیلا فروهر پپخش کن","got":null,"means":"play radio","lessons":100000}
+{"locale":"fa-IR","id":"1216","intent":"iot_hue_lightchange","want":"change light color","typo":false,"sent":"اتاق نشیمن را آبی کن","got":null,"means":"lights off","lessons":100000}
+{"locale":"fa-IR","id":"1216","intent":"iot_hue_lightchange","want":"change light color","typo":true,"sent":"اتاق شنیمن ار آبی کن","got":null,"means":"lights off","lessons":100000}
+{"locale":"fa-IR","id":"806","intent":"audio_volume_down","want":"volume down","typo":false,"sent":"لطفا صدای بلندگوها را کمتر کن","got":null,"means":"volume up","lessons":100000}
+{"locale":"fa-IR","id":"806","intent":"audio_volume_down","want":"volume down","typo":true,"sent":"لطفا صدای بلنگدوها را متر کن","got":null,"means":"volume up","lessons":100000}
+{"locale":"fa-IR","id":"678","intent":"iot_wemo_on","want":"plug on","typo":false,"sent":"زمانی که من به خانه می‌رسم سوکت تلویزیون را روشن کن","got":null,"means":"play radio","lessons":100000}
+{"locale":"fa-IR","id":"678","intent":"iot_wemo_on","want":"plug on","typo":true,"sent":"زماین که من به خانه می‌رسم سوتک تولیزیون ار روشن کن","got":null,"means":"send email","lessons":100000}
+{"locale":"fa-IR","id":"16026","intent":"email_query","want":"check email","typo":false,"sent":"مهلت کامران را جستجو کن","got":null,"means":"find contact","lessons":100000}
+{"locale":"fa-IR","id":"16026","intent":"email_query","want":"check email","typo":true,"sent":"مهتل کامراان را جستجو کن","got":null,"means":"find contact","lessons":100000}
+{"locale":"fa-IR","id":"12478","intent":"transport_taxi","want":"book taxi","typo":true,"sent":"یک رانده اسسنپ پیا کن که بعد از ساعت ده امشب در ددسترس باشد","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"fi-FI","id":"1349","intent":"weather_query","want":"weather forecast","typo":true,"sent":"milainen sä tulee olemaan tälä viikolla","got":null,"means":"find events","lessons":100000}
+{"locale":"fi-FI","id":"1678","intent":"music_query","want":"identify song","typo":false,"sent":"yhdeksän satayhdeksänkymmentäyhdeksän taajuus soi juuri nyt mitä musiikkia","got":null,"means":"play radio","lessons":100000}
+{"locale":"fi-FI","id":"1678","intent":"music_query","want":"identify song","typo":true,"sent":"yhdekän satayheksänkymmentäyhdesän taajusu si juuri nt mitä musiikkia","got":null,"means":"play radio","lessons":100000}
+{"locale":"fi-FI","id":"3004","intent":"music_query","want":"identify song","typo":false,"sent":"minä vuonna kappale on tehty","got":null,"means":"look up fact","lessons":100000}
+{"locale":"fi-FI","id":"3004","intent":"music_query","want":"identify song","typo":true,"sent":"minnä vvuonna kappale on tehty","got":null,"means":"look up fact","lessons":100000}
+{"locale":"fi-FI","id":"11730","intent":"recommendation_events","want":"find events","typo":false,"sent":"mitä minun kuuluu tehdä kun vierailen kevon luonnonpuistossa","got":null,"means":"look up fact","lessons":100000}
+{"locale":"fi-FI","id":"11730","intent":"recommendation_events","want":"find events","typo":true,"sent":"imtä minun kuuluu tehdä kun verailen kevoon luonnonpuistossa","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"fi-FI","id":"1179","intent":"music_dislikeness","want":"dislike song","typo":false,"sent":"älä koskaan soita minulle mitään kantria","got":null,"means":"check calendar","lessons":100000}
+{"locale":"fi-FI","id":"1179","intent":"music_dislikeness","want":"dislike song","typo":true,"sent":"älä kosakna soiat minulle mitään kantria","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"fi-FI","id":"15272","intent":"social_query","want":"check social","typo":true,"sent":"voitko kertoa mitä sosiaalislele medialleni tapaahtui","got":null,"means":"check calendar","lessons":100000}
+{"locale":"fi-FI","id":"12358","intent":"transport_traffic","want":"traffic report","typo":false,"sent":"haluaisin tietää liikenne olosuhteet","got":null,"means":"read news","lessons":100000}
+{"locale":"fi-FI","id":"12358","intent":"transport_traffic","want":"traffic report","typo":true,"sent":"haluaisiin tietää liikkenne olosuhteet","got":null,"means":"read news","lessons":100000}
+{"locale":"fi-FI","id":"14358","intent":"qa_factoid","want":null,"typo":true,"sent":"milloin thtiin vapaudnpatsas","got":"travel directions","means":"travel directions","lessons":100000}
+{"locale":"fr-FR","id":"8089","intent":"calendar_set","want":"add calendar event","typo":false,"sent":"quand est mon rendez vous","got":null,"means":"check calendar","lessons":100000}
+{"locale":"fr-FR","id":"8089","intent":"calendar_set","want":"add calendar event","typo":true,"sent":"quand est on rendez vos","got":null,"means":"check calendar","lessons":100000}
+{"locale":"fr-FR","id":"9921","intent":"cooking_recipe","want":"find recipe","typo":false,"sent":"dis-moi comment faire du pain à l'ail","got":null,"means":"travel directions","lessons":100000}
+{"locale":"fr-FR","id":"9921","intent":"cooking_recipe","want":"find recipe","typo":true,"sent":"diss-moi ccommment faire du pain à l'ail","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"fr-FR","id":"13224","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"quel âg a céline dion","got":null,"means":"play music","lessons":100000}
+{"locale":"fr-FR","id":"11962","intent":"recommendation_locations","want":"find places","typo":false,"sent":"olly quels bars sont autour de moi","got":null,"means":"read news","lessons":100000}
+{"locale":"fr-FR","id":"11962","intent":"recommendation_locations","want":"find places","typo":true,"sent":"lly ques bars sotn autour de moi","got":null,"means":"read news","lessons":100000}
+{"locale":"fr-FR","id":"12267","intent":"transport_query","want":"travel directions","typo":true,"sent":"quelle te l'heure prévue du coourrier dde lyon puor atteinder marseille","got":null,"means":"time and date","lessons":100000}
+{"locale":"fr-FR","id":"13499","intent":"qa_definition","want":"word definition","typo":false,"sent":"veuillez rechercher ce mot","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"fr-FR","id":"13499","intent":"qa_definition","want":"word definition","typo":true,"sent":"veeuillez rechrecher ce mot","got":null,"means":"look up fact","lessons":100000}
+{"locale":"fr-FR","id":"5937","intent":"weather_query","want":"weather forecast","typo":true,"sent":"j'ai besin du manteeau de plluie du soir","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"fr-FR","id":"13319","intent":"qa_factoid","want":"look up fact","typo":false,"sent":"qui sont les plus grands artistes hip hop","got":"play music","means":"play music","lessons":100000}
+{"locale":"fr-FR","id":"13319","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"qui osnt les plus grands artistes hip hop","got":"play music","means":"play music","lessons":100000}
+{"locale":"he-IL","id":"5004","intent":"datetime_query","want":"time and date","typo":false,"sent":"מה הזמן בשעון מזרחי","got":null,"means":"convert time zone","lessons":100000}
+{"locale":"he-IL","id":"5004","intent":"datetime_query","want":"time and date","typo":true,"sent":"מה הזמן בשוען מזריח","got":null,"means":"convert time zone","lessons":100000}
+{"locale":"he-IL","id":"9432","intent":"play_radio","want":"play radio","typo":false,"sent":"לכמה מהפודקאסטים שלי על ספורט יש פרקים חדשים שעדיין לא האזנתי להם","got":null,"means":"check email","lessons":100000}
+{"locale":"he-IL","id":"9432","intent":"play_radio","want":"play radio","typo":true,"sent":"לכמה מהפודקאסטים שלי על ספורט יש פרקים חדששםי שדיין לא האזנתי הםל","got":null,"means":"show list","lessons":100000}
+{"locale":"he-IL","id":"14852","intent":"qa_factoid","want":"look up fact","typo":false,"sent":"מה צבע השיער הטבעי של נעה קולר","got":"currency exchange rate","means":"currency exchange rate","lessons":100000}
+{"locale":"he-IL","id":"14852","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"מה בע השיעער הטבעי של נעה ולר","got":"currency exchange rate","means":"currency exchange rate","lessons":100000}
+{"locale":"he-IL","id":"4033","intent":"datetime_query","want":"time and date","typo":false,"sent":"מה היום הכי טוב שבוע הבא לצאת לאכול פיצה","got":null,"means":"order food","lessons":100000}
+{"locale":"he-IL","id":"4033","intent":"datetime_query","want":"time and date","typo":true,"sent":"מה הים הכי טוב שבוע הבא לצאת ללאכול יפצה","got":null,"means":"say hello","lessons":100000}
+{"locale":"he-IL","id":"1094","intent":"news_query","want":"read news","typo":true,"sent":"תשלחי לי את החדשתו המעודכנות לש יום","got":null,"means":"send email","lessons":100000}
+{"locale":"he-IL","id":"12205","intent":"transport_taxi","want":"book taxi","typo":false,"sent":"בבקשה תזמיני מונית לבית שלי בעוד חמש עשרה דקות","got":null,"means":"delete alarm","lessons":100000}
+{"locale":"he-IL","id":"12205","intent":"transport_taxi","want":"book taxi","typo":true,"sent":"בבקה תזמניי ומנית לבית ששלי בעוד חמש עשרה דקות","got":null,"means":"delete alarm","lessons":100000}
+{"locale":"he-IL","id":"7852","intent":"calendar_set","want":"add calendar event","typo":true,"sent":"ההוססף ירוע אימון כדור בסיס בחמש אחר הצהרייים הערב","got":null,"means":"check calendar","lessons":100000}
+{"locale":"hi-IN","id":"6912","intent":"calendar_query","want":"check calendar","typo":false,"sent":"मुझे आज बैठक में किससे होने की उम्मीद करनी चाहिए","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"hi-IN","id":"6912","intent":"calendar_query","want":"check calendar","typo":true,"sent":"मुझे आज बैकठ में किकिससे होने की उम्मीद कनीर चाहिए","got":"weather forecast","means":"weather forecast","lessons":100000}
+{"locale":"hu-HU","id":"1027","intent":"datetime_query","want":"time and date","typo":true,"sent":"mutasd a aim nap dátumát","got":null,"means":"send email","lessons":100000}
+{"locale":"hu-HU","id":"5667","intent":"alarm_query","want":"check alarms","typo":false,"sent":"érintse meg a start gombot majd válassza ki a beállításokat","got":null,"means":"look up fact","lessons":100000}
+{"locale":"hu-HU","id":"5667","intent":"alarm_query","want":"check alarms","typo":true,"sent":"érntse meg a sat gombot majd válassza ki a beállítáoskt","got":null,"means":"look up fact","lessons":100000}
+{"locale":"hu-HU","id":"11020","intent":"lists_remove","want":"remove from list","typo":false,"sent":"vedd le az élelmiszer vásárlást a listáról","got":null,"means":"show list","lessons":100000}
+{"locale":"hu-HU","id":"11020","intent":"lists_remove","want":"remove from list","typo":true,"sent":"vedd le az ééllelmiszzer vásárlást a listáróól","got":null,"means":"show list","lessons":100000}
+{"locale":"hu-HU","id":"2625","intent":"news_query","want":"read news","typo":false,"sent":"van bármilyen új hír az új szolgáltatótól","got":null,"means":"check email","lessons":100000}
+{"locale":"hu-HU","id":"2625","intent":"news_query","want":"read news","typo":true,"sent":"van brámilyen új íhr az új szolgáltattótól","got":null,"means":"check email","lessons":100000}
+{"locale":"hu-HU","id":"13756","intent":"qa_definition","want":"word definition","typo":false,"sent":"keress nekem infót","got":null,"means":"read news","lessons":100000}
+{"locale":"hu-HU","id":"13756","intent":"qa_definition","want":"word definition","typo":true,"sent":"kerses nekkem infót","got":null,"means":"read news","lessons":100000}
+{"locale":"hu-HU","id":"8127","intent":"calendar_set","want":"add calendar event","typo":false,"sent":"találkozó frissítése a naptáramban hogy megjelenjen a találkozó","got":null,"means":"check calendar","lessons":100000}
+{"locale":"hu-HU","id":"8127","intent":"calendar_set","want":"add calendar event","typo":true,"sent":"találkozó frssítése a naptámrbna hgy megjelenjen a találkozó","got":null,"means":"check calendar","lessons":100000}
+{"locale":"hy-AM","id":"14069","intent":"qa_stock","want":"stock price","typo":true,"sent":"ինձ պետք է ամաոնի բանժետոմսրեի գինը","got":null,"means":"find recipe","lessons":100000}
+{"locale":"hy-AM","id":"12904","intent":"transport_taxi","want":"book taxi","typo":false,"sent":"խնդրում եմ ամրագրիր հաջորդ տաքսին","got":null,"means":"book ticket","lessons":100000}
+{"locale":"hy-AM","id":"12904","intent":"transport_taxi","want":"book taxi","typo":true,"sent":"խնդորւմ եմ արմգարիր հաջորդ տաքսին","got":null,"means":"play podcast","lessons":100000}
+{"locale":"hy-AM","id":"2797","intent":"audio_volume_mute","want":"mute sound","typo":false,"sent":"խոսափողների ձայնը անջատիր","got":"volume down","means":"volume down","lessons":100000}
+{"locale":"hy-AM","id":"2797","intent":"audio_volume_mute","want":"mute sound","typo":true,"sent":"խոսափողնեերի ձայնը անջաիր","got":"volume down","means":"volume down","lessons":100000}
+{"locale":"hy-AM","id":"4546","intent":"play_music","want":"play music","typo":false,"sent":"միացրու ախպերս ու ես","got":null,"means":"play radio","lessons":100000}
+{"locale":"hy-AM","id":"4546","intent":"play_music","want":"play music","typo":true,"sent":"մաիցրու ախպպերս ու ես","got":null,"means":"play radio","lessons":100000}
+{"locale":"hy-AM","id":"1277","intent":"general_greet","want":"say hello","typo":true,"sent":"եյ","got":null,"means":"travel directions","lessons":100000}
+{"locale":"hy-AM","id":"13978","intent":"qa_factoid","want":"look up fact","typo":false,"sent":"ով է դոնալդ թրամփը","got":null,"means":"read news","lessons":100000}
+{"locale":"hy-AM","id":"13978","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"ով է ոդնադ թրամփը","got":null,"means":"read news","lessons":100000}
+{"locale":"hy-AM","id":"1770","intent":"play_music","want":"play music","typo":false,"sent":"միացրու անդրե","got":null,"means":"play radio","lessons":100000}
+{"locale":"hy-AM","id":"1770","intent":"play_music","want":"play music","typo":true,"sent":"միացրրու անդրե","got":null,"means":"play radio","lessons":100000}
+{"locale":"hy-AM","id":"10551","intent":"lists_query","want":"show list","typo":false,"sent":"ինչ կա իմ այսօրվա կատարելու ցանկում","got":null,"means":"check calendar","lessons":100000}
+{"locale":"hy-AM","id":"10551","intent":"lists_query","want":"show list","typo":true,"sent":"ինչ կա իմ ասօրվա կատարլեու ցակում","got":null,"means":"check calendar","lessons":100000}
+{"locale":"id-ID","id":"4674","intent":"news_query","want":"read news","typo":false,"sent":"kapan truf konferensi pers selanjutnya","got":null,"means":"check calendar","lessons":100000}
+{"locale":"id-ID","id":"4674","intent":"news_query","want":"read news","typo":true,"sent":"kapan truf kofnnerensi pers seelanjutnya","got":null,"means":"look up fact","lessons":100000}
+{"locale":"id-ID","id":"1877","intent":"music_likeness","want":"like song","typo":false,"sent":"lagu itu luar biasa bisakah kamu mengulangnya","got":null,"means":"play music","lessons":100000}
+{"locale":"id-ID","id":"1877","intent":"music_likeness","want":"like song","typo":true,"sent":"lagggu itu luar biasa bisaah kamu mengulanngya","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"id-ID","id":"1225","intent":"datetime_query","want":"time and date","typo":false,"sent":"lima belas maret hari apa","got":null,"means":"check calendar","lessons":100000}
+{"locale":"id-ID","id":"1225","intent":"datetime_query","want":"time and date","typo":true,"sent":"lima belas marret hrai apa","got":null,"means":"check calendar","lessons":100000}
+{"locale":"id-ID","id":"12593","intent":"transport_ticket","want":"book ticket","typo":false,"sent":"olly tolong belikan aku tiket kereta tujuan karawang","got":null,"means":"travel directions","lessons":100000}
+{"locale":"id-ID","id":"12593","intent":"transport_ticket","want":"book ticket","typo":true,"sent":"olly toong belian aku tiket kereta tujuan kkarwaang","got":null,"means":"travel directions","lessons":100000}
+{"locale":"id-ID","id":"12284","intent":"transport_query","want":"travel directions","typo":true,"sent":"kappan keretta selanjutnya ujtuan jalan m. h. thamrin","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"is-IS","id":"16290","intent":"email_querycontact","want":"find contact","typo":false,"sent":"get ég fengið upplýsingar um tengilið","got":null,"means":"find recipe","lessons":100000}
+{"locale":"is-IS","id":"16290","intent":"email_querycontact","want":"find contact","typo":true,"sent":"get ég fenið upplýsingar mu tegnilið","got":null,"means":"find recipe","lessons":100000}
+{"locale":"is-IS","id":"13316","intent":"qa_factoid","want":"look up fact","typo":false,"sent":"eftirfarandi spurning biður þig um að greina markmið kennara og aðgerðir sem ætlaðar eru","got":null,"means":"check calendar","lessons":100000}
+{"locale":"is-IS","id":"13316","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"eftirarandi surnnig ibður þg um að greina markmið kennaaara og aðgerðir sem ætlaðar eru","got":null,"means":"check calendar","lessons":100000}
+{"locale":"is-IS","id":"10293","intent":"play_game","want":"play game","typo":true,"sent":"img lagar að sipla leik með mér","got":null,"means":"order food","lessons":100000}
+{"locale":"is-IS","id":"15388","intent":"social_post","want":"post to social","typo":false,"sent":"segðu facebook hópnum að ég sé kominn","got":null,"means":"check social","lessons":100000}
+{"locale":"is-IS","id":"15388","intent":"social_post","want":"post to social","typo":true,"sent":"segðu faceook hpnum að ég é kominn","got":null,"means":"check social","lessons":100000}
+{"locale":"is-IS","id":"14230","intent":"qa_factoid","want":"look up fact","typo":false,"sent":"lista fimm bestu kvikmyndir með anitu briems","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"is-IS","id":"14230","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"lista fimmm bestu kvikmyndri emð anitu brems","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"is-IS","id":"10728","intent":"lists_query","want":"show list","typo":true,"sent":"sýna lista sem u í boði","got":null,"means":"find places","lessons":100000}
+{"locale":"is-IS","id":"11631","intent":"recommendation_locations","want":null,"typo":false,"sent":"mig vantar sushi hvar er það næst","got":"check calendar","means":"check calendar","lessons":100000}
+{"locale":"is-IS","id":"11631","intent":"recommendation_locations","want":null,"typo":true,"sent":"mig ntar sushi hvar er aþð næst","got":"check calendar","means":"check calendar","lessons":100000}
+{"locale":"it-IT","id":"13118","intent":"qa_factoid","want":"look up fact","typo":false,"sent":"nessuno","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"it-IT","id":"13118","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"nessuno","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"it-IT","id":"10143","intent":"cooking_recipe","want":"find recipe","typo":false,"sent":"per quanto tempo posso tenere una torta gelato fuori dal frigo","got":null,"means":"weather forecast","lessons":100000}
+{"locale":"it-IT","id":"10143","intent":"cooking_recipe","want":"find recipe","typo":true,"sent":"pre quanto tempo posso tenree una torrta gleato fuori dal friog","got":null,"means":"weather forecast","lessons":100000}
+{"locale":"it-IT","id":"9840","intent":"play_audiobook","want":"play audiobook","typo":true,"sent":"puoi continuare l'auidlibro il giiorno dellla civetta","got":null,"means":"look up fact","lessons":100000}
+{"locale":"it-IT","id":"5232","intent":"news_query","want":"read news","typo":false,"sent":"quanti goal ha segnato cristiano ronaldo ieri","got":null,"means":"look up fact","lessons":100000}
+{"locale":"it-IT","id":"5232","intent":"news_query","want":"read news","typo":true,"sent":"quanit gooal ha segnto cristiano rnoaldo ieri","got":null,"means":"look up fact","lessons":100000}
+{"locale":"it-IT","id":"11998","intent":"recommendation_events","want":null,"typo":false,"sent":"dimmi cosa sta succedendo in città","got":"read news","means":"read news","lessons":100000}
+{"locale":"it-IT","id":"11998","intent":"recommendation_events","want":null,"typo":true,"sent":"dimmi cosa sta succedendo in ciittà","got":"read news","means":"read news","lessons":100000}
+{"locale":"it-IT","id":"1085","intent":"news_query","want":null,"typo":false,"sent":"bravi assistenti","got":"play music","means":"play music","lessons":100000}
+{"locale":"it-IT","id":"1085","intent":"news_query","want":null,"typo":true,"sent":"bravi assistentti","got":"play music","means":"play music","lessons":100000}
+{"locale":"ja-JP","id":"1914","intent":"alarm_set","want":"set alarm","typo":false,"sent":"五時間後に通知","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"ja-JP","id":"14897","intent":"qa_factoid","want":"look up fact","typo":false,"sent":"nasa によって打ち上げられた最初の衛星は何ですか","got":null,"means":"show list","lessons":100000}
+{"locale":"ja-JP","id":"14897","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"nasa にによって打ち上げらた最初の衛星は何ですか","got":null,"means":"show list","lessons":100000}
+{"locale":"ja-JP","id":"14320","intent":"qa_factoid","want":"look up fact","typo":false,"sent":"オバマの奥さんは誰ですか","got":null,"means":"identify song","lessons":100000}
+{"locale":"ja-JP","id":"14320","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"オバマの奥さんは誰でですか","got":null,"means":"check social","lessons":100000}
+{"locale":"ja-JP","id":"5536","intent":"music_settings","want":"music settings","typo":false,"sent":"今再生している曲を繰り返してくだいさい","got":null,"means":"play music","lessons":100000}
+{"locale":"ja-JP","id":"5536","intent":"music_settings","want":"music settings","typo":true,"sent":"今生生している曲を繰り返してくだいさい","got":null,"means":"play music","lessons":100000}
+{"locale":"jv-ID","id":"11762","intent":"recommendation_events","want":"find events","typo":false,"sent":"surabaya","got":null,"means":"weather forecast","lessons":100000}
+{"locale":"jv-ID","id":"11762","intent":"recommendation_events","want":"find events","typo":true,"sent":"suraaya","got":null,"means":"weather forecast","lessons":100000}
+{"locale":"jv-ID","id":"15269","intent":"social_post","want":"post to social","typo":true,"sent":"becik asmeeyan bisa ngirim iki menayng facebook","got":null,"means":"check social","lessons":100000}
+{"locale":"jv-ID","id":"9822","intent":"play_audiobook","want":"play audiobook","typo":true,"sent":"nruogake laskar eplangi saka andrea hirata","got":"add calendar event","means":"add calendar event","lessons":100000}
+{"locale":"jv-ID","id":"4338","intent":"takeaway_order","want":"order food","typo":false,"sent":"nuduhake ngirim cedhak kula","got":null,"means":"find places","lessons":100000}
+{"locale":"jv-ID","id":"4338","intent":"takeaway_order","want":"order food","typo":true,"sent":"nuuhake ngiriim cedhak kula","got":null,"means":"read news","lessons":100000}
+{"locale":"jv-ID","id":"2919","intent":"news_query","want":"read news","typo":false,"sent":"apa ana video anyar ing youtube kanggo new york times","got":"check social","means":"check social","lessons":100000}
+{"locale":"jv-ID","id":"2919","intent":"news_query","want":"read news","typo":true,"sent":"apa aa video anyar ing youtubbe kangog new york imes","got":"check social","means":"check social","lessons":100000}
+{"locale":"jv-ID","id":"16653","intent":"email_query","want":"check email","typo":true,"sent":"opo aku entuk email sejjam kepuunkgur","got":null,"means":"send email","lessons":100000}
+{"locale":"ka-GE","id":"9442","intent":"play_radio","want":"play radio","typo":false,"sent":"გახსენი pandora და ჩართე საუკეთესო ჰიტები","got":null,"means":"play music","lessons":100000}
+{"locale":"ka-GE","id":"9442","intent":"play_radio","want":"play radio","typo":true,"sent":"გახესნი pandora და ჩართთე საუკეთესო ჰიტტები","got":null,"means":"play music","lessons":100000}
+{"locale":"ka-GE","id":"8059","intent":"calendar_query","want":"check calendar","typo":false,"sent":"არის ამ კვირაში ნაგვის შეგროვების კვირა","got":null,"means":"find events","lessons":100000}
+{"locale":"ka-GE","id":"8059","intent":"calendar_query","want":"check calendar","typo":true,"sent":"არის ამ კირაში ნაგვის შეგროვბის კირა","got":null,"means":"find events","lessons":100000}
+{"locale":"ka-GE","id":"778","intent":"play_music","want":"play music","typo":true,"sent":"დაუკრი ბუბა კიკაბიძიის ჩიტო გვვრიტო","got":null,"means":"find movies","lessons":100000}
+{"locale":"ka-GE","id":"15171","intent":"social_query","want":"check social","typo":true,"sent":"ანას ეფისბუქი უმეებიდან","got":"lights off","means":"lights off","lessons":100000}
+{"locale":"ka-GE","id":"9136","intent":"calendar_query","want":"check calendar","typo":false,"sent":"პარასკევს","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"ka-GE","id":"9136","intent":"calendar_query","want":"check calendar","typo":true,"sent":"პაარსკევს","got":null,"means":"find movies","lessons":100000}
+{"locale":"km-KH","id":"11182","intent":"lists_query","want":"show list","typo":false,"sent":"ផែនការ រៀបចំសុខភាព របស់ខ្ញុំ","got":"add calendar event","means":"add calendar event","lessons":100000}
+{"locale":"km-KH","id":"11182","intent":"lists_query","want":"show list","typo":true,"sent":"ផែនការ រៀបសុចំខភាព បស់ខ្ញុំ","got":null,"means":"mute sound","lessons":100000}
+{"locale":"km-KH","id":"5746","intent":"datetime_query","want":"time and date","typo":false,"sent":"ទីដប់ពីរ","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"km-KH","id":"5746","intent":"datetime_query","want":"time and date","typo":true,"sent":"ដប់ពីរ","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"km-KH","id":"3443","intent":"datetime_query","want":"time and date","typo":false,"sent":"តើថ្ងៃណានៃសប្តាហ៍ ទីម្ភៃពីរ ធ្លាក់ក្នុង ខែនេះ","got":null,"means":"check calendar","lessons":100000}
+{"locale":"km-KH","id":"3443","intent":"datetime_query","want":"time and date","typo":true,"sent":"តើថ្ណានៃសប្តាហ៍ ទីម្ភៃពីរ ធ្លាក់ក្ក្នុង ខែនេះ","got":null,"means":"check calendar","lessons":100000}
+{"locale":"km-KH","id":"5735","intent":"play_music","want":"play music","typo":false,"sent":"សូមចាក់បទរបស់ ឱក សុគន្ធកញ្ញា ម្ដងទៀត","got":null,"means":"music settings","lessons":100000}
+{"locale":"km-KH","id":"14393","intent":"qa_factoid","want":"look up fact","typo":false,"sent":"ពិពណ៌នាអំពីស្ថានភាពនយោបាយនា​ពេល​បច្ចុប្បន្ន","got":null,"means":"read news","lessons":100000}
+{"locale":"km-KH","id":"14393","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"ពិពណ៌នាអំស្ថានភាពនបាយោយនា​ពេល​បច្ចុប្បន្ន","got":null,"means":"stock price","lessons":100000}
+{"locale":"km-KH","id":"3602","intent":"news_query","want":"read news","typo":false,"sent":"ការបោះឆ្នោតនៅសហរដ្ឋអាមេរិក","got":"look up fact","means":"look up fact","lessons":100000}
+{"locale":"km-KH","id":"2763","intent":"datetime_query","want":"time and date","typo":false,"sent":"បង្ហាញខ្ញុំម៉ោង","got":null,"means":"check alarms","lessons":100000}
+{"locale":"km-KH","id":"2763","intent":"datetime_query","want":"time and date","typo":true,"sent":"បង្ញខ្ញុំម៉ោង","got":null,"means":"check alarms","lessons":100000}
+{"locale":"kn-IN","id":"8491","intent":"calendar_query","want":"check calendar","typo":true,"sent":"ಈ ಸಂಜೆಯ ಸಾಕರ್ ಪಂದ್ಯದ ಮುಖ್ಯಾಂಶಗಳು ಯಾಯಾವುವು","got":null,"means":"identify song","lessons":100000}
+{"locale":"kn-IN","id":"7255","intent":"calendar_remove","want":"delete calendar event","typo":false,"sent":"ನಾನು ನಾಳೆಗೆ ಏನು ನಿಗದಿಪಡಿಸಿದ್ದೇನೆ ನಾನು ರದ್ದುಗೊಳಿಸಬೇಕಾಗಿದೆ","got":null,"means":"check alarms","lessons":100000}
+{"locale":"kn-IN","id":"7255","intent":"calendar_remove","want":"delete calendar event","typo":true,"sent":"ನಾನು ನಾಳೆಗೆ ಏನು ನಿಗದಿದಿಡಿಸಿದ್ದೇನೆ ನಾನು ರದ್ದುಗೊಳಿಸಬೇಕಾಗಿದೆ","got":null,"means":"check alarms","lessons":100000}
+{"locale":"kn-IN","id":"4600","intent":"takeaway_query","want":"find takeaway","typo":false,"sent":"ಯಾವ ಕೇಟರಿಂಗ್ ಪ್ಯಾಕೇಜುಗಳು ಲಭ್ಯವಿವೆ ಎಂದು ಹೇಳಿ","got":null,"means":"show list","lessons":100000}
+{"locale":"kn-IN","id":"4600","intent":"takeaway_query","want":"find takeaway","typo":true,"sent":"ಯಾವ ಕೇಟರಿಂಗ್ ಪ್ಯಾಕೇಜುಗಗಳು ಲಭ್ವಿವೆ ಎಂದು ಹೇಳಿ","got":null,"means":"show list","lessons":100000}
+{"locale":"kn-IN","id":"12181","intent":"transport_taxi","want":"book taxi","typo":false,"sent":"ಈಗಲೇ ನನಗೆ ಉಬೆರ್ ಕಳುಹಿಸು","got":null,"means":"identify song","lessons":100000}
+{"locale":"kn-IN","id":"12181","intent":"transport_taxi","want":"book taxi","typo":true,"sent":"ಈಗಲೇ ನನಗೆ ಉಬೆರ್ ಳುಹಿಸು","got":null,"means":"identify song","lessons":100000}
+{"locale":"kn-IN","id":"12372","intent":"transport_taxi","want":"book taxi","typo":false,"sent":"ನನಗೆ ಉಬರ್ ಪಡೆಯಿರಿ","got":null,"means":"add to list","lessons":100000}
+{"locale":"kn-IN","id":"12372","intent":"transport_taxi","want":"book taxi","typo":true,"sent":"ನನನಗೆ ಉಬರ್ ಪಡೆಯಿರಿ","got":null,"means":"add to list","lessons":100000}
+{"locale":"kn-IN","id":"5792","intent":"datetime_query","want":"time and date","typo":false,"sent":"ಎಚ್ಚರಿಕೆಯ ಗಡಿಯಾರ","got":null,"means":"delete alarm","lessons":100000}
+{"locale":"kn-IN","id":"5792","intent":"datetime_query","want":"time and date","typo":true,"sent":"ಎಚ್ಚರಿಕೆಯ ಡಿಯಾರ","got":null,"means":"delete alarm","lessons":100000}
+{"locale":"kn-IN","id":"1210","intent":"takeaway_order","want":"order food","typo":true,"sent":"ಉತ್ತಮ ರೆಸ್ಟೋರೆಂನಿಂಟ್‌ದ ಊಟವನ್ನು ಆರ್ರ್ಡ ಮಾಡಿ","got":null,"means":"find places","lessons":100000}
+{"locale":"kn-IN","id":"10367","intent":"play_game","want":null,"typo":true,"sent":"ಕೋಕ್ ಆಟದಲ್ಲಿ ನೀವು ಶತ್ರುವಿನ ಪಾತ್ರರವನ್ನು ಗೆತೆದುಕೊಳ್ಳಬದುಹು","got":"traffic report","means":"traffic report","lessons":100000}
+{"locale":"ko-KR","id":"1732","intent":"alarm_query","want":"check alarms","typo":false,"sent":"오늘 오전 열 시 체크아웃 알람 설정","got":null,"means":"set alarm","lessons":100000}
+{"locale":"ko-KR","id":"1732","intent":"alarm_query","want":"check alarms","typo":true,"sent":"오늘 오전 열 시 체크아웃 알람 설설정","got":null,"means":"set alarm","lessons":100000}
+{"locale":"ko-KR","id":"8863","intent":"calendar_remove","want":"delete calendar event","typo":true,"sent":"일요일의 모든 리마인더 지지워줘","got":null,"means":"set alarm","lessons":100000}
+{"locale":"ko-KR","id":"8847","intent":"calendar_set","want":"add calendar event","typo":false,"sent":"비가 올지도 모르니 우비를 가져가라고 알려줬으면 해","got":"mute sound","means":"mute sound","lessons":100000}
+{"locale":"ko-KR","id":"8847","intent":"calendar_set","want":"add calendar event","typo":true,"sent":"비가 올지도 르모니 우비를 가져가라고 알려으면 해","got":"mute sound","means":"mute sound","lessons":100000}
+{"locale":"ko-KR","id":"523","intent":"weather_query","want":"weather forecast","typo":false,"sent":"아주 위험한 거야","got":"identify song","means":"identify song","lessons":100000}
+{"locale":"ko-KR","id":"523","intent":"weather_query","want":"weather forecast","typo":true,"sent":"아주 위위험한 거야","got":"identify song","means":"identify song","lessons":100000}
+{"locale":"ko-KR","id":"8425","intent":"calendar_query","want":"check calendar","typo":false,"sent":"오늘 오전 여섯 시 오십오 분 에 무슨 뉴스 있어","got":null,"means":"set alarm","lessons":100000}
+{"locale":"ko-KR","id":"8425","intent":"calendar_query","want":"check calendar","typo":true,"sent":"오오늘 오전 여섯 시 십오오 분 에 무슨 뉴스 있어","got":null,"means":"set alarm","lessons":100000}
+{"locale":"ko-KR","id":"13139","intent":"qa_definition","want":"word definition","typo":false,"sent":"허리케인 이 뭐야","got":null,"means":"identify song","lessons":100000}
+{"locale":"ko-KR","id":"13139","intent":"qa_definition","want":"word definition","typo":true,"sent":"허리인케 이 뭐야","got":null,"means":"identify song","lessons":100000}
+{"locale":"ko-KR","id":"9996","intent":"cooking_recipe","want":"find recipe","typo":true,"sent":"데이트 에서 리요하기에 가장 섹시시한 요리는 뭘까","got":null,"means":"check social","lessons":100000}
+{"locale":"ko-KR","id":"16244","intent":"email_querycontact","want":"find contact","typo":false,"sent":"병우는 한국에 살고 있나","got":null,"means":"check email","lessons":100000}
+{"locale":"ko-KR","id":"16244","intent":"email_querycontact","want":"find contact","typo":true,"sent":"우는 한국에 살고 있나","got":null,"means":"check email","lessons":100000}
+{"locale":"ko-KR","id":"4967","intent":"news_query","want":null,"typo":true,"sent":"지난 밤 당첨첨된 복권 추첨 번가호 뭐야","got":"stock price","means":"stock price","lessons":100000}
+{"locale":"ko-KR","id":"10929","intent":"lists_query","want":null,"typo":true,"sent":"내 목목록 줘","got":"delete calendar event","means":"delete calendar event","lessons":100000}
+{"locale":"lv-LV","id":"2318","intent":"iot_hue_lightdim","want":"dim lights","typo":false,"sent":"minimizē gaismu jaudu","got":null,"means":"brighten lights","lessons":100000}
+{"locale":"lv-LV","id":"2318","intent":"iot_hue_lightdim","want":"dim lights","typo":true,"sent":"minimiēz aismu jaudu","got":null,"means":"play audiobook","lessons":100000}
+{"locale":"lv-LV","id":"12680","intent":"transport_ticket","want":"book ticket","typo":false,"sent":"nopērc man biļeti vilcienam līdz valgai","got":null,"means":"travel directions","lessons":100000}
+{"locale":"lv-LV","id":"12680","intent":"transport_ticket","want":"book ticket","typo":true,"sent":"nopērc man biļetti vicienam llīdz valgai","got":null,"means":"travel directions","lessons":100000}
+{"locale":"lv-LV","id":"8699","intent":"calendar_query","want":"check calendar","typo":false,"sent":"man jāsagatavojas sapulcei","got":null,"means":"find recipe","lessons":100000}
+{"locale":"lv-LV","id":"8699","intent":"calendar_query","want":"check calendar","typo":true,"sent":"man jāssagatavojs sapulcei","got":null,"means":"find recipe","lessons":100000}
+{"locale":"lv-LV","id":"14450","intent":"qa_factoid","want":"look up fact","typo":false,"sent":"vai pink ieraksta jaunu albumu","got":null,"means":"play music","lessons":100000}
+{"locale":"lv-LV","id":"14450","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"vai ipnk ieraksta auu albumu","got":null,"means":"play music","lessons":100000}
+{"locale":"lv-LV","id":"8479","intent":"calendar_set","want":"add calendar event","typo":true,"sent":"uzliec atggādinājumu pr asnākksmi piecos vakarā","got":null,"means":"set alarm","lessons":100000}
+{"locale":"lv-LV","id":"4892","intent":"play_music","want":"play music","typo":true,"sent":"ieslēgt kāādu mūzkiu","got":null,"means":"play radio","lessons":100000}
+{"locale":"lv-LV","id":"8903","intent":"calendar_query","want":"check calendar","typo":false,"sent":"pastāsti man par jaunākajiem notikumiem","got":null,"means":"read news","lessons":100000}
+{"locale":"lv-LV","id":"8903","intent":"calendar_query","want":"check calendar","typo":true,"sent":"pastāsit mn par jaunāakjiem notikumiem","got":null,"means":"read news","lessons":100000}
+{"locale":"lv-LV","id":"11530","intent":"play_podcasts","want":"play podcast","typo":true,"sent":"atskaņot opdkstu no jnsi domburs saglabātu ierīcē","got":null,"means":"play music","lessons":100000}
+{"locale":"ml-IN","id":"2417","intent":"music_settings","want":"music settings","typo":true,"sent":"പാട്ടുകളുടെ നിവിലെ ആൽബം ഷൾ ചെയ്യുക","got":null,"means":"play music","lessons":100000}
+{"locale":"ml-IN","id":"1599","intent":"iot_cleaning","want":"start cleaning","typo":false,"sent":"നിനക്ക് റൂംബ തുടങ്ങാമോ","got":null,"means":"mute sound","lessons":100000}
+{"locale":"ml-IN","id":"1599","intent":"iot_cleaning","want":"start cleaning","typo":true,"sent":"നക്ക് റൂംബ തുടങ്ങാമോ","got":null,"means":"plug on","lessons":100000}
+{"locale":"ml-IN","id":"14173","intent":"qa_currency","want":"currency exchange rate","typo":false,"sent":"രൂപ മൂല്യം ബ്രസീല്‍ കൂടുതലാണോ കുറവാണോ","got":null,"means":"volume down","lessons":100000}
+{"locale":"ml-IN","id":"14173","intent":"qa_currency","want":"currency exchange rate","typo":true,"sent":"രൂപ മൂല്യം ബ്രസീല്‍ കൂടുതലാണോ കുറവാണോ","got":null,"means":"volume down","lessons":100000}
+{"locale":"ml-IN","id":"6648","intent":"general_joke","want":"tell joke","typo":true,"sent":"ഇന്നത്തെ മാശ","got":null,"means":"time and date","lessons":100000}
+{"locale":"ml-IN","id":"10751","intent":"lists_query","want":"show list","typo":false,"sent":"ഗൂഗിൾ ട്രാൻസലേറ്റ്","got":null,"means":"read news","lessons":100000}
+{"locale":"ml-IN","id":"10751","intent":"lists_query","want":"show list","typo":true,"sent":"ഗൂഗിൾ ട്രാൻലേസറ്റ്","got":null,"means":"read news","lessons":100000}
+{"locale":"ml-IN","id":"15017","intent":"recommendation_movies","want":"find movies","typo":false,"sent":"ഇന്ന് രാത്രി തിയേറ്ററുകളിൽ ഏതൊക്കെ ചലച്ചിത്രങ്ങളാണ് കളിക്കുന്നതെന്ന് എന്നോട് പറയാമോ","got":null,"means":"show list","lessons":100000}
+{"locale":"ml-IN","id":"15017","intent":"recommendation_movies","want":"find movies","typo":true,"sent":"ഇന്ന് രാത്രി യേറ്ററുകളിൽ ഏതൊക്കെതൊ ചലച്ചിത്രങ്ങളാണ് കളിക്കുന്നതെന്ന് എന്നോട് പറയാമോ","got":null,"means":"show list","lessons":100000}
+{"locale":"ml-IN","id":"14062","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"സ്റ്റോൺഞ്ച്ഹെ എവിടെയാണ്","got":null,"means":"find places","lessons":100000}
+{"locale":"ml-IN","id":"1791","intent":"music_query","want":"identify song","typo":false,"sent":"എൻ്റെ സംഗീതത്തിൻ്റെ ലൈക്കുകൾ നൽകാൻ നിങ്ങൾക്ക് സാധ്യമാണോ","got":null,"means":"show list","lessons":100000}
+{"locale":"ml-IN","id":"1791","intent":"music_query","want":"identify song","typo":true,"sent":"എൻ്റെ സംഗീതത്തിൻ്റെ ലൈക്കുക്കുകൾ നൽകാൻ നിനിങ്ങക്ക് സാധ്യമാണോ","got":null,"means":"show list","lessons":100000}
+{"locale":"mn-MN","id":"6760","intent":"calendar_remove","want":"delete calendar event","typo":false,"sent":"өдөр бүр арван долоон цагт тавьсан дуудлагыг минь цуцлаарай","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"mn-MN","id":"6760","intent":"calendar_remove","want":"delete calendar event","typo":true,"sent":"өдөр бүр арван долоон агт тавььан уудлагыг минь цуцаларай","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"mn-MN","id":"2879","intent":"alarm_remove","want":"delete alarm","typo":false,"sent":"миний тавьсан ямар нэгэн сэрүүлгийг устгаарай","got":null,"means":"check alarms","lessons":100000}
+{"locale":"mn-MN","id":"2879","intent":"alarm_remove","want":"delete alarm","typo":true,"sent":"миний тавьсан ямар нэгэн сэрүүүллгийг устгааарай","got":null,"means":"check alarms","lessons":100000}
+{"locale":"mn-MN","id":"13846","intent":"qa_factoid","want":"look up fact","typo":false,"sent":"сувд академийн шагнал авч байсан уу","got":null,"means":"find takeaway","lessons":100000}
+{"locale":"mn-MN","id":"13846","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"сувд академийн шагнааал авч баййсан уу","got":null,"means":"find places","lessons":100000}
+{"locale":"mn-MN","id":"15015","intent":"transport_query","want":"travel directions","typo":false,"sent":"улаанбаатраас япон улс хүртэл хэл хол вэ","got":null,"means":"time and date","lessons":100000}
+{"locale":"mn-MN","id":"15015","intent":"transport_query","want":"travel directions","typo":true,"sent":"улаанбааатарас япон лс хүртэл хэл хол вэ","got":null,"means":"time and date","lessons":100000}
+{"locale":"ms-MY","id":"12247","intent":"transport_query","want":"travel directions","typo":false,"sent":"boleh tak kamu tolong beritahu saya empat kereta api yang dijadualkan berikutnya ke kangar","got":null,"means":"check calendar","lessons":100000}
+{"locale":"ms-MY","id":"12247","intent":"transport_query","want":"travel directions","typo":true,"sent":"boleh tak kamu tolong beritahu saya empmaat kereta api yang dijadualkan berrktuany ke kangar","got":null,"means":"check calendar","lessons":100000}
+{"locale":"ms-MY","id":"803","intent":"audio_volume_mute","want":"mute sound","typo":true,"sent":"hey alexa tolong biskuan pemesar suaara","got":null,"means":"play music","lessons":100000}
+{"locale":"ms-MY","id":"6035","intent":"alarm_set","want":"set alarm","typo":false,"sent":"buka jam","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"ms-MY","id":"6035","intent":"alarm_set","want":"set alarm","typo":true,"sent":"buka jaam","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"ms-MY","id":"707","intent":"play_music","want":"play music","typo":true,"sent":"saya nnak dnegar saaloma sekarang","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"ms-MY","id":"10457","intent":"lists_query","want":"show list","typo":false,"sent":"tambahkan vodka dalam senarai beli belah parti saya","got":null,"means":"add to list","lessons":100000}
+{"locale":"ms-MY","id":"10457","intent":"lists_query","want":"show list","typo":true,"sent":"ambahkan vdoka dalam senraai ebli belah parti saya","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"ms-MY","id":"1615","intent":"news_query","want":"read news","typo":true,"sent":"hantar saya amaran mmengenai mana mana tooik bau tentang poltik","got":null,"means":"check calendar","lessons":100000}
+{"locale":"ms-MY","id":"3898","intent":"weather_query","want":"weather forecast","typo":false,"sent":"minggu depan ada ribut petir berlaku ke","got":null,"means":"check calendar","lessons":100000}
+{"locale":"ms-MY","id":"3898","intent":"weather_query","want":"weather forecast","typo":true,"sent":"minggu depan ada ribut pietr erlaku ke","got":null,"means":"check calendar","lessons":100000}
+{"locale":"my-MM","id":"1823","intent":"music_likeness","want":"like song","typo":false,"sent":"ကျွန်တော့် အကြိုက်ဆုံး အဆိုတော်က နီနီခင်ဇော် ဖြစ်ပါတယ်","got":null,"means":"look up fact","lessons":100000}
+{"locale":"my-MM","id":"1823","intent":"music_likeness","want":"like song","typo":true,"sent":"ကျွန်တော့် အကြိုက်ကြိုဆုံး အဆိုတော်က နီနီနီခင်ဇော် ဖြစ်ပါတယ်","got":null,"means":"look up fact","lessons":100000}
+{"locale":"my-MM","id":"13084","intent":"qa_definition","want":"word definition","typo":false,"sent":"သစ်ကုလားအုတ် ကို ဘယ်လိုစာလုံးပေါင်းရမလဲ","got":null,"means":"find recipe","lessons":100000}
+{"locale":"my-MM","id":"13084","intent":"qa_definition","want":"word definition","typo":true,"sent":"သစ်ကုလားတ်အု ကို ဘယ်စာလုံးပေါင်းရမလဲ","got":null,"means":"find recipe","lessons":100000}
+{"locale":"my-MM","id":"11503","intent":"play_podcasts","want":"play podcast","typo":false,"sent":"ပြန်ရစ်ပါ ခလုတ်","got":null,"means":"plug off","lessons":100000}
+{"locale":"my-MM","id":"11503","intent":"play_podcasts","want":"play podcast","typo":true,"sent":"ပြန်ရရစ်ပါ ခလုတ်","got":null,"means":"plug off","lessons":100000}
+{"locale":"my-MM","id":"7101","intent":"calendar_set","want":"add calendar event","typo":false,"sent":"ဆယ့်နှစ် ရက်နေ့ ဆရာဝန်ရက်ချိန်း မနက်ခင်း ကျ ပြောပါ","got":null,"means":"check calendar","lessons":100000}
+{"locale":"my-MM","id":"7101","intent":"calendar_set","want":"add calendar event","typo":true,"sent":"ဆယ့်နှစ် ရက်နေ့ ဆရာဝန်ရက်း မနနက်ခင်း ကျ ပြောပါ","got":null,"means":"check calendar","lessons":100000}
+{"locale":"my-MM","id":"8069","intent":"calendar_set","want":"add calendar event","typo":false,"sent":"မနက်ဖြန် နေ့လယ် မှာ နေ့လယ်စာ ကို ရန်ကုန်၊ တာမွေက ဓနုဖြူဒေါ်စောရီ မှားစားဖို့စီစဉ်လိုက်ပါ","got":null,"means":"delete calendar event","lessons":100000}
+{"locale":"my-MM","id":"8069","intent":"calendar_set","want":"add calendar event","typo":true,"sent":"မနနက်ဖြန် ယ်လ မှာ နေ့လယ်စာ ကို ရကုန်န်၊ တာမွေက ဓနုဖြူဒေါ်စောရီ မှားားဖို့စီစဉ်လိုက်ပါ","got":null,"means":"delete calendar event","lessons":100000}
+{"locale":"my-MM","id":"13110","intent":"qa_definition","want":"word definition","typo":false,"sent":"ဇာတ်ကောင်တစ်နေရာမှာ သရုပ်ဆောင်ရတဲ့ မင်းသား","got":"look up fact","means":"look up fact","lessons":100000}
+{"locale":"my-MM","id":"13110","intent":"qa_definition","want":"word definition","typo":true,"sent":"ဇာတ်ကေကောင်တစ်နေရာမှာ သရုပ်ဆောင်ရတဲ့ မင်င်းသား","got":null,"means":"find places","lessons":100000}
+{"locale":"my-MM","id":"2946","intent":"iot_wemo_off","want":"plug off","typo":false,"sent":"ပင်မအိပ်ခန်း ထဲက ပန်ကာ ပိတ်လိုက်ပါ","got":null,"means":"lights off","lessons":100000}
+{"locale":"my-MM","id":"2946","intent":"iot_wemo_off","want":"plug off","typo":true,"sent":"ပင်မအိပ်ခန်း ထဲက န်ာ ပိတ်လိုက်ပါ","got":null,"means":"lights off","lessons":100000}
+{"locale":"nb-NO","id":"1910","intent":"takeaway_query","want":"find takeaway","typo":true,"sent":"tatus på resturant betsilling","got":null,"means":"post to social","lessons":100000}
+{"locale":"nb-NO","id":"4604","intent":"takeaway_query","want":"find takeaway","typo":true,"sent":"sjekk m pizza hut ahr bestillien min på veg","got":null,"means":"order food","lessons":100000}
+{"locale":"nb-NO","id":"7223","intent":"calendar_query","want":"check calendar","typo":false,"sent":"fortell meg datoen for innvielse av min venn sams forretning","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"nb-NO","id":"7223","intent":"calendar_query","want":"check calendar","typo":true,"sent":"forrtell mge dtaoen for innvilse v min venn sams forretning","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"nb-NO","id":"4573","intent":"iot_hue_lightup","want":"brighten lights","typo":false,"sent":"skru opp lys her inne er du grei","got":null,"means":"show list","lessons":100000}
+{"locale":"nb-NO","id":"4573","intent":"iot_hue_lightup","want":"brighten lights","typo":true,"sent":"skrru opp lys hr nine er du grei","got":null,"means":"show list","lessons":100000}
+{"locale":"nb-NO","id":"4729","intent":"qa_stock","want":"stock price","typo":false,"sent":"gi meg beskjed om siste nytt fra aksjemarkedet","got":null,"means":"read news","lessons":100000}
+{"locale":"nb-NO","id":"4729","intent":"qa_stock","want":"stock price","typo":true,"sent":"gi meg beskjde om ssiset nytt fra aksjjemarkedet","got":null,"means":"read news","lessons":100000}
+{"locale":"nb-NO","id":"11729","intent":"recommendation_events","want":"find events","typo":false,"sent":"lage en gjøremålsliste mens du besøker hardangervidda","got":null,"means":"show list","lessons":100000}
+{"locale":"nb-NO","id":"11729","intent":"recommendation_events","want":"find events","typo":true,"sent":"lage en gjøremållsliste menns du besøkker hardangeridda","got":null,"means":"show list","lessons":100000}
+{"locale":"nb-NO","id":"7052","intent":"calendar_query","want":"check calendar","typo":true,"sent":"har jeg one sm skjer denne rødagen mellmo klokken to og klokkeen seksten","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"nb-NO","id":"11181","intent":"calendar_query","want":"check calendar","typo":false,"sent":"min arbeidsturnus","got":null,"means":"post to social","lessons":100000}
+{"locale":"nb-NO","id":"11181","intent":"calendar_query","want":"check calendar","typo":true,"sent":"min arbeeidsturnus","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"nb-NO","id":"2740","intent":"takeaway_query","want":"find takeaway","typo":false,"sent":"kan jeg få levering fra denne restauranten","got":null,"means":"order food","lessons":100000}
+{"locale":"nb-NO","id":"2740","intent":"takeaway_query","want":"find takeaway","typo":true,"sent":"kan jg få levering ra dennne restaurantn","got":null,"means":"find places","lessons":100000}
+{"locale":"nb-NO","id":"14596","intent":"qa_stock","want":"stock price","typo":true,"sent":"når går askjeprisne til telenor vvanigvis ned","got":null,"means":"look up fact","lessons":100000}
+{"locale":"nb-NO","id":"10614","intent":"lists_remove","want":null,"typo":false,"sent":"listen skal ikke inneholde noen matprodukter med prefikset tørr","got":"add calendar event","means":"add calendar event","lessons":100000}
+{"locale":"nb-NO","id":"10614","intent":"lists_remove","want":null,"typo":true,"sent":"listen skal ike innehode noen matprodukter med prefikset trr","got":"add calendar event","means":"add calendar event","lessons":100000}
+{"locale":"nb-NO","id":"2118","intent":"iot_hue_lightchange","want":null,"typo":false,"sent":"sett stemningen","got":"set alarm","means":"set alarm","lessons":100000}
+{"locale":"nl-NL","id":"11061","intent":"email_addcontact","want":"add contact","typo":true,"sent":"voeg tom toe aan mijn conatactenljist","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"nl-NL","id":"5453","intent":"weather_query","want":"weather forecast","typo":false,"sent":"ik heb na tien uur in de ochtend een jas nodig of niet","got":null,"means":"set alarm","lessons":100000}
+{"locale":"nl-NL","id":"5453","intent":"weather_query","want":"weather forecast","typo":true,"sent":"ik heb na tien ru in de ochtend eeen jas nodgi f niet","got":null,"means":"set alarm","lessons":100000}
+{"locale":"nl-NL","id":"17","intent":"iot_hue_lightdim","want":"dim lights","typo":false,"sent":"dim de lichten in de hal","got":null,"means":"lights off","lessons":100000}
+{"locale":"nl-NL","id":"17","intent":"iot_hue_lightdim","want":"dim lights","typo":true,"sent":"dm de lchten in de hal","got":null,"means":"read news","lessons":100000}
+{"locale":"nl-NL","id":"5180","intent":"music_likeness","want":"like song","typo":false,"sent":"voeg dit nummer toe aan mijn favorieten in de afspeellijst","got":null,"means":"play music","lessons":100000}
+{"locale":"nl-NL","id":"5180","intent":"music_likeness","want":"like song","typo":true,"sent":"vvoeg dit nummer toe aan mijn favorieten in de afspeellijst","got":null,"means":"play music","lessons":100000}
+{"locale":"nl-NL","id":"16184","intent":"email_querycontact","want":"find contact","typo":true,"sent":"vertel me de cnotacct gegveens van mijn roer","got":null,"means":"stock price","lessons":100000}
+{"locale":"nl-NL","id":"12565","intent":"transport_query","want":"travel directions","typo":false,"sent":"ik wil graag een overzicht van alle prijzen van trein kaartjes voor deze plaats alsjeblieft","got":null,"means":"check calendar","lessons":100000}
+{"locale":"nl-NL","id":"12565","intent":"transport_query","want":"travel directions","typo":true,"sent":"ik wil graag eeen overzihct van alle prijzne vna treein kartjes ovor deze plaats aljeblieft","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"nl-NL","id":"8132","intent":"calendar_query","want":"check calendar","typo":false,"sent":"hoe laat gaan de treinen morgen","got":null,"means":"travel directions","lessons":100000}
+{"locale":"nl-NL","id":"8132","intent":"calendar_query","want":"check calendar","typo":true,"sent":"heo laat gaan de treinen moorgne","got":null,"means":"travel directions","lessons":100000}
+{"locale":"nl-NL","id":"3637","intent":"play_music","want":"play music","typo":true,"sent":"olly zet be warrnd vn tech nine","got":null,"means":"play radio","lessons":100000}
+{"locale":"pl-PL","id":"4645","intent":"takeaway_query","want":"find takeaway","typo":false,"sent":"kiedy przyjedzie jedzenie z subwaya","got":null,"means":"order food","lessons":100000}
+{"locale":"pl-PL","id":"4645","intent":"takeaway_query","want":"find takeaway","typo":true,"sent":"kkiedy pzryjezdie jedzenie z subwaya","got":null,"means":"order food","lessons":100000}
+{"locale":"pl-PL","id":"9889","intent":"play_audiobook","want":"play audiobook","typo":true,"sent":"kontyunnuju odwtarzanie mojej ksąiżki witamin","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"pl-PL","id":"6520","intent":"calendar_query","want":"check calendar","typo":true,"sent":"pllan","got":null,"means":"play music","lessons":100000}
+{"locale":"pl-PL","id":"12044","intent":"recommendation_locations","want":"find places","typo":false,"sent":"jestem głodny co dobrego do zjedzenia jest w cincinnati","got":null,"means":"check calendar","lessons":100000}
+{"locale":"pl-PL","id":"12044","intent":"recommendation_locations","want":"find places","typo":true,"sent":"jesem głdony co dobrgo do zjedzenia ejst w cincinnti","got":null,"means":"check calendar","lessons":100000}
+{"locale":"pt-PT","id":"14868","intent":"qa_factoid","want":"look up fact","typo":false,"sent":"encontre me celebridades que são capricórnios","got":null,"means":"read news","lessons":100000}
+{"locale":"pt-PT","id":"14868","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"enocntre me ccelebridades que são caiprcórnios","got":null,"means":"travel directions","lessons":100000}
+{"locale":"pt-PT","id":"5516","intent":"music_likeness","want":"like song","typo":false,"sent":"põe esta música nos favoritos","got":null,"means":"play music","lessons":100000}
+{"locale":"pt-PT","id":"5516","intent":"music_likeness","want":"like song","typo":true,"sent":"põe sta música nso favoritos","got":null,"means":"play music","lessons":100000}
+{"locale":"pt-PT","id":"6079","intent":"alarm_set","want":"set alarm","typo":false,"sent":"alarme","got":null,"means":"check alarms","lessons":100000}
+{"locale":"pt-PT","id":"6079","intent":"alarm_set","want":"set alarm","typo":true,"sent":"alaarme","got":null,"means":"check alarms","lessons":100000}
+{"locale":"ro-RO","id":"9872","intent":"play_audiobook","want":"play audiobook","typo":false,"sent":"te rog redă vara nu dorm","got":"play music","means":"play music","lessons":100000}
+{"locale":"ro-RO","id":"9872","intent":"play_audiobook","want":"play audiobook","typo":true,"sent":"te rog redă vara nu dorrrm","got":"play music","means":"play music","lessons":100000}
+{"locale":"ro-RO","id":"7065","intent":"calendar_query","want":"check calendar","typo":true,"sent":"ce evenimente sunt in calneddarl meu penttru astazi","got":"find events","means":"find events","lessons":100000}
+{"locale":"ro-RO","id":"14269","intent":"qa_currency","want":"currency exchange rate","typo":false,"sent":"spune mi un euro este egal cu câți lei","got":null,"means":"look up fact","lessons":100000}
+{"locale":"ro-RO","id":"14269","intent":"qa_currency","want":"currency exchange rate","typo":true,"sent":"spune i un euro eset eggal cu câți lei","got":null,"means":"look up fact","lessons":100000}
+{"locale":"ro-RO","id":"16580","intent":"email_query","want":"check email","typo":false,"sent":"google găsește noua adresă de email a lui costel pe care am adăugat o vineri","got":null,"means":"send email","lessons":100000}
+{"locale":"ro-RO","id":"16580","intent":"email_query","want":"check email","typo":true,"sent":"google găsește noua adreăs eed email a luui csotel pe care am adăugat o vinei","got":null,"means":"send email","lessons":100000}
+{"locale":"ro-RO","id":"7999","intent":"calendar_remove","want":"delete calendar event","typo":false,"sent":"șterge ședința cu părinții din șapte martie","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"ro-RO","id":"7999","intent":"calendar_remove","want":"delete calendar event","typo":true,"sent":"terge șednița cu părinții din șpte amrtie","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"ru-RU","id":"6827","intent":"calendar_query","want":"check calendar","typo":false,"sent":"ты добавил встречу с антоном завтра в девять вечера","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"ru-RU","id":"6827","intent":"calendar_query","want":"check calendar","typo":true,"sent":"ты добавл встречу с антоном заввтра в едвтяь вечера","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"ru-RU","id":"8068","intent":"calendar_query","want":"check calendar","typo":false,"sent":"расскажи мне все известные подробности о турнире двадцать второго марта","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"ru-RU","id":"8068","intent":"calendar_query","want":"check calendar","typo":true,"sent":"расскажи мне все изестные подрообности о турринре двдцать второго марта","got":null,"means":"read news","lessons":100000}
+{"locale":"ru-RU","id":"12185","intent":"transport_query","want":"travel directions","typo":false,"sent":"где находится железнодорожная станция","got":null,"means":"look up fact","lessons":100000}
+{"locale":"ru-RU","id":"12185","intent":"transport_query","want":"travel directions","typo":true,"sent":"где нахдоится желензодорожная стнация","got":null,"means":"look up fact","lessons":100000}
+{"locale":"ru-RU","id":"12394","intent":"transport_ticket","want":"book ticket","typo":true,"sent":"купи мне илет на поезд сегодня в кострмроу","got":null,"means":"travel directions","lessons":100000}
+{"locale":"sl-SL","id":"7723","intent":"calendar_query","want":"check calendar","typo":true,"sent":"oopiši mi sestaanek ki ga imam ta tedden","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"sl-SL","id":"30","intent":"iot_cleaning","want":"start cleaning","typo":false,"sent":"čiščenje bo prav prišlo saj je toliko prahu pokaži tvojo magičnost počisti mojo preprogo","got":"find recipe","means":"find recipe","lessons":100000}
+{"locale":"sl-SL","id":"30","intent":"iot_cleaning","want":"start cleaning","typo":true,"sent":"čšičenje bo prav prišlo saj ej toliko prahu pkoaži ttvojo imčnost počisti mojo preprogo","got":null,"means":"check calendar","lessons":100000}
+{"locale":"sl-SL","id":"12107","intent":"recommendation_locations","want":"find places","typo":false,"sent":"rad bi ime kraja ki mi dostavi pico v moste","got":null,"means":"find takeaway","lessons":100000}
+{"locale":"sl-SL","id":"12107","intent":"recommendation_locations","want":"find places","typo":true,"sent":"rda bi iime krraja ki im dostavi pico v moste","got":null,"means":"send email","lessons":100000}
+{"locale":"sl-SL","id":"8934","intent":"calendar_set","want":"add calendar event","typo":false,"sent":"obvesti me o vseh dogodkih v naslednjem tednu","got":null,"means":"check calendar","lessons":100000}
+{"locale":"sl-SL","id":"8934","intent":"calendar_set","want":"add calendar event","typo":true,"sent":"obbvesti me o sveh doodkih v nasldnjem tednu","got":null,"means":"check calendar","lessons":100000}
+{"locale":"sl-SL","id":"1209","intent":"cooking_recipe","want":"find recipe","typo":false,"sent":"mi lahko predlagaš zdravo hrano za večerjo","got":null,"means":"order food","lessons":100000}
+{"locale":"sl-SL","id":"1209","intent":"cooking_recipe","want":"find recipe","typo":true,"sent":"mi lahko predlgaaš zdraov hano za včeerjo","got":null,"means":"play music","lessons":100000}
+{"locale":"sl-SL","id":"1839","intent":"play_music","want":"play music","typo":true,"sent":"pojdi na youutbe in igraj mi klekicjo najboljših poroččnhi pesmi","got":null,"means":"play podcast","lessons":100000}
+{"locale":"sq-AL","id":"13353","intent":"qa_definition","want":"word definition","typo":false,"sent":"përdor në fjali","got":null,"means":"look up fact","lessons":100000}
+{"locale":"sq-AL","id":"13353","intent":"qa_definition","want":"word definition","typo":true,"sent":"përdor në fjlai","got":null,"means":"start cleaning","lessons":100000}
+{"locale":"sq-AL","id":"11699","intent":"recommendation_locations","want":"find places","typo":false,"sent":"më trego ndonjë mencë afër vendndodhjes sime","got":null,"means":"find events","lessons":100000}
+{"locale":"sq-AL","id":"11699","intent":"recommendation_locations","want":"find places","typo":true,"sent":"më trego ndojë mencë afër evndndodhjjs sime","got":null,"means":"travel directions","lessons":100000}
+{"locale":"sq-AL","id":"966","intent":"takeaway_query","want":"find takeaway","typo":false,"sent":"a pranon saporita porosi për me vete","got":null,"means":"order food","lessons":100000}
+{"locale":"sq-AL","id":"966","intent":"takeaway_query","want":"find takeaway","typo":true,"sent":"a prann saporita porrosi pr me vete","got":null,"means":"order food","lessons":100000}
+{"locale":"sq-AL","id":"115","intent":"audio_volume_down","want":"volume down","typo":false,"sent":"vendose volumin në minimum","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"sq-AL","id":"115","intent":"audio_volume_down","want":"volume down","typo":true,"sent":"vendose vluumin në minimum","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"sq-AL","id":"4823","intent":"weather_query","want":"weather forecast","typo":false,"sent":"parashikim për dhjetë ditë","got":"add calendar event","means":"add calendar event","lessons":100000}
+{"locale":"sq-AL","id":"4823","intent":"weather_query","want":"weather forecast","typo":true,"sent":"parshikim për dhjetë ditë","got":"add calendar event","means":"add calendar event","lessons":100000}
+{"locale":"sq-AL","id":"26","intent":"iot_cleaning","want":"start cleaning","typo":false,"sent":"pastro apartamentin","got":null,"means":"delete calendar event","lessons":100000}
+{"locale":"sq-AL","id":"26","intent":"iot_cleaning","want":"start cleaning","typo":true,"sent":"pstro apartaemntin","got":null,"means":"travel directions","lessons":100000}
+{"locale":"sv-SE","id":"5099","intent":"alarm_remove","want":"delete alarm","typo":false,"sent":"google ta bort larm","got":"remove from list","means":"remove from list","lessons":100000}
+{"locale":"sv-SE","id":"5099","intent":"alarm_remove","want":"delete alarm","typo":true,"sent":"google ta bort arm","got":"remove from list","means":"remove from list","lessons":100000}
+{"locale":"sv-SE","id":"2665","intent":"news_query","want":"read news","typo":false,"sent":"vad gör göteborgs kommun åt hemlösheten","got":null,"means":"check calendar","lessons":100000}
+{"locale":"sv-SE","id":"2665","intent":"news_query","want":"read news","typo":true,"sent":"vad gör gtöeborrgs kommun åt hemölsheten","got":null,"means":"post to social","lessons":100000}
+{"locale":"sv-SE","id":"11513","intent":"play_podcasts","want":"play podcast","typo":false,"sent":"google spela rättegångspodden","got":null,"means":"play music","lessons":100000}
+{"locale":"sv-SE","id":"11513","intent":"play_podcasts","want":"play podcast","typo":true,"sent":"google pela räättegångspodden","got":null,"means":"stock price","lessons":100000}
+{"locale":"sv-SE","id":"776","intent":"news_query","want":"read news","typo":false,"sent":"berätta för mig om det blir en jordbävning i världen","got":null,"means":"look up fact","lessons":100000}
+{"locale":"sv-SE","id":"776","intent":"news_query","want":"read news","typo":true,"sent":"berätta för ig om edt blir en jordbävning i vräldden","got":null,"means":"look up fact","lessons":100000}
+{"locale":"sv-SE","id":"7373","intent":"calendar_query","want":"check calendar","typo":true,"sent":"nrä är bröllopet scemalagt","got":null,"means":"look up fact","lessons":100000}
+{"locale":"sv-SE","id":"10449","intent":"lists_remove","want":"remove from list","typo":false,"sent":"jag vill ställa in resan till köpenhamn nästa vecka","got":"travel directions","means":"travel directions","lessons":100000}
+{"locale":"sv-SE","id":"10449","intent":"lists_remove","want":"remove from list","typo":true,"sent":"jag vill stäla in resan tiiill köpenhamn nästa veccka","got":"travel directions","means":"travel directions","lessons":100000}
+{"locale":"sv-SE","id":"7086","intent":"calendar_remove","want":"delete calendar event","typo":false,"sent":"ta bort dagens möte på kvällen","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"sv-SE","id":"7086","intent":"calendar_remove","want":"delete calendar event","typo":true,"sent":"ta brt dagenns möte ppå kvällen","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"sw-KE","id":"11063","intent":"lists_query","want":"show list","typo":false,"sent":"unaweza kunisomea orodha yangu","got":null,"means":"play music","lessons":100000}
+{"locale":"sw-KE","id":"895","intent":"alarm_remove","want":"delete alarm","typo":false,"sent":"zima kengele ya jumatano saa kumi na mbili asubuhi","got":null,"means":"set alarm","lessons":100000}
+{"locale":"sw-KE","id":"895","intent":"alarm_remove","want":"delete alarm","typo":true,"sent":"iza kkenngele ya jumatano saa kumi na mbili asubuhi","got":null,"means":"set alarm","lessons":100000}
+{"locale":"sw-KE","id":"10496","intent":"lists_query","want":"show list","typo":true,"sent":"ni duka za bmoga gani nimetengeneza oroodha nnzao","got":null,"means":"look up fact","lessons":100000}
+{"locale":"sw-KE","id":"10928","intent":"lists_query","want":"show list","typo":true,"sent":"nisomee ordah yangu","got":null,"means":"check calendar","lessons":100000}
+{"locale":"sw-KE","id":"2353","intent":"music_query","want":"identify song","typo":false,"sent":"jina la muziki unaocheza sasa hivi ni lipi","got":"play music","means":"play music","lessons":100000}
+{"locale":"sw-KE","id":"2353","intent":"music_query","want":"identify song","typo":true,"sent":"jina la umziki unaochheza sasa hvi i lipi","got":null,"means":"like song","lessons":100000}
+{"locale":"sw-KE","id":"11876","intent":"recommendation_events","want":"find events","typo":false,"sent":"ni shughuli gani ambazo zinaendelea katika eneo langu","got":null,"means":"find places","lessons":100000}
+{"locale":"sw-KE","id":"11876","intent":"recommendation_events","want":"find events","typo":true,"sent":"ni shughuli gani ammbazo ziaendelea kaika eneo angu","got":null,"means":"read news","lessons":100000}
+{"locale":"ta-IN","id":"9688","intent":"play_audiobook","want":"play audiobook","typo":false,"sent":"மும்பையின் மாஃபியா குயின்ஸ் ஏழாவது அத்தியாயத்தைத் தொடங்குங்கள்","got":null,"means":"play podcast","lessons":100000}
+{"locale":"ta-IN","id":"9688","intent":"play_audiobook","want":"play audiobook","typo":true,"sent":"மும்பையின் மாபிஃயா குகுயின்ஸ் ஏழாவது அத்தியாயத்த்தைத் தொடங்குங்கள்","got":null,"means":"play podcast","lessons":100000}
+{"locale":"ta-IN","id":"11857","intent":"recommendation_movies","want":"find movies","typo":false,"sent":"நல்ல அழுகிய தக்காளி மதிப்பீடுகள் கொண்ட திரைப்படங்கள்","got":"add to list","means":"add to list","lessons":100000}
+{"locale":"ta-IN","id":"11857","intent":"recommendation_movies","want":"find movies","typo":true,"sent":"நல்ல அழுகிய தக்காகாளி மதிப்டுபீகள் கொண்ட திரைப்டபங்கள்","got":"add to list","means":"add to list","lessons":100000}
+{"locale":"ta-IN","id":"15090","intent":"qa_currency","want":"currency exchange rate","typo":false,"sent":"எங்களுக்கும் மெக்சிகோவிற்கும் இடையிலான பரிமாற்றத்தைப் பாருங்கள்","got":null,"means":"find places","lessons":100000}
+{"locale":"te-IN","id":"7530","intent":"calendar_set","want":"add calendar event","typo":true,"sent":"దయచేసి నా తదుపరి సమాశాన్ని జోచండి","got":null,"means":"delete calendar event","lessons":100000}
+{"locale":"te-IN","id":"7738","intent":"calendar_remove","want":"delete calendar event","typo":false,"sent":"నా శనివారం షెడ్యూల్ నుండి కిరాణా షాపింగ్‌ని తొలగించు","got":null,"means":"remove from list","lessons":100000}
+{"locale":"te-IN","id":"7738","intent":"calendar_remove","want":"delete calendar event","typo":true,"sent":"నా శశనివారం షెడ్యూల్ నుంనుండి కిరాణా షాపింగ్‌ని తొలగించు","got":null,"means":"remove from list","lessons":100000}
+{"locale":"te-IN","id":"15157","intent":"social_query","want":"check social","typo":false,"sent":"అమ్మ చెప్పిన ఆఖరి విషయము ఏమిటి","got":null,"means":"word definition","lessons":100000}
+{"locale":"te-IN","id":"15157","intent":"social_query","want":"check social","typo":true,"sent":"అమ్మ చెప్పిన ఆఖఖరి విషయము మిఏటి","got":null,"means":"check email","lessons":100000}
+{"locale":"te-IN","id":"14078","intent":"qa_factoid","want":"look up fact","typo":false,"sent":"బర్ముడా టియాంగిల్ అంటే ఏమిటి","got":null,"means":"word definition","lessons":100000}
+{"locale":"te-IN","id":"14078","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"బర్ముడా టిగియాంల్ అంటే ఏమిటి","got":null,"means":"word definition","lessons":100000}
+{"locale":"te-IN","id":"10303","intent":"play_game","want":"play game","typo":false,"sent":"ఆట కనుగొను","got":null,"means":"find places","lessons":100000}
+{"locale":"te-IN","id":"12039","intent":"recommendation_locations","want":"find places","typo":false,"sent":"నా ప్రాంతములో రెస్టారెంట్ అడుగు","got":null,"means":"find takeaway","lessons":100000}
+{"locale":"te-IN","id":"12039","intent":"recommendation_locations","want":"find places","typo":true,"sent":"నా ప్రాంతములో రెస్టారెంట్ అగుడు","got":null,"means":"find takeaway","lessons":100000}
+{"locale":"th-TH","id":"7458","intent":"calendar_set","want":"add calendar event","typo":false,"sent":"จำไว้ว่า รับฉัน ตอน เที่ยงวัน จาก สนามบิน ฉันมี ประชุม ตอน บ่ายสาม","got":null,"means":"check calendar","lessons":100000}
+{"locale":"th-TH","id":"7458","intent":"calendar_set","want":"add calendar event","typo":true,"sent":"จำไว้ว่า รับฉัน ตอน เยงวัน จาก สนาามบิน ฉันมี ปะชุม ตอน บ่ยาสาม","got":null,"means":"check calendar","lessons":100000}
+{"locale":"th-TH","id":"9743","intent":"play_audiobook","want":"play audiobook","typo":false,"sent":"เล่น เพลง","got":null,"means":"identify song","lessons":100000}
+{"locale":"th-TH","id":"9743","intent":"play_audiobook","want":"play audiobook","typo":true,"sent":"เล่น พเลง","got":null,"means":"play music","lessons":100000}
+{"locale":"th-TH","id":"58","intent":"takeaway_query","want":"find takeaway","typo":false,"sent":"ค้นหา ร้านอาหารไทย แบบซื้อกลับบ้าน ใกล้ใกล้ ฉัน ทองหล่อ","got":null,"means":"find places","lessons":100000}
+{"locale":"th-TH","id":"58","intent":"takeaway_query","want":"find takeaway","typo":true,"sent":"ค้นหา ร้านอาหารไทย แบบซื้อลักบบ้าน ใกล้ล้ใล้ก ฉัน ทองหหล่อ","got":null,"means":"find places","lessons":100000}
+{"locale":"th-TH","id":"14285","intent":"qa_factoid","want":"look up fact","typo":false,"sent":"บอกเกี่ยวกับ เชียงใหม่","got":"time and date","means":"time and date","lessons":100000}
+{"locale":"th-TH","id":"14285","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"บอกเกี่ยวกับ เเชียงใหม่","got":null,"means":"read news","lessons":100000}
+{"locale":"th-TH","id":"6939","intent":"calendar_set","want":"add calendar event","typo":true,"sent":"เตือนฉันเกี่ยกับ กาปรระชุม วันพรุ่งนี้ ตอน สิบโมเงช้า","got":null,"means":"check calendar","lessons":100000}
+{"locale":"th-TH","id":"7523","intent":"calendar_query","want":"check calendar","typo":true,"sent":"กาประชุม เมื่อวาน","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"tl-PH","id":"562","intent":"alarm_remove","want":"delete alarm","typo":false,"sent":"tanggalin mo ang hudyat ko sa alas otso ng umaga","got":null,"means":"set alarm","lessons":100000}
+{"locale":"tl-PH","id":"562","intent":"alarm_remove","want":"delete alarm","typo":true,"sent":"tanggaln mo ang hudyta ko sa aalas otso ng umaga","got":null,"means":"set alarm","lessons":100000}
+{"locale":"tl-PH","id":"1211","intent":"datetime_convert","want":"convert time zone","typo":true,"sent":"i-connvert ang oras gn makati sa bagnkok","got":null,"means":"time and date","lessons":100000}
+{"locale":"tl-PH","id":"8253","intent":"alarm_set","want":"set alarm","typo":false,"sent":"magtakda ng paalala na kailangan kong gumising ng alas singko ng umaga tuwing umaga","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"tl-PH","id":"8253","intent":"alarm_set","want":"set alarm","typo":true,"sent":"magtakda g paalala nna kailangan kong gumiisng ng aalas singko ng umgaa tuwing umaga","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"tl-PH","id":"8896","intent":"calendar_remove","want":"delete calendar event","typo":false,"sent":"linawin ang aking nakatakda para sa araw na ito","got":"check calendar","means":"check calendar","lessons":100000}
+{"locale":"tl-PH","id":"8896","intent":"calendar_remove","want":"delete calendar event","typo":true,"sent":"linwain ang akking nakatakda para as raw na ito","got":"check calendar","means":"check calendar","lessons":100000}
+{"locale":"tl-PH","id":"2710","intent":"iot_hue_lightoff","want":"lights off","typo":false,"sent":"patayin ang kuryente","got":null,"means":"plug off","lessons":100000}
+{"locale":"tl-PH","id":"2710","intent":"iot_hue_lightoff","want":"lights off","typo":true,"sent":"aptayin ang kkuryente","got":null,"means":"weather forecast","lessons":100000}
+{"locale":"tl-PH","id":"2122","intent":"iot_hue_lightchange","want":"change light color","typo":true,"sent":"gaawing pula ang mga liaw sa ala","got":null,"means":"find events","lessons":100000}
+{"locale":"tl-PH","id":"13502","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"bkkit asul ang langit","got":null,"means":"play audiobook","lessons":100000}
+{"locale":"tl-PH","id":"15258","intent":"social_query","want":"check social","typo":true,"sent":"pinkabagogn feed ng alita mula sa facbeook","got":null,"means":"post to social","lessons":100000}
+{"locale":"tl-PH","id":"11084","intent":"lists_remove","want":null,"typo":false,"sent":"kanselahin ang gatas mula sa listahan ng pamimili","got":"add to list","means":"add to list","lessons":100000}
+{"locale":"tl-PH","id":"11084","intent":"lists_remove","want":null,"typo":true,"sent":"kanslhin ag gatas mula sa listhaan ng pamimili","got":"add to list","means":"add to list","lessons":100000}
+{"locale":"tr-TR","id":"13338","intent":"qa_definition","want":"word definition","typo":false,"sent":"ikiyüzlülük ne demektir","got":null,"means":"look up fact","lessons":100000}
+{"locale":"tr-TR","id":"13338","intent":"qa_definition","want":"word definition","typo":true,"sent":"ikiyüzlülüük ne demktir","got":null,"means":"look up fact","lessons":100000}
+{"locale":"tr-TR","id":"7174","intent":"calendar_remove","want":"delete calendar event","typo":false,"sent":"iptal et","got":null,"means":"post to social","lessons":100000}
+{"locale":"tr-TR","id":"7174","intent":"calendar_remove","want":"delete calendar event","typo":true,"sent":"ipal et","got":"read news","means":"read news","lessons":100000}
+{"locale":"tr-TR","id":"14865","intent":"qa_definition","want":"word definition","typo":false,"sent":"benim için ay tarifi yap","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"tr-TR","id":"14865","intent":"qa_definition","want":"word definition","typo":true,"sent":"benim için ay tarii yyap","got":null,"means":"add calendar event","lessons":100000}
+{"locale":"tr-TR","id":"8272","intent":"calendar_set","want":"add calendar event","typo":false,"sent":"yaklaşan toplantımı takvimime ekle","got":null,"means":"check calendar","lessons":100000}
+{"locale":"tr-TR","id":"8272","intent":"calendar_set","want":"add calendar event","typo":true,"sent":"yaklaşan toplantımı tvakiime ekle","got":null,"means":"check calendar","lessons":100000}
+{"locale":"tr-TR","id":"5824","intent":"play_music","want":"play music","typo":false,"sent":"bu şarkıdan sonra aynı albümden dördüncü şarkıyı çal","got":null,"means":"music settings","lessons":100000}
+{"locale":"tr-TR","id":"12888","intent":"transport_taxi","want":"book taxi","typo":false,"sent":"beni cuma günü sabah beş otuz da havalimanı na götürecek bir taksi bul","got":null,"means":"weather forecast","lessons":100000}
+{"locale":"tr-TR","id":"12888","intent":"transport_taxi","want":"book taxi","typo":true,"sent":"bnnei cuma günü sabah beş ouz da havalimnı na götüreck bir taaksi bul","got":null,"means":"weather forecast","lessons":100000}
+{"locale":"tr-TR","id":"9023","intent":"calendar_set","want":"add calendar event","typo":true,"sent":"bu perşemeb vize başvurusu çin br hhatrılatma oluştur","got":null,"means":"add to list","lessons":100000}
+{"locale":"tr-TR","id":"4779","intent":"datetime_query","want":"time and date","typo":false,"sent":"bu yıl yirmi yedi haziran hangi gün","got":null,"means":"check calendar","lessons":100000}
+{"locale":"tr-TR","id":"4779","intent":"datetime_query","want":"time and date","typo":true,"sent":"bu yıl yirmi yedi ziarn hangi gün","got":null,"means":"check calendar","lessons":100000}
+{"locale":"tr-TR","id":"12768","intent":"transport_query","want":null,"typo":false,"sent":"aydına bir tren bileti kaç para","got":"book ticket","means":"book ticket","lessons":100000}
+{"locale":"tr-TR","id":"12768","intent":"transport_query","want":null,"typo":true,"sent":"adyına bir tren bileti kça paara","got":"book ticket","means":"book ticket","lessons":100000}
+{"locale":"ur-PK","id":"14609","intent":"qa_factoid","want":"look up fact","typo":false,"sent":"مجھے بتائیں کہ کشش ثقل کیسے کام کرتی ہے","got":null,"means":"find recipe","lessons":100000}
+{"locale":"ur-PK","id":"14609","intent":"qa_factoid","want":"look up fact","typo":true,"sent":"جھے بائیں کہ کشش ثقل کیسے کام کرتی ہہے","got":null,"means":"find recipe","lessons":100000}
+{"locale":"ur-PK","id":"1625","intent":"alarm_query","want":"check alarms","typo":false,"sent":"اے. ایم. یا پی. ایم.","got":null,"means":"convert time zone","lessons":100000}
+{"locale":"ur-PK","id":"1625","intent":"alarm_query","want":"check alarms","typo":true,"sent":"اے. یام. یا پی. یام.","got":"stock price","means":"stock price","lessons":100000}
+{"locale":"ur-PK","id":"1971","intent":"music_likeness","want":"like song","typo":false,"sent":"اس گانے پر امان کی طرف سے فراہم کردہ معلومات کو محفوظ کریں","got":null,"means":"find contact","lessons":100000}
+{"locale":"ur-PK","id":"1971","intent":"music_likeness","want":"like song","typo":true,"sent":"اس گانے پر امان کی رف سے راہم کردہ معومات کو مفوظ کرییں","got":null,"means":"find contact","lessons":100000}
+{"locale":"vi-VN","id":"13106","intent":"music_query","want":"identify song","typo":false,"sent":"bạn đã nghe những bài hái của cá hồi hoang chưa","got":null,"means":"check social","lessons":100000}
+{"locale":"vi-VN","id":"13106","intent":"music_query","want":"identify song","typo":true,"sent":"bạn đã ngghe nhữgn bài hái của cá hồi oag chưa","got":null,"means":"check social","lessons":100000}
+{"locale":"vi-VN","id":"17018","intent":"email_addcontact","want":"add contact","typo":false,"sent":"lưu vào danh bạ","got":"add to list","means":"add to list","lessons":100000}
+{"locale":"vi-VN","id":"17018","intent":"email_addcontact","want":"add contact","typo":true,"sent":"lưu vào anh bạ","got":null,"means":"like song","lessons":100000}
+{"locale":"vi-VN","id":"11109","intent":"lists_query","want":"show list","typo":true,"sent":"dnah sách ụ thể này có gì","got":null,"means":"check calendar","lessons":100000}
+{"locale":"vi-VN","id":"4619","intent":"iot_wemo_on","want":"plug on","typo":false,"sent":"khởi động ổ cắm thông minh mới","got":"plug off","means":"plug off","lessons":100000}
+{"locale":"vi-VN","id":"4619","intent":"iot_wemo_on","want":"plug on","typo":true,"sent":"hởi động ổ ắcm thôgn minh mới","got":null,"means":"start cleaning","lessons":100000}
+{"locale":"vi-VN","id":"15093","intent":"qa_definition","want":"word definition","typo":false,"sent":"olly tìm một mô tả về một chiếc samsung t. v.","got":null,"means":"book taxi","lessons":100000}
+{"locale":"vi-VN","id":"15093","intent":"qa_definition","want":"word definition","typo":true,"sent":"olly tìm một m tả về ộmt chiếc asmsung t. v.","got":null,"means":"book taxi","lessons":100000}
+{"locale":"zh-CN","id":"10135","intent":"cooking_recipe","want":"find recipe","typo":false,"sent":"搜索无麸质菜单","got":null,"means":"order food","lessons":100000}
+{"locale":"zh-CN","id":"10135","intent":"cooking_recipe","want":"find recipe","typo":true,"sent":"搜索麸质菜单","got":null,"means":"order food","lessons":100000}
+{"locale":"zh-CN","id":"9593","intent":"play_radio","want":"play radio","typo":false,"sent":"晚上九点播放我最喜欢的电台","got":null,"means":"like song","lessons":100000}
+{"locale":"zh-CN","id":"9593","intent":"play_radio","want":"play radio","typo":true,"sent":"晚上点播放我最喜欢的电台","got":null,"means":"like song","lessons":100000}
+{"locale":"zh-CN","id":"7734","intent":"calendar_set","want":"add calendar event","typo":true,"sent":"每周提五醒我去商店","got":"calculate","means":"calculate","lessons":100000}
+{"locale":"zh-TW","id":"2790","intent":"news_query","want":"read news","typo":false,"sent":"昨晚洋基隊贏了嗎","got":null,"means":"weather forecast","lessons":100000}
+{"locale":"zh-TW","id":"2790","intent":"news_query","want":"read news","typo":true,"sent":"昨晚洋基隊贏嗎了","got":null,"means":"weather forecast","lessons":100000}
+{"locale":"zh-TW","id":"3868","intent":"news_query","want":"read news","typo":false,"sent":"民眾日報標題是什麼","got":null,"means":"word definition","lessons":100000}
+{"locale":"zh-TW","id":"3868","intent":"news_query","want":"read news","typo":true,"sent":"民眾報日標題是什麼","got":"time and date","means":"time and date","lessons":100000}
+{"locale":"zh-TW","id":"12408","intent":"transport_query","want":"travel directions","typo":false,"sent":"導航到最近的華碩體驗店","got":"find places","means":"find places","lessons":100000}
+{"locale":"zh-TW","id":"12408","intent":"transport_query","want":"travel directions","typo":true,"sent":"導航到最近華碩體驗店","got":"find places","means":"find places","lessons":100000}
+{"locale":"zh-TW","id":"11214","intent":"lists_query","want":"show list","typo":false,"sent":"清單安檢","got":null,"means":"add to list","lessons":100000}
+{"locale":"zh-TW","id":"11214","intent":"lists_query","want":"show list","typo":true,"sent":"清單檢","got":null,"means":"add to list","lessons":100000}
+{"locale":"zh-TW","id":"1544","intent":"play_music","want":"play music","typo":false,"sent":"節奏輕快","got":null,"means":null,"lessons":100000}
+{"locale":"zh-TW","id":"1544","intent":"play_music","want":"play music","typo":true,"sent":"節輕快","got":null,"means":null,"lessons":100000}
+{"locale":"zh-TW","id":"11693","intent":"recommendation_movies","want":"find movies","typo":false,"sent":"今天有什麼新電影","got":"find events","means":"find events","lessons":100000}
+{"locale":"zh-TW","id":"11693","intent":"recommendation_movies","want":"find movies","typo":true,"sent":"今天有什麼新影","got":null,"means":"read news","lessons":100000}
+{"locale":"zh-TW","id":"511","intent":"weather_query","want":"weather forecast","typo":false,"sent":"proper 函數","got":null,"means":"order food","lessons":100000}
+{"locale":"zh-TW","id":"511","intent":"weather_query","want":"weather forecast","typo":true,"sent":"proer 函數","got":null,"means":"stock price","lessons":100000}
