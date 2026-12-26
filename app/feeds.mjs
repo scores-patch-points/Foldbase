@@ -9,16 +9,36 @@ export const siteAddress = (s) => { const t = String(s || '').trim().replace(/^f
 const attr = (tag, name) => { const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag); return m ? unentity(m[1] ?? m[2] ?? m[3]) : ''; };   // regex-ok: HTML attributes
 /** a feed's name as words: "NYT &gt; Top Stories" is "NYT > Top Stories". Also for a name kept before it was read so */
 export const feedTitle = (t) => unentity(String(t || '')).trim();
+/** what a followed feed is called; with no name its site, never its address, which can be a secret. A name kept before it was read as words ("NYT &gt; Top Stories") is shown as words */
+export const feedName = (f) => { const t = feedTitle(f.title); if (t) return t; try { return new URL(f.url).hostname; } catch { return 'Feed'; } };
 /** the feeds a page names in its head */
 export function feedsIn(html, base) {
   return tagsNamed(html, 'link')
     .filter((t) => /\balternate\b/i.test(attr(t, 'rel')) && /^application\/(rss|atom)\+xml/i.test(attr(t, 'type')))   // regex-ok: HTML attribute values
     .map((t) => ({ url: web(attr(t, 'href'), base), title: attr(t, 'title') })).filter((f) => f.url);
 }
-/** -> { title, image, items: [{ id, title, link, date, text, audio }] }, newest first */
+/** what goes with a sound: its length, its chapters (Podlove), or the address of a file of them (Podcasting 2.0) */
+const soundOf = (i, url) => {
+  const file = attr(i.chapterFile, 'url'), chapters = i.chapters.map((t) => ({ t: seconds(attr(t, 'start')), title: attr(t, 'title') })).filter((c) => c.t !== null && c.title).slice(0, 300);
+  return { secs: seconds(i.duration) || 0, chapters, chapterFile: file ? web(file, url).replace(/^http:/i, 'https:') : '' };   // regex-ok: an address scheme
+};
+/** "1:02:03", "02:03.5" or "123" as seconds, or null */
+export function seconds(t) {
+  const p = String(t ?? '').trim().split(':').map(Number); if (!String(t ?? '').trim() || p.length > 3 || p.some((n) => !Number.isFinite(n) || n < 0)) return null;
+  return p.reduce((a, n) => a * 60 + n, 0);
+}
+/** does this address hold a secret, as a paid podcast's does: a password, or a long made-up word in it? Only its shape can be seen, so an address with a long id reads as one too */
+export function secretAddress(url) {
+  try {
+    const u = new URL(url); if (u.username || u.password) return true;
+    const made = (w, least) => w.length >= least && /[0-9]/.test(w) && /[a-z]/i.test(w) && !/[-_.]?[a-z]{3,}[-_.][a-z]{3,}/i.test(w);   // regex-ok: a key, not words
+    return [...u.searchParams.values()].some((w) => made(w, 8)) || u.pathname.split('/').some((w) => made(w, 16));
+  } catch { return false; }
+}
+/** -> { title, image, items: [{ id, title, link, date, text, audio, secs, chapters, chapterFile }] }, newest first */
 export function readFeed(xml, url) {
   const f = parseRss(String(xml)), words = (s) => { const t = String(s || ''); return htmlWords(/<(p|br|div|li)\b/i.test(t) ? t.split('\n').map((x) => x.trim()).filter(Boolean).join(' ') : t).replace(/\n +/g, '\n').trim(); };   // regex-ok: a line break in markup is only a space
-  const items = f.items.map((i) => { const at = new Date(i.date), link = web(i.link, url); return { id: i.guid || link || i.title, title: words(i.title) || 'Untitled', link, date: Number.isNaN(at.getTime()) ? '' : at.toISOString(), text: words(i.content || i.description), audio: web(i.audio, url) && i.audio ? web(i.audio, url) : '' }; });
+  const items = f.items.map((i) => { const at = new Date(i.date), link = web(i.link, url); return { id: i.guid || link || i.title, title: words(i.title) || 'Untitled', link, date: Number.isNaN(at.getTime()) ? '' : at.toISOString(), text: words(i.content || i.description), audio: i.audio ? web(i.audio, url) : '', ...(i.audio ? soundOf(i, url) : {}) }; });
   return { title: words(f.title) || new URL(url).hostname, image: feedImage(xml, url), items: items.sort((a, b) => (b.date || '').localeCompare(a.date || '')) };
 }
 /** follow a typed address to its feed: get(url) -> text */
@@ -47,8 +67,8 @@ export function podcastShows(feeds, got, heard, order = 'last') {
   const out = [];
   for (const f of feeds) {
     const g = got.get(f.id) || { items: [] }, items = g.items || [];
-    const name = feedTitle(f.title) || f.url;   // a name kept before it was read as words ("NYT &gt; Top Stories") is shown as words
-    const episodes = items.filter((i) => i.audio).slice(0, 60).map((i) => ({ ...i, key: f.id + '|' + i.id, feed: name, podcast: true })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const name = feedName(f);
+    const episodes = items.filter((i) => i.audio).slice(0, 60).map((i) => ({ ...i, key: f.id + '|' + i.id, feed: name, podcast: true, image: g.image || '' })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     if (!episodes.length && !(g.err && !items.length)) continue;
     out.push({ id: f.id, title: name, image: g.image || '', err: g.err || '', last: (episodes[0] && episodes[0].date) || '', fresh: episodes.filter((i) => !heard.has(i.key)).length, episodes });
   }

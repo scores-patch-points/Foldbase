@@ -110,8 +110,11 @@ export const APP_KINDS = [
   // a calendar: one kept here, or one followed by its web address
   { op: 'calsrc+', kind: 'calendar-source', cell: 'INS·Figure', addr: (b) => `calsrc:${b.id}` },
   // a feed followed (feeds-ui.js), and its folder or that it was unfollowed. What it says is read again on each device, never kept in the log
-  { op: 'feed+', kind: 'feed', cell: 'INS·Figure', addr: (b) => `feed:${b.id}` },
+  // `own`: a feed whose address is a secret (a paid podcast), followed in a space other people are in: { url, title } as JSON, for the owner's devices only
+  { op: 'feed+', kind: 'feed', cell: 'INS·Figure', addr: (b) => `feed:${b.id}`, owners: { paths: [['own']], bind: (b) => `feed|${b.id}` } },
   { op: 'feed=', kind: 'feed-set', cell: 'DEF·Figure', addr: (b) => `feed:${b.id}:set` },
+  // where a device is in a podcast episode, or its list of what is next (podcast.mjs `said`): for the owner's devices only. `slot` is made up on the device, one for each thing said, so the newest word is all that is kept
+  { op: 'play=', kind: 'podcast-place', cell: 'DEF·Figure', addr: (b) => `play:${b.slot}`, owners: { paths: [['s']], bind: (b) => `play|${b.slot}` }, trace: { newest: (b) => b.n } },
   // a folder in a Drive section; its new name; where an item sits; a link a helper is asked to fetch
   // a big folder (big-folder.mjs): one entry however many files it holds; the list of them is with the data. `bigfolder=`: its name, how much is in it (said now and then), its places, the devices that write in it
   { op: 'bigfolder+', kind: 'bigfolder', cell: 'INS·Figure', addr: (b) => `bigfolder:${b.id}`, bulk: { keyed: (b) => (typeof b.k === 'string' ? b.k : null), apart: () => true }, scope: { within: (b, dbs) => (b && b.id && dbs.includes(b.ws) ? [`bigfolder:${b.id}`] : []) } },

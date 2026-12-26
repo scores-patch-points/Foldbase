@@ -94,7 +94,7 @@ test('a podcast feed (Patreon-style: CDATA, an enclosure, an address with a key)
 test('a show named before names were read as words ("NYT &gt; Top Stories") reads as words, on the show and on its episodes', () => {
   const shows = podcastShows([{ id: 'n', title: 'NYT &gt; Top Stories', url: 'https://a.test/n' }, { id: 'u', title: '', url: 'https://a.test/u' }], new Map([['n', { items: [ep('1', '2026-01-01T00:00:00.000Z')] }], ['u', { items: [ep('2', '2025-01-01T00:00:00.000Z')] }]]), new Set());
   assert.equal(shows[0].title, 'NYT > Top Stories'); assert.equal(shows[0].episodes[0].feed, 'NYT > Top Stories');
-  assert.equal(shows[1].title, 'https://a.test/u', 'no name: its address');
+  assert.equal(shows[1].title, 'a.test', 'no name: its site, never the address, which can be a secret');
 });
 
 test('an episode a show lists opens, however far down a feed of words and sound it stands', () => {
