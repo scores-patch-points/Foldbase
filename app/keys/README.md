@@ -294,7 +294,7 @@ Mapped where they stand, not moved:
 - `app/hyphae/`: the Hyphae library is its own boundary (hyphae/SEAM.md and its seam test); its modules carry their own cell in a header or a kind and are mapped where they stand
 - `app/vendor/pharos/`: vendored, never edited
 
-Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 32. 7 are placed by an act above and stay where they are; the other 25 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
+Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 34. 7 are placed by an act above and stay where they are; the other 27 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
 
 - `app/accounts.js`: per-account browser storage; cell uncertain: reading needed
 - `app/commons-immune.mjs`: the commons security family (commons-*.mjs); the commons is mapped as one act (map-membership), its suite is not read here
@@ -313,6 +313,7 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/live-publish.mjs`: the sending side of a sealed stream; the act is stream-seal and its shared code is keys/ins-figure/live-crypto.mjs
 - `app/live-viewer.js`: the viewing side of a sealed stream; same act (stream-seal)
 - `app/media.mjs`: the introduction between two devices for video playback: signed and checked with the device key through engine.mjs videoAuth, no cipher or key of its own; no cell chosen
+- `app/messages-ui.js`: page glue: hands the recovery key a person typed to the Matrix client (matrix-chat.mjs), which checks it; not a key act of its own
 - `app/nearby.mjs`: placed: see STAYS
 - `app/net.mjs`: placed: see STAYS
 - `app/nostr-shelf.mjs`: a transport (sealed pieces on a public relay): its own seal over what is sealed already, under a key made from the space key and a secret told in the log; the act is the relay box's and is mapped there
@@ -320,6 +321,7 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/peers.mjs`: placed: see STAYS
 - `app/peers-first.mjs`: placed: see STAYS
 - `app/people.js`: page glue that opens what the mail key sealed (pim-seal); not a key act of its own
+- `app/podcast.mjs`: an episode kept on this device: sealed in pieces (AES-GCM, each bound to its episode and place) under a key in this device's sealed settings, which never leaves it; no cell chosen: reading needed
 - `app/portal-node.mjs`: an outside person's node: derives its keys and names from their own secret (PORTALS.md); no cell chosen: reading needed
 - `app/pulse.mjs`: the common pulse (off by default): makes its cover objects and their names from a keyed hash, so they cannot be told from sealed objects and their names. It seals nobody's data; no cell chosen
 - `app/portal.mjs`: outside people's data sealed and signed under a key they can take back (PORTALS.md); no cell chosen: reading needed
