@@ -194,8 +194,9 @@ const callsInside = (body) => {
   if (hs === undefined) return false;
   try { const u = new URL(hs); return u.protocol !== 'https:' || internalHost(u.hostname); } catch { return true; }
 };
+const aiName = (name) => { if (name !== 'ai-audit' && name !== 'ai-leases') throw new Error('no such AI record'); return name; };
 // what a person's own mail accounts leave in a space (pim.mjs): a space with any of it is not opened to other people (setAudience)
-const PERSONAL_KINDS = new Set(['radio', 'radio-out', 'mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct', 'acct-rec', 'acct-join', 'acct-journal']);   // what a space holds that must stay among the person's own devices: their mail, and the list of those devices (the account's own log)
+const PERSONAL_KINDS = new Set(['radio', 'radio-out', 'mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct', 'acct-rec', 'acct-join', 'acct-journal', 'acct-ai']);   // what a space holds that must stay among the person's own devices: their mail, and the list of those devices (the account's own log)
 const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name', 'rekey', 'ice-set']);   // the last says where devices send
 // a file passed by hand (space-file.mjs) is a route only while someone is holding it: a sync pass never dials it
 const BY_HAND = 'file:by-hand';
@@ -2803,6 +2804,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** this device's box key: what another device seals a short secret to (a service password, on its way to a helper), so it never sits in the log in the clear */
     /** 32 bytes kept inside this space's encrypted store, for sealing what the page keeps beside it (accounts.js): readable only once unlocked */
     async vaultKey() { let k = await store.getSecret('vault-key'); if (!k) { k = globalThis.crypto.getRandomValues(new Uint8Array(32)); await store.putSecret('vault-key', k); } return new Uint8Array(k); },
+    /** what this device keeps about its AI helpers: 'ai-audit' (how far the audit goes, hyphae/ai-journal.mjs) and 'ai-leases' (connect/keeper.mjs). Sealed with the store, never in the log */
+    async aiRecord(name) { const v = await store.getSecret(aiName(name)); return v && v.length ? td.decode(v) : ''; },
+    async keepAiRecord(name, text) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); await store.putSecret(aiName(name), te.encode(String(text))); },
     /** what this device keeps to publish this space's website (site-publish.mjs): the site's signing key and the tokens for the person's own hosts. One of this device's secrets, as `relay-keys` is: never in the log, a link or a file. */
     /** this device's own connections to Airtable, by base id: { token, user, email, level, checkedAt, ... }. Sealed with the store as this device's secrets are: never in the log, a link or a file, never sent to another device */
     async airtableAccounts() { const v = await store.getSecret('airtable-accounts'); try { return v && v.length ? JSON.parse(td.decode(v)) : {}; } catch (e) { return {}; } },

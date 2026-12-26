@@ -121,6 +121,12 @@ while (!space) {
   }
 }
 
+// a model this node asks, or runs for another device, is written down first: `foldbase audit --dir <dir>`
+{
+  const [{ recordAsks }, { journalOf }] = await Promise.all([import('./infer.mjs'), import('./connect/keeper.mjs')]);
+  let journal = null; recordAsks(async (row) => (journal ||= await journalOf(space, dir)).write(row));
+}
+
 // A relay with an owner key (box.mjs) lets only its owner start a box: --relay-key or $EODB_RELAY_KEY, kept with this node's secrets after the first run.
 // It is given to the FIRST relay in --routes and to no other: a second one may be someone else's, and holding your key it could start boxes on yours.
 const relayKey = flags['relay-key'] || process.env.EODB_RELAY_KEY;

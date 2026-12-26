@@ -19,8 +19,11 @@ export function current(file) {
   return fromLines(text);
 }
 
+/** one row of the audit (hyphae/ai-journal.mjs). A door with a journal answers only what it could write down first. */
+const note = async (session, row) => { (session.audit ||= []).push(row); await session.o.onAudit?.(row); };
+
 export const gateOf = (session, lease) => {
-  if (!session.gate || session.gate.leaseId !== lease.id) { session.gate = makeGate(lease, { referentsOf: session.o.referentsOf, audit: (row) => { (session.audit ||= []).push(row); session.o.onAudit?.(row); } }); session.gate.leaseId = lease.id; }
+  if (!session.gate || session.gate.leaseId !== lease.id) { session.gate = makeGate(lease, { referentsOf: session.o.referentsOf, wall: session.o.wall, audit: (row) => note(session, row) }); session.gate.leaseId = lease.id; }
   return session.gate;
 };
 
@@ -31,7 +34,7 @@ function overview(m, gate, lease) {
   return { mode: 'gated', databases: ws.map((w) => ({ name: gate.handle('db', w), tables: m.tables.filter((t) => t.ws === w).map((t) => ({ name: gate.handle('table', { ws: w, name: t.name }), rows: t.rows.length, fields: t.columns.map((c) => ({ name: gate.handle('field', { ws: w, table: t.name, field: c.name }), type: c.type })) })) })), ...counts };
 }
 
-function query(m, gate, lease, a) {
+async function query(m, gate, lease, a) {
   if (a.sql) throw new Said('a SELECT names the real tables and fields, and the gate cannot rewrite it: read a table by its handle', 403);
   const at = gate.resolve(a.table);
   if (!at || at.table !== undefined) throw new Said('there is no table with that handle: call space_overview first and use the handle it gives', 404);
@@ -40,6 +43,7 @@ function query(m, gate, lease, a) {
   if (lease.mode === 'sealed') return { mode: 'sealed', rows: t.rows.length, fields: t.columns.length };
   const limit = Math.min(200, Math.max(1, Number(a.limit) || 50)), offset = Math.max(0, Number(a.offset) || 0);
   const page = t.rows.slice(offset, offset + limit);
+  if (gate.wall) await gate.wall.prepare(page.flatMap((r) => t.columns.map((c) => r.v[c.id])).filter((v) => typeof v === 'string'));
   return { mode: 'gated', table: a.table, columns: ['_id', ...t.columns.map((c) => gate.handle('field', { ws: t.ws, table: t.name, field: c.name }))],
     rows: page.map((r) => [r.id, ...t.columns.map((c) => gate.cell({ type: c.type, value: r.v[c.id] ?? null, open: gate.isOpen(`${t.name}.${c.name}`) }))]), total: t.rows.length, ...(offset + limit < t.rows.length ? { next_offset: offset + limit } : {}) };
 }
@@ -51,7 +55,7 @@ export async function leasedCall(session, tool, validate, raw) {
   try { return await serve(session, tool, validate, raw); } catch (e) { throw said(e); }   // the one place an outside agent's error is decided
 }
 async function serve(session, tool, validate, raw) {
-  let rec; try { rec = session.o.leaseFile ? current(session.o.leaseFile) : gatedByDefault(session); check(rec.lease, tool.name, { revoked: rec.revoked }); }
+  let rec; try { rec = session.o.leaseNow ? session.o.leaseNow() : session.o.leaseFile ? current(session.o.leaseFile) : gatedByDefault(session); check(rec.lease, tool.name, { revoked: rec.revoked }); }
   catch (e) { if (e instanceof LeaseError) throw new Said(e.code === 'TOOL' ? `${e.message}. ${WHY_NOT}` : e.message, 403); throw e; }
   let args; try { args = validate(raw); } catch (e) { throw e instanceof Refused ? new Said(e.message, e.status) : e; }   // schema words and the agent's own keys: nothing from the space
   const gate = gateOf(session, rec.lease);

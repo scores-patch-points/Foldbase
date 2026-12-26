@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// cli.mjs: talk to the EO///DB API from the shell. The server answers nothing without a key: an API key (--key or $EO_KEY), a challenge-signature
-// (--dir --writer), or, to read from a server on this computer, --dir alone (it reads the server's key kept beside the log).
+// cli.mjs: talk to the EO///DB API from the shell. The server answers nothing without a key: an API key (--key or $EO_KEY) or a challenge-signature
+// (--dir --writer).
 //   node cli.mjs --key eok_… query 'SEG(sources)'
 //   node cli.mjs --dir DB --writer alice say add contact:ana '{"name":"Ana"}'
 //   node cli.mjs --dir DB --writer alice apikeys issue --name "my script" --readonly
-//   node cli.mjs --dir DB serve --port 8853 [--allow-host NAME,…]     says where the server's key is kept (in a terminal: the link that gives a browser it)
+//   node cli.mjs --dir DB serve --port 8853 [--allow-host NAME,…]     in a terminal it prints the link that lets your browser in
 import { makeClient } from './client.mjs';
 import { serve, startNote } from './api.mjs';
 

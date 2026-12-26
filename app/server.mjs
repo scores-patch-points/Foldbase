@@ -3,7 +3,7 @@
 //
 //   node app/server.mjs --dir /var/lib/eodb --passphrase "$PW" --port 8852
 //
-//   Everything under /api needs the token kept in <dir>/api-token (Authorization: Bearer ...).   --no-auth turns that off
+//   Everything under /api needs a lease (Authorization: Bearer fbl_...). The person gives one while this runs:  foldbase lease --dir <dir> --agent NAME --for 2h
 //   --write                      also create tables, add and update rows, write notes, add files, publish forms, make links
 //   --host 0.0.0.0               (or EODB_HOST) open it to the network. By default only this computer is answered: the token travels in plain HTTP,
 //                                and webhooks are not behind it
@@ -17,7 +17,9 @@ import { fileURLToPath } from 'node:url';
 import { apiServer, apiOptions } from './connect/api.mjs';
 import { bridgeTokenFor } from './connect/guard.mjs';
 import { Session, yes } from './connect/session.mjs';
+import { makeKeeper, judgeFrom } from './connect/keeper.mjs';
 import { openSpace } from './engine.mjs';
+import { recordAsks } from './infer.mjs';
 import { fsBackend } from './fs-backend.mjs';
 import { savedChoice, torFlags } from './tor.mjs';
 import { stay } from './local/stay.mjs';
@@ -56,8 +58,11 @@ async function main() {
   const write = !!flags.write || yes(process.env.FOLDBASE_WRITE), e = process.env;
   // where links, forms and files come from (connect/session.mjs)
   const ctx = { bridgeToken: bridgeTokenFor };   // so an email automation run here is let through serve.mjs's door
-  const server = createServer(space, ctx, { ...api, write, settings: { relay: e.FOLDBASE_RELAY, appUrl: e.FOLDBASE_APP_URL, inbox: { server: e.FOLDBASE_INBOX_SERVER, token: e.FOLDBASE_INBOX_TOKEN }, filesDir: e.FOLDBASE_FILES_DIR, leaseFile: e.FOLDBASE_LEASE || undefined } });
-  server.listen(port, host, () => console.log(`eodb projection server on http://${host}:${server.address().port} (${write ? 'reads and writes' : 'read-only, plus webhooks'}; ${api.auth ? `token in ${api.tokenFile || 'FOLDBASE_TOKEN'}` : 'NO TOKEN: anything that can reach it can use it'}; description at /openapi.json)`));
+  const keeper = await makeKeeper(new Session({ space, dir, passphrase }), { judge: judgeFrom(e, (s) => process.stderr.write(`judge: ${s}\n`)), log: (s) => process.stderr.write(`ai: ${s}\n`) });
+  await keeper.listen({ idleMs: 0 });
+  recordAsks((row) => keeper.journal.write(row));   // a model an automation asks
+  const server = createServer(space, ctx, { ...api, write, settings: { relay: e.FOLDBASE_RELAY, appUrl: e.FOLDBASE_APP_URL, inbox: { server: e.FOLDBASE_INBOX_SERVER, token: e.FOLDBASE_INBOX_TOKEN }, filesDir: e.FOLDBASE_FILES_DIR, dir, passphrase }, ask: (...a) => keeper.ask(...a, 'http') });
+  server.listen(port, host, () => console.log(`eodb projection server on http://${host}:${server.address().port} (${write ? 'reads and writes' : 'read-only, plus webhooks'}; answers only a lease; description at /openapi.json)`));
 
   // optional: this peer also acts as a worker — sync, claim due triggers / unhandled events, run, publish.
   if (flags.worker) {
@@ -68,7 +73,7 @@ async function main() {
     setInterval(pass, ms);
   }
 
-  const stop = async () => { server.close(); await Promise.race([space.settle().catch(() => {}), new Promise((r) => setTimeout(r, 30_000))]); space.close(); process.exit(0); };
+  const stop = async () => { server.close(); keeper.close(); await Promise.race([space.settle().catch(() => {}), new Promise((r) => setTimeout(r, 30_000))]); space.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
 }
 if (process.argv[1] && process.argv[1].endsWith('server.mjs')) main();

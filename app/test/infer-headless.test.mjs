@@ -10,13 +10,14 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
-import { ask, serving } from '../infer.mjs';
+import { ask, serving, recordAsks } from '../infer.mjs';
+import { run } from '../connect/cli.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
 const headless = path.join(here, '..', 'headless.mjs');
-const cleanup = [];
+const cleanup = []; recordAsks(() => {});
 test.after(async () => { for (const f of cleanup.reverse()) { try { await f(); } catch { /* already gone */ } } });
 
 /** a stand-in Ollama: /api/tags and /api/chat, remembering what it was asked */
@@ -54,9 +55,16 @@ test('a headless node started with --infer serves a model to another device of t
   assert.deepEqual(serving(A)[0].models, ['other:7b', 'stub:1b']);
   assert.equal(serving(A)[0].def, 'stub:1b');
 
+  await assert.rejects(ask(A, { prompt: 'ping', waitMs: 500 }), /no device of yours/, 'a device that came by a link is not taken to be the person\'s');
+  A.trustsDevice = () => true;   // the person compared its code and said it is theirs
   const got = await ask(A, { prompt: 'ping', system: 'be short', waitMs: 30_000, pollMs: 100 });
   assert.equal(got.text, 'stub says: ping');
   assert.equal(got.model, 'stub:1b');
   assert.deepEqual(ollama.seen[0].messages, [{ role: 'system', content: 'be short' }, { role: 'user', content: 'ping' }]);
+  for (let i = 0; i < 100 && !out.includes('"served"'); i++) await new Promise((r) => setTimeout(r, 100));   // the node says so after the answer has gone
   assert.ok(/"served":\[\{"req"/.test(out), `the node reported serving it: ${out}`);   // regex-ok: a line of JSON we wrote, not language
+  // the node wrote it down, and the person can read that later
+  await new Promise((r) => { child.once('exit', r); child.kill('SIGTERM'); });
+  const got2 = []; await run(['audit', '--dir', dir], { env: {}, out: (v) => got2.push(v), ask: async () => 'test-passphrase' });
+  assert.match(got2[0], /stub:1b {2}this device {2}ask/); assert.match(got2.at(-1), /1 of 1 rows\. The record is whole/);
 });

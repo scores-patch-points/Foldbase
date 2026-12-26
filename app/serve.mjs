@@ -16,7 +16,7 @@
 //   ngrok http <port>                  -> https://<host>.ngrok.app (all of it, over HTTPS)
 //   EODB_RELAY_KEY=<secret> node app/serve.mjs    -> the relay takes new spaces only from whoever holds that secret (box.mjs)
 //   EODB_NO_BRIDGES=1 node app/serve.mjs          -> the OpenCode and mail bridges answer nobody (say this behind a Tor onion service)
-//   EODB_SPEECHIFY_KEY=key node app/serve.mjs       -> /tts speaks with Speechify (your key); without it only installed open voices answer
+//   /tts speaks with an installed open voice; a cloud voice is refused (ai-doors.mjs)
 import http from 'node:http';
 import fs from 'node:fs';
 import { resolveOc } from './oc-local.mjs';
@@ -159,9 +159,10 @@ function bridges(req, res, u) {
   if (u.pathname === '/pair/bridge') {
     if (req.method !== 'POST') return say(res, 405, { error: 'method' });
     // sent only with the bridges' own addresses
-    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/tts', '/panini', '/elinor', '/search', '/canon', '/prepare', '/scan', '/vlc']) });
+    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/tts', '/panini', '/elinor', '/search', '/canon', '/prepare', '/scan', '/vlc', '/ai-record']) });
     return res.end();
   }
+  if (u.pathname === '/ai-record') return aiRecord(req, res);
   if (u.pathname.startsWith('/oc/')) return opencode().then((oc) => proxyOc(req, res, oc, u)).catch((e) => say(res, 503, { error: 'no OpenCode server: ' + e.message }));
   if (u.pathname === '/mail/send' || u.pathname === '/mail/fetch') return mail(req, res, u);
   if (u.pathname.startsWith('/tts/')) return ttsRoute(req, res, u);
@@ -173,6 +174,14 @@ function bridges(req, res, u) {
   if (u.pathname.startsWith('/elinor/')) return elinor().then((m) => m.elinorRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no Elinor bridge' }));
   if (u.pathname.startsWith('/panini/')) return panini().then((m) => m.paniniRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no Panini bridge' }));
   return say(res, 404, { error: 'not found' });
+}
+
+/** /ai-record: what was asked of a model in the page, handed to the Foldbase unlocked on this computer, for `foldbase audit`. Rows only go in; nothing comes back but how many. */
+async function aiRecord(req, res) {
+  if (req.method !== 'POST') return say(res, 405, { error: 'method' });
+  let rows; try { let all = ''; for await (const c of req) { all += c; if (all.length > 512 * 1024) return say(res, 413, { error: 'too many at once' }); } rows = JSON.parse(all).rows; } catch { return say(res, 400, { error: 'need rows as JSON' }); }   // typed gap: 512 KB
+  try { const [{ askKeeper, doorOf }, { Session }] = await Promise.all([import('./connect/keeper.mjs'), import('./connect/session.mjs')]); return say(res, 200, await askKeeper(doorOf(new Session({ dir: process.env.FOLDBASE_DIR }).dir), { op: 'app', rows })); }
+  catch (e) { return say(res, 503, { error: e.name === 'Refused' ? e.message : 'the record could not be reached' }); }
 }
 
 /** proxy /oc/* to the OpenCode server (found or bundled), injecting Basic auth and streaming (SSE) responses through unchanged. */
@@ -220,7 +229,7 @@ async function mail(req, res, u) {
 /** open voices, spoken here: sherpa-onnx is native and installed per machine, so a copy without it still starts */
 let TTSLOCAL = null;
 const ttsLocal = async () => (TTSLOCAL ||= import('./tts-local.mjs'));
-/** /tts/speak: read text aloud. Speechify with this server's key (EODB_SPEECHIFY_KEY), or an installed open voice
+/** /tts/speak: read text aloud. an installed open voice
  *  (node app/vendor/tts/install.mjs). Audio back, nothing kept. */
 async function ttsRoute(req, res, u) {
   if (u.pathname !== '/tts/speak' || req.method !== 'POST') return say(res, 404, { error: 'not found' });
@@ -233,17 +242,7 @@ async function ttsRoute(req, res, u) {
   const provider = String(p.provider || 'kokoro'), voice = String(p.voice || '');
   const text = Tts.speakable(p.text || '');
   if (!text) return say(res, 400, { error: 'nothing to read aloud' });
-  if (provider === 'speechify') {
-    const key = process.env.EODB_SPEECHIFY_KEY || '';
-    try {
-      const out = await Tts.speakSpeechify({ text, voice, key, base: process.env.EODB_SPEECHIFY_API || undefined });
-      res.writeHead(200, { 'content-type': 'audio/mpeg', 'cache-control': 'no-store', 'content-length': out.audio.length });
-      return res.end(out.audio);
-    } catch (e) {
-      const msg = String((e && e.message) || e);
-      return say(res, /no Speechify key/.test(msg) ? 503 : 502, { error: msg });
-    }
-  }
+  if (provider === 'speechify') return say(res, 403, { error: 'Speechify reads in its own cloud, and what is stored here is not sent off your devices' });   // ai-doors.mjs
   if (provider === 'kokoro' || provider === 'piper') {
     try {
       const out = await (await ttsLocal()).speakLocal({ provider, voice, text });
@@ -261,7 +260,7 @@ export const signInBack = { take: null };
 const server = http.createServer((req, res) => {
   if (!allows(GATE, clientAddress(req, { trustProxy: TRUST_PROXY }))) return send(res, 403, 'This copy answers only on its own network.');
   let u; try { u = new URL(req.url, 'http://x'); decodeURIComponent(u.pathname); } catch { return send(res, 400, 'bad address'); }
-  if (u.pathname === '/pair/bridge' || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/tts/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/elinor/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/')) return bridges(req, res, u);
+  if (u.pathname === '/pair/bridge' || u.pathname === '/ai-record' || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/tts/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/elinor/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/')) return bridges(req, res, u);
   if (u.pathname.startsWith('/w/')) return watchPublic().then((handle) => handle(req, res, u)).then((done) => { if (!done) send(res, 404, 'not found'); }, () => send(res, 404, 'not found'));
   if (req.method === 'OPTIONS') return send(res, 204, '');
   if (u.pathname === '/health') return send(res, 200, 'ok');

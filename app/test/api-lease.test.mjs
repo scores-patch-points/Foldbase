@@ -11,6 +11,7 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 import { ROUTES, apiServer } from '../connect/api.mjs';
 import { Session } from '../connect/session.mjs';
 import { run as cli } from '../connect/cli.mjs';
+import { ask } from './_words.mjs';
 import { grant } from '../keys/def-pattern/agent-lease.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -56,17 +57,18 @@ test('every route applies the lease or is refused', async () => {
   assert.equal(events(), before, 'nothing was written');
 });
 
-test('server.mjs holds FOLDBASE_LEASE', async () => {
-  const child = spawn(process.execPath, [path.join(here, '..', 'server.mjs'), '--dir', path.join(tmp, 'srv'), '--passphrase', 'p', '--port', '0'], { env: { ...process.env, FOLDBASE_LEASE: leaseFile, FOLDBASE_TOKEN: token } });
+test('server.mjs gives nothing out raw, whatever token its settings hold', async () => {
+  const child = spawn(process.execPath, [path.join(here, '..', 'server.mjs'), '--dir', path.join(tmp, 'srv'), '--passphrase', 'p', '--port', '0'], { env: { ...process.env, FOLDBASE_TOKEN: token } });
   closers.push(() => child.kill());
   const base = await new Promise((resolve, reject) => {
     let out = '';
     child.stdout.on('data', (c) => { out += c; const m = /http:\/\/127\.0\.0\.1:\d+/.exec(out); if (m) resolve(m[0]); });
     child.on('exit', () => reject(new Error(`server.mjs stopped: ${out}`)));
   });
-  assert.equal((await fetch(`${base}/api/export.json`, { headers: auth })).status, 403);
+  assert.equal((await fetch(`${base}/api/export.json`, { headers: auth })).status, 401);
 });
 
-test('foldbase serve --webdav is refused on a lease', async () => {
-  await assert.rejects(cli(['serve', '--webdav', '--port', '0', '--dir', path.join(tmp, 'dav')], { env: { FOLDBASE_LEASE: leaseFile }, out: () => {} }), /a lease releases/);
+test('foldbase serve has no --webdav and no --no-auth', async () => {
+  await assert.rejects(cli(['serve', '--webdav', '--port', '0', '--dir', path.join(tmp, 'dav')], { env: {}, out: () => {} }), /no option --webdav/);
+  await assert.rejects(cli(['serve', '--no-auth', '--port', '0', '--dir', path.join(tmp, 'dav')], { env: {}, ask, out: () => {} }), /--no-auth is gone/);
 });

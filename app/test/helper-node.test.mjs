@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { openSpace, parseJoin } from '../engine.mjs';
 import { run as runCli } from '../connect/cli.mjs';
+import { ask } from './_words.mjs';
 import { startRelay } from '../relay.mjs';
 import { mailboxCarrier } from '../net.mjs';
 import { parseAllow, allows } from '../gate.mjs';
@@ -75,7 +76,7 @@ test('a helper loads no code that opens a space: FILES is exactly what helper.mj
 
 test('a space made from a shell takes a helper with add-place, and a link made afterwards carries it', async () => {
   const h = await start(), relay = await startRelay({ port: 0 }), folder = tmp();
-  const cli = async (...a) => { let got; await runCli([...a, '--dir', folder], { env: {}, out: (v) => { got = v; } }); return got; };
+  const cli = async (...a) => { let got; await runCli([...a, '--dir', folder], { env: {}, ask, out: (v) => { got = v; } }); return got; };
   try {
     await cli('create', '--name', 'p', '--relay', relay.url, '--write');
     const route = `mailbox:${h.url}#${TOKEN}`, places = await cli('add-place', route, '--write'), listed = places.places.find((p) => p.route === `mailbox:${h.url}`); assert.equal(listed.answered, true);

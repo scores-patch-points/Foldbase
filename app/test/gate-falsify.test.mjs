@@ -113,9 +113,10 @@ test('6. handles and stand-ins say what kind of thing and nothing about which: w
   for (const type of [...PII]) { const a = g.cell({ type, value: canary('email') }), b = g.cell({ type, value: canary('phone') }), a2 = g.cell({ type, value: canary('email') }); assert.equal(a, a2); assert.notEqual(a, b); assert.deepEqual(leaks([a, b]), []); }
 });
 
-test('7. NEGATIVE RESULT, kept on purpose: a phone number kept in a number field IS released. The type says "number", and a number is what the gate lets out; only the reader (or the owner closing the field) can know it is a person\'s. Not claimed.', () => {
-  const g = makeGate(lease()), out = g.cell({ type: 'number', value: 447700901742 });
-  assert.equal(out, 447700901742); assert.ok(leaks(out).some((l) => l.id === 'phone'), 'the oracle sees it, so this is the claim\'s edge and not a blind spot of the test');
+test('7. a phone or account number kept in a number field gets a stand-in (nine digits or more); a shorter one is still released: NEGATIVE RESULT, kept on purpose', () => {
+  const g = makeGate(lease());
+  for (const value of [447700901742, '447700901742', 123456789]) assert.match(String(g.cell({ type: 'number', value })), /^number-/);
+  assert.equal(g.cell({ type: 'number', value: 55501342 }), 55501342);
 });
 
 test('8. conforms is a shape check and nothing else: only the eight plain types ever conform, and a value of the wrong shape never does (the unit the gate stands on, tested alone)', () => {

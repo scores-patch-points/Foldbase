@@ -2,6 +2,8 @@
 //
 //   node app/local/install-mac.mjs [--relay https://your-relay.example] [--no-launch]    install, or repair, and open it
 //   node app/local/install-mac.mjs --uninstall                                          remove the app and its folder
+//   --no-ai-login    do not make the login for AIs. Otherwise macOS asks once for its password and makes it (ai-login.mjs); --uninstall takes it away again
+//   --no-reader      do not download the name reader AIs' free text goes through (about 560 MB, ai-reader.mjs). Without it that text is withheld
 //
 // What it makes: `~/Applications/Foldbase.app`, a launcher only, and `~/Library/Application Support/Foldbase`, which holds a copy of the app, the updater (`update.mjs`), the server's log and
 // this computer's settings. Opening Foldbase.app does three things, in order:
@@ -210,11 +212,32 @@ export async function uninstall({ home = process.env.HOME || os.homedir(), port 
   return { stopped, removed };
 }
 
+/** the part of setting up that keeps AIs out: a login of their own, with any other role that needs the administrator (`others`), in one password prompt. Never stops the install. */
+export async function aiBarrier({ others = [], say = console.log, setUp = null } = {}) {
+  const { setUpAi, loose } = await import('./ai-login.mjs');
+  say('AIs get a login of their own on this Mac, so they cannot open your folders. macOS asks for your password; Foldbase does not see it.');
+  const done = await (setUp || setUpAi)({ others }); say(done.told);
+  const open = loose(); if (open.length) say(`Other logins on this Mac may enter: ${open.join(', ')}. Foldbase has not changed them.`);
+  return done;
+}
+
+/** the name reader the AI gate needs before free text goes out, sealed. Never stops the install. */
+export async function nameReader({ say = console.log, get = null } = {}) {
+  const { installReader, readerPython, SIZE } = await import('./ai-reader.mjs');
+  if (!get && readerPython()) return true;
+  say(`Getting the name reader for AIs: ${SIZE}.`);
+  try { await (get || installReader)(); say('The name reader is here.'); return true; }
+  catch (e) { say(`No name reader, so AIs get no free text: ${e.message}. Later: foldbase reader install`); return false; }
+}
+
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {   // real paths: the system may spell the same folder two ways (/var and /private/var)
   const args = process.argv.slice(2), flag = (n) => args.includes(n), value = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
   if (process.platform !== 'darwin') { console.error('This installer is for macOS.'); process.exit(1); }
   try {
     if (flag('--uninstall')) {
+      const { removeAi } = await import('./ai-login.mjs'), { RECORD } = await import('./roles.mjs'), vault = await (await import('./vault-role.mjs')).vaultRole();
+      if (exists(RECORD)) { const gone = await removeAi({ others: vault ? [vault] : [] }); console.log(gone.some((g) => g.what === 'stopped') ? `The login for AIs is still there: ${gone.find((g) => g.what === 'stopped').said}` : 'Removed the login for AIs.'); }
+      const { removeReader } = await import('./ai-reader.mjs'); if (removeReader().removed) console.log('Removed the name reader.');
       const r = await uninstall();
       console.log(r.stopped.length ? `Stopped Foldbase's server on this computer (process ${r.stopped.join(', ')}).` : 'No Foldbase server was running here.');
       console.log(r.removed.length ? `Removed:\n  ${r.removed.join('\n  ')}` : 'Nothing was installed.');
@@ -223,6 +246,8 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
       const r = await install({ relay: value('--relay') });
       console.log(`Installed Foldbase ${r.version.slice(0, 7)} (${r.update.status}).\n  app:    ${r.app}\n  folder: ${r.dir}`);
       console.log('Each time it opens it updates itself from GitHub first.');
+      if (!flag('--no-ai-login')) await aiBarrier();
+      if (!flag('--no-reader')) await nameReader();
       if (!flag('--no-launch')) { await exec('/usr/bin/open', [r.app]); console.log('Opening it now.'); }
     }
   } catch (e) { console.error(String((e && e.message) || e)); process.exit(1); }

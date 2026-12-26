@@ -15,7 +15,7 @@ const listen = (server) => new Promise((res) => server.listen(0, '127.0.0.1', ()
 
 async function start() {
   const sp = await openSpace({ name: 'eodb', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false });
-  const server = createServer(sp);
+  const server = createServer(sp, {}, { raw: true });
   const port = await listen(server);
   // every /api call carries the token the server made
   const get = (url, init = {}) => fetch(url, { ...init, headers: { authorization: `Bearer ${server.apiToken}`, ...init.headers } });
