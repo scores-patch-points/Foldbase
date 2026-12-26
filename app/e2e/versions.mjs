@@ -19,7 +19,7 @@ try {
   b.run('keepNew(false)').catch(() => {}); await b.until('!!document.getElementById("ktxt")', 10000);
   await b.run('document.getElementById("ktxt").focus()');
   for (const w of ['One', ' two', ' three']) { await key(w); await sleep(1200); }   // three pauses
-  const id = await b.run('KEEP_SNAP().id'); await b.run('KEEP_CLOSE()'); await sleep(300);
+  const id = await b.run('KEEP_SNAP().id'); await b.run('KEEP_CLOSE()'); await sleep(1000);   // as a person: a restore within half a second of the last save would be one version with it
   ok('three pauses and the close (which names it) are four versions', await b.run(`(async()=>{const H=await import('./history.mjs');return H.versions(LOG,${JSON.stringify(id)}).length;})()`) === 4);
 
   await b.run(`keepOpen(${JSON.stringify(id)})`);
@@ -37,7 +37,8 @@ try {
   ok('Restore brings the words back', await b.until(`DOC(${JSON.stringify(id)}).blocks.map((x)=>x.x).join(' ')==='One'`, 5000));
   const after = await b.run('LOG.map((e)=>e.id)');
   ok('a restore only adds to the log', after.length > before.length && before.every((x, i) => after[i] === x));
-  ok('and is itself a version', await b.run(`(async()=>{const H=await import('./history.mjs');return H.versions(LOG,${JSON.stringify(id)}).length;})()`) === 5);
+  const nv = await b.run(`(async()=>{const H=await import('./history.mjs');return H.versions(LOG,${JSON.stringify(id)}).map((v)=>v.entries.length);})()`);
+  ok('and is itself a version', nv.length === 5, JSON.stringify(nv));
 
   // two days on: the same versions are one for that day
   await b.run('window.__now=Date.now;Date.now=()=>window.__now()+2*864e5');
