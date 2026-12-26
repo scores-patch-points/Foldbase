@@ -2501,7 +2501,7 @@ function keepingCard(){const k=keepingSaid();return '<div class="gt">WILL THIS S
 /* said without being looked for only where the browser deletes on its own clock (Safari, not installed), and put away for a week when closed */
 function keepingBar(){const had=document.getElementById('keepbar');const w=EODB_KEEPING.kind(),off=Number(localStorage.getItem('eodb-keepbar')||0);
  if(!(w.safari&&!w.installed&&location.protocol!=='file:'&&!UNSAVED&&!window.EODB_TEMPORARY&&!window.EODB_CANT_SAVE&&Date.now()-off>6048e5&&D&&D.docs.length+D.files.length)){had&&had.remove();return;}
- if(had)return;const b=document.createElement('div');b.id='keepbar';b.setAttribute('role','status');b.style.cssText='position:fixed;left:8px;right:8px;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:50;display:flex;gap:8px;align-items:center;background:var(--s2);color:var(--ink);border-radius:10px;padding:8px 10px;font-size:12px;box-shadow:0 2px 12px #0004';
+ if(had)return;const b=document.createElement('div');b.id='keepbar';b.setAttribute('role','status');
  b.innerHTML='<span style="flex:1">Safari may delete what is kept here after 7 days unused.</span><button class="b p" onclick="backupNow()">Back up</button><button class="b g" aria-label="Close" onclick="localStorage.setItem(\'eodb-keepbar\',Date.now());this.parentNode.remove()">'+ic('x')+'</button>';document.body.appendChild(b);}
 /** one press: the file is made and given to the person, with its key where one opens it */
 const NO_FILES='The Android app cannot save a file yet. Link another device to keep a copy.';
