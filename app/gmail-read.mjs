@@ -57,6 +57,8 @@ function hear(take) {
   if (channel) channel.onmessage = (e) => read(e.data);
   return () => { globalThis.removeEventListener('message', onMessage); if (channel) channel.close(); };
 }
+/** was the permission given? Where several are asked for, the first is the one that must be: the person may untick the others */
+const gave = (granted, asked) => granted.split(' ').includes(asked.split(' ')[0]);
 /** call from the tap itself, so the popup is not blocked. -> { done: Promise<{ token, until }>, cancel() }. A closed popup is not noticed (see hear): cancel says so.
  *  `scope` is the one permission asked for (Gmail's read-only one unless a caller names another, as gdrive.mjs does); `ask` words the two refusals for it. */
 export function signInWeb({ clientId, scope = SCOPE, ask = {}, at = GOOGLE, redirect = redirectUri(), open = (u) => globalThis.open(u, 'fb-google', 'width=520,height=700'), listen = hear, wait = SIGN_IN_MS }) {
@@ -74,7 +76,7 @@ export function signInWeb({ clientId, scope = SCOPE, ask = {}, at = GOOGLE, redi
       const q = new URLSearchParams(hash.replace('#', ''));
       if (q.get('state') !== state) return;   // not the answer to this sign-in: keep waiting
       const error = q.get('error'); if (error) return end(new Error(error === 'access_denied' ? denied : `Google would not sign in (${error}).`));
-      if (q.has('scope') && !q.get('scope').split(' ').includes(scope)) return end(new Error(missing));
+      if (q.has('scope') && !gave(q.get('scope'), scope)) return end(new Error(missing));
       const token = q.get('access_token'); if (!token) return end(new Error('Google answered but gave no token.'));
       end(null, { token, until: Date.now() + (Number(q.get('expires_in') || 3600) - 60) * 1000 });
     });
@@ -107,7 +109,7 @@ export function signInApp({ clientId, clientSecret, scope = SCOPE, ask = {}, at 
         const r = await fetcher(at.token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code: q.get('code') || '', code_verifier: verifier, redirect_uri: APP_REDIRECT, client_id: clientId, client_secret: clientSecret }).toString(), signal: AbortSignal.timeout(WAIT_MS) });
         const data = await r.json().catch(() => ({}));
         if (!r.ok || !data.access_token) return end(new Error(`Google would not finish the sign-in (${String(data.error_description || data.error || `HTTP ${r.status}`).slice(0, 200)})`));
-        if (data.scope && !String(data.scope).split(' ').includes(scope)) return end(new Error(missing));
+        if (data.scope && !gave(String(data.scope), scope)) return end(new Error(missing));
         end(null, { token: data.access_token, until: Date.now() + (Number(data.expires_in || 3600) - 60) * 1000 });   // the hour's token only: nothing long-lived is asked for
       } catch (e) { end(e); }
     });

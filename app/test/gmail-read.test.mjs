@@ -188,3 +188,16 @@ test('nothing in the procedure or its screen reaches into a page of theirs', () 
   assert.ok(!/executeJavaScript|sendInputEvent|insertText|\.debugger|contentDocument|contentWindow/.test(code), 'it opens pages and keeps the place; the person presses');   // regex-ok: our own source
 });
 
+
+test('several permissions asked for: the first must be given, the others may be unticked', async () => {
+  const two = 'https://mail.google.com/ https://www.googleapis.com/auth/drive';
+  const asked = async (granted) => {
+    let take, opened;
+    const go = signInWeb({ clientId: CLIENT, scope: two, redirect: 'http://127.0.0.1:8899/google-callback.html', open: (u) => { opened = new URL(u); return {}; }, listen: (f) => { take = f; return () => {}; } });
+    take('#' + new URLSearchParams({ state: opened.searchParams.get('state'), scope: granted, access_token: 't' }));
+    return go.done;
+  };
+  assert.equal((await asked(two)).token, 't');
+  assert.equal((await asked('https://mail.google.com/')).token, 't');
+  await assert.rejects(asked('https://www.googleapis.com/auth/drive'), /without access/);
+});
