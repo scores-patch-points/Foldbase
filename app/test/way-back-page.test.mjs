@@ -77,3 +77,13 @@ test('the Android app shows the key to be copied, and does not say it was saved'
   const r = await relay(), b = browser({ routes: ['nearby:'], added: [], shell: {} }); await assert.rejects(b.run('attachKeyLogin({})'), /Add a backup place/);
   const s = browser({ routes: [`relay:${r.url}`], shell: {} }); await s.run('attachKeyLogin({})'); assert.ok(keyIn(s.files[0])); assert.equal(s.alerts.length, 0);
 });
+test('the Android app with no relay never looks for a key\'s box at its own address, which only serves the app\'s files', async () => {
+  const asked = [], b = browser({ routes: ['nearby:'], shell: {}, at: 'https://appassets.androidplatform.net/' });
+  b.engine.http = (at, o) => { asked.push(at); return httpCarrier(at, o); }; b.run('EODB_HTTP=ENGINE.http');
+  await assert.rejects(b.open(new Uint8Array(32).fill(5)), /no relay/i); assert.deepEqual(asked, []);
+  assert.equal(b.run('relayOfPage()'), null);
+  const r = await relay(), s = browser({ routes: ['nearby:'], added: [`relay:${r.url.replace('http:', 'https:')}`], shell: {}, at: 'https://appassets.androidplatform.net/' });
+  assert.equal(s.run('keepRelay()'), r.url.replace('http:', 'https:'), 'a relay the person added is where it looks');
+  const k = browser({ routes: [`relay:${r.url}`], shell: {}, at: 'https://appassets.androidplatform.net/' }); await k.run('attachKeyLogin({})'); assert.ok(k.files[0].includes(`open ${r.url},`) && !k.files[0].includes('https://app.example/'), 'the key file names where it is kept, not the app\'s own address');
+  assert.ok(page.includes("if(!isSet&&window.EODB_KEYLOGIN&&!noRelayHere())") && page.includes('if(!noRelayHere())ways.append(rb)'), 'and the first screen offers no recovery key it cannot look up');
+});
