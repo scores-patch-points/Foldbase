@@ -28,7 +28,7 @@ export function whose(S, roots = [], { account = '', known = {} } = {}) {
 }
 
 // what is gone: deleted for good (tomb+), or withdrawn, newest first so that withdrawing a withdrawal brings a thing back (as the page's fold reads it)
-function deadOf(L) {
+export function deadOf(L) {
   const dead = new Set();
   for (const e of L) if (e.op === 'tomb+' && e.body) dead.add(e.body.of);
   for (let i = L.length - 1; i >= 0; i--) if (L[i].op === 'retract' && !dead.has(L[i].id)) dead.add(L[i].body.of);
