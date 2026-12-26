@@ -1,5 +1,5 @@
-// video-link.mjs: "Add my phone" with no relay: the screen shows one still code, then a moving one, and a second fresh device reads it through its
-// camera (a canvas standing in, fed with pictures of the first device's screen) and ends up with the note and the file. Prints the bytes per second.
+// video-link.mjs: "By screen" (Other ways), with no relay: the screen shows one still code, then a moving one, and a second fresh device reads it through its
+// camera (a canvas standing in, fed with pictures of the first device's screen) is asked for the Foldbase password, and ends up with the note and the file. Prints the bytes per second.
 //
 //   node app/e2e/video-link.mjs            (SHOTS=<folder> keeps screenshots)
 import net from 'node:net';
@@ -51,9 +51,11 @@ try {
   await a.ev(`appendQ('doc+', { id: 'dv1', ws: 'w1', title: 'note from the computer', kind: 'note' }).then(() => 1)`);
   await a.ev(`(async () => { const b = new Uint8Array(60000); for (let i = 0; i < b.length; i += 65000) crypto.getRandomValues(b.subarray(i, i + 65000)); const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join(''); ENGINE.blobs.put(h, b, 'application/octet-stream'); ENGINE.append('file+', { ws: 'w1', hash: h, name: 'sixty.bin', size: b.length, type: 'application/octet-stream', at: 'now' }); await ENGINE.settle(); return 1; })()`);
   where = () => a.ev('(document.getElementById("sheet")?.innerText || "") + " said: " + JSON.stringify(window.__said)');
-  await a.ev('keepNow().then(() => 1)'); await a.ev('window.askFor = async () => "My phone"; besideOpen(); 1');
+  await a.ev('keepNow().then(() => 1)'); await a.ev('videoOpen(); 1');
+  const typed = (d, ...w) => waitFor('the password box', () => d.ev(`(() => { const L = [...document.querySelectorAll('#sec1, #sec2')]; if (L.length < ${w.length}) return false; ${JSON.stringify(w)}.forEach((x, i) => { L[i].value = x; }); L[0].closest('form').requestSubmit(); return true; })()`), 90000);
+  await typed(a, 'nine patient otters', 'nine patient otters');
   await waitFor('the moving code', () => a.ev('(document.getElementById("videosays")?.textContent || "").startsWith("Keep this up")'), 90000);
-  ok('with no relay the sheet switches by itself to the screen code, with no button for it', await a.ev('!!document.getElementById("videoqr") && !document.getElementById("besideshort")'));
+  ok('the screen code shows once the password is made', await a.ev('!!document.getElementById("videoqr") && !document.getElementById("besideshort")'));
   const shot = () => a.ev('document.getElementById("videoqr").toDataURL("image/png")');
   // the first code is still and is what a phone's camera opens
   await a.ev('window.__shot = document.getElementById("videoqr").toDataURL()'); await sleep(1500);
@@ -74,9 +76,12 @@ try {
   const t0 = Date.now(); let pumped = 0, bytes = 0, done = false;
   while (!done && Date.now() - t0 < 200000) {
     const src = await shot(); pumped++;
-    try { done = await b.ev(`(window.__see ? __see(${JSON.stringify(src)}) : 0), !document.getElementById('vsays') || document.getElementById('vsays').textContent.startsWith('Opening')`); } catch { done = true; }   // it reloads into the new Foldbase
+    try { done = await b.ev(`(window.__see ? __see(${JSON.stringify(src)}) : 0), !document.getElementById('vsays') || document.getElementById('vsays').textContent.startsWith('Opening') || !!document.getElementById('sec1')`); } catch { done = true; }   // it reloads into the new Foldbase
   }
   const took = (Date.now() - t0) / 1000;
+  await typed(b, 'nine loud otters!!'); await waitFor('a no', async () => (await b.ev('document.getElementById("vsays")?.textContent || ""')).includes('not the password') || (await b.ev('!!document.getElementById("sec1")')), 60000);
+  ok('a wrong password opens nothing', !(await b.ev('typeof ENGINE !== "undefined" && !!ENGINE && ENGINE.view().some((e) => e.op === "doc+" && e.body.title === "note from the computer")')));
+  await typed(b, 'nine patient otters');
   await ready(b);
   await waitFor('the note on the new device', async () => (await b.ev('ENGINE.view().filter((e) => e.op === "doc+").map((e) => e.body.title)')).includes('note from the computer'), 60000);
   bytes = await b.ev('ENGINE.view().filter((e) => e.op === "file+").reduce((n, e) => n + (ENGINE.blobs.get(e.body.hash)?.bytes.length || 0), 0)');
