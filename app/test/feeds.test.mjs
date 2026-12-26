@@ -1,7 +1,7 @@
 // feeds.mjs: finding a site's feed and reading it
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { feedImage, feedsIn, feedTitle, findFeed, isFeed, podcastShows, readFeed, readOpml, siteAddress } from '../feeds.mjs';
+import { feedImage, feedsIn, feedTitle, findFeed, isFeed, podcastShows, readFeed, readOpml, showEpisode, siteAddress } from '../feeds.mjs';
 
 const RSS = `<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>A &amp; B</title>
 <item><title>Older</title><link>https://a.test/1</link><guid>1</guid><pubDate>Mon, 01 Dec 2025 10:00:00 GMT</pubDate><description>short</description></item>
@@ -89,4 +89,18 @@ test('a podcast feed (Patreon-style: CDATA, an enclosure, an address with a key)
   const pod = '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title><![CDATA[Some Show & Friends]]></title><item><title><![CDATA[Episode 1: <Pilot>]]></title><enclosure url="https://c10.patreonusercontent.com/a.mp3?token-time=1&amp;token-hash=x" type="audio/mpeg" length="9"/><pubDate>Wed, 24 Dec 2026 10:00:00 GMT</pubDate><guid>p1</guid><description><![CDATA[<p>Hello</p>]]></description></item></channel></rss>';
   const f = readFeed(pod, 'https://www.patreon.com/rss/show?auth=abc');
   assert.equal(f.title, 'Some Show & Friends'); assert.equal(f.items[0].audio, 'https://c10.patreonusercontent.com/a.mp3?token-time=1&token-hash=x'); assert.equal(f.items[0].text, 'Hello');
+});
+
+test('a show named before names were read as words ("NYT &gt; Top Stories") reads as words, on the show and on its episodes', () => {
+  const shows = podcastShows([{ id: 'n', title: 'NYT &gt; Top Stories', url: 'https://a.test/n' }, { id: 'u', title: '', url: 'https://a.test/u' }], new Map([['n', { items: [ep('1', '2026-01-01T00:00:00.000Z')] }], ['u', { items: [ep('2', '2025-01-01T00:00:00.000Z')] }]]), new Set());
+  assert.equal(shows[0].title, 'NYT > Top Stories'); assert.equal(shows[0].episodes[0].feed, 'NYT > Top Stories');
+  assert.equal(shows[1].title, 'https://a.test/u', 'no name: its address');
+});
+
+test('an episode a show lists opens, however far down a feed of words and sound it stands', () => {
+  const items = Array.from({ length: 70 }, (_, n) => ep(String(n), '2025-01-' + String(1 + (n % 28)).padStart(2, '0') + 'T00:00:00.000Z', n === 65));
+  const feeds = [{ id: 'm', title: 'Mixed' }], got = new Map([['m', { items }]]);
+  assert.deepEqual(podcastShows(feeds, got, new Set())[0].episodes.map((i) => i.key), ['m|65']);
+  assert.equal(showEpisode(feeds, got, 'm|65').audio, 'https://a.test/65.mp3');
+  assert.equal(showEpisode(feeds, got, 'm|64'), null, 'words alone are not an episode');
 });

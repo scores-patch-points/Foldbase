@@ -47,10 +47,16 @@ export function podcastShows(feeds, got, heard, order = 'last') {
   const out = [];
   for (const f of feeds) {
     const g = got.get(f.id) || { items: [] }, items = g.items || [];
-    const episodes = items.filter((i) => i.audio).slice(0, 60).map((i) => ({ ...i, key: f.id + '|' + i.id, feed: f.title, podcast: true })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const name = feedTitle(f.title) || f.url;   // a name kept before it was read as words ("NYT &gt; Top Stories") is shown as words
+    const episodes = items.filter((i) => i.audio).slice(0, 60).map((i) => ({ ...i, key: f.id + '|' + i.id, feed: name, podcast: true })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     if (!episodes.length && !(g.err && !items.length)) continue;
-    out.push({ id: f.id, title: f.title, image: g.image || '', err: g.err || '', last: (episodes[0] && episodes[0].date) || '', fresh: episodes.filter((i) => !heard.has(i.key)).length, episodes });
+    out.push({ id: f.id, title: name, image: g.image || '', err: g.err || '', last: (episodes[0] && episodes[0].date) || '', fresh: episodes.filter((i) => !heard.has(i.key)).length, episodes });
   }
   const byName = (a, b) => showName.compare(a.title, b.title) || a.id.localeCompare(b.id);
   return out.sort(order === 'name' ? byName : (a, b) => b.last.localeCompare(a.last) || byName(a, b));
+}
+/** the episode a show lists under this key, wherever it stands in its feed, so what a show lists is what opens */
+export function showEpisode(feeds, got, key) {
+  for (const s of podcastShows(feeds, got, new Set())) { const i = s.episodes.find((e) => e.key === key); if (i) return i; }
+  return null;
 }

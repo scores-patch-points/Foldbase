@@ -40,7 +40,7 @@ function feedShown() {
 }
 /** why a feed could not be read, in a few words */
 const feedWhy = (err) => String(err || '').replace(/\s*Try again\.?$/, '').replace(/\.$/, '') || 'no answer';   // regex-ok: our own messages
-const feedFind = (key) => feedItems().find((i) => i.key === key) || (feedSaved()[key] ? { ...feedSaved()[key], key } : null);
+const feedFind = (key) => feedItems().find((i) => i.key === key) || EODB_FEEDS.showEpisode(D.feeds, FEEDS.got, key) || (feedSaved()[key] ? { ...feedSaved()[key], key } : null);
 
 function vFeeds() {
   if (feedShowOf(U.feed)) return feedShowPage(feedShowOf(U.feed));
@@ -83,8 +83,11 @@ const feedShowList = (read, order) => EODB_FEEDS.podcastShows(D.feeds, FEEDS.got
 function feedShowOpen(id) { U.feed = 'show:' + id; render(); window.scrollTo(0, 0); }
 /** the page's own arrow, Escape: an episode goes back to its show when it was opened there, and a show to the list */
 function feedBack() {
-  const was = TRAIL.length ? JSON.parse(TRAIL[TRAIL.length - 1]) : null;
-  U.feed = !feedShowOf(U.feed) && was && was.sel === 'feeds' && feedShowOf(was.feed) ? was.feed : null; render(); window.scrollTo(0, 0);
+  const was = TRAIL.length ? JSON.parse(TRAIL[TRAIL.length - 1]) : null, from = U.feed, show = feedShowOf(from);
+  U.feed = !show && was && was.sel === 'feeds' && feedShowOf(was.feed) ? was.feed : null; render(); window.scrollTo(0, 0);
+  // back on the row that was opened, so the keys carry on from there
+  const row = show ? [...document.querySelectorAll('.fsopen[data-f]')].find((e) => e.dataset.f === show) : [...document.querySelectorAll('.fitem[data-k]')].find((e) => e.dataset.k === from);
+  if (row) row.focus();
 }
 function feedRetry(id) { const f = D.feeds.find((x) => x.id === id); if (f) { feedLoad(f); render(); } }
 const feedRetryButton = (s) => (FEEDS.busy.has(s.id) ? '<button class="b" disabled>Reading…</button>' : '<button class="b" data-f="' + esc(s.id) + '" onclick="feedRetry(this.dataset.f)">Try again</button>');
@@ -92,7 +95,7 @@ function feedShows(read, wait) {
   const order = feedOrderNow(), shows = feedShowList(read, order);
   if (!shows.length) return '<p class="note u-p8">' + (wait ? 'Reading…' : 'No podcasts yet.') + '</p>';
   return '<div class="fsort"><select aria-label="Order" onchange="feedOrder(this.value)"><option value="last"' + (order === 'last' ? ' selected' : '') + '>Latest</option><option value="name"' + (order === 'name' ? ' selected' : '') + '>Name</option></select></div><div class="feeds">' + shows.map((s) => {
-    const said = [s.fresh ? s.fresh + ' new' : '', s.last ? whenText(s.last) : ''].filter(Boolean).join(' · '), body = feedPicHtml(s) + '<span><b>' + esc(s.title) + '</b>' + (said ? '<small>' + esc(said) + '</small>' : '') + (s.err ? '<small class="fserr">' + esc(s.err) + '</small>' : '') + '</span>';
+    const said = [s.fresh ? s.fresh + ' new' : '', s.last ? whenText(s.last) : ''].filter(Boolean).join(' · '), body = feedPicHtml(s) + '<span><b>' + esc(s.title) + '</b>' + (said ? '<small>' + esc(said) + '</small>' : '') + (s.err ? '<small class="fserr">' + esc(feedWhy(s.err)) + '</small>' : '') + '</span>';
     return '<div class="fshow' + (s.fresh ? ' unread' : '') + (s.err ? ' bad' : '') + '">' + (s.episodes.length ? '<button class="fsopen" data-f="' + esc(s.id) + '" onclick="feedShowOpen(this.dataset.f)">' + body + '</button>' : '<div class="fsopen">' + body + '</div>') + (s.err ? feedRetryButton(s) : '') + '</div>';
   }).join('') + '</div>';
 }
@@ -101,7 +104,7 @@ function feedShowPage(id) {
   const read = feedRead(), s = feedShowList(read, 'last').find((x) => x.id === id);
   if (!s) { U.feed = null; return vFeeds(); }
   return '<div class="vfile mail"><div class="vhead"><button class="b g back" onclick="feedBack()" aria-label="Back">&#8249;</button><span class="nm">' + esc(s.title) + '</span></div>' +
-    (s.err ? '<div class="fshow bad"><div class="fsopen"><span><small class="fserr">' + esc(s.err) + '</small></span></div>' + feedRetryButton(s) + '</div>' : '') +
+    (s.err ? '<div class="fshow bad"><div class="fsopen nopic"><span><small class="fserr">' + esc(feedWhy(s.err)) + '</small></span></div>' + feedRetryButton(s) + '</div>' : '') +
     '<div class="feeds">' + s.episodes.map((i) => '<button class="fitem' + (read.has(i.key) ? '' : ' unread') + '" data-k="' + esc(i.key) + '" onclick="feedOpen(this.dataset.k)"><i aria-hidden="true"></i><span><b>' + esc(i.title) + '</b>' + (i.date ? '<small>' + esc(whenText(i.date)) + '</small>' : '') + '</span>' + ic('play') + '</button>').join('') + '</div></div>';
 }
 /* a show's picture is read the way its feed is: over the sealed line in a browser, so the site never sees this person's address */
