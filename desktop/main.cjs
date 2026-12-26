@@ -139,13 +139,18 @@ ipcMain.handle(X + 'add', async () => {
   return extensions.add(picked.filePaths[0]);
 });
 ipcMain.handle(X + 'remove', async (_e, folder) => !!(extensions && extensions.remove(String(folder || ''))));
-ipcMain.handle(X + 'restart', () => { app.relaunch(); app.exit(0); });
+ipcMain.handle(X + 'restart', () => savedTyped().then(() => { app.relaunch(); app.exit(0); }));
+
+/** what is typed in the page and not yet written is written before the window goes (typed.js); a page that does not answer in 3 s is not waited for */
+const savedTyped = (w = win) => (w && !w.isDestroyed() ? Promise.race([w.webContents.executeJavaScript('window.EODB_SAVE_TYPED?EODB_SAVE_TYPED().then(()=>true):true'), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}) : Promise.resolve());
 
 function makeWindow() {
   win = new BrowserWindow({ width: 1320, height: 880, minWidth: 480, minHeight: 480, title: 'Foldbase', icon: path.join(__dirname, '..', 'app', 'icon-512.png'), backgroundColor: '#17171a', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true } });
   const wc = win.webContents;
   wc.setWindowOpenHandler(({ url }) => { if (isWebUrl(url)) shell.openExternal(url); return { action: 'deny' }; });   // a link meant for another window goes to the person's own browser
   wc.on('will-navigate', (e, url) => { if (new URL(url).origin !== origin) { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); } });   // Foldbase's window shows Foldbase and nothing else
+  let saved = false;
+  win.on('close', (e) => { if (saved) return; e.preventDefault(); const w = win; savedTyped(w).then(() => { saved = true; if (!w.isDestroyed()) w.close(); }); });   // quitting closes the window too, so this covers Quit, closing and a restart for an update
   win.on('closed', () => { win = null; });
   if (old) wc.on('did-finish-load', () => wc.executeJavaScript(`typeof offerDownload==='function'&&offerDownload('This Mac app is old. Get a new one.',${JSON.stringify(DOWNLOAD)})`).catch(() => {}));
   win.loadURL(`${origin}/index.html`);
@@ -158,7 +163,7 @@ async function checkNow(quiet, given) {
   if (quiet && !out.restart) return;   // the repeating check speaks only when a new copy is waiting
   const { dialog } = require('electron');
   const answer = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, { type: out.restart ? 'info' : r.status === 'current' ? 'info' : 'warning', message: out.text, buttons: out.restart ? ['Restart now', 'Later'] : ['OK'], defaultId: 0, cancelId: out.restart ? 1 : 0 });
-  if (out.restart && answer.response === 0) { app.relaunch(); app.exit(0); }
+  if (out.restart && answer.response === 0) { await savedTyped(); app.relaunch(); app.exit(0); }
 }
 /** always on the newest copy, with no button to press (updates.cjs `keep`): never under the person's hands, and never while something typed in Foldbase or in a tab would be lost */
 let keeping = null;

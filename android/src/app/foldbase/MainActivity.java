@@ -51,6 +51,8 @@ public final class MainActivity extends Activity {
 
     /** read by Installer: the app is on screen, or was left with something not finished in it */
     static volatile boolean visible, busy;
+    /** the page writes what is being typed (typed.js); an older page has nothing to do */
+    private static final String SAVE_TYPED = "window.EODB_SAVE_TYPED&&EODB_SAVE_TYPED(),0";
     /** the page's own word on whether starting over would lose anything; an older page has none to give, and is left alone */
     private static final String QUIET = "!!(window.EODB_QUIET&&EODB_QUIET())";
     private Updates updates;
@@ -374,6 +376,7 @@ public final class MainActivity extends Activity {
         leftAt = SystemClock.elapsedRealtime();
         main.removeCallbacks(look);
         busy = true;
+        web.evaluateJavascript(SAVE_TYPED, null);   // Android may end the app while it is away: what is being typed is written now
         boolean chooses = choosing != null;
         web.evaluateJavascript(QUIET, quiet -> busy = chooses || !"true".equals(quiet));
         updates.installer.outOfSight();
