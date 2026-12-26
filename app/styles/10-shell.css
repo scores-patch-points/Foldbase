@@ -4,7 +4,7 @@
 #storebar {
   position: fixed;
   right: 10px;
-  bottom: 8px;
+  bottom: calc(8px + var(--podH));
   background: var(--s1);
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -27,12 +27,12 @@
     font-size: 11.5px;
     padding: 5px 8px;
   }
-  #storebar { bottom: calc(140px + env(safe-area-inset-bottom))!important; }   /* above the + button */
-  body:has(#upbar) #storebar { bottom: calc(198px + env(safe-area-inset-bottom))!important; }
+  #storebar { bottom: calc(140px + env(safe-area-inset-bottom) + var(--podH))!important; }   /* above the + button */
+  body:has(#upbar) #storebar { bottom: calc(198px + env(safe-area-inset-bottom) + var(--podH))!important; }
   /* stacked, never on top of each other: + , then the update bar, then Safari's notice, then "not sent yet" */
-  body:has(#upbar) #keepbar { bottom: calc(198px + env(safe-area-inset-bottom)); }
-  body:has(#keepbar) #storebar { bottom: calc(206px + env(safe-area-inset-bottom))!important; }
-  body:has(#keepbar):has(#upbar) #storebar { bottom: calc(264px + env(safe-area-inset-bottom))!important; }
+  body:has(#upbar) #keepbar { bottom: calc(198px + env(safe-area-inset-bottom) + var(--podH)); }
+  body:has(#keepbar) #storebar { bottom: calc(206px + env(safe-area-inset-bottom) + var(--podH))!important; }
+  body:has(#keepbar):has(#upbar) #storebar { bottom: calc(264px + env(safe-area-inset-bottom) + var(--podH))!important; }
 }
 
 /* ---- keepbar: Safari may delete; never over the + button or the sidebar ---- */
@@ -40,7 +40,7 @@
   position: fixed;
   left: max(8px, calc(100vw - 440px));
   right: 8px;
-  bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(140px + env(safe-area-inset-bottom, 0px) + var(--podH));
   z-index: 50;
   display: flex;
   gap: 8px;
@@ -58,7 +58,7 @@
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(12px + env(safe-area-inset-bottom));
+  bottom: calc(12px + env(safe-area-inset-bottom) + var(--podH));
   z-index: 100;
   display: flex;
   align-items: center;
@@ -74,7 +74,7 @@
   pointer-events: none;
 }
 #cantsave button { pointer-events: auto; flex: none; }
-body:has(#cantsave) #storebar { bottom: 76px; }
+body:has(#cantsave) #storebar { bottom: calc(76px + var(--podH)); }
 body:has(#cantsave) section.main#main { padding-bottom: 76px!important; }
 @media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #cantsave {
@@ -83,11 +83,11 @@ body:has(#cantsave) section.main#main { padding-bottom: 76px!important; }
     transform: none;
     width: auto;
     max-width: none;
-    bottom: calc(70px + env(safe-area-inset-bottom));
+    bottom: calc(70px + env(safe-area-inset-bottom) + var(--podH));
     font-size: 12px;
   }
-  body:has(#cantsave) #upbar { bottom: calc(178px + env(safe-area-inset-bottom))!important; }
-  body:has(#cantsave) #storebar { bottom: calc(234px + env(safe-area-inset-bottom))!important; }
+  body:has(#cantsave) #upbar { bottom: calc(178px + env(safe-area-inset-bottom) + var(--podH))!important; }
+  body:has(#cantsave) #storebar { bottom: calc(234px + env(safe-area-inset-bottom) + var(--podH))!important; }
   body:has(#cantsave) section.main#main { padding-bottom: calc(185px + env(safe-area-inset-bottom))!important; }
 }
 
@@ -238,7 +238,7 @@ html:not([data-tint="none"]) aside#side {
     width: 288px;
     position: sticky;
     top: var(--nlgd-h,0px);
-    height: calc(100vh - var(--nlgd-h,0px));
+    height: calc(100vh - var(--nlgd-h,0px) - var(--podH));
     align-self: flex-start;
     overflow: hidden;
   }
@@ -663,7 +663,7 @@ body.ex-open #main { margin-right: min(420px,100vw); }
   position: relative;
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - var(--nlgd-h,0px));
+  height: calc(100dvh - var(--nlgd-h,0px) - var(--podH));
   min-height: 0;
   overflow: hidden;
 }
@@ -684,7 +684,7 @@ body.ex-open #main { margin-right: min(420px,100vw); }
   min-width: 0;
 }
 @media (max-width:800px),(max-height:500px) and (pointer:coarse) {
-  #main .vfile { height: calc(100dvh - 52px - var(--nlgd-h,0px)); }
+  #main .vfile { height: calc(100dvh - 52px - var(--nlgd-h,0px) - var(--podH)); }
   #main .vhead .b:not(.back) {
     font-size: 0;
     gap: 0;
@@ -725,7 +725,7 @@ section.main#main {
   background: var(--canvas);
   min-width: 0;
 }
-#main .gd { margin: 0; height: calc(100vh - var(--topH) - var(--nlgd-h,0px)); }
+#main .gd { margin: 0; height: calc(100vh - var(--topH) - var(--nlgd-h,0px) - var(--podH)); }
 @media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #main .gd { height: 100vh; }
 }
@@ -741,7 +741,7 @@ body[data-at=home] #main input,body[data-at=home] #main textarea { -webkit-user-
 body.inchat section.main#main {
   display: flex;
   flex-direction: column;
-  height: 100dvh;
+  height: calc(100dvh - var(--podH));
   overflow: hidden;
 }
 body.inchat section.main#main>.content {
@@ -752,10 +752,10 @@ body.inchat section.main#main>.content {
   flex-direction: column;
 }
 @media (max-width:800px),(max-height:500px) and (pointer:coarse) {
-  body.inchat section.main#main { height: calc(100dvh - 63px); }
+  body.inchat section.main#main { height: calc(100dvh - 63px - var(--podH)); }
   /* the card lines up with the one 12px gutter, not a second one inside it */
   section.main { padding: 0!important; }
-  #main .gd { height: calc(100dvh - 52px); }
+  #main .gd { height: calc(100dvh - 52px - var(--podH)); }
   #main .paper {
     padding: 10px 14px!important;
     border: 0!important;
@@ -771,7 +771,7 @@ body.inchat section.main#main>.content {
 body.immersive section.main#main { padding: 0!important; }
 body.immersive #main .gd { height: 100dvh!important; margin: 0; }
 @media (max-width:800px),(max-height:500px) and (pointer:coarse) {
-  #main .gd:has(.openbar) { height: calc(100dvh - 52px - 63px)!important; }
+  #main .gd:has(.openbar) { height: calc(100dvh - 52px - 63px - var(--podH))!important; }
 }
 
 /* ---- crumb ---- */
@@ -1377,7 +1377,7 @@ body.mirror .newbtn,body.mirror #tabbar .tnew,body.mirror .ktake,body.mirror .ka
   position: fixed;
   left: 12px;
   right: 12px;
-  bottom: calc(72px + env(safe-area-inset-bottom));
+  bottom: calc(72px + env(safe-area-inset-bottom) + var(--podH));
   max-width: 480px;
   margin: 0 auto;
   z-index: 90;
@@ -1391,7 +1391,7 @@ body.mirror .newbtn,body.mirror #tabbar .tnew,body.mirror .ktake,body.mirror .ka
   box-shadow: 0 8px 28px rgba(0,0,0,.35);
 }
 @media (max-width:800px),(max-height:500px) and (pointer:coarse) {
-  #upbar { bottom: calc(142px + env(safe-area-inset-bottom))!important; }
+  #upbar { bottom: calc(142px + env(safe-area-inset-bottom) + var(--podH))!important; }
 }
 
 /* ---- fab ---- */
@@ -1401,7 +1401,7 @@ body.mirror .newbtn,body.mirror #tabbar .tnew,body.mirror .ktake,body.mirror .ka
     display: flex;
     position: fixed;
     right: 16px;
-    bottom: calc(76px + env(safe-area-inset-bottom));
+    bottom: calc(76px + env(safe-area-inset-bottom) + var(--podH));
     z-index: 45;
     width: 56px;
     height: 56px;
