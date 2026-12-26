@@ -38,6 +38,28 @@ A key is never put in place of a different one without asking. Nothing looks a k
 
 At rest: the desktop app seals it with the computer's key; a browser and the Android app seal it under a key the browser holds and will not give out, which a copy of the browser's files still opens.
 
+## Foldbase.html in your Drive
+
+Settings → Sign in with → **Keep it there** (after Sign in with Google). One file, the app and your data, sealed under a code that is in neither the file nor Drive. About 28 MB, of which the data may be 30 MB at most; sent again after a change, at most every ten minutes, while Foldbase is open and signed in. Download it and open it: it asks for the code. Google sign-in does not work in a saved file.
+
+**Open with Foldbase** in Drive needs one console page: APIs & Services → Google Drive API → **Drive UI integration**:
+
+| Field | Value |
+|---|---|
+| Application name | `Foldbase` |
+| Short description | `Open Foldbase.html` |
+| Application icons | PNGs made from `app/icon-512.png` |
+| Open URL | `https://foldbase.org/?gapp=YOUR_CLIENT_ID` |
+| Default MIME types | `text/html` |
+| Default file extensions | `html` |
+| Creating files, Importing | off |
+
+Add the scopes `drive.file` and `drive.install` under Data access, then sign in once in a browser: that is what puts Foldbase in your **Open with** menu.
+
+## Links and codes
+
+**Enter a code** takes any link or code, the same as scanning. There is no short code to type by hand: the relay holds what a code opens, so a short one could be guessed by it. The desktop app opens `foldbase://link#…` when built with `desktop/pack-mac.mjs`.
+
 ## Not tried
 
 Nothing here has run against Google from this code.

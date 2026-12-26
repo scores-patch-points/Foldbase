@@ -32,7 +32,7 @@ Nothing is built into Foldbase. Each person makes one **Web application** client
 - In a browser the sign-in lasts about an hour and is kept in memory only. After that, or after a reload, the place says **Signed out** with **Sign in again**.
 - In the desktop app the long-lived token is sealed beside Mail's in `gmail.json`, so it syncs after a restart. The app makes Drive's four file calls itself and the page never holds a token. Removing the place forgets the token and revokes nothing at Google.
 - The place is the route `gdrive:<client ID>`, which your other devices learn from the space.
-- One Foldbase for one Google account: the way into it is kept in that hidden folder, so another device signed in to the same Drive opens it.
+- Drive is a place to keep a space. Which Foldbase is an account's is decided by its mailbox, the same for an app password and for Sign in with Google (`google-one.mjs`).
 - Google sees the account, which of your apps, when you sync, and the name and size of each locked file.
 - Not checked against Google: any of it.
 
