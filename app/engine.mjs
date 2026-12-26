@@ -3355,9 +3355,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       try { return space.append('keep=', { hash, nodes: nodes ? [...new Set(nodes)] : null }); }
       catch (e) { if (e && e.code === 'UNDECLARED_KIND') throw new core.PharosError('OLD_SPACE', 'the device that made this space needs the updated app before you can choose where a file is stored'); throw e; }
     },
-    /** fetch a file that is not stored on this device. True once it is here. */
     /** ask for several at once: one pass for all of them, and nothing written */
     async wantFiles(hashes) { for (const h of hashes) wanted.add(h); for (const [k, x] of stuck) if (hashes.includes(x.hash)) stuck.delete(k); if (hashes.length) await syncOnce(); return hashes.filter((h) => blobApi.has(h)); },
+    /** fetch a file that is not stored on this device. True once it is here. */
     async fetchFile(hash) { wanted.add(hash); for (const [k, x] of stuck) if (x.hash === hash) stuck.delete(k); await syncOnce(); return blobApi.has(hash); },
     fileProblems, fileTrail, fileStates,
     /** the object name a file is stored under on routes (a keyed hash: opaque to the server, unique per space) */
