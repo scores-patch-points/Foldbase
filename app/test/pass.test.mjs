@@ -207,10 +207,8 @@ test('not told of an allowance, transfers still share one: kept by the folder of
 });
 
 // last in this file: it spends the program's whole day
-test('not told of an allowance and on no disk: the program keeps count from one call to the next', async () => {
+test('not told of an allowance and on no disk: every call spends from the program\'s one day, not from a fresh one', async () => {
   const r = await relay(), bytes = crypto.randomBytes(10 * KB);
-  assert.equal(await P.programAllowance.spend(P.PASS.day - 1024 * KB), true);
-  right(await both(offerOf(bytes), bytes, [route(r.url)], [route(r.url)]), bytes);
-  while (await P.programAllowance.spend(10 * KB));
+  for (let part = P.PASS.day; part >= 1; part = Math.floor(part / 2)) while (await P.programAllowance.spend(part));   // all of it, whatever the tests above took
   assert.equal((await give(offerOf(bytes), bytes, [route(r.url)])).why, 'allowance');
 });
