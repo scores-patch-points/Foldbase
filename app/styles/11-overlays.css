@@ -304,7 +304,7 @@ button.btn {
   position: fixed;
   left: 12px;
   right: 12px;
-  bottom: 20px;
+  bottom: calc(20px + var(--podH));
   max-width: 480px;
   margin: 0 auto;
   z-index: 120;
@@ -330,7 +330,7 @@ button.btn {
   cursor: pointer;
 }
 @media (max-width:800px),(max-height:500px) and (pointer:coarse) {
-  #snack { bottom: calc(142px + env(safe-area-inset-bottom)); }
+  #snack { bottom: calc(142px + env(safe-area-inset-bottom) + var(--podH)); }
 }
 
 /* ---- shname ---- */

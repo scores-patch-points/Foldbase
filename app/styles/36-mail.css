@@ -157,11 +157,11 @@
 /* the calendar */
 .calhost {
   position: relative;
-  height: calc(100dvh - 190px - var(--nlgd-h,0px));
+  height: calc(100dvh - 190px - var(--nlgd-h,0px) - var(--podH));
   min-height: 420px;
 }
 @media (max-width:800px),(max-height:500px) and (pointer:coarse) {
-  .calhost { height: calc(100dvh - 52px - 63px - 130px - var(--nlgd-h,0px)); }
+  .calhost { height: calc(100dvh - 52px - 63px - 130px - var(--nlgd-h,0px) - var(--podH)); }
 }
 
 /* ---- calgrid ---- */
@@ -254,11 +254,10 @@ div.fsopen { cursor: default; }
 .fsort select { width: auto; font: inherit; font-size: 14px; color: var(--ink); background: var(--s2); border: 1px solid var(--line2); border-radius: 8px; padding: 4px 8px; }
 .fart { padding: 16px 16px 90px; }
 .fart h2 { margin: 0 0 8px; font-size: 26px; line-height: 1.18; }
-.fart audio { width: 100%; margin: 8px 0; }
 .fwords { font-size: 17px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
-.factions { position: sticky; bottom: 0; display: flex; border-top: 1px solid var(--line); background: var(--s1); }
+.factions { position: sticky; bottom: var(--podH); display: flex; border-top: 1px solid var(--line); background: var(--s1); }
 .factions>* { flex: 1; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: none; color: var(--ink); font: 12px system-ui; text-decoration: none; cursor: pointer; }
-@media (max-width:800px),(max-height:500px) and (pointer:coarse) { .factions { bottom: calc(55px + env(safe-area-inset-bottom)); } }   /* above the bar of places */
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) { .factions { bottom: calc(55px + env(safe-area-inset-bottom) + var(--podH)); } }   /* above the bar of places */
 .gapp ol { margin: 0 0 12px; padding-left: 20px; }
 .gapp li { margin: 8px 0; }
 
