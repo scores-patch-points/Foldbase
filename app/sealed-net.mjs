@@ -7,6 +7,7 @@ import './pipe-address.js';
 import { RELAYS, checked, operators, secondOf, steadyFirst } from './relays.mjs';
 import { NOT_OURS, ownHop, relayHop } from './browse-hops.mjs';
 import { HOME_OFF, HOME_WORDS, homeThrough } from './home-line.mjs';
+import { follow } from './sealed-page.mjs';
 // Only our relays and the person's own devices carry their browsing (browse-hops.mjs): a relay that is not on the hand-kept list is refused, however it was set.
 
 const HERE = ['localhost', '127.0.0.1'];
@@ -143,8 +144,9 @@ export async function siteSession({ home = true } = {}) {
 export async function sealedText(url) {
   if (new URL(url).protocol !== 'https:') throw new Error('Only https addresses.');
   const by = await siteLib(), { turn } = by, s = sessionOf(by), started = Date.now(); s.set_connections(4, 1, 2);
+  const line = { get: (u) => asked(turn, () => s.fetch(u, { redirect: 'manual', headers: { 'User-Agent': BROWSER } })).catch(() => { throw new Error(by.home && homeDown >= started ? HOME_WORDS[homeWhy] || HOME_OFF : turn?.down ? SECOND_DOWN : 'Could not connect. Try again.'); }) };
   try {
-    const r = await asked(turn, () => s.fetch(url, { redirect: 'follow', headers: { 'User-Agent': BROWSER } })).catch(() => { throw new Error(by.home && homeDown >= started ? HOME_WORDS[homeWhy] || HOME_OFF : turn?.down ? SECOND_DOWN : 'Could not connect. Try again.'); });
+    const { r } = await follow(line, url, {}, 8);   // the line's own following would go on to an http address, which the pipe does not carry (www.nytimes.com sends its feeds there)
     if (!r.ok) throw new Error(`It answered ${r.status}.`);
     return await r.text();
   } finally { quit(s); }

@@ -1,12 +1,14 @@
 // feeds.mjs: what a feed says, and where a site keeps its feed. No page and no network here: feeds-ui.js draws and fetches.
 import { parseRss } from './automation.mjs';
-import { htmlWords, tagsNamed } from './mime.mjs';
+import { htmlWords, tagsNamed, unentity } from './mime.mjs';
 
 export const isFeed = (text) => /<(rss|feed|rdf:RDF)[\s>]/i.test(String(text).slice(0, 4000));   // regex-ok: XML element names
 const web = (href, base) => { try { const u = new URL(href, base); return ['https:', 'http:'].includes(u.protocol) ? u.href : ''; } catch { return ''; } };
 /** what the person typed, as an address; '' when it is not one */
 export const siteAddress = (s) => { const t = String(s || '').trim().replace(/^feed:(\/\/)?/i, ''); const u = web(/^https?:\/\//i.test(t) ? t : `https://${t}`); return u && new URL(u).hostname.includes('.') ? u.replace(/^http:/i, 'https:') : ''; };   // regex-ok: an address scheme
-const attr = (tag, name) => { const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag); return m ? (m[1] ?? m[2] ?? m[3]).replace(/&amp;/g, '&') : ''; };   // regex-ok: HTML attributes
+const attr = (tag, name) => { const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag); return m ? unentity(m[1] ?? m[2] ?? m[3]) : ''; };   // regex-ok: HTML attributes
+/** a feed's name as words: "NYT &gt; Top Stories" is "NYT > Top Stories". Also for a name kept before it was read so */
+export const feedTitle = (t) => unentity(String(t || '')).trim();
 /** the feeds a page names in its head */
 export function feedsIn(html, base) {
   return tagsNamed(html, 'link')
