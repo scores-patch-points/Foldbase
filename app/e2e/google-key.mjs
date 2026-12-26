@@ -72,8 +72,8 @@ try {
   await b.press('Use it'); await b.says('Sign in with Google'); await b.shot('4-got');
   ok('the other device holds the key', await b.ev(`window.EODB_GKEY_HELD.clientSecret === ${JSON.stringify(KEY.clientSecret)} && localStorage.getItem("eodb-gmail-client") === ${JSON.stringify(KEY.clientId)}`));
   ok('the secret is in no storage in the clear', await b.ev(`!JSON.stringify({ ...localStorage }).includes(${JSON.stringify(KEY.clientSecret)})`));
-  await cdp('Page.reload', {}, b.tab);
-  await waitFor('the reload', () => b.ev('!!window.EODB_GKEY_HELD && typeof render === "function" && !!ENGINE'));
+  await b.ev('window.__old = 1'); await cdp('Page.reload', {}, b.tab);   // the old page must not answer for the new one
+  await waitFor('the reload', () => b.ev('!window.__old && !!window.EODB_GKEY_HELD && typeof render === "function" && !!ENGINE'));
   ok('it is still there after a reload, opened from the sealed store', await b.ev(`window.EODB_GKEY_HELD.clientSecret === ${JSON.stringify(KEY.clientSecret)}`));
   await b.settings(); await b.press('Remove');
   await waitFor('the key to go', () => b.ev('!window.EODB_GKEY_HELD && !localStorage.getItem("eodb-gmail-client")'));
