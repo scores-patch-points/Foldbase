@@ -128,3 +128,51 @@ export function forever(item, L) {
     textRemains: !!target && target.op !== 'file+' && target.op !== 'media+',
   };
 }
+
+// ---- versions: every pause a save wrote is a version of a note or document, and the list is shown in levels ----
+const DOC_OPS = new Set(['doc+', 'doc=', 'blk+', 'blk=', 'blkm=']);
+// typed gap: hand-set, under typed.js TYPED_MS (600 ms), so that the entries one save writes together are one version and two pauses never are
+export const SAVE_GAP_MS = 500;
+export const HOUR_MS = 3600 * 1000, DAY_MS = 24 * HOUR_MS;
+
+/** a note's or document's versions, oldest first: { seq, ts, by, entries }. One version is what one writer wrote at once (the entries of one save, under SAVE_GAP_MS apart).
+ *  `seq` is the last entry's, so the version is the fold up to it. A retraction of one of its entries (a restore, an undo) counts as a change too. Read from the log alone. */
+export function versions(L, doc) {
+  const mine = new Set(), out = [];
+  L.forEach((e, i) => {
+    const b = e.body || {};
+    const hit = (DOC_OPS.has(e.op) && (b.doc === doc || (e.op.startsWith('doc') && b.id === doc))) || (e.op === 'retract' && mine.has(b.of));
+    if (!hit) return; mine.add(e.id);
+    const seq = e.seq ?? i + 1, last = out[out.length - 1];
+    if (last && last.by === e.writer && e.ts - last.ts < SAVE_GAP_MS) { last.entries.push(e.id); last.ts = e.ts; last.seq = seq; return; }
+    out.push({ seq, ts: e.ts, by: e.writer, entries: [e.id] });
+  });
+  return out;
+}
+
+/** the versions in levels, newest first in each: every one of the last hour; the last of each hour for the day before that; the last of each day before that.
+ *  `now` is passed in, so the same log and the same moment always give the same list. `offset`: the local time's distance from UTC in ms, so days end at local midnight */
+export function levels(vs, now, { offset = 0 } = {}) {
+  const hour = [], day = [], earlier = [], hours = new Set(), days = new Set();
+  for (const v of [...vs].reverse()) {
+    const age = now - v.ts;
+    if (age < HOUR_MS) hour.push(v);
+    else if (age < DAY_MS) { const k = Math.floor((v.ts + offset) / HOUR_MS); if (!hours.has(k)) { hours.add(k); day.push(v); } }
+    else { const k = Math.floor((v.ts + offset) / DAY_MS); if (!days.has(k)) { days.add(k); earlier.push(v); } }
+  }
+  return { hour, day, earlier };
+}
+
+/** two versions' paragraphs side by side: [{ was, now }] in order, one of them null where a paragraph was taken out or put in. Compared whole, by their text */
+export function compareBlocks(was, now) {
+  const a = was.map((b) => b.x || ''), c = now.map((b) => b.x || ''), n = a.length, m = c.length;
+  const t = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) t[i][j] = a[i] === c[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === c[j]) { out.push({ was: a[i], now: c[j] }); i++; j++; }
+    else if (j < m && (i === n || t[i][j + 1] >= t[i + 1][j])) out.push({ was: null, now: c[j++] });
+    else out.push({ was: a[i++], now: null });
+  }
+  return out;
+}

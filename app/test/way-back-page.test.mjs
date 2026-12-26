@@ -85,7 +85,10 @@ test('the Android app with no relay never looks for a key\'s box at its own addr
   const r = await relay(), s = browser({ routes: ['nearby:'], added: [`relay:${r.url.replace('http:', 'https:')}`], shell: {}, at: 'https://appassets.androidplatform.net/' });
   assert.equal(s.run('keepRelay()'), r.url.replace('http:', 'https:'), 'a relay the person added is where it looks');
   const k = browser({ routes: [`relay:${r.url}`], shell: {}, at: 'https://appassets.androidplatform.net/' }); await k.run('attachKeyLogin({})'); assert.ok(k.files[0].includes(`open ${r.url},`) && !k.files[0].includes('https://app.example/'), 'the key file names where it is kept, not the app\'s own address');
-  assert.ok(page.includes("if(!isSet&&window.EODB_KEYLOGIN&&!noRelayHere())") && page.includes('if(!noRelayHere())ways.append(rb)'), 'and the first screen offers no recovery key it cannot look up');
+  assert.ok(page.includes("if(!isSet&&window.EODB_KEYLOGIN&&!noRelayHere())"), 'the unlock screen offers no relay key it cannot look up');
+  // the owner, 25 Dec 2026, keeps the recovery key in the app: with no relay it is looked for in the person's Gmail (google-ui.js keyByGoogle), never at the app's own address
+  const rb = page.slice(page.indexOf('rb.onclick=async()=>{'), page.indexOf('\n', page.indexOf('rb.onclick=async()=>{')));
+  assert.ok(page.includes('if(SHELL||!noRelayHere())ways.append(rb)') && rb.indexOf('if(!klRelay()){const k=await keyByGoogle(text)') >= 0 && rb.indexOf('if(!klRelay())') < rb.indexOf('KL.secretFromKey(text)'), 'and the first screen\'s recovery key, with no relay, goes to Gmail before any box is looked for');
 });
 test('the Android app: a recovery phrase and a shared OneDrive or Dropbox link use a relay the person added, and with none the phrase is not offered', async () => {
   const line = (start) => { const a = page.indexOf(start); assert.ok(a >= 0, start); return page.slice(a, page.indexOf('\n', a)); };

@@ -7,8 +7,8 @@ import vm from 'node:vm';
 
 const read = (f) => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
 const cx = vm.createContext({ setTimeout, clearTimeout, Promise, JSON });
-vm.runInContext(read('app/typed.js') + '\n;globalThis.T = { keepWriter, typedWatch, typedUnkept, TYPED_MS };', cx);
-const { keepWriter, typedWatch, typedUnkept, TYPED_MS } = cx.T;
+vm.runInContext(read('app/typed.js') + '\n;globalThis.T = { keepWriter, typedWatch, typedUnkept, typedScratch, TYPED_MS };', cx);
+const { keepWriter, typedWatch, typedUnkept, typedScratch, TYPED_MS } = cx.T;
 
 function log() {
   const L = []; let n = 0, c = 0;
@@ -177,4 +177,28 @@ test('"Make this a document" on a note already made at a pause opens the documen
   const line = close.slice(0, close.indexOf('\n'));
   assert.ok(line.indexOf('await backSettled()') > 0 && line.indexOf('await backSettled()') < line.indexOf('openFull(id)'), line.slice(0, 300));
   assert.ok(page.includes('const backSettled=()=>SHEETBACK?'), 'it waits only while a Back the app started is under way');
+});
+
+test('every key overwrites the sealed slot; fast keys write only the newest; the pause empties it unless more was typed', async () => {
+  const slot = [], gate = []; let open = true;
+  const put = (v) => { slot.push(v); return open ? Promise.resolve() : new Promise((r) => gate.push(r)); };
+  const S = typedScratch({ put, describe: (el) => (el.field ? { x: el.value } : null) });
+  await S.key({ field: true, value: 'a' });
+  assert.deepEqual(slot, [{ x: 'a' }], 'the first key is written at once');
+  open = false; S.key({ field: true, value: 'ab' }); S.key({ field: true, value: 'abc' }); S.key({ field: true, value: 'abcd' });
+  assert.equal(slot.length, 2, 'one write at a time');
+  open = true; gate.shift()(); await new Promise((r) => setTimeout(r, 0)); await S.key({ field: false });
+  assert.deepEqual(slot.slice(1), [{ x: 'ab' }, { x: 'abcd' }], 'the keys typed while it was writing are one write, the newest');
+  const g = S.gen; await S.key({ field: true, value: 'abcde' }); await S.saved(g);
+  assert.notEqual(slot[slot.length - 1], null, 'a key after the save began: the slot is kept');
+  await S.saved(S.gen);
+  assert.equal(slot[slot.length - 1], null, 'saved with nothing newer: emptied');
+});
+
+test('the page writes the slot at every key, empties it after the pause is on disk, and gives leftover words back as a new version', () => {
+  const page = read('app/index.html'), engine = read('app/engine.mjs');
+  assert.ok(page.includes("document.addEventListener('input',e=>{if(typedField(e.target))SCRATCH.key(e.target);},true);"), 'every key');
+  assert.ok(page.includes('await SCRATCH.saved(g);'), 'emptied after the save');
+  assert.ok(page.includes("else if(typeof typingBack==='function')typingBack().catch(()=>{});"), 'looked at on opening');
+  assert.ok(engine.includes("async typingKeep(v) { await store.putSecret('typing',"), 'sealed, on this device, not the log');
 });
