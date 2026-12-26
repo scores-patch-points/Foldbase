@@ -355,3 +355,10 @@ function vGoogleKey() {
   return '<div class="mrow">' + ic('key') + '<span><b>Google app</b><div class="note">' + esc(GKEY.app || 'Your own, for Sign in with Google.') + '</div></span>' +
     (GKEY.app ? '<button class="b" onclick="googleKeyGive()">Other device</button><button class="b g" onclick="googleKeyRemove()">Remove</button>' : '<button class="b" onclick="googleKeyTake()">Get key</button>') + '</div>';
 }
+/** the code on the screen is for linking a device: the key waits beside it. A failure leaves the link as it is */
+async function googleKeyRide(code, relay) { if (!gkeyHere()) return; try { await gkeyDo('ride', { code, relay }); } catch (e) { console.warn('Google key:', (e && e.message) || e); } }
+/** this device was just linked by a code, and a key came with it */
+async function googleLinkKey() {
+  const text = sessionStorage.getItem('eodb-link-key'); if (!text || !gkeyHere()) return; sessionStorage.removeItem('eodb-link-key');
+  try { const r = await gkeyDo('offered', { text }); if (r.app) await googleKeyConfirm(r, 'It came with the link from your other device.'); } catch (e) { console.warn('Google key:', (e && e.message) || e); }
+}

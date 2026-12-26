@@ -10,7 +10,7 @@
 //
 // WHY THE CARE: a key put there by somebody else would send the person's sign-in, and so their whole mail, to that person's app. So a key from a code is shown by its
 // project number and taken only when the person says so, and a key is never put in the place of a different one without asking. There is no relay lookup by address.
-import { offerCode, takeCode } from './keys/ins-figure/link.mjs';
+import { offerCode, offerExtra, takeCode } from './keys/ins-figure/link.mjs';
 import { unwrapLink, wrapLink } from './keys/ins-figure/recovery.mjs';
 import { isClientId } from './gmail-read.mjs';
 import { OPEN } from './google-login.mjs';
@@ -59,6 +59,18 @@ export function keyHandoff({ held, keep, drop, relay = KEY_RELAY, headers = asyn
       const code = await offerCode(JSON.stringify({ v: 1, kind: KIND, ...only(k), exp: now() + MINUTES * 60000 }), relay, await headers(relay));
       return { code: PREFIX + code, app: appName(k.clientId) };
     },
+    /** the key rides with a device-link code this device is about to show (`code`, on `at`): sealed beside it, once, ten minutes. Nothing where there is no key */
+    async ride(code, at = relay) {
+      const k = await holding(); if (!k) return {};
+      await offerExtra(code, JSON.stringify({ v: 1, kind: KIND, ...only(k), exp: now() + MINUTES * 60000 }), at, await headers(at));
+      return { app: appName(k.clientId) };
+    },
+    /** what rode with a device link this person opened: shown, not yet kept */
+    async offered(text) {
+      waiting = null; let k = null; try { k = JSON.parse(text); } catch { /* below */ }
+      if (!k || k.v !== 1 || k.kind !== KIND || !validKey(k) || !(Number(k.exp) + SKEW > now())) return {};
+      return same(await holding(), k) ? {} : ask(k);
+    },
     /** a code the person typed or scanned: collected and shown, not yet kept */
     async take(text) {
       waiting = null;
@@ -103,7 +115,7 @@ export function keyHandoff({ held, keep, drop, relay = KEY_RELAY, headers = asyn
 
 /** what a page asks, by name. `shelf(signIn)` opens the folder of one app password's mailbox (google-login.mjs googleShelf) */
 export async function runKey(h, asked, shelf) {
-  const { do: act = '', code = '', address = '', pass = '', fresh = false } = asked || {};
+  const { do: act = '', code = '', text = '', relay, address = '', pass = '', fresh = false } = asked || {};
   const box = async (work) => {
     if (!address || !pass) return work(null);
     const car = shelf({ address: String(address), pass: String(pass) });
@@ -113,6 +125,8 @@ export async function runKey(h, asked, shelf) {
     case 'have': return h.have();
     case 'give': return h.give();
     case 'take': return h.take(code);
+    case 'ride': return h.ride(code, relay);
+    case 'offered': return h.offered(text);
     case 'accept': return h.accept();
     case 'refuse': return h.refuse();
     case 'mail': return box((car) => (car ? h.fromMail(car) : { found: false }));
