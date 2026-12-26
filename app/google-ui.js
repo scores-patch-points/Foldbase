@@ -286,8 +286,12 @@ async function gkeyDo(act, more = {}) {
   const r = await desk.key({ ...more, do: act }); if (!r) throw new Error('The app did not answer.'); if (r.error) throw new Error(r.error); return r;
 }
 /** the app password this device is signed in with, where the mailbox can be reached from here; else nothing */
-const gkeyMail = () => { const a = (gkeyDesk() || window.EODB_PIPE_WIDE) ? gmailApp() : null; return a ? { address: a.address, pass: a.pass } : {}; };
-/** signed in with an app password: take the key the mailbox has, or file this device's where it has none. Once for each sign-in in a sitting */
+const gkeyMail = () => {
+  if (!(gkeyDesk() || window.EODB_PIPE_WIDE)) return {};
+  const a = gmailApp(); if (a) return { address: a.address, pass: a.pass };
+  const g = window.ENGINE && ENGINE.google ? ENGINE.google() : null; return g && g.oauth ? { address: g.address, oauth: true } : {};
+};
+/** signed in to the mailbox: take the key the mailbox has, or file this device's where it has none. Once for each sign-in in a sitting */
 async function googleKeyPickup() {
   const m = gkeyMail(); if (!gkeyHere() || !m.address || GKEY.looked === m.address + m.pass) return; GKEY.looked = m.address + m.pass;
   try {

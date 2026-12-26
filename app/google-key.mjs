@@ -115,10 +115,10 @@ export function keyHandoff({ held, keep, drop, relay = KEY_RELAY, headers = asyn
 
 /** what a page asks, by name. `shelf(signIn)` opens the folder of one app password's mailbox (google-login.mjs googleShelf) */
 export async function runKey(h, asked, shelf) {
-  const { do: act = '', code = '', text = '', relay, address = '', pass = '', fresh = false } = asked || {};
+  const { do: act = '', code = '', text = '', relay, address = '', pass = '', oauth = false, fresh = false } = asked || {};
   const box = async (work) => {
-    if (!address || !pass) return work(null);
-    const car = shelf({ address: String(address), pass: String(pass) });
+    if (!address || !(pass || oauth)) return work(null);
+    const car = shelf(oauth ? { address: String(address), oauth: true } : { address: String(address), pass: String(pass) });
     try { return await work(car); } finally { car.close(); }
   };
   switch (String(act)) {

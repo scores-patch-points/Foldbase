@@ -13,6 +13,7 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 import { folderOf, gmailCarrier, newGmailId } from '../gmail-store.mjs';
 import { googleShelf, saveWay, waysIn } from '../google-login.mjs';
 import { accountWay } from '../google-one.mjs';
+import { keyHandoff, runKey } from '../google-key.mjs';
 import { startStandin, consent } from './google-standin.mjs';
 import * as S from './mail-standins.mjs';
 
@@ -73,5 +74,9 @@ test('the desktop app signed in at Google and an app-password device see each ot
   delete globalThis.EODB_GOOGLE_TOKEN;
   await together({ address: ADDRESS, oauth: true }, 'from the desktop');
   delete globalThis.EODB_GOOGLE_HOST;
+  // the desktop app files its key there, and the app-password device picks it up by itself
+  assert.deepEqual(await G.answer('key', { do: 'publish', address: ADDRESS, oauth: true, fresh: true }), { filed: true });
+  let kept = null; const phone = keyHandoff({ held: async () => kept, keep: async (k) => { kept = k; }, drop: async () => {} });
+  assert.deepEqual(await runKey(phone, { do: 'mail', ...byPass }, shelf), { found: true, kept: true, app: 'Google app 1234' }); assert.equal(kept.clientSecret, 'GOCSPX-not-real');
   assert.ok(answers.length > 3); for (const t of google.state.access.keys()) assert.ok(!JSON.stringify(answers).includes(t));
 });
