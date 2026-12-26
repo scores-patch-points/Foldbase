@@ -19,6 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { torChoice, installTor, torUp } from './tor.mjs';
 import { stay } from './local/stay.mjs';
+import { plainly } from './cli-start.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -88,7 +89,7 @@ let space = null;
 while (!space) {
   try { space = await open(); }
   catch (e) {
-    if (!tor.mode || e.code !== 'NO_ROUTE') throw e;
+    if (!tor.mode || e.code !== 'NO_ROUTE') { const said = plainly(e); if (said === null) throw e; console.error(`Nothing was started: ${said}`); process.exit(1); }
     process.stderr.write(`waiting: ${e.message}\n`);
     await new Promise((r) => setTimeout(r, syncMs));
   }

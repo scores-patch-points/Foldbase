@@ -186,6 +186,9 @@ export function serve(opts = {}) {
 
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const argv = process.argv.slice(2), value = (f) => argv.flatMap((a, i) => (a === f && argv[i + 1] ? [argv[i + 1]] : []));
+  // one file on its own server (deploy/pipe), so this says its own words rather than load cli-start.mjs
+  if (argv.includes('--help') || argv.includes('-h')) { process.stdout.write('usage: node server.mjs [--port 8794] [--origin https://your.app] [--sites] [--to host:443] [--from address] [--relays file --me name] [--resolver ip:port] [--homes] [--try] [--why]\n'); process.exit(0); }
+  const failed = (e) => { process.stderr.write(`pipe: ${e.code === 'EADDRINUSE' ? `port ${e.port} is already in use` : e.code === 'ERR_SOCKET_BAD_PORT' ? 'a port is a number from 0 to 65535' : e.stack || e}\n`); process.exit(1); };
   let place = {}; const trying = argv.includes('--try'), file = value('--relays')[0], me = value('--me')[0];
   if (argv.includes('--relays') || argv.includes('--me')) {
     if (!file || !me) throw new Error('--relays <file> and --me <this relay\u2019s name> go together.');
@@ -195,7 +198,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
   // the names of sites are asked of a resolver the relay runs itself, or of one named: never, without saying so, of the company the server is rented from
   const resolver = value('--resolver'), names = resolver.includes('system') ? [] : resolver;
   if ((argv.includes('--sites') || place.others) && !resolver.length) { process.stderr.write('Say which name server looks up sites: --resolver 127.0.0.1:5335 (one this server runs), or --resolver system (the host\u2019s, which then sees every site\u2019s name).\n'); process.exit(2); }
-  const s = await serve({ port: trying ? 0 : Number(value('--port')[0]) || 8794, origins: value('--origin'), sites: argv.includes('--sites'), to: value('--to'), from: value('--from'), ...place, resolver: names, homes: argv.includes('--homes'), why: argv.includes('--why') });
+  const s = await serve({ port: trying ? 0 : Number(value('--port')[0]) || 8794, origins: value('--origin'), sites: argv.includes('--sites'), to: value('--to'), from: value('--from'), ...place, resolver: names, homes: argv.includes('--homes'), why: argv.includes('--why') }).catch(failed);
   process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, to: [...(place.others ? place.others.map((r) => `${r.host}:443`) : DESTINATIONS), ...value('--to')], sites: argv.includes('--sites') }) + '\n');
   if (trying) await s.close();
 }

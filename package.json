@@ -5,7 +5,6 @@
   "description": "Foldbase from the command line: foldbase-mcp (your space for an AI assistant), foldbase (your space from a shell, and its HTTP API) and foldbase-setup (your own inbox)",
   "bin": {
     "foldbase-setup": "app/setup/wizard.mjs",
-    "foldbase-google": "app/setup/google.mjs",
     "foldbase-mcp": "app/connect/mcp.mjs",
     "foldbase": "app/connect/cli.mjs"
   },
@@ -86,6 +85,9 @@
     "app/repack.mjs",
     "app/shred.mjs",
     "app/route-policy.mjs",
+    "app/cli-start.mjs",
+    "app/browse-hops.mjs",
+    "app/home-line.mjs",
     "app/space-file.mjs",
     "app/publish-site.mjs",
     "app/keys/ins-figure/beside.mjs",

@@ -65,7 +65,7 @@ Then: "Create a Foldbase space called Garden, add a table of plants, and give me
 | `FOLDBASE_INBOX_SERVER`, `FOLDBASE_INBOX_TOKEN` | for forms |
 | `FOLDBASE_FILES_DIR` | a folder the assistant may add files from (off unless set; Foldbase's own folders are never read) |
 
-**Tools.** Always: `space_overview`, `query`, `search`, `list_documents`, `read_document`, `list_files`, `read_file`, `list_forms`. With changes allowed: `create_table`, `add_fields`, `add_rows`, `update_row`, `write_document` (new, or added to the end), `add_file`, `publish_form`, `collect_form_answers`, `get_link`. With no space yet: `create_space`, `join_space`.
+**Tools.** Always: `space_overview`, `query`, `search`, `list_documents`, `read_document`, `list_files`, `read_file`, `list_forms`, `safety`, `shred_audit`. With changes allowed: `create_table`, `add_fields`, `add_rows`, `update_row`, `write_document` (new, or added to the end), `add_file`, `publish_form`, `collect_form_answers`, `get_link`. With no space yet: `create_space`, `join_space`.
 
 **Still needs a browser:** reading the text out of PDF, Word and picture files (add the file here, then open it in the app and press Read again); formula results; editing spreadsheets; setting up a Cloudflare inbox of your own (once set up, it can be used from here); undo and the recycle bin. Mail, calendar, contacts, chats and automations are not offered to assistants yet.
 

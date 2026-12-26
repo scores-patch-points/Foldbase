@@ -263,3 +263,15 @@ test('wired in: the space serves its own files, and names them', async () => {
   assert.equal(back.status, 200);
   assert.deepEqual(back.bytes, bytes);
 });
+
+test('readOnly (foldbase serve --webdav without --write): the maker\'s own volume reads, and nothing changes it', async () => {
+  const A = await open();
+  const bytes = bytesOf(500, 51), hash = sha(bytes); A.blobs.put(hash, bytes, 'text/plain');
+  A.append('file+', { ws: 'w1', hash, name: 'keep.txt', size: bytes.length, type: 'text/plain' });
+  const gw = await A.serveFiles({ readOnly: true }); closers.push(gw.close);
+  assert.equal((await get(gw.file('keep.txt'))).status, 200, 'it reads');
+  assert.equal((await put(gw, 'new.txt', new Uint8Array([1]))).status, 403, 'PUT');
+  for (const [method, headers] of [['DELETE', {}], ['MOVE', { destination: gw.file('moved.txt') }], ['LOCK', {}]]) assert.equal((await fetch(gw.file('keep.txt'), { method, headers })).status, 403, method);
+  assert.equal((await fetch(gw.file('folder'), { method: 'MKCOL' })).status, 403, 'MKCOL');
+  assert.deepEqual(A.files().map((f) => f.name), ['keep.txt'], 'the space is as it was');
+});
