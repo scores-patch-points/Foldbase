@@ -23,7 +23,7 @@ test('the Android app signs in in the phone’s browser with the secret it was g
   const p = page({ shell: { kind: 'android' }, held: { clientId: ID, clientSecret: 'S' } });
   assert.equal(p.ctx.can(), true);
   assert.deepEqual({ ...(await p.ctx.go()) }, { address: 'me@gmail.com', oauth: true });
-  assert.equal(p.calls[0][0], 'app'); assert.equal(p.calls[0][1].clientSecret, 'S'); assert.equal(p.calls[0][1].scope, FULL_SCOPES.join(' '));
+  assert.equal(p.calls[0][0], 'app'); assert.equal(p.calls[0][1].clientSecret, 'S'); assert.equal(p.calls[0][1].scope, [...FULL_SCOPES, 'https://www.googleapis.com/auth/drive.install'].join(' '));
 });
 
 test('without the secret it asks for it; a shell that cannot bring an answer back offers nothing; a browser needs no secret', async () => {

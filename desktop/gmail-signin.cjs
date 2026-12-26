@@ -395,12 +395,21 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
       if (what === 'outside') return await VERBS.outside();
       if (what === 'key') return await VERBS.key(arg);
       if (what === 'box') return await VERBS.box(arg);
+      if (what === 'html') return await VERBS.html(arg);
       if (what === 'view') return await VERBS.view(window, arg);
       if (what === 'place') return VERBS.place(window, arg);
       if (what === 'hide') return VERBS.hide();
       return null;
     } catch (e) { return { error: String((e && e.message) || e), ...(e && ['cancelled', 'terms', 'taken', 'login', 'signed-out', 'full'].includes(e.code) ? { code: e.code } : {}) }; }
   }
+
+  /** Foldbase.html in their Drive (app/drive-html.mjs): the page puts the file together, and it is sent from here, where the sign-in is */
+  VERBS.html = async ({ bytes, id } = {}) => {
+    if (!isFull() || !signedIn(grants.mail)) throw Object.assign(new Error('Sign in to Google on this device.'), { code: 'signed-out' });
+    if (!(bytes instanceof Uint8Array) || bytes.length > 64 * 1024 * 1024) throw new Error('That file is too big.');
+    const M = await import(pathToFileURL(nodePath.join(__dirname, '..', 'app', 'drive-html.mjs')).href);
+    return { id: await M.driveFile({ token: () => accessToken(grants.mail), api: (await at()).drive || undefined }).write(bytes, id) };
+  };
 
   return {
     ...VERBS,

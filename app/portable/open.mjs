@@ -7,6 +7,7 @@
 import { toPhr, fromPhr, EXTENSION } from './phr.mjs';
 import { assemble, collect, appText } from './bundle.mjs';
 import { openFileLink, readSpaceFile } from '../space-file.mjs';
+import { dataIn } from '../drive-html.mjs';
 import * as core from '../vendor/pharos/core.mjs';
 import { newRecoveryKey, normalizeRecoveryKey } from '../keys/ins-figure/recovery.mjs';
 import { TRUST, approvals, check, enforced, sha256hex } from '../release.mjs';
@@ -77,8 +78,8 @@ export async function readPhr(bytes, key) {
 }
 
 /** the space as .phr bytes under `key`. A device that made the space writes the way in itself; a device that joined carries the one it was given, unchanged. */
-export async function makePhr(engine, { key, carry = null, by = '', routes = [] }) {
-  const made = carry ? await engine.exportFile({ carry: { bytes: carry, password: key } }) : await engine.exportFile({ password: key, own: true, routes });
+export async function makePhr(engine, { key, carry = null, by = '', routes = [], noFiles = false }) {
+  const made = carry ? await engine.exportFile({ carry: { bytes: carry, password: key }, noFiles }) : await engine.exportFile({ password: key, own: true, routes, noFiles });
   return { bytes: await toPhr(made.blob, { by }), leftOut: made.leftOut, missing: made.missing, files: made.files };
 }
 
@@ -98,6 +99,7 @@ let session = { key: null, carry: null, handle: null, saved: -1 };
 
 /** the first screen of the one-file app. Resolves when a space is chosen: { key } to open the kept one with, or {} to go on as the app does */
 export function start(boot, { listSpaces, rememberSpace }) {
+  const inside = dataIn(doc().getElementById('eodb-phr') ? `<script type="text/plain" id="eodb-phr">${doc().getElementById('eodb-phr').textContent}</script>` : '');
   return new Promise((done) => {
     let file = null;
     const say = h('p', { id: 'phr-say', role: 'status', class: 'note' });
@@ -108,9 +110,9 @@ export function start(boot, { listSpaces, rememberSpace }) {
     const finish = (out) => { card.remove(); doc().body.classList.remove('booting'); done(out); };
     async function open() {
       try {
-        if (!file) { say.textContent = 'Choose your .phr file first.'; return; }
+        if (!file && !inside) { say.textContent = 'Choose your .phr file first.'; return; }
         say.textContent = 'Opening…';
-        const got = await readPhr(new Uint8Array(await file.arrayBuffer()), key.value);
+        const got = await readPhr(file ? new Uint8Array(await file.arrayBuffer()) : inside, key.value);
         const B = await boot, rootId = (await sha256hex(te.encode(B.rootOf(got.link)))).slice(0, 8);
         const name = `${B.spaceOf(got.link) || 'Foldbase'} (${rootId})`;
         const had = (await B.keymodeFor(name)) != null;
@@ -135,10 +137,10 @@ export function start(boot, { listSpaces, rememberSpace }) {
     const card = h('div', { id: 'phr-start', style: 'position:fixed;inset:0;z-index:2147483000;background:var(--bg,#fff);color:var(--ink,#111);overflow:auto;padding:24px;font:15px/1.5 system-ui',
       ondragover: (e) => e.preventDefault(), ondrop: (e) => { e.preventDefault(); take(e.dataTransfer.files[0]); } },
     h('div', { style: 'max-width:460px;margin:6vh auto' },
-      h('h2', {}, 'Open your data'),
-      h('p', {}, 'This file is the app. Your data is a .phr file: choose it, or drop it here, and type its recovery key.'),
-      globalThis.showOpenFilePicker ? h('button', { class: 'b', type: 'button', onclick: async () => { try { const [fh] = await showOpenFilePicker({ types: [{ description: 'Foldbase data', accept: { 'application/octet-stream': [EXTENSION] } }] }); take(await fh.getFile(), fh); } catch (e) { /* closed without choosing */ } } }, 'Choose and save back to the same file') : null,
-      h('p', {}, picker), chosen, key,
+      h('h2', {}, inside ? 'Enter your code' : 'Open your data'),
+      h('p', {}, inside ? 'Google sign-in does not work in a saved file.' : 'This file is the app. Your data is a .phr file: choose it, or drop it here, and type its recovery key.'),
+      !inside && globalThis.showOpenFilePicker ? h('button', { class: 'b', type: 'button', onclick: async () => { try { const [fh] = await showOpenFilePicker({ types: [{ description: 'Foldbase data', accept: { 'application/octet-stream': [EXTENSION] } }] }); take(await fh.getFile(), fh); } catch (e) { /* closed without choosing */ } } }, 'Choose and save back to the same file') : null,
+      inside ? null : h('p', {}, picker), chosen, key,
       h('p', {}, h('button', { id: 'phr-open', class: 'b p', type: 'button', onclick: open }, 'Open'), ' ',
         localStorage.getItem(KEPT) ? h('button', { id: 'phr-continue', class: 'b', type: 'button', onclick: cont }, 'Continue with what is kept here') : null, ' ',
         h('button', { id: 'phr-new', class: 'b g', type: 'button', onclick: () => finish({}) }, 'Start without a file')),
@@ -187,10 +189,14 @@ export function bar(engine) {
 
 /** the app as one file, made in this page from the app's own files (portable/build.mjs makes the same bytes) */
 export async function downloadApp() {
-  const portable = globalThis.window.EODB_PORTABLE;
-  if (portable) { download(APP_FILE, te.encode(assemble({ app: portable.parts.app, loader: portable.parts.loader }))); return { version: await version() }; }
+  const bytes = await appBytes(); download(APP_FILE, bytes);
+  return { version: await sha256hex(bytes) };
+}
+/** the one-file app's bytes, made from the app's own files */
+export async function appBytes() {
+  const portable = globalThis.window?.EODB_PORTABLE;
+  if (portable) return te.encode(assemble({ app: portable.parts.app, loader: portable.parts.loader }));
   const parts = await collect(async (p) => { const r = await fetch(new URL(`../${p}`, import.meta.url)); return r.ok ? r.text() : null; });
   if (parts.missing.length) throw new Error(`could not read: ${parts.missing.join(', ')}`);
-  const bytes = te.encode(assemble({ app: appText(parts) })); download(APP_FILE, bytes);
-  return { version: await sha256hex(bytes) };
+  return te.encode(assemble({ app: appText(parts) }));
 }

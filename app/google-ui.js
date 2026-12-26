@@ -9,14 +9,14 @@ window.EODB_GOOGLE_TOKEN = (address) => { const t = googleWeb(); return t && win
 if (window.foldbaseHost && window.foldbaseHost.gmail && window.foldbaseHost.gmail.box) window.EODB_GOOGLE_HOST = async (ask) => {
   const r = await window.foldbaseHost.gmail.box(ask); if (!r || r.error) throw Object.assign(new Error((r && r.error) || 'The app did not answer.'), r && r.code ? { code: r.code } : {}); return r.value;
 };
-const googleCanOAuth = () => !!window.EODB_GOOGLE && (!window.EODB_SHELL || !!window.EODB_GOOGLE_BACK) && (window.foldbaseHost ? !!window.EODB_GOOGLE_HOST : !!window.EODB_PIPE_WIDE);
+const googleCanOAuth = () => !!window.EODB_GOOGLE && !window.EODB_PORTABLE && (!window.EODB_SHELL || !!window.EODB_GOOGLE_BACK) && (window.foldbaseHost ? !!window.EODB_GOOGLE_HOST : !!window.EODB_PIPE_WIDE);
 /** a browser's or the Android app's sign-in, from the tap itself (the window opens from it): the credential, or null when there is no key here yet (the setup dialog
  *  is shown). The Android app signs in in the phone's own browser, which needs the secret too (gmail-read.mjs signInApp). */
 async function googleWebSignIn() {
   const id = gmailClientId(); if (!window.EODB_GMAIL.isClientId(id)) { gmailDialog('setup'); return null; }
   const held = window.EODB_GKEY_HELD, clientSecret = window.EODB_SHELL ? (held && held.clientId === id ? held.clientSecret : localStorage.getItem('eodb-gmail-secret') || '') : '';
   if (window.EODB_SHELL && !clientSecret) { gmailDialog('setup'); return null; }
-  const scope = window.EODB_OWNAPP.FULL_SCOPES.join(' ');
+  const scope = [...window.EODB_OWNAPP.FULL_SCOPES, 'https://www.googleapis.com/auth/drive.install'].join(' ');   // drive.install: "Open with Foldbase" in their Drive
   const go = window.EODB_SHELL ? window.EODB_GMAIL.signInApp({ clientId: id, clientSecret, scope, at: gmailAt() }) : window.EODB_GMAIL.signInWeb({ clientId: id, scope, at: gmailAt() });
   const got = await go.done, r = await fetch(gmailAt().api + '/gmail/v1/users/me/profile', { headers: { authorization: 'Bearer ' + got.token } });
   const address = r.ok ? String((await r.json()).emailAddress || '') : ''; if (!address) throw new Error('Google did not say which account. Try again.');
@@ -154,10 +154,11 @@ async function googleRefresh(k, link) {
 /* ---- Settings: Sign in ---- */
 const googleLabel = () => '\u2018' + esc(window.EODB_GOOGLE.FOLDER) + '\u2019';   // where the data is, for someone looking in Gmail (Drafts holds none of it)
 function vGoogle() {
+  if (window.EODB_PORTABLE) return '<div class="mrow">' + ic('envelope') + '<span><b>Google</b><div class="note">Google sign-in does not work in a saved file. Use foldbase.org or the app.</div></span></div>';
   if (!window.EODB_GOOGLE || !(window.EODB_PIPE_WIDE || window.EODB_GOOGLE_HOST) || ENGINE.mirror || typeof ENGINE.google !== 'function') return ''; const g = ENGINE.google(), r = g && ENGINE.routeList().find((x) => x.uri === 'gmail:' + g.id), bad = r && r.ok === false ? r.error : '';
   const row = (note, buttons) => '<div class="mrow">' + ic('envelope') + '<span><b>Google</b><div class="note">' + note + '</div></span>' + buttons + '</div>';
   if (!g) return row('Sign in with an app password. A copy is kept in your Gmail, under the label ' + googleLabel() + '.', (googleCanOAuth() ? '<button class="b p" onclick="googleOAuthSet()">Sign in with Google</button>' : '') + (window.EODB_PIPE_WIDE ? '<button class="b" onclick="googleSet()">App password</button>' : ''));
-  return row(esc(g.address) + '<br>In Gmail: the label ' + googleLabel() + '.' + (bad ? '<br>' + esc(bad) : ''), (bad ? '<button class="b p" onclick="googleAgain()">Sign in again</button>' : '') + (ENGINE.role === 'guest' ? '' : '<button class="b" onclick="googleLock()">Extra password</button>') + '<button class="b g" onclick="googleOut()">Sign out</button>');
+  return row(esc(g.address) + '<br>In Gmail: the label ' + googleLabel() + '.' + (bad ? '<br>' + esc(bad) : ''), (bad ? '<button class="b p" onclick="googleAgain()">Sign in again</button>' : '') + (ENGINE.role === 'guest' ? '' : '<button class="b" onclick="googleLock()">Extra password</button>') + '<button class="b g" onclick="googleOut()">Sign out</button>') + (g.oauth ? vDriveHtml() : '');
 }
 async function googleSet() {
   const s = await googleAsk(); if (!s) return;
@@ -370,3 +371,56 @@ async function googleLinkKey() {
   const text = sessionStorage.getItem('eodb-link-key'); if (!text || !gkeyHere()) return; sessionStorage.removeItem('eodb-link-key');
   try { const r = await gkeyDo('offered', { text }); if (r.app) await googleKeyConfirm(r, 'It came with the link from your other device.'); } catch (e) { console.warn('Google key:', (e && e.message) || e); }
 }
+
+/* FOLDBASE.HTML IN THEIR DRIVE (drive-html.mjs): the app and their data in one file, opened with a code that is not in it. Kept current after a change, not on every one */
+const DHTML = { busy: false, said: '' };
+const dhtmlName = () => 'eodb-drive-html:' + (ENGINE.rootPub || '');
+const dhtmlState = () => { try { return JSON.parse(localStorage.getItem(dhtmlName())); } catch { return null; } };
+const dhtmlBox = () => (window.EODB_DHTML_BOX ||= window.EODB_GKEY.deviceBox({ name: 'foldbase-drive-html:' + (ENGINE.rootPub || ''), valid: (k) => !!k && typeof k.code === 'string', pick: (k) => ({ code: k.code }) }));
+const dhtmlDesk = () => (window.foldbaseHost && window.foldbaseHost.gmail && window.foldbaseHost.gmail.html) || null;
+/** the browser's sign-in token, while it lasts */
+function dhtmlToken() { try { const t = JSON.parse(sessionStorage.getItem('eodb-google-token')); return t && t.until > Date.now() ? t.token : ''; } catch { return ''; } }
+function vDriveHtml() {
+  const s = dhtmlState(), row = (note, buttons) => '<div class="mrow">' + ic('file') + '<span><b>Foldbase.html in Drive</b><div class="note" id="dhtmlsaid">' + note + '</div></span>' + buttons + '</div>';
+  if (!s) return row(esc(DHTML.said || 'One file in your Drive that opens with a code.'), '<button class="b" onclick="driveHtmlStart()">Keep it there</button>');
+  const size = s.size ? (s.size / 1048576).toFixed(1) + ' MB, ' + new Date(s.at).toLocaleString() : '';
+  return row(esc(DHTML.said || size) + (s.left && s.left.length ? '<br>Too big, not in it: ' + esc(s.left.slice(0, 8).join(', ')) : ''), '<button class="b" onclick="driveHtmlCode()">Show code</button><button class="b" onclick="driveHtmlSend()">Update now</button><button class="b g" onclick="driveHtmlStop()">Stop</button>');
+}
+/** put the file together and send it: throws, saying why */
+async function driveHtmlWrite(code) {
+  const M = await import('./portable/open.mjs'), D = await import('./drive-html.mjs'), before = dhtmlState();
+  const make = (noFiles) => M.makePhr(ENGINE, { key: code, routes: DEFAULT_ROUTES, noFiles });
+  let made = await make(false); if (made.bytes.length > D.MAX_DATA) made = await make(true);
+  if (made.bytes.length > D.MAX_DATA) throw new Error('Too big for one file (' + (made.bytes.length / 1048576).toFixed(0) + ' MB of ' + D.MAX_DATA / 1048576 + '). Not updated.');
+  const bytes = D.withData(await M.appBytes(), made.bytes), at = ENGINE.view().length;
+  let id;
+  if (dhtmlDesk()) { const r = await dhtmlDesk()({ bytes, id: before && before.id }); if (!r || r.error) throw new Error((r && r.error) || 'The app did not answer.'); id = r.value.id; }
+  else { if (!dhtmlToken()) throw new Error('Sign in to Google again to update it.'); id = await D.driveFile({ token: dhtmlToken, ...(gmailAt().drive ? { api: gmailAt().drive } : {}) }).write(bytes, before && before.id); }
+  localStorage.setItem(dhtmlName(), JSON.stringify({ id, saved: at, at: Date.now(), size: bytes.length, left: [...made.leftOut, ...made.missing].map((f) => f.name) }));
+}
+async function driveHtmlRun(code) {
+  if (DHTML.busy) return; DHTML.busy = true; DHTML.said = 'Sending\u2026'; render();
+  try { await driveHtmlWrite(code); DHTML.said = ''; } catch (e) { DHTML.said = String((e && e.message) || e); } finally { DHTML.busy = false; refreshLog(); D = fold(); render(); }
+}
+async function driveHtmlStart() {
+  if (UNSAVED && !await keepNow()) return;
+  const kept = await dhtmlBox().load(), code = (kept && kept.code) || window.EODB_RECOVERY.newRecoveryKey();
+  await dhtmlBox().save({ code });
+  await driveHtmlRun(code);
+  if (dhtmlState()) await driveHtmlCode();
+}
+async function driveHtmlSend() { const k = await dhtmlBox().load(); if (!k) return driveHtmlStart(); await driveHtmlRun(k.code); }
+async function driveHtmlCode() {
+  const k = await dhtmlBox().load(); if (!k) return;
+  openSheet(sheetHead('Code for Foldbase.html') + '<p class="note">Write it down. The file opens only with it.</p>' + handBox('dhtmlcode', k.code, true) + '<div class="u-mt6">' + handCopy('dhtmlcode') + '</div>');
+}
+function driveHtmlStop() { localStorage.removeItem(dhtmlName()); DHTML.said = 'Not updated any more. The file is still in your Drive.'; render(); }
+/** looked at once a minute: a change is sent once the last upload is old enough */
+if (typeof setInterval === 'function') setInterval(async () => {
+  try {
+    if (typeof ENGINE === 'undefined' || !ENGINE || DHTML.busy || window.EODB_PORTABLE) return;
+    const s = dhtmlState(); if (!s || (!dhtmlDesk() && !dhtmlToken())) return;
+    const D = await import('./drive-html.mjs');
+    if (ENGINE.view().length !== s.saved && Date.now() - Math.max(s.at, DHTML.tried || 0) >= D.BETWEEN_MS) { DHTML.tried = Date.now(); await driveHtmlSend(); }
+  } catch (e) { console.warn('Foldbase.html:', (e && e.message) || e); }
+}, 60000);

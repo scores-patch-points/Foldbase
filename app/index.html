@@ -69,7 +69,7 @@ import './buffer-shim.mjs';   // Node's Buffer, for mime.mjs below, on pages tha
 import * as MIME from './mime.mjs';window.EODB_MIME=MIME;
 import * as Feeds from './feeds.mjs';window.EODB_FEEDS=Feeds;import * as GmailImap from './gmail-imap.mjs';window.EODB_GMAIL_IMAP=GmailImap;import * as GoogleLogin from './google-login.mjs';window.EODB_GOOGLE=GoogleLogin;import * as GoogleOne from './google-one.mjs';window.EODB_GOOGLE_ONE=GoogleOne;import * as SealedNet from './sealed-net.mjs';window.EODB_SEALED=SealedNet;
 import * as Gmail from './gmail-read.mjs';window.EODB_GMAIL=Gmail;   // reading Gmail in Mail (gmail-ui.js)
-import * as OwnApp from './setup/own-app.mjs';window.EODB_OWNAPP=OwnApp;import * as VideoLink from './video-link.mjs';window.EODB_VIDEO=VideoLink;import * as GoogleKey from './google-key.mjs';window.EODB_GKEY=GoogleKey;window.EODB_GKEY_BOX=GoogleKey.deviceBox();EODB_GKEY_BOX.load().then(k=>{window.EODB_GKEY_HELD=k;});   // how a person makes their own Google app (gmail-ui.js)
+import * as OwnApp from './setup/own-app.mjs';window.EODB_OWNAPP=OwnApp;import * as VideoLink from './video-link.mjs';window.EODB_VIDEO=VideoLink;import * as DriveHtml from './drive-html.mjs';window.EODB_DHTML=DriveHtml;import * as GoogleKey from './google-key.mjs';window.EODB_GKEY=GoogleKey;window.EODB_GKEY_BOX=GoogleKey.deviceBox();EODB_GKEY_BOX.load().then(k=>{window.EODB_GKEY_HELD=k;});   // how a person makes their own Google app (gmail-ui.js)
 import {browserCache} from './cache.mjs';
 import * as SpaceFile from './space-file.mjs';window.EODB_FILE=SpaceFile;
 import {fetchSharedFile,httpCarrier,mailboxCarrier,parseMailboxRoute} from './net.mjs';window.EODB_HTTP=httpCarrier;window.EODB_MAILBOX={mailboxCarrier,parseMailboxRoute};
@@ -2497,6 +2497,24 @@ function askPassphrase(kind,premsg,spare,leave,mine){return new Promise(done=>{
  if(isSet&&UNSAVED){const n=document.createElement('button');n.className='b g';n.id='bnot';n.style.marginTop='4px';n.textContent='Back';n.onclick=()=>resolve({cancel:true});document.querySelector('.bootcard').appendChild(n);}
 });}
 /* ---- linking devices: a join link opened directly, sealed under a password (for email), or pasted into an installed app ---- */
+/* "Open with Foldbase" in Drive (drive-html.mjs): sign in for that one file, then its code. `gapp` in the Open URL is the person's own client ID, for a browser that has none */
+function openFromDrive(id){
+  const given=new URLSearchParams(location.search).get('gapp'),client=window.EODB_GMAIL.isClientId(given)?given:gmailClientId();
+  bootScreen('<div class="bootwrap"><div class="bootcard"><h2>Foldbase.html</h2><p class="sub" id="dsays" role="status"></p><button class="b p" id="dgo" type="button">Sign in with Google</button><div id="dcode" hidden><input id="dkey" class="txt" placeholder="Code" aria-label="Code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="b p u-mt10" id="dopen" type="button">Open</button></div><button class="b u-mt10" type="button" id="dno">Cancel</button></div></div>');
+  const el=i=>document.getElementById(i),says=t=>{el('dsays').textContent=t;};el('dno').onclick=()=>location.replace(location.pathname);
+  if(!window.EODB_GMAIL.isClientId(client)){el('dgo').hidden=true;says('This browser has no Google app yet. Add your client ID to the Open URL, after ?gapp=');return;}
+  let sealed=null;
+  el('dgo').onclick=async()=>{says('');try{
+    const go=window.EODB_GMAIL.signInWeb({clientId:client,scope:EODB_DHTML.FILE_SCOPE+' https://www.googleapis.com/auth/drive.install',at:gmailAt()});const got=await go.done;says('Fetching\u2026');
+    const phr=EODB_DHTML.dataIn(await EODB_DHTML.driveFile({token:()=>got.token,...(gmailAt().drive?{api:gmailAt().drive}:{})}).read(id));if(!phr)throw new Error('That file holds no Foldbase.');
+    sealed=(await (await import('./portable/phr.mjs')).fromPhr(phr)).sealed;el('dgo').hidden=true;el('dcode').hidden=false;says('Enter your code.');el('dkey').focus();
+  }catch(e){says(e&&e.message||String(e));}};
+  el('dopen').onclick=async()=>{says('Opening\u2026');try{
+    const typed=el('dkey').value,link=await EODB_FILE.openFileLink(sealed,EODB_RECOVERY.normalizeRecoveryKey(typed)||typed),B=await waitBoot();
+    const name=(B.spaceOf(link)||'Foldbase')+' ('+(await printOf(B.rootOf(link))).slice(0,8)+')';
+    if((await B.keymodeFor(name))==null)await B.addFromFile(name,link,sealed);rememberSpace(name,null);sessionStorage.setItem('eodb-space',name);location.replace(location.pathname);
+  }catch(e){says('That code did not open it.');console.warn(e);}};
+}
 /* a join link opened in a phone's or a Mac's browser: the installed app can take it instead. The page carries on as before */
 function openInApp(link){if(window.EODB_SHELL||window.foldbaseHost||!/Android|Macintosh/.test(navigator.userAgent))return;   // regex-ok: which system this browser is on
  const a=document.createElement('a');a.id='openinapp';a.className='b';a.textContent='Open in app';a.href='foldbase://link#join='+link;a.style.cssText='position:fixed;right:10px;bottom:10px;z-index:2147482000';a.onclick=()=>setTimeout(()=>a.remove(),500);document.documentElement.appendChild(a);setTimeout(()=>a.remove(),20000);}
@@ -2642,6 +2660,7 @@ async function boot(){
  const B=await waitBoot();
  if(B.file||B.sealed||B.codeSaid||B.code||B.join)opened();   // someone else's device decides how long these take
  const screenKey=window.EODB_VIDEO&&EODB_VIDEO.readVideoLink(location.hash);if(screenKey)return videoReceive(screenKey);
+ const fromDrive=window.EODB_DHTML&&!window.EODB_PORTABLE&&EODB_DHTML.driveState(location.search);if(fromDrive)return openFromDrive(fromDrive.id);
  if(B.file){return openSharedFile(B.file);}
  if(B.sealed){return openSealedLink(B.sealed);}
  if(B.codeSaid){bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Linking this device</h2><p class="sub">'+esc(B.codeSaid)+'</p><button class="b" onclick="leaveOpening()">Back to Foldbase</button></div></div>');return;}

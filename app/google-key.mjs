@@ -138,7 +138,7 @@ export async function runKey(h, asked, shelf) {
 
 // ---- a browser's and the Android app's own sealed store ----
 /** the key at rest in this browser: sealed under an AES key the browser will use and not give out, both in IndexedDB. A copy of the browser's files still opens it. */
-export function deviceBox({ idb = globalThis.indexedDB, name = 'foldbase-google-app' } = {}) {
+export function deviceBox({ idb = globalThis.indexedDB, name = 'foldbase-google-app', valid = validKey, pick = only } = {}) {
   const run = (mode, work) => new Promise((resolve, reject) => {
     const open = idb.open(name, 1);
     open.onupgradeneeded = () => open.result.createObjectStore('box');
@@ -154,13 +154,13 @@ export function deviceBox({ idb = globalThis.indexedDB, name = 'foldbase-google-
         const kept = await run('readonly', (s) => s.get('key')), seal = await run('readonly', (s) => s.get('seal'));
         if (!kept || !seal) return null;
         const k = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: kept.iv }, seal, kept.ct)));
-        return validKey(k) ? only(k) : null;
+        return valid(k) ? pick(k) : null;
       } catch { return null; }
     },
     async save(k) {
       let seal = await run('readonly', (s) => s.get('seal'));
       if (!seal) { seal = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); await run('readwrite', (s) => s.put(seal, 'seal')); }
-      const iv = crypto.getRandomValues(new Uint8Array(12)), ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, seal, te.encode(JSON.stringify(only(k))));
+      const iv = crypto.getRandomValues(new Uint8Array(12)), ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, seal, te.encode(JSON.stringify(pick(k))));
       await run('readwrite', (s) => s.put({ iv, ct }, 'key'));
     },
     async clear() { await run('readwrite', (s) => s.delete('key')); },
