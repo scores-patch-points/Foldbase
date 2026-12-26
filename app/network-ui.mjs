@@ -21,9 +21,6 @@ export const COPY = {
     remove: 'Remove', removeAsk: (name) => `Remove ${name || 'this device'} from your devices? It stops working in every network you share, and this cannot be undone.`,
     add: 'Add another of my devices', open: 'Open my devices',
     addHelp: 'Open this on the other device, then compare its short code here and mark it as yours. Nothing else to do.',
-    addScan: 'Scan this picture with the other device, or open the link below on it. Then compare its short code here and mark it as yours. Nothing else to do.',
-    addPicture: 'A square picture. Scan it with the other device to add it to your devices. The same link is written out below it.',
-    addNoPicture: 'No picture could be made here, so use the link below.',
     addCare: 'Only show this to your own device: anyone who opens it can join.',
     joinHelp: 'Paste the link from your other device.', joinGo: 'Add this device',
     count: (n) => (n === 1 ? '1 device' : `${n} devices`),
@@ -316,19 +313,12 @@ export function accountHtml(view, h) {
   return out + `<button class="b nadd" onclick="accountAdd()">${ic('plus')} ${esc(A.add)}</button> <button class="b nadd" onclick="accountOpen()">${ic('broadcast')} ${esc(A.open)}</button>`;
 }
 /**
- * the sheet that shows how to add another of the person's own devices: a picture of the link to scan with the new device, and the same link as text.
- * The link is a BEARER SECRET (whoever holds it can join), so it goes only to what this person reads: the picture is drawn here, on this device, by `h.qr` (the page's own picture-maker, handed in like `esc`
- * and `ic`; async), which is given the link as it is (never the escaped copy: that would scan as a different link) and nothing else; it is never logged, put in an address or sent. `h.qr` must give back
- * a picture to show IN the page (a `data:image/` source): anything else, an error, or no `h.qr`, leaves no picture, and the sheet says so; the text link is there either way.
- * A refusal is not logged: its message could carry the link. Typed gap: how large a picture a phone can still read is not measured here: a link that fits is drawn, one the generator refuses is not.
+ * the link that adds another of the person's own devices to their list, as text and only as text: whoever holds it can join, so it is never a picture that a camera could take (CONNECT-MERGE-2026-12-26.md). It is not logged, put in
+ * an address or sent.
  */
 export async function accountAddHtml(link, h) {
-  const { esc } = H(h), A = COPY.account, qr = h && h.qr;
-  let src = '';
-  try { src = qr ? await qr(link) : ''; } catch (e) { src = ''; }   // no picture: said on the sheet below, never logged
-  const pic = typeof src === 'string' && src.startsWith('data:image/') ? src : '';
-  return `<div class="gt">${esc(A.add)}</div><div class="note u-mb8">${esc(pic ? A.addScan : A.addHelp)}</div>`
-    + (pic ? `<div style="display:flex;justify-content:center"><img alt="${esc(A.addPicture)}" src="${esc(pic)}" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>` : `<div class="note u-mb8">${esc(A.addNoPicture)}</div>`)
+  const { esc } = H(h), A = COPY.account;
+  return `<div class="gt">${esc(A.add)}</div><div class="note u-mb8">${esc(A.addHelp)}</div>`
     + `<div class="note u-my8">${esc(A.addCare)}</div><textarea readonly rows="4" class="u-wide" onclick="this.select()">${esc(link)}</textarea>`;
 }
 export function allWords() {

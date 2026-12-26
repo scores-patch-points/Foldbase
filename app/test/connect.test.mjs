@@ -101,3 +101,11 @@ test('taking a device out moves the links to new keys, and the people at the oth
   await a.C.share(now[0].id, { doc: await note(a.main, 'after') }); await a.C.tend(); await pal.C.tend(); assert.deepEqual((await pal.C.given(now[0].id)).map((x) => x.title), ['after']);
   const thief = await open({ name: 'thief', adopt: taken }); await sync(thief); assert.ok(!titles(thief).includes('after'));
 });
+test('a device taken out cannot come back in with what it kept: not by the way it came, nor over the old link', async () => {
+  const a = await device(), b = await device(); const l = await linked(a, b); await a.C.setPassword(PW); yes(a, l.a.id);
+  const r = await b.C.merge(l.b.id, { password: async () => PW }), in_ = await open({ name: 'in', join: r.link }); await sync(in_, a.main); await b.C.merged(l.b.id, r, in_); await a.C.tend(); await sync(a.main, in_);
+  const kept = await in_.ownLink({ refreshable: true }); await a.main.removeDevices([in_.devicePub]); await a.main.settle(); await a.C.renew(); await sync(a.main);
+  await note(a.main, 'after it was lost'); await sync(a.main);
+  for (const link of [r.link, kept]) { const back = await open({ name: 'back' + Math.random(), join: link }).catch(() => null); if (!back) continue; await sync(back, a.main, back, a.main); assert.ok(!titles(back).includes('after it was lost')); assert.ok(!a.main.devices().some((d) => d.pub === back.devicePub), 'and it is not let in'); }
+  await sync(in_); assert.ok(!titles(in_).includes('after it was lost')); assert.ok(!a.main.ownDevices().own.includes(in_.devicePub));
+});

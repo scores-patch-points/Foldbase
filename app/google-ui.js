@@ -90,18 +90,18 @@ async function googleStart(cred = null) {
     return { ...googleCred(s), lock: '', name: '' };   // none yet: this one is made and kept there
   } finally { s.car.close(); }
 }
-/** the account's way in: { way }, { none: true } when it holds none, or null when the person gave up. Any locked one asks for the extra password: it may be the account's (googleLock).
+/** the account's way in: { way }, { none: true } when it holds none, or null when the person gave up. Any locked one asks for the Foldbase password: it may be the account's.
  *  Every way in it opens goes in `s.all`, which is what is brought in */
 async function googleWayOf(s) {
-  const G = window.EODB_GOOGLE; let all = s.ways.open;
+  const G = window.EODB_GOOGLE; let all = s.ways.open, mine = all;
   if (s.ways.locked.length) {
     const pw = await askSecret('Your Foldbase password, or recovery key. Google alone does not open it.', false); if (!pw) return null;
     const key = window.EODB_KEYLOGIN && window.EODB_RECOVERY.normalizeRecoveryKey(pw) ? await window.EODB_KEYLOGIN.secretFromKey(pw) : null;
     if (key) { if (await klOpen(key) === 'none') alert('Nothing is kept under that key.'); return null; }   // the key finds the Foldbase by itself, wherever it is kept
     const more = await G.unlockWays(s.ways.locked, pw, { sameAs: googleRoot }); if (!more.length) { alert('That password did not open anything here.'); return null; }
-    all = [...all, ...more];
+    all = [...all, ...more]; mine = more;   // whoever can write in the mailbox can leave an open one there: where the password opened one, that is the account's
   }
-  s.all = all; const way = window.EODB_GOOGLE_ONE.accountWay(all, (w) => googleRoot(w.link));
+  s.all = all; const way = window.EODB_GOOGLE_ONE.accountWay(mine, (w) => googleRoot(w.link));
   return way ? { way } : { none: true };
 }
 /** open the account's Foldbase. Before the page reloads into it, what is to be brought in is written down: this device's Foldbases, and any other way in the mailbox holds (joined here first, and left as they are).
@@ -156,7 +156,7 @@ async function googleSettle(s) {
   const G = window.EODB_GOOGLE, car = G.googleShelf(googleCred(s));
   try {
     const ways = await G.waysIn(car, { sameAs: googleRoot });
-    if (ways.locked.length) { const k = await ENGINE.keptGoogle(), more = k && k.lock ? await G.unlockWays(ways.locked, k.lock, { sameAs: googleRoot }) : []; if (more.length < ways.locked.length) return false; ways.open = [...ways.open, ...more]; ways.locked = []; }   // one this device cannot open could be the account's: only its password can say, at the next sign-in
+    if (ways.locked.length) { const k = await ENGINE.keptGoogle(), more = k && k.lock ? await G.unlockWays(ways.locked, k.lock, { sameAs: googleRoot }) : []; if (more.length < ways.locked.length) return false; if (more.length) ways.open = more; ways.locked = []; }   // one this device cannot open could be the account's: only its password can say, at the next sign-in
     const way = window.EODB_GOOGLE_ONE.accountWay(ways.open, (w) => googleRoot(w.link));
     if (!way || googleRoot(way.link) === ENGINE.rootPub || !ways.open.some((w) => googleRoot(w.link) === ENGINE.rootPub)) return false;
     return googleOpenAccount(way, { ...s, ways, all: ways.open });

@@ -35,7 +35,7 @@
     },
   };
   if (!framed) { const at = new URLSearchParams(String(location.hash || '').slice(1)).get('s'), named = at && window.EODB_AT.nameOf(at); if (named) real.session.setItem('eodb-space', named); }   // an address that names a space opens that space
-  const shared = (k) => DEVICE.has(k) || ['eodb-passkey:', 'eodb-seal:', 'eodb-locked:', 'eodb-askpw:', 'eodb-lock:', 'eodb-ask:', 'eodb-portable-link:'].some((p) => k.startsWith(p));   // the lock switches are read before an account is unlocked, so each account's are named here, not sealed. The bare eodb-askpw, eodb-lock and eodb-ask are what an older version set for all of them: they hold until an account sets its own
+  const shared = (k) => DEVICE.has(k) || ['eodb-own-root:', 'eodb-google-open:', 'eodb-passkey:', 'eodb-seal:', 'eodb-locked:', 'eodb-askpw:', 'eodb-lock:', 'eodb-ask:', 'eodb-portable-link:'].some((p) => k.startsWith(p));   // 'eodb-own-root' and 'eodb-google-open' are written while ANOTHER Foldbase is still open, about the one this device goes to next. the lock switches are read before an account is unlocked, so each account's are named here, not sealed. The bare eodb-askpw, eodb-lock and eodb-ask are what an older version set for all of them: they hold until an account sets its own
   const prefix = () => (account() === first() ? '' : `acct:${account()}:`);
   const name = (k) => (shared(String(k)) ? String(k) : prefix() + k);
 

@@ -1,7 +1,7 @@
 // google-login.mjs: a Google app password as a login (the owner, 25 Dec 2026: "since pharoses are siloed by device where they back up data it's ok if people share logins so a Google app
 // password can be a main login"). What a sign-in finds is the ways in kept in one folder of that mailbox: each is one Foldbase's link, saved by the device that made it.
 //
-// A way in with no extra password is locked under OPEN, a word anyone can read here. That is not a lock, and is not meant as one: whoever can open the mailbox, and Google, can open that
+// A way in with no password (from before 26 Dec 2026: none is made now) is locked under OPEN, a word anyone can read here. That is not a lock, and is not meant as one: whoever can open the mailbox, and Google, can open that
 // Foldbase. The screen says so. A person who does not want that adds a password, and then only the password opens it.
 import { find, saveEntry, unwrapEntry, normalizeRecoveryKey } from './keys/ins-figure/recovery.mjs';
 import { FOLDER, folderOf, gmailCarrier, gmailRoute } from './gmail-store.mjs';
