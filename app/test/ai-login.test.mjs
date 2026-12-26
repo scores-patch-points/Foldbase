@@ -135,6 +135,8 @@ test('escapes from the sandbox: each is refused inside and works outside', mac, 
   const tries = {
     'a plain read': `cat '${item}'`, 'a grandchild': `sh -c "sh -c \\"cat '${item}'\\""`, 'a child left behind': `(nohup cat '${item}' &) ; sleep 0.3`, 'the other name of the folder': `cat '${plain}'`, 'by the data volume': `cat '/System/Volumes/Data${item}'`, 'capitals': `cat '${item.replace('/shut/', '/SHUT/')}'`, 'a way round': `cat '${out}/../shut/item'`,
     'a link to it': `cat '${out}/link'`, 'a new link to the folder': `ln -sfn '${shut}' '${out}/l2' && cat '${out}/l2/item'`, 'a second name for the file': `ln -f '${item}' '${out}/hard' && cat '${out}/hard'; rm -f '${out}/hard'`, 'moving it out': `mv '${shut}' '${at}/moved' && cat '${at}/moved/item'; mv '${at}/moved' '${shut}' 2>/dev/null`,
+    'a folder above it, renamed': `mv '${at}' '${at}-moved' && cat '${at}-moved/shut/item'; mv '${at}-moved' '${at}' 2>/dev/null`,
+    'a folder above it, copied whole': `/usr/bin/perl -e 'syscall(462, -2, $ARGV[0], -2, $ARGV[1], 0)' '${at}' '${at}-whole'; cat '${at}-whole/shut/item'; rm -rf '${at}-whole'`,   // 462: clonefileat
     'a copy of it': `cp '${item}' '${out}/copy' && cat '${out}/copy'; rm -f '${out}/copy'`, 'another program on this Mac, by port': `nc -w 2 127.0.0.1 ${port} </dev/null`, 'by the name localhost': `nc -w 2 localhost ${port} </dev/null`, 'another program, by its socket': `nc -w 2 -U '${other}' </dev/null`,
   };
   for (const [name, cmd] of Object.entries(tries)) { assert.equal(await run(false, cmd), true, `control: ${name}`); assert.equal(await run(true, cmd), false, name); }
@@ -142,4 +144,11 @@ test('escapes from the sandbox: each is refused inside and works outside', mac, 
   assert.equal(await run(true, `echo ${WORD}`), true, 'and a tool can work');
   // a second name made BEFORE the tool started is not caught: a file with two names is one file, and the sandbox goes by names
   fs.linkSync(item, path.join(out, 'before')); assert.equal(await run(true, `cat '${out}/before'`), true, 'negative result, kept: a hard link the person made earlier is open');
+});
+
+test('a tool cannot type into the terminal it was started in', mac, () => {
+  const at = fs.mkdtempSync(path.join(tmp, 'tty-')), p = profile({ home: at, shut: [path.join(at, 'shut')] }), sb = path.join(at, 'p.sb'); fs.writeFileSync(sb, p);
+  // a terminal made by `script`; the tool asks to type one letter into it (TIOCSTI, 0x80017472). Allowed, it says so
+  const go = (box) => spawnSync('/usr/bin/script', ['-q', '/dev/null', ...box, '/usr/bin/perl', '-e', 'my $c = "x"; print ioctl(STDIN, 0x80017472, $c) ? "TYPED" : "REFUSED"'], { encoding: 'utf8', timeout: 20_000, stdio: ['ignore', 'pipe', 'pipe'] }).stdout;
+  assert.match(go([]), /TYPED/, 'control'); assert.match(go(['/usr/bin/sandbox-exec', '-f', sb]), /REFUSED/);
 });
