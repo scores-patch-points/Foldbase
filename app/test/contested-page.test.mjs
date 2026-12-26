@@ -35,6 +35,7 @@ const CODE = [
   between(HOOK_FROM, '/* ---- home: everything'),                      // the hook itself
   between('function vDoc(', 'function docStat('), between('function vTable(', '/* ---- fields are managed'),
   `${between('function render0(){', ' if(VW&&VW.key')}}`,                  // the open editor's early return, closed into a function of its own
+  between('function keepOpen(', '/* a note grows up'),                    // the sheet a note opens in
 ].join('\n');
 assert.ok(CODE.includes(IMPORTS), 'the page loads the two modules in one line (the test hands it the modules it has already imported)');
 
@@ -71,7 +72,10 @@ async function pageOn(space) {
     vProv: () => '', tvTable: () => '', vWs: () => '', vDocs: () => '', presenceHtml: () => '', viewToggle: () => '', viewMode: () => 'table', __CT: CT, __CTU: CTU,
     // the open editor, as render0 asks about it, and the page's slot for the clash
     ED: null, edKey: () => 'k', side: () => {}, tabbar: () => {}, slot: null, GATE: null,
-    document: { getElementById: (id) => (id === 'modal' ? { dataset: {} } : id === 'cslot' ? cx.slot : null) },
+    document: { getElementById: (id) => (id === 'modal' ? { dataset: {}, classList: { add() {} } } : id === 'cslot' ? cx.slot : id === 'ncslot' ? cx.nslot : null), querySelector: (q) => (cx.sheetOpen && q.includes('data-doc="' + cx.sheetOpen + '"') ? {} : null) },
+    // the note sheet (keepOpen): what it opens is kept, and the rest of the sheet stands in empty
+    nslot: null, sheetOpen: null, sheets: [], openSheet: (h) => { cx.sheets.push(h); }, history: { state: null, pushState() {}, replaceState() {} }, nedBtn: () => '', nedPanelOf: () => '', nedSwatches: () => '', nedTimes: () => '', nedTool: () => '',
+    NBIN: '', NPAL: '', NPIN: '', klabels: () => [], kbg: () => '', lastTouched: () => new Map(), nedGrowAll() {}, vanishWord: () => '', voicePlayer: () => '', TS: {}, transcriptBox: () => '',
   });
   vm.runInContext(CODE.replace(IMPORTS, 'Promise.all([Promise.resolve(__CT),Promise.resolve(__CTU)])'), cx);
   await new Promise((r) => setImmediate(r));                          // the two modules arrive
@@ -273,4 +277,23 @@ test('9. a document that is OPEN in its editor is not drawn again, so the clash 
   assert.equal(cx.slot.innerHTML, '', 'settled: the slot is empty again'); assert.equal(cx.slot.dataset.sig, '');
   // and a page that is not a document, or has no slot, is left alone
   cx.slot = null; await pa.run('render0()'); cx.slot = { dataset: { sig: 'x' }, innerHTML: 'x' }; cx.U.sel = 'ws'; await pa.run('render0()'); assert.equal(cx.slot.innerHTML, 'x', 'not on a document: nothing is drawn into it');
+});
+
+test('10. a NOTE edited on two devices at once: the sheet it opens in shows both versions and a button for each, and a choice there is kept and shown', async () => {
+  const { A, G } = await world(), pa = await pageOn(A), pg = await pageOn(G), cx = pa.cx;
+  const sheet = () => { cx.sheets.length = 0; pa.run('keepOpen("d1")'); return cx.sheets.at(-1) || ''; };
+  assert.ok(sheet() && !panelOf(sheet()), 'positive control: the sheet opens, and says nothing while nothing is contested');
+  await pa.edit('d1', 'b1', 'first words, and the Mac adds milk'); await pg.edit('d1', 'b1', 'first words, and the phone adds eggs'); await sync(A, G); pa.changed();
+  const html = sheet();
+  assert.ok(panelOf(html), 'the note sheet says that two devices changed it at once');
+  assert.ok(html.includes('adds milk') && html.includes('adds eggs'), 'with both versions: neither person\'s words vanish');
+  assert.equal(keepButtons(html).length, 2, 'and a button to keep each');
+  // a clash that arrives while the note is open goes into the sheet's slot without redrawing it under the person typing
+  cx.nslot = { dataset: { doc: 'd1', sig: '' }, innerHTML: '' }; await pa.run('render0()');
+  assert.ok(panelOf(cx.nslot.innerHTML), 'the open sheet\'s slot is filled');
+  cx.sheetOpen = 'd1'; const eggs = keepButtons(html).find((b) => pa.listed()[0].versions[+b.attrs['data-v']].text.includes('eggs'));
+  await click(pa, eggs);
+  assert.equal(shown(pa, 'd1'), 'first words, and the phone adds eggs', 'the choice is kept');
+  assert.ok(!panelOf(cx.sheets.at(-1)), 'and the open sheet is drawn again without the clash');
+  assert.equal(A.viewAll().filter((x) => x.op === 'blk=' && String(x.body.x).includes('milk')).length, 1, 'the other words are still in the history');
 });

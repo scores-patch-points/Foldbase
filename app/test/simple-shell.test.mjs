@@ -107,7 +107,10 @@ test('"Up to date" is said only when every device in the engine\'s own report is
   assert.equal(status(OK, ['self', 'in-sync', 'in-sync']).say, 'Up to date on 3 devices');
   for (const l of ['behind', 'ahead', 'diverged', 'unheard', 'mirror']) assert.ok(!/^Up to date on 3 devices/.test(status(OK, ['self', 'in-sync', l]).say), l);
   for (const l of ['behind', 'unheard', 'mirror']) { assert.equal(status(OK, ['self', 'in-sync', l]).say, 'All changes sent', l); assert.equal(status(OK, ['self', l]).tone, 'ok', `${l}: a quiet device is not a fault, since it shows what it has only when it writes`); }
-  assert.equal(status(OK, ['self', 'ahead']).say, 'Still catching up'); assert.equal(status(OK, ['self']).say, 'Connected');
+  assert.equal(status(OK, ['self', 'ahead']).say, 'Still catching up');
+  assert.equal(status(OK, ['self']).say, 'All changes sent', 'no other device listed yet: says nothing is waiting here, not only that it is connected');
+  assert.equal(status(OK, ['self'], { mirror: true }).say, 'View only', 'a device that can only look says so');
+  assert.equal(status({ share: { routesUp: 0 } }, ['self'], { mirror: true }).say, 'Reconnecting\u2026', 'the network is said first');
   for (const share of [{ routesUp: 0 }, { routesUp: 1, error: 'x' }, { routesUp: 1, pending: 2 }, { routesUp: 1, unsynced: 1 }, { routesUp: 1, removed: true }, { routesUp: 1, alone: true }, { byHand: true }, { routesUp: 1, pin: { state: 'waiting' } }]) assert.ok(!/Up to date/.test(status({ share }, ['self', 'in-sync']).say), JSON.stringify(share));   // regex-ok: our own words
   assert.ok(!/Up to date/.test(status(OK, null).say), 'no report on the devices: no claim');   // regex-ok: our own words
 });
