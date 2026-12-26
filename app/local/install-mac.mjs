@@ -210,7 +210,7 @@ export async function uninstall({ home = process.env.HOME || os.homedir(), port 
   return { stopped, removed };
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {   // real paths: the system may spell the same folder two ways (/var and /private/var)
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {   // real paths: the system may spell the same folder two ways (/var and /private/var)
   const args = process.argv.slice(2), flag = (n) => args.includes(n), value = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
   if (process.platform !== 'darwin') { console.error('This installer is for macOS.'); process.exit(1); }
   try {

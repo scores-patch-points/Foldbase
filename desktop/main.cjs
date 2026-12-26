@@ -58,7 +58,7 @@ function wireFoldbaseTraffic(ses) {
   });
 }
 
-const PORT = Number(process.env.FOLDBASE_PORT || 8893);   // typed gap: the port of this app's own server. The page's data is kept per address, so it is the same one every launch.
+const PORT = 8893;   // typed gap: the first port of this app's own server. The page's data is kept per address, so after the first launch it is the one kept (server-port.cjs).
 const PATHS = ['/oc', '/mail', '/panini', '/elinor', '/search', '/canon', '/prepare', '/vlc'];   // the bridges' own addresses: the key is sent only with these
 if (process.env.FOLDBASE_DEBUG_PORT) app.commandLine.appendSwitch('remote-debugging-port', String(Number(process.env.FOLDBASE_DEBUG_PORT)));   // a developer's aid; loopback only
 
@@ -68,11 +68,12 @@ app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(
 
 async function startServer() {
   const { server } = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'serve.mjs')).href);
-  for (let port = PORT; port < PORT + 10; port++) {
-    const up = await new Promise((resolve) => { const bad = () => resolve(false), ok = () => { server.off('error', bad); resolve(true); }; server.once('error', bad); server.once('listening', ok); server.listen(port, '127.0.0.1'); });
-    if (up) return port;
-  }
-  throw new Error(`no free port from ${PORT} to ${PORT + 9}`);
+  const fs = require('node:fs'), dir = app.getPath('userData'), given = Number(process.env.FOLDBASE_PORT) || 0;
+  const listen = (port) => new Promise((resolve) => { const bad = () => resolve(false), ok = () => { server.off('error', bad); resolve(true); }; server.once('error', bad); server.once('listening', ok); server.listen(port, '127.0.0.1'); });
+  const ask = async (port) => (await require('electron').dialog.showMessageBox({ type: 'warning', message: `Another program is using port ${port}.`, detail: 'Your Foldbase is kept under that port. Close the other program, then try again.', buttons: ['Try again', 'Quit'], defaultId: 0, cancelId: 1 })).response === 0;
+  const port = await pickPort({ given, kept: keptPort(fs, path, dir), fallback: PORT, hasData: hasPageData(fs, path, dir), listen, ask });
+  if (port && !given) keepPort(fs, path, dir, port);   // FOLDBASE_PORT is a one-off: it does not move where the data is looked for next time
+  return port;
 }
 /** this window is given the server's key as the cookie the pairing page would have made, so the bridges answer it */
 async function pair(url) {
@@ -81,6 +82,7 @@ async function pair(url) {
   for (const p of PATHS) await session.defaultSession.cookies.set({ url, name: COOKIES.bridge, value: encodeURIComponent(key), path: p, httpOnly: true, sameSite: 'strict', expirationDate: Math.floor(Date.now() / 1000) + 31536000 });
 }
 
+const { keptPort, keepPort, hasPageData, pickPort } = require('./server-port.cjs');
 const { createPasswords } = require('./passwords.cjs');
 const { createExtensions } = require('./extensions.cjs');
 // Stores are made once the app is ready (the user-data folder is set at the top).
@@ -152,6 +154,8 @@ function makeWindow() {
   let saved = false;
   win.on('close', (e) => { if (saved) return; e.preventDefault(); const w = win; savedTyped(w).then(() => { saved = true; if (!w.isDestroyed()) w.close(); }); });   // quitting closes the window too, so this covers Quit, closing and a restart for an update
   win.on('closed', () => { win = null; });
+  // the page holds a close back (beforeunload: a file being edited, a copy under way); Electron then neither asks nor closes, so ask here. Not while the updater restarts: it waits for later.
+  wc.on('will-prevent-unload', (e) => { if (restarting) return; const { dialog } = require('electron'); if (dialog.showMessageBoxSync(win, { type: 'question', message: 'Leave Foldbase?', detail: 'What is not saved or not finished will be lost.', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1 }) === 0) e.preventDefault(); });
   if (old) wc.on('did-finish-load', () => wc.executeJavaScript(`typeof offerDownload==='function'&&offerDownload('This Mac app is old. Get a new one.',${JSON.stringify(DOWNLOAD)})`).catch(() => {}));
   win.loadURL(`${origin}/index.html`);
 }
@@ -166,7 +170,7 @@ async function checkNow(quiet, given) {
   if (out.restart && answer.response === 0) { await savedTyped(); app.relaunch(); app.exit(0); }
 }
 /** always on the newest copy, with no button to press (updates.cjs `keep`): never under the person's hands, and never while something typed in Foldbase or in a tab would be lost */
-let keeping = null;
+let keeping = null, restarting = false;
 const DOWNLOAD = 'https://github.com/scores-patch-points/Foldbase/releases/latest';
 const old = oldShell(process.versions.electron, (require('./package.json').devDependencies || {}).electron);
 function keepCurrent() {
@@ -185,7 +189,7 @@ function keepCurrent() {
     return true;
   };
   keeping = updates.keep({ away, safe, restart: () => {   // a page may refuse to be closed: then nothing starts again, and it is asked again later
-    const again = () => app.relaunch(); app.once('will-quit', again); app.quit(); setTimeout(() => { app.removeListener('will-quit', again); keeping.again(); }, 15000);
+    const again = () => app.relaunch(); app.once('will-quit', again); restarting = true; app.quit(); setTimeout(() => { restarting = false; app.removeListener('will-quit', again); keeping.again(); }, 15000);
   } });
   app.on('browser-window-blur', () => { left = Date.now(); keeping.left(); });
   app.on('browser-window-focus', () => { left = 0; keeping.back(); });
@@ -222,7 +226,7 @@ app.whenReady().then(async () => {
   reachHost.register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });
   const ext = await extensions.start().catch((e) => [{ folder: '', name: '', ok: false, error: (e && e.message) || String(e) }]);
   console.log(`Foldbase: ${ext.filter((e) => e.ok).length} extension(s) loaded${ext.some((e) => !e.ok) ? ` (${ext.filter((e) => !e.ok).length} failed)` : ''}`);
-  const port = await startServer(); origin = `http://127.0.0.1:${port}`; console.log('Foldbase: its server is on', origin);
+  const port = await startServer(); if (!port) { app.quit(); return; } origin = `http://127.0.0.1:${port}`; console.log('Foldbase: its server is on', origin);
   await reachHost.restore();   // before the page looks for them
   await pair(origin); console.log('Foldbase: the bridges\' key is in this window\'s session');
   const own = (contents) => contents.getURL().startsWith(origin);   // the permissions below are for Foldbase's own window; a page in a tab is asked about through the screen

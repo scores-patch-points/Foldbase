@@ -231,6 +231,6 @@ async function serve(session, flags, env, out) {
   return server;
 }
 
-if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url))) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url))) {
   run(process.argv.slice(2)).catch(failed('foldbase'));
 }

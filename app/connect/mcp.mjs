@@ -139,4 +139,4 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
 }
 
 // run as the command (npm links a bin to this file, so the real paths are compared)
-if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url))) main();
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url))) main();
