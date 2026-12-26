@@ -13,6 +13,7 @@ const { createBrowsers } = require('./browser-host.cjs');
 const { isWebUrl } = require('./browser-rules.cjs');
 const { systemInfo } = require('./system-info.cjs');
 const { createUpdates } = require('./updates.cjs');
+const hyphae = require('./hyphae-drive.cjs').createHyphaeDrives({ BrowserWindow, shell, spawn: require('node:child_process').spawn, fs: require('node:fs'), path, dir: path.join(__dirname, '..') });
 const updates = createUpdates({ fs: require('node:fs'), path, spawn: require('node:child_process').spawn, execPath: process.execPath, dir: path.join(__dirname, '..') });
 const { createNetLog, kindFor, parseFirewallOutput, vpnStatus } = require('./net-status.cjs');
 // One traffic ledger for the whole app: the main window's Foldbase sync (locked
@@ -178,12 +179,14 @@ function menu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     // the app menu is written out, not the appMenu role: in a run from the source the role takes its title from Electron's own bundle, so it would say "Electron"
     ...(mac ? [{ label: 'Foldbase', submenu: [{ role: 'about', label: 'About Foldbase' }, ...updateItems(), { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide', label: 'Hide Foldbase' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit', label: 'Quit Foldbase' }] }] : []),
+    { label: 'File', submenu: [{ label: 'Open Hyphae Drive', click: () => hyphae.open().catch((e) => require('electron').dialog.showMessageBox({ message: 'The drive did not open', detail: e.message })) }] },
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     { label: 'View', submenu: [{ label: 'Reload Foldbase', accelerator: 'CmdOrCtrl+Shift+Alt+R', click: () => win && win.webContents.reloadIgnoringCache() }, { role: 'toggleDevTools' }, { role: 'togglefullscreen' }] },
     { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, ...(mac ? [{ type: 'separator' }, { role: 'front' }] : [{ role: 'quit' }])] },
   ]));
 }
 
+app.on('will-quit', () => hyphae.stop());
 app.whenReady().then(async () => {
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, '..', 'app', 'icon-512.png'));   // the Dock shows Foldbase's icon, not Electron's
   app.setAboutPanelOptions({ applicationName: 'Foldbase', applicationVersion: `${require('./package.json').version}${updates.short() ? ` (${updates.short()})` : ''}` });
