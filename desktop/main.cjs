@@ -104,6 +104,7 @@ const from = (e) => BrowserWindow.fromWebContents(e.sender);
 const H = 'foldbase:browser:';
 const P = 'foldbase:passwords:';
 const X = 'foldbase:extensions:';
+const K = 'foldbase:disk:';
 ipcMain.handle(H + 'open', (e, t) => browsers.open(from(e), { id: String(t.id), url: String(t.url || ''), isPrivate: !!t.private, from: t.from ? String(t.from) : '', using: !!t.using }));
 ipcMain.handle(H + 'close', (e, id) => browsers.close(from(e), String(id)));
 ipcMain.handle(H + 'show', (e, id) => browsers.show(from(e), String(id)));
@@ -166,7 +167,7 @@ function makeWindow() {
   wc.setWindowOpenHandler(({ url }) => { if (isWebUrl(url)) shell.openExternal(url); return { action: 'deny' }; });   // a link meant for another window goes to the person's own browser
   wc.on('will-navigate', (e, url) => { if (new URL(url).origin !== origin) { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); } });   // Foldbase's window shows Foldbase and nothing else
   let saved = false;
-  win.on('close', (e) => { if (saved) return; e.preventDefault(); const w = win; savedTyped(w).then(() => { saved = true; if (!w.isDestroyed()) w.close(); }); });   // quitting closes the window too, so this covers Quit, closing and a restart for an update
+  win.on('close', (e) => { if (saved) return; e.preventDefault(); const w = win; savedTyped(w).then(shutDisks).then((ok) => { if (!ok) return; saved = true; if (!w.isDestroyed()) w.close(); }); });   // quitting closes the window too, so this covers Quit, closing and a restart for an update
   win.on('closed', () => { win = null; });
   // the page holds a close back (beforeunload: a file being edited, a copy under way); Electron then neither asks nor closes, so ask here. Not while the updater restarts: it waits for later.
   wc.on('will-prevent-unload', (e) => { if (restarting) return; const { dialog } = require('electron'); if (dialog.showMessageBoxSync(win, { type: 'question', message: 'Leave Foldbase?', detail: 'What is not saved or not finished will be lost.', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1 }) === 0) e.preventDefault(); });
@@ -225,6 +226,40 @@ function menu() {
   ]));
 }
 
+/** project disks (disk.cjs). Yes is Touch ID, asked here in the main process: no page, port or command can give it. */
+let disks = null;
+async function shutDisks() {
+  const held = disks ? await disks.closeAll('quit').catch(() => []) : [];
+  if (!held.length) return true;
+  require('electron').dialog.showMessageBox({ type: 'warning', message: 'A project disk is still in use.', detail: held.map((h) => `${h.name}: ${h.busy.join(', ') || 'a program'} is using it. Close it there, then quit again.`).join('\n'), buttons: ['OK'] });
+  return false;
+}
+function wireDisks() {
+  const { systemPreferences, safeStorage, powerMonitor } = require('electron');
+  const page = (code) => (win && !win.isDestroyed() ? win.webContents.executeJavaScript(code) : Promise.reject(new Error('the window is closed')));
+  const within = (ms, p) => Promise.race([p, new Promise((_r, no) => setTimeout(() => no(new Error('too slow')), ms).unref())]);
+  disks = require('./disk.cjs').createProjectDisk({
+    approve: async (name) => {
+      if (process.platform !== 'darwin' || !systemPreferences.canPromptTouchID()) throw new Error('This computer has no Touch ID, so a project disk cannot be opened.');
+      await systemPreferences.promptTouchID(`open “${name}” as a disk that other programs on this Mac can read`);
+    },
+    seal: (text) => safeStorage.encryptString(text).toString('base64'),
+    unseal: (line) => safeStorage.decryptString(Buffer.from(line, 'base64')),
+    beforeClose: (id) => within(600000, page(`diskBefore(${JSON.stringify(id)})`)),
+  });
+  for (const what of ['status', 'open', 'close', 'drop', 'list', 'manifest', 'put', 'read', 'remove']) ipcMain.handle(K + what, (e, ...a) => { if (!win || e.sender !== win.webContents || !e.senderFrame.url.startsWith(`${origin}/`)) throw new Error('not for this page'); return disks[what](...a); });
+  const shut = (why) => disks.closeAll(why).catch(() => {});
+  powerMonitor.on('lock-screen', () => shut('screen locked'));
+  powerMonitor.on('suspend', () => shut('sleep'));
+  app.on('web-contents-created', (_e, wc) => wc.on('did-start-navigation', (ev, _url, inPlace, main) => { if (win && wc === win.webContents && (ev.isMainFrame ?? main) && !(ev.isSameDocument ?? inPlace)) shut('the page was reloaded'); }));
+  app.on('before-quit', (e) => {
+    if (!disks.status().open.length) return;
+    e.preventDefault();
+    shutDisks().then((ok) => { if (ok) app.quit(); });
+  });
+  return disks;
+}
+
 app.whenReady().then(async () => {
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, '..', 'app', 'icon-512.png'));   // the Dock shows Foldbase's icon, not Electron's
   app.setAboutPanelOptions({ applicationName: 'Foldbase', applicationVersion: `${require('./package.json').version}${updates.short() ? ` (${updates.short()})` : ''}` });
@@ -238,6 +273,8 @@ app.whenReady().then(async () => {
   require('./gmail-signin.cjs').createGmail({ safeStorage, fs: require('node:fs'), path, dir: userData, openExternal: (url) => shell.openExternal(url), browserSession: (window) => browsers.profile(window, 'google'), browserDownload: (passes) => browsers.downloaded(passes), View: require('electron').WebContentsView, userAgent: app.userAgentFallback, standin: process.env.FOLDBASE_GOOGLE_STANDIN || '', downloads: app.getPath('downloads'), clipboard: require('electron').clipboard, gcloudPath: process.env.FOLDBASE_GCLOUD ?? null, serverHears, keyRelay: process.env.FOLDBASE_GOOGLE_STANDIN ? process.env.FOLDBASE_KEY_RELAY || '' : '', ...(process.env.FOLDBASE_GOOGLE_STANDIN && process.env.FOLDBASE_CALLBACK_PORT ? { callbackPort: Number(process.env.FOLDBASE_CALLBACK_PORT) } : {}) }).register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });   // Sign in with Gmail, for Mail
   reachHost = require('./reach.cjs').createReachHost({ dir: userData, app, safeStorage, dialog: require('electron').dialog, origin: () => origin, emit: (s) => { if (win && !win.isDestroyed()) win.webContents.send('foldbase:reach:event', s); } });
   reachHost.register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });
+  const disk = wireDisks();
+  await disk.sweep().catch(() => {});   // one a crash left attached is closed
   radioHost = require('./radio.cjs').createRadioHost({ dir: userData }); radioHost.register(ipcMain, { own: (url) => !!origin && url.startsWith(`${origin}/`) });   // Radio (LoRa): nothing fetched before a yes
   const ext = await extensions.start().catch((e) => [{ folder: '', name: '', ok: false, error: (e && e.message) || String(e) }]);
   console.log(`Foldbase: ${ext.filter((e) => e.ok).length} extension(s) loaded${ext.some((e) => !e.ok) ? ` (${ext.filter((e) => !e.ok).length} failed)` : ''}`);

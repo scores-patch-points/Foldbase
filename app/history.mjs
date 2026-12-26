@@ -122,11 +122,20 @@ export function undo(action, L) {
 export function forever(item, L) {
   const target = L.find((e) => e.id === item.eid), own = (target && target.body) || {};
   const voices = target && target.op === 'doc+' ? L.filter((e) => e.op === 'voice+' && e.body && e.body.doc === own.id) : [];
+  const earlier = target && target.op === 'file+' ? earlierOnly(L, target) : [];
   return {
-    tombstones: [{ op: 'tomb+', body: { of: item.eid, kind: item.kind } }, ...voices.map((v) => ({ op: 'tomb+', body: { of: v.id, kind: 'voice note' } }))],
+    tombstones: [{ op: 'tomb+', body: { of: item.eid, kind: item.kind } }, ...voices.map((v) => ({ op: 'tomb+', body: { of: v.id, kind: 'voice note' } })), ...earlier.map((id) => ({ op: 'tomb+', body: { of: id, kind: item.kind } }))],
     holdsBytes: !!own.hash || voices.length > 0,
     textRemains: !!target && target.op !== 'file+' && target.op !== 'media+',
   };
+}
+
+/** the versions a file grew from that no other file grew from: they go when it goes for good */
+function earlierOnly(L, file) {
+  const files = new Map(L.filter((e) => e.op === 'file+' && e.body).map((e) => [e.id, e.body])), old = new Set([...files.values()].map((b) => b.prev));
+  const gone = new Set(L.filter((e) => e.op === 'tomb+' && e.body).map((e) => e.body.of)), chain = (id) => { const out = []; for (let p = files.get(id)?.prev; p && files.has(p) && !out.includes(p); p = files.get(p).prev) out.push(p); return out; };
+  const kept = new Set(); for (const id of files.keys()) if (id !== file.id && !old.has(id) && !gone.has(id)) for (const p of chain(id)) kept.add(p);
+  return chain(file.id).filter((p) => !kept.has(p) && !gone.has(p));
 }
 
 // ---- versions: every pause a save wrote is a version of a note or document, and the list is shown in levels ----
@@ -166,6 +175,84 @@ export function levels(vs, now, { offset = 0 } = {}) {
     const top = seen.get(k); if (!top) { seen.set(k, v); list.push(v); within.set(v.seq, []); } else within.get(top.seq).push(v);
   }
   return { hour, day, earlier, within };
+}
+
+// ---- the past of files and folders: read from the log alone. Nothing here removes: going back adds a version ----
+const goneForGood = (L) => new Set(L.filter((e) => e.op === 'tomb+' && e.body).map((e) => e.body.of));
+
+/** a file's versions, oldest first, in the shape `levels` takes: the entry `eid` and those it grew from. One deleted for good is not offered */
+export function fileVersions(L, eid) {
+  const by = new Map(L.filter((e) => e.op === 'file+' && e.body).map((e) => [e.id, e])), gone = goneForGood(L), out = [], seen = new Set();
+  let ts = Infinity;
+  for (let e = by.get(eid); e && !seen.has(e.id); e = by.get(e.body.prev)) {
+    seen.add(e.id); ts = Math.min(ts, Number(e.ts) || 0);
+    if (!gone.has(e.id)) out.push({ seq: e.seq, ts, by: e.writer, eid: e.id, hash: e.body.hash, name: e.body.name, size: e.body.size, type: e.body.type || '' });
+  }
+  return out.reverse();
+}
+
+/** Files as they were once the entry at `seq` was in (null: now): { folders: id -> { name, parent, eid }, files: [{ eid, body, folder }] } */
+export function filesAt(L, seq = null) {
+  const end = seq === null ? L.length : L.findIndex((e, i) => (e.seq ?? i + 1) === seq) + 1, part = L.slice(0, end), dead = deadSet(part), gone = goneForGood(L);
+  const folders = new Map(), place = new Map(), files = [];
+  for (const e of part) {
+    const b = e.body; if (!b || dead.has(e.id)) continue;
+    if (e.op === 'folder+' && b.sec === 'files') folders.set(b.id, { name: String(b.name || 'Folder'), parent: b.parent || '', eid: e.id });
+    else if (e.op === 'folder=' && folders.has(b.id)) folders.get(b.id).name = String(b.name || '');
+    else if (e.op === 'in=' && b.sec === 'files' && b.ref) place.set(b.ref, b.folder || '');
+    else if (e.op === 'file+' && !gone.has(e.id)) files.push({ eid: e.id, body: b });
+  }
+  for (const f of files) f.folder = folders.has(place.get(f.body.hash)) ? place.get(f.body.hash) : '';
+  return { folders, files };
+}
+
+/** whether `id` is the folder `top` or lies in it ('' : all of Files) */
+const inside = (folders, id, top) => { if (!top) return true; for (let f = id, n = 0; f && n < 64; f = folders.get(f)?.parent, n++) if (f === top) return true; return false; };
+export function folderAt(L, folder, seq = null) {
+  const s = filesAt(L, seq);
+  return { folders: new Map([...s.folders].filter(([id]) => inside(s.folders, id, folder))), files: s.files.filter((f) => inside(s.folders, f.folder, folder)) };
+}
+
+/** the times a folder's contents changed, oldest first, in the shape `levels` takes */
+export function folderVersions(L, folder = '') {
+  const all = new Map(), refs = new Set(), mine = new Set(), out = [];
+  for (const e of L) if (e.op === 'folder+' && e.body?.sec === 'files') all.set(e.body.id, { parent: e.body.parent || '' });
+  for (const e of L) if (e.op === 'in=' && e.body?.sec === 'files' && inside(all, e.body.folder || '', folder) && (e.body.folder || !folder)) refs.add(e.body.ref);
+  L.forEach((e, i) => {
+    const b = e.body || {};
+    const hit = (e.op === 'file+' && (!folder || refs.has(b.hash))) || (e.op === 'in=' && b.sec === 'files' && (!folder || refs.has(b.ref)))
+      || ((e.op === 'folder+' || e.op === 'folder=') && all.has(b.id) && inside(all, b.id, folder)) || (e.op === 'retract' && mine.has(b.of));
+    if (!hit) return; mine.add(e.id);
+    const seq = e.seq ?? i + 1, last = out[out.length - 1], raw = Number(e.ts) || 0, gap = last ? raw - last.raw : -1;
+    if (last && last.by === e.writer && gap >= 0 && gap < SAVE_GAP_MS) { last.entries.push(e.id); last.raw = raw; last.ts = Math.max(last.ts, raw); last.seq = seq; return; }
+    out.push({ seq, ts: Math.max(last ? last.ts : -Infinity, raw), raw, by: e.writer, entries: [e.id] });
+  });
+  return out.map(({ raw, ...v }) => v);
+}
+
+/** what to append to bring a folder back to how it was at `seq`: [{ op, body }]. What was made since stays. A file changed since gets a new version that is the old one;
+ *  a file or folder deleted since is added again; one moved is put back. No bytes are needed: an entry names them by hash. `newId` is not needed: folders come back under their own ids */
+export function folderRestore(L, folder, seq) {
+  const then = folderAt(L, folder, seq), now = filesAt(L), out = [];
+  const depth = (id) => { let n = 0; for (let f = id; f && n < 64; f = then.folders.get(f)?.parent) n++; return n; };
+  for (const [id, f] of [...then.folders].sort((a, b) => depth(a[0]) - depth(b[0]))) {
+    const n = now.folders.get(id);
+    if (!n) out.push({ op: 'folder+', body: { id, sec: 'files', name: f.name, parent: f.parent || null } });
+    else if (n.name !== f.name) out.push({ op: 'folder=', body: { id, name: f.name } });
+  }
+  const prev = new Map(L.filter((e) => e.op === 'file+' && e.body).map((e) => [e.id, e.body.prev]));
+  const grew = (id, from) => { const seen = new Set(); for (let x = id; x && !seen.has(x); x = prev.get(x)) { if (x === from) return true; seen.add(x); } return false; };
+  const placed = new Map(now.files.map((f) => [f.body.hash, f.folder]));
+  for (const t of then.files) {
+    const lives = now.files.filter((f) => grew(f.eid, t.eid)), same = lives.find((f) => f.body.hash === t.body.hash && f.body.name === t.body.name);
+    if (!same) {
+      const cur = lives[0], { parts, prev: _, ...body } = t.body;
+      out.push({ op: 'file+', body: { ...body, prev: cur ? cur.eid : t.eid } });
+      if (cur) out.push({ op: 'retract', body: { of: cur.eid } });
+    }
+    if (!same || (placed.get(t.body.hash) ?? same.folder) !== t.folder) out.push({ op: 'in=', body: { ref: t.body.hash, sec: 'files', folder: t.folder || null } });
+  }
+  return out;
 }
 
 /** two versions' paragraphs side by side: [{ was, now }] in order, one of them null where a paragraph was taken out or put in. Compared whole, by their text */

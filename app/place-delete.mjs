@@ -12,6 +12,7 @@
 import * as N from './net.mjs';
 import { sha256 } from './vendor/pharos/core.mjs';
 import { unreachable } from './route-memory.mjs';
+import { piecesOf } from './hyphae/bulk.mjs';
 
 const te = new TextEncoder();
 const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -36,6 +37,8 @@ export function deadHashes(view, { bulk, kinds, own = () => false }) {
     const d = e.body && kinds.descriptor(e.op), p = d && d.bulk && d.bulk.placedWith && d.bulk.placedWith(e.body);
     if (p) (from.get(p.hash) || from.set(p.hash, new Set()).get(p.hash)).add(p.from);
   }
+  // whoever holds a file holds its pieces (pieced.mjs): a piece goes only when every one of them is tombstoned
+  for (const [whole, pieces] of piecesOf(view)) { const ids = held.get(whole); if (ids) for (const p of pieces) (held.get(p) || held.set(p, []).get(p)).push(...ids); }
   for (const [hash, ids] of held) if (ids.every((id) => gone.has(id))) out.set(hash, ids);
   // text read out of a file goes with the file, unless something else names the same text, or it was read out of a file that stays
   for (const [hash, files] of from) if (!held.has(hash) && [...files].every((f) => out.has(f))) out.set(hash, [...files].flatMap((f) => out.get(f)));

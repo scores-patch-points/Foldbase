@@ -18,6 +18,8 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 <script src="./typed.js"></script>
 <script src="./viewing.js"></script>
 <script src="./fileedit.js"></script>
+<script src="./past.js"></script>
+<script src="./disk-ui.js"></script>
 <script src="./people.js"></script>
 <script src="./messages-ui.js"></script>
 <script src="./gmail-ui.js"></script>
@@ -4797,7 +4799,7 @@ async function newProjectHere(){const id=uid('p');await act('project+',{id,name:
 /* a rename is the old entry taken back and the same project said again, so what is in it stays in it */
 async function renameProject(id,name){const p=PROJ(id);name=String(name||'').trim().slice(0,80);if(!p||!name||name===p.name)return;await appendQ('retract',{of:p.eid});await act('project+',{id,name});}
 async function deleteProject(id){const p=PROJ(id);if(!p)return;closeM();const r=await act('retract',{of:p.eid});if(U.sel==='project'&&U.project===id){U.sel='home';render();}if(r&&r.id)snack('Project deleted. Its things are still in this Foldbase.','Undo',()=>act('retract',{of:r.id,why:'undo'}));}
-function projectMenu(id){const p=PROJ(id);if(p&&!ENGINE.mirror)bottomSheet(p.name,srow('arrow-right','Open','closeM();openProject(\''+id+'\')')+srow('trash','Delete project','deleteProject(\''+id+'\')',' danger'));}
+function projectMenu(id){const p=PROJ(id);if(p&&!ENGINE.mirror)bottomSheet(p.name,srow('arrow-right','Open','closeM();openProject(\''+id+'\')')+(window.foldbaseHost&&window.foldbaseHost.disk?srow('hard-drives','Disk','diskProject(\''+id+'\')'):'')+srow('trash','Delete project','deleteProject(\''+id+'\')',' danger'));}
 /* ---- between projects: move, clone, or entangle. A clone is a separate copy. An entanglement is the same thing listed in a second project: there is only one of it,
    so a change made from either side is a change on both. It is one more "in=" entry, under "ent:" and the project's id. ---- */
 const entsOf=key=>(D.projects||[]).filter(p=>DRV().place.get('ent:'+p.id+'|'+key)===p.id).map(p=>p.id);
@@ -4859,7 +4861,7 @@ function vProject(){const p=PROJ(U.project);if(!p){U.sel='home';return vHome();}
   +HS.map((x,i)=>itemRow(x,i,false)).join('');
  const trail=cur?pathOf('home',cur).filter(f=>folderProject(f.id)===p.id):[];
  const upTo=trail.length>1?trail[trail.length-2].id:'';
-  return '<h1>'+esc(p.name)+'</h1><div class="pjhead"><button class="tool tback" aria-label="Back" title="Back" onclick="'+(cur?'goProjectFolder(\''+upTo+'\')':'goSection(\'home\')')+'">'+ic('arrow-left')+'</button><input class="pjname" aria-label="Project name" value="'+esc(p.name)+'"'+(ENGINE.mirror?' readonly':'')+' onchange="renameProject(\''+p.id+'\',this.value)">'
+  return '<h1>'+esc(p.name)+'</h1><div class="pjhead"><button class="tool tback" aria-label="Back" title="Back" onclick="'+(cur?'goProjectFolder(\''+upTo+'\')':'goSection(\'home\')')+'">'+ic('arrow-left')+'</button><input class="pjname" aria-label="Project name" value="'+esc(p.name)+'"'+(ENGINE.mirror?' readonly':'')+' onchange="renameProject(\''+p.id+'\',this.value)">'+(window.foldbaseHost&&window.foldbaseHost.disk?'<button class="tool" aria-label="Disk" title="Disk" onclick="diskProject(\''+p.id+'\')">'+ic('hard-drives')+'</button>':'')
   +(ENGINE.mirror?'':'<details class="kedmore"><summary class="ibtn" title="More" aria-label="More">'+ic('dots')+'</summary><div class="kedmenulist"><button class="srow danger" onclick="deleteProject(\''+p.id+'\')">'+ic('trash')+'<span>Delete project</span></button></div></details>')+'</div>'
   +(cur?'<div class="dbar"><nav class="dpath" aria-label="Folders"><button onclick="goProjectFolder(\'\')">'+esc(p.name)+'</button>'+trail.map((g,i)=>'<i>'+ic('caret-right')+'</i>'+(i===trail.length-1?'<b>'+esc(g.name)+'</b>':'<button onclick="goProjectFolder(\''+g.id+'\')">'+esc(g.name)+'</button>')).join('')+'</nav></div>':'')
   +(rows?listOf(rows):'<div class="empty"><p>'+(cur?'This folder is empty.':'Nothing in this project yet. What you make with New while you are here goes in it.')+'</p>'+(ENGINE.mirror?'':'<div class="acts"><button class="b p" onclick="newSheet()">'+ic('plus')+' New</button></div>')+'</div>');}

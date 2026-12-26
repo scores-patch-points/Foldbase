@@ -48,7 +48,7 @@ test('2. a relay that holds 2,000,000 bytes an object takes a large file, and a 
 
 test('3. a file the relay will not take does not stop the others, and says which file and why', async () => {
   const r = await relay(); let tried = 0;
-  const A = await open({ adapters: ruled({ put: (n, b) => { if (n.startsWith('blob/') && b.length > 4096) { tried++; throw refusal(413); } } }) });
+  const A = await open({ pieces: false, adapters: ruled({ put: (n, b) => { if (n.startsWith('blob/') && b.length > 4096) { tried++; throw refusal(413); } } }) });
   const J = await open({ join: await A.share({ routes: [`relay:${r.url}`] }) });
   const big = add(A, 'too-big.bin', bytesOf(6 * 1024 * 1024, 4)), small = add(A, 'small.bin', bytesOf(1024, 5));
   const [a] = await rounds(A, J);
@@ -88,7 +88,7 @@ test('5. a relay that takes only smaller pieces is given smaller pieces', async 
 
 test('6. a large file cut off part way carries on from the pieces already there', async () => {
   const r = await relay(); const puts = []; let cut = true;
-  const A = await open({ adapters: ruled({ put: (n) => { if (!n.startsWith('blob/')) return; if (cut && puts.length === 2) { cut = false; throw new TypeError('fetch failed'); } puts.push(n); } }) });
+  const A = await open({ pieces: false, adapters: ruled({ put: (n) => { if (!n.startsWith('blob/')) return; if (cut && puts.length === 2) { cut = false; throw new TypeError('fetch failed'); } puts.push(n); } }) });
   await A.share({ routes: [`relay:${r.url}`] });
   add(A, 'big.bin', bytesOf(4 * 1024 * 1024, 11));
   const first = await A.syncOnce(); assert.deepEqual(first.unsynced.map((p) => p.why), ['the connection to it failed']);
