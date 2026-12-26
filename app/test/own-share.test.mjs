@@ -175,3 +175,13 @@ test('an own device stays own after its ten-minute code has run out, and leaves 
   await desk.removeDevices([phone.devicePub]);
   assert.deepEqual(desk.ownDevices(), { maker: true, own: [], others: [], unlisted: [] });
 });
+
+test('a Foldbase that added a device by code opens again, and still knows it', async () => {
+  const relay = await startRelay({ port: 0 }); relays.push(relay);
+  const R = [`relay:${relay.url}`], disk = { backend: B.memoryBackend(), blobBackend: B.memoryBackend() };
+  const desk = await open(disk); await desk.share({ routes: R }); await desk.syncOnce();
+  const phone = await open({ join: await desk.deviceLink({ routes: R, name: 'My phone' }) }); await phone.settle(); await sync(phone, desk);
+  await desk._store.flush(); desk.close();
+  const again = await open(disk);
+  assert.deepEqual(again.ownDevices().own, [phone.devicePub]);
+});

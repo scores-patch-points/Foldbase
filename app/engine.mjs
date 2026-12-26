@@ -542,7 +542,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     let woven = false;
     for (const c of doorGrants(v.caps, root.pub)) {
       const lasting = (x) => x.subject === c.subject && x.grantedBy === root.pub && !x.from && !x.until;
-      if (ownDoors().has(c.grantedBy) && !(share.ownDevs || []).includes(c.subject)) { share.ownDevs = [...(share.ownDevs || []), c.subject]; saveShare().catch(() => {}); }
+      if (ownDoors().has(c.grantedBy) && !(share.ownDevs || []).includes(c.subject)) { share.ownDevs = [...(share.ownDevs || []), c.subject]; store.putSecret('share', te.encode(JSON.stringify(share))).catch(() => {}); }
       if (v.caps.some(lasting)) continue;
       // one taken back before cannot be given again word for word (a revocation is of the grant, not the entry): each new one says '*' once more
       const before = core.entries(h).filter((e) => e.kind === 'capability' && e.body && lasting(e.body)).length;
@@ -3828,9 +3828,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   }
   /** a link is going out now, under the key of now: what openLinks goes by */
   async function handOut(d) { const key = keyId(share.key); if (d && d.key !== key) { d.key = key; await saveShare(); } return d; }
-  const ownDoor = (pub) => { share.ownDoors = [...new Set([...(share.ownDoors || []), pub])]; };
+  function ownDoor(pub) { share.ownDoors = [...new Set([...(share.ownDoors || []), pub])]; }
   /** the invitations the maker made for the person's own devices: the standing way in and the one-device codes. Never the link for other people */
-  const ownDoors = () => new Set([...(share.ownDoors || []), ...Object.keys(share.named || {}), ...(share.codes || []).map((x) => x.pub), ...(share.own ? [A.parseInvite(share.own.invite).pub] : [])]);
+  function ownDoors() { return new Set([...(share.ownDoors || []), ...Object.keys(share.named || {}), ...(share.codes || []).map((x) => x.pub), ...(share.own ? [A.parseInvite(share.own.invite).pub] : [])]); }   // functions: the first look at the grants comes while the space is still opening
   /** a code for one device, good for ten minutes: what the device that comes in by it is called here, and that the code is out */
   async function rememberCode(inv, name, write = true) {
     const until = soonFromNow(), now = new Date().toISOString(); if (name) share.named = { ...share.named, [inv.pub]: name };
