@@ -7,11 +7,14 @@
 //   help | status | recent [n] | note <text> | read <url> (only from this person's own devices, --read-for)
 import { tcpChannel } from './tcp.mjs';
 import { torMode, torOnlyRefusal } from './tor.mjs';
-import { pageWords, splitBytes, PIECE } from './page-words.mjs';
-import { piece } from './reticulum/radio.mjs';
+import { pageWords, splitBytes, PIECE, WORDS_MAX } from './page-words.mjs';
+import { piece, refusal, readId } from './reticulum/radio.mjs';
 
 const NOTES_DOC = 'lxmf-notes';
 const RATE = { perMinute: 30 };
+// typed gap: bytes of page words sent back in an hour, for the whole node. Europe 868 allows 1% airtime, 36 s an hour; at SF9 and 125 kHz (about 220 bytes a
+// second) that is about 7.9 KB on air, and each 280-byte piece carries roughly 150 bytes more. So about 5 KB of words, one page an hour. Not measured on air.
+export const READ_BUDGET = { bytes: 5120, ms: 3_600_000 };
 
 /** split off the first word without a pattern: the verb is everything before the first whitespace character. */
 function verbAndRest(text) {
@@ -46,29 +49,30 @@ export const COMMANDS = {
   },
 };
 
-/** attach a bot to `space` through the local daemon at `bridge`. `allow`: LXMF addresses (32 hex) that may command it; at least one. */
 /** `read <url>`: this node reads the page and sends back its words in numbered pieces. Only for `readFor`, the person's own devices; nothing is kept. */
-async function readFor(ch, to, url, opts) {
-  let words; try { words = await pageWords(url, opts); } catch (e) { ch.send(JSON.stringify({ t: 'send', to, text: `not read: ${e.message || e}` })); return 0; }
+async function readFor(ch, to, url, opts, left) {
+  const id = readId(url), max = Math.min(opts.max || WORDS_MAX, left);
+  let words; try { words = await pageWords(url, { ...opts, max }); } catch (e) { ch.send(JSON.stringify({ t: 'send', to, text: refusal(id, `not read: ${e.message || e}`) })); return { pieces: 0, bytes: 0 }; }
   const parts = splitBytes(words.text + (words.cut ? '\n[cut]' : ''), opts.piece || PIECE);
   if (!parts.length) parts.push('');
-  parts.forEach((p, i) => ch.send(JSON.stringify({ t: 'send', to, text: piece(i + 1, parts.length, p) })));
-  return parts.length;
+  parts.forEach((p, i) => ch.send(JSON.stringify({ t: 'send', to, text: piece(id, i + 1, parts.length, p) })));
+  return { pieces: parts.length, bytes: parts.reduce((n, p) => n + Buffer.byteLength(p), 0) };
 }
 
 /** attach a bot to `space` through the local daemon at `bridge`. `allow`: LXMF addresses (32 hex) that may command it; at least one.
- *  `readFor`: this person's own devices, the only ones whose `read <url>` it carries out. `read`: options for pageWords (tests). */
-export async function startLxmfBot(space, { bridge = process.env.EODB_LXMF_BRIDGE || '127.0.0.1:7772', allow = [], readFor: own = [], read = {} } = {}) {
+ *  `readFor`: this person's own devices, the only ones whose `read <url>` it carries out; unless also in `allow`, that is all they may ask.
+ *  `read`: options for pageWords (tests). `budget`: page words sent back per hour, for the whole node (READ_BUDGET). */
+export async function startLxmfBot(space, { bridge = process.env.EODB_LXMF_BRIDGE || '127.0.0.1:7772', allow = [], readFor: own = [], read = {}, budget = READ_BUDGET, now: clock = Date.now } = {}) {
   if (torMode() === 'only') throw torOnlyRefusal('the LXMF bot', 'the LXMF daemon sends over its own networks, not through Tor');
   const hex = (l) => l.map((a) => String(a).trim().toLowerCase()).filter((a) => a.length === 32);
-  const mine = new Set(hex(own)), allowed = new Set([...hex(allow), ...mine]);
+  const mine = new Set(hex(own)), full = new Set(hex(allow)), allowed = new Set([...full, ...mine]);
   if (!allowed.size) throw new Error('lxmf bot: give at least one allowed LXMF address (--bot-allow). It never answers someone who merely messages it.');
   const [host, port] = bridge.split(':');
   const ch = await tcpChannel(host, Number(port));
   const up = await new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('lxmf bot: the daemon did not answer')), 30000); ch.onMessage((m) => { clearTimeout(t); res(JSON.parse(m)); }); ch.send(JSON.stringify({ t: 'bot' })); });
   if (up.t !== 'up') throw new Error('lxmf bot: refused by the daemon');
   const refused = new Map(), recent = new Map();
-  const handled = [];
+  const handled = [], busy = new Set(), spent = [];   // spent: [time, bytes] of page words sent in the last budget.ms
   ch.onMessage(async (raw) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (m.t !== 'msg') return;
@@ -78,10 +82,18 @@ export async function startLxmfBot(space, { bridge = process.env.EODB_LXMF_BRIDG
     times.push(now); recent.set(m.from, times);
     const [verb, rest] = verbAndRest(m.text);
     if (verb === 'read') {
-      if (!mine.has(m.from)) { handled.push({ from: m.from, verb }); ch.send(JSON.stringify({ t: 'send', to: m.from, text: 'pages are read only for this person\'s own devices' })); return; }
-      handled.push({ from: m.from, verb, pieces: await readFor(ch, m.from, rest, read) });   // the address read is not kept
+      const no = (why) => { handled.push({ from: m.from, verb }); ch.send(JSON.stringify({ t: 'send', to: m.from, text: refusal(readId(rest), why) })); };
+      if (!mine.has(m.from)) return no('pages are read only for this person\'s own devices');
+      if (busy.has(m.from)) return no('not read: one page at a time');
+      const t = clock(); while (spent.length && t - spent[0][0] >= budget.ms) spent.shift();
+      const left = budget.bytes - spent.reduce((n, x) => n + x[1], 0);
+      if (left < PIECE) return no(`not read: this hour's share of radio for pages is used. Try after ${new Date((spent[0] ? spent[0][0] : t) + budget.ms).toISOString().slice(11, 16)} UTC.`);
+      const held = [t, left]; spent.push(held); busy.add(m.from);   // held while it reads, so two devices at once cannot both spend it
+      try { const r = await readFor(ch, m.from, rest, read, left); held[1] = r.bytes; handled.push({ from: m.from, verb, pieces: r.pieces }); }   // the address read is not kept
+      catch (e) { held[1] = 0; throw e; } finally { busy.delete(m.from); }
       return;
     }
+    if (!full.has(m.from)) { handled.push({ from: m.from, verb }); ch.send(JSON.stringify({ t: 'send', to: m.from, text: 'this device may only ask: read <url>' })); return; }
     const fn = Object.hasOwn(COMMANDS, verb) ? COMMANDS[verb] : null;
     let reply; try { reply = fn ? await fn(space, rest, m.from) : `unknown command "${verb}". ${COMMANDS.help()}`; } catch (e) { reply = `error: ${e.message || e}`; }
     handled.push({ from: m.from, verb });

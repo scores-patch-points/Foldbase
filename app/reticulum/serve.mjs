@@ -12,19 +12,20 @@ import { directServer } from '../direct.mjs';
 
 const all = process.argv.slice(2), take = (f, v) => { const i = all.indexOf(f); if (i < 0) return null; const x = v ? all[i + 1] : true; all.splice(i, v ? 2 : 1); return x; };
 const radio = take('--radio'), dir = take('--dir', true), yes = take('--reticulum-licence', true) === 'yes';
-let py = process.env.EODB_RNS_PYTHON || 'python3';
+let py = process.env.EODB_RNS_PYTHON || 'python3', env = process.env;
 if (radio) {
   const R = await import('./radio.mjs');
   if (!dir) { console.error('--radio needs --dir, the folder Reticulum is fetched into'); process.exit(2); }
   if (!yes && !fs.existsSync(path.join(R.homeOf(dir), 'licence.json'))) { console.error([R.LICENCE.short, ...R.LICENCE.conditions.map((c) => `  - ${c}`), `  (${R.LICENCE.source})`, 'To fetch it, add --reticulum-licence yes. Nothing was fetched.'].join('\n')); process.exit(2); }
   try { py = await R.getRns(dir, { yes: true, lxmf: false, say: (t) => process.stderr.write(`radio: ${t}\n`) }); } catch (e) { console.error(`radio: ${e.message}`); process.exit(2); }
-  if (!all.includes('--rns-config') && R.radioConfig(dir)) all.push('--rns-config', R.radioConfig(dir));
+  if (!all.includes('--rns-config')) { const c = R.ensureConfig(dir); all.push('--rns-config', c.folder); if (c.here && !all.includes('--require-shared')) all.push('--require-shared'); }   // never ~/.reticulum
+  env = R.cleanEnv();
 }
 const argv = all;
 const store = new Map();
 const server = await tcpServer({ port: 0 }, (ch) => directServer(ch, store));
 const bridge = path.join(path.dirname(fileURLToPath(import.meta.url)), 'bridge.py');
-const child = spawn(py, [bridge, 'serve', '--target', `127.0.0.1:${server.port}`, ...argv], { stdio: ['ignore', 'pipe', 'inherit'] });
+const child = spawn(py, [bridge, 'serve', '--target', `127.0.0.1:${server.port}`, ...argv], { stdio: ['ignore', 'pipe', 'inherit'], env });
 child.stdout.on('data', (d) => { const h = String(d).trim(); process.stdout.write(JSON.stringify({ route: `reticulum:${h}` }) + '\n'); });
 child.on('exit', (code) => { server.close(); process.exit(code ?? 1); });
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => child.kill());

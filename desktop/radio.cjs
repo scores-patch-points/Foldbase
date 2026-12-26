@@ -10,11 +10,12 @@ exports.createRadioHost = function createRadioHost({ dir, load = (f) => import(p
   let R = null, radio = null, starting = null, error = '', said = '';
   const mod = async () => (R ||= await load('reticulum/radio.mjs'));
   const status = async () => {
-    const r = await mod(), out = { licence: { short: r.LICENCE.short, conditions: r.LICENCE.conditions, source: r.LICENCE.source }, fetched: !!r.rnsPython(home, r.PINS, { lxmf: true }), on: !!radio, starting: !!starting, error, said, regions: Object.fromEntries(Object.entries(r.REGIONS).map(([k, v]) => [k, v.words])), read: r.READ_WORDS };
+    const r = await mod(), out = { licence: { short: r.LICENCE.short, conditions: r.LICENCE.conditions, source: r.LICENCE.source }, fetched: !!r.rnsPython(home, r.PINS, { lxmf: true }), on: !!radio, starting: !!starting, error, said, regions: Object.fromEntries(Object.entries(r.REGIONS).map(([k, v]) => [k, v.words])), read: r.READ_WORDS, signals: r.SIGNAL_WORDS };
     if (radio) { try { const s = await radio.status(); Object.assign(out, { address: s.address, interfaces: s.interfaces, heard: s.heard ? s.heard * 1000 : 0 }); } catch (e) { out.error = `no answer from Reticulum: ${e.message}`; } }
     return out;
   };
-  async function start({ yes = false, rnode = '', region = '' } = {}) {
+  /** rnode: a port names a radio; '' means only Reticulum already running here; left out (on restore) keeps what was chosen last */
+  async function start({ yes = false, rnode, region = '' } = {}) {
     if (radio) return status();
     if (starting) { await starting.catch(() => {}); return status(); }
     const r = await mod(); error = '';
@@ -23,6 +24,7 @@ exports.createRadioHost = function createRadioHost({ dir, load = (f) => import(p
       if (rnode) r.rnodeConfig({ port: String(rnode), region: String(region) });   // checked before anything is fetched
       const python = await r.getRns(home, { yes: true, say: (t) => { said = t; } });
       if (rnode) r.writeRadioConfig(home, { port: String(rnode), region: String(region) });   // only when a radio is named
+      else if (rnode === '') r.writeHereConfig(home);   // the port was cleared: back to Reticulum already running here
       const it = radio = await r.startRadio({ dir: home, python });
       it.process.on('exit', () => { if (radio === it) { radio = null; error = 'Reticulum stopped.'; } });
       fs.writeFileSync(onFile, '{"on":true}\n');
