@@ -9,11 +9,15 @@ window.EODB_GOOGLE_TOKEN = (address) => { const t = googleWeb(); return t && win
 if (window.foldbaseHost && window.foldbaseHost.gmail && window.foldbaseHost.gmail.box) window.EODB_GOOGLE_HOST = async (ask) => {
   const r = await window.foldbaseHost.gmail.box(ask); if (!r || r.error) throw Object.assign(new Error((r && r.error) || 'The app did not answer.'), r && r.code ? { code: r.code } : {}); return r.value;
 };
-const googleCanOAuth = () => !!window.EODB_GOOGLE && !window.EODB_SHELL && (window.foldbaseHost ? !!window.EODB_GOOGLE_HOST : !!window.EODB_PIPE_WIDE);
-/** a browser's sign-in, from the tap itself (the window opens from it): the credential, or null when there is no key here yet (the setup dialog is shown) */
+const googleCanOAuth = () => !!window.EODB_GOOGLE && (!window.EODB_SHELL || !!window.EODB_GOOGLE_BACK) && (window.foldbaseHost ? !!window.EODB_GOOGLE_HOST : !!window.EODB_PIPE_WIDE);
+/** a browser's or the Android app's sign-in, from the tap itself (the window opens from it): the credential, or null when there is no key here yet (the setup dialog
+ *  is shown). The Android app signs in in the phone's own browser, which needs the secret too (gmail-read.mjs signInApp). */
 async function googleWebSignIn() {
   const id = gmailClientId(); if (!window.EODB_GMAIL.isClientId(id)) { gmailDialog('setup'); return null; }
-  const go = window.EODB_GMAIL.signInWeb({ clientId: id, scope: window.EODB_OWNAPP.FULL_SCOPES.join(' '), at: gmailAt() });
+  const held = window.EODB_GKEY_HELD, clientSecret = window.EODB_SHELL ? (held && held.clientId === id ? held.clientSecret : localStorage.getItem('eodb-gmail-secret') || '') : '';
+  if (window.EODB_SHELL && !clientSecret) { gmailDialog('setup'); return null; }
+  const scope = window.EODB_OWNAPP.FULL_SCOPES.join(' ');
+  const go = window.EODB_SHELL ? window.EODB_GMAIL.signInApp({ clientId: id, clientSecret, scope, at: gmailAt() }) : window.EODB_GMAIL.signInWeb({ clientId: id, scope, at: gmailAt() });
   const got = await go.done, r = await fetch(gmailAt().api + '/gmail/v1/users/me/profile', { headers: { authorization: 'Bearer ' + got.token } });
   const address = r.ok ? String((await r.json()).emailAddress || '') : ''; if (!address) throw new Error('Google did not say which account. Try again.');
   sessionStorage.setItem('eodb-google-token', JSON.stringify({ token: got.token, until: got.until, address }));
