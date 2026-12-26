@@ -57,3 +57,14 @@ test('an install from before the port was saved, whose data the old code put one
     assert.equal(portOfData(fs, path, ls), 8895, 'Local Storage alone names it too'); fs.rmSync(ls, { recursive: true, force: true });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a new install: the empty Local Storage that Chromium makes as it starts is not data, so a taken port moves up; an origin in it, or a table, is', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fbport-')), db = path.join(dir, 'Local Storage', 'leveldb');
+  try {
+    fs.mkdirSync(db, { recursive: true }); fs.writeFileSync(path.join(db, '000003.log'), Buffer.from('\x00\x01VERSION\x011', 'latin1')); fs.writeFileSync(path.join(db, 'CURRENT'), 'MANIFEST-000001\n');
+    assert.equal(hasPageData(fs, path, dir), false);
+    const t = taken(8893); assert.equal(await pickPort({ kept: 0, fallback: 8893, hasData: hasPageData(fs, path, dir), listen: t.listen, ask: async () => assert.fail('nothing is kept under 8893') }), 8894);
+    fs.writeFileSync(path.join(db, '000003.log'), Buffer.from('\x00META:http://127.0.0.1:8893', 'latin1')); assert.equal(hasPageData(fs, path, dir), true, 'the page wrote something');
+    fs.writeFileSync(path.join(db, '000003.log'), ''); fs.writeFileSync(path.join(db, '000005.ldb'), 'x'); assert.equal(hasPageData(fs, path, dir), true, 'a table may be compressed: never taken for empty');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
