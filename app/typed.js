@@ -6,7 +6,7 @@ const TYPED_MS = 600;   // typed gap: as long as a document waits (editing.js SA
  *  `save(s, final)` writes what changed since the last save and gives the note's id (null while there is nothing to keep).
  *  s: { ws, list, title, text, rows: [{ key, x, done }], color, pinned, labels, vanishMs, asDoc }. The note is made at the first save with words in it.
  *  A title left empty is taken from the first words, and brought up to date when the note is closed or left (`final`). */
-function keepWriter({ append: put, uid, html, now = () => Date.now() }) {
+function keepWriter({ append: put, uid, html, now = () => Date.now(), id: planned = null }) {   // `id`: the id the note is to have when it is made, so words kept before then name it (typingBack)
   let id = null, title = '', meta = '', kind = 'note', para = null, made = [];   // made: every entry this note has written, so an emptied note can be taken back whole
   const append = async (op, body) => { const e = await put(op, body); if (op !== 'retract' && e && e.id) made.push(e.id); return e; };
   const empty = (s) => !s.title && !s.text && !s.rows.some((r) => r.x) && !s.asDoc;
@@ -17,7 +17,7 @@ function keepWriter({ append: put, uid, html, now = () => Date.now() }) {
   async function write(s, final) {
     if (!id) {
       if (!s.title && !s.text && !s.rows.some((r) => r.x) && !(final && s.asDoc)) return null;
-      id = uid('d'); title = s.title || named(s); kind = final && s.asDoc ? 'doc' : 'note';
+      id = planned || uid('d'); planned = null; title = s.title || named(s); kind = final && s.asDoc ? 'doc' : 'note';
       await append('doc+', { id, ws: s.ws, title, kind });
       meta = metaOf(s);
       if (s.color !== 'none' || s.pinned || s.labels.length || s.vanishMs) await append('doc=', metaBody(s));
@@ -55,7 +55,8 @@ function keepWriter({ append: put, uid, html, now = () => Date.now() }) {
     return id;
   }
   let chain = Promise.resolve(null);
-  return { save: (s, final) => (chain = chain.catch(() => null).then(() => write(s, final))), get id() { return id; } };
+  return { save: (s, final) => (chain = chain.catch(() => null).then(() => write(s, final))), get id() { return id; }, get next() { return id || planned; },
+    blockOf: (key) => (rows.get(key) || {}).b || null, get para() { return para ? para.b : null; } };
 }
 
 /** the page's side. Typing in a field `typed(el)` says is kept, then a pause, saves; so does leaving the page (hidden, pagehide, beforeunload).
@@ -73,3 +74,17 @@ function typedWatch({ doc, win, typed, save, ms = TYPED_MS, later = setTimeout, 
 }
 /** a field whose words are not yet written: the value it had when last written (or drawn) differs */
 const typedUnkept = (x) => !!x && (x.__kept === undefined ? x.defaultValue : x.__kept) !== x.value;
+
+/** "instantly": every key also overwrites one sealed slot on this device (not the log), so words typed just before a crash are not lost. A slot write waits for
+ *  the one before it and only the newest is written, so fast typing is never a queue. `saved(gen)` empties it after a pause's save, unless more was typed since.
+ *  put(v): writes v, or empties the slot for null. describe(el): what to keep for the field, or null. */
+function typedScratch({ put, describe }) {
+  let gen = 0, next, busy = null;
+  const pump = async () => { while (next !== undefined) { const v = next; next = undefined; try { await put(v); } catch (e) { /* the save at the pause still keeps it */ } } busy = null; };
+  const want = (v) => { next = v; if (!busy) busy = pump(); return busy; };
+  return {
+    get gen() { return gen; },
+    key(el) { gen++; const v = describe(el); return v ? want(v) : busy || Promise.resolve(); },
+    saved(g) { return g === gen ? want(null) : busy || Promise.resolve(); },
+  };
+}

@@ -50,6 +50,20 @@ Read 2026-12-14:
 - The [OAuth policy](https://developers.google.com/identity/protocols/oauth2/policies) says: "A developer must not direct a Google OAuth 2.0 authorization request to an embedded user-agent under the developer's control." The desktop app shows the Allow page in its own view first, on the owner's say; this policy says not to, so Google may refuse it, and **Open in browser** is beside it.
 - No API creates the consent screen or a general OAuth client (the IAP one was [shut down](https://docs.cloud.google.com/iap/docs/programmatic-oauth-clients) on 2026-03-19). Google's own `gcloud` in Cloud Shell can create the project and turn on APIs, which is why that step is one command.
 
+## How soon typed words are kept (measured 25 Dec 2026)
+
+Headless Chrome at phone size, a stand-in IMAP server on this computer (`e2e/typing-kept.mjs`), 5 pauses, one run:
+
+- each key, to this device's sealed slot: median 18 ms (8 to 80). A crash before the pause loses nothing; the words come back as a new version, with Undo.
+- key, to the log (after the 600 ms pause): median 637 ms.
+- key, to the Gmail folder (an IMAP APPEND): median 1.7 s (1.67 to 3.1 s; the first was slowest). One push per pause, so no new timer.
+
+Rerun 26 Dec 2026 (three runs, under heavy machine load): slot 34 to 51 ms, log 623 to 661 ms, Gmail 1.68 to 1.73 s (medians).
+
+A tidy writes a pack again only when what joins it is at least its size (`mailstore.mjs` plan). Before, every pack under one block (3 MB for Gmail) was written again at each tidy: in one browser test, 11.3 MB in two minutes of word-by-word pausing, heading for Google's 500 MB a day. Now each byte is written about log n times (`test/mailstore.test.mjs`). A tidy the person asks for still joins every small pack.
+
+Not measured: a real Google account, the pipe and in-page TLS, a phone, the Android app's window, bytes written over a whole day after the change.
+
 ## Not covered
 
 - The Android app signs in in the phone's own browser, never in its window.

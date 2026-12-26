@@ -76,7 +76,7 @@ async function mountEditor() {
   const el = document.createElement('div'); el.className = 'edroot ed-' + kind + (preview ? ' preview' : ''); slot.appendChild(el);
   if (preview && !ENGINE.mirror) el.ondblclick = () => openFull(id);
   const me = ED = { id, kind, el, preview, dark: isDark(), api: null, dirty: false, timer: 0, save() {}, refresh() {} };
-  const changed = () => { if (ro) return; me.dirty = true; clearTimeout(me.timer); me.timer = setTimeout(() => me.save(), SAVE_MS); };
+  const changed = () => { if (ro) return; me.dirty = true; clearTimeout(me.timer); me.timer = setTimeout(() => me.save(), SAVE_MS); if (kind !== 'sheet' && typeof SCRATCH !== 'undefined') SCRATCH.key(me); };   // every change also in this device's slot (index.html typingOf)
   el.innerHTML = '<p class="note u-p16">Opening the editor…</p>';
   try {
     const lib = await editorLib(kind === 'sheet' ? 'sheets' : 'docs');
@@ -94,23 +94,23 @@ function startDoc(me, lib, changed, ro) {
   try { me.api = mount(first, !ro); } catch (e) { me.el.textContent = ''; me.plain = true; me.api = mount(first.map((b) => ({ id: b.id, type: 'paragraph', props: {}, content: wordsIn(b) })), false); }   // its words, to read: writing them back would lose the rest
   me.seen = stableText(first);
   let saving = Promise.resolve();
-  me.save = () => { me.dirty = false; const blocks = me.api.blocks().slice(); saving = saving.then(() => saveDoc(me, blocks)).catch((e) => console.error(e)); return saving; };
+  me.save = () => { me.dirty = false; const blocks = me.api.blocks().slice(), g = typeof SCRATCH !== 'undefined' ? SCRATCH.gen : 0; saving = saving.then(() => saveDoc(me, blocks)).then(() => (g && typeof typingSaved === 'function' ? typingSaved(g) : null)).catch((e) => console.error(e)); return saving; };
   me.refresh = () => { if (me.dirty || me.plain) return; const now = stored(), sig = stableText(now); if (sig === me.seen) return; me.seen = sig; if (now.length) me.api.replace(now); };
 }
-async function saveDoc(me, blocks) {
+async function saveDoc(me, blocks, put = appendQ) {
   D = fold(); const d = DOC(me.id); if (!d) return;
   while (blocks.length && blank(blocks[blocks.length - 1])) blocks.pop();   // the editor keeps an empty line at the end for typing
   const have = new Map(d.blocks.map((b) => [b.id, b])), want = new Set(blocks.map((b) => b.id)), order = d.blocks.filter((b) => want.has(b.id)).map((b) => b.id);
   let wrote = false;
-  for (const b of d.blocks) if (!want.has(b.id)) { await appendQ('retract', { of: b.eid }); wrote = true; }
+  for (const b of d.blocks) if (!want.has(b.id)) { await put('retract', { of: b.eid }); wrote = true; }
   let prev = null, at = 0;
   for (const n of blocks) {
     const s = toStored(n), old = have.get(n.id), body = { doc: me.id, id: n.id, x: s.x, t: s.t, done: s.done, bn: s.bn, h: null };
-    if (!old) { await appendQ('blk+', { ...body, after: prev }); order.splice(at, 0, n.id); wrote = true; }
+    if (!old) { await put('blk+', { ...body, after: prev }); order.splice(at, 0, n.id); wrote = true; }
     else {
-      if (order[at] !== n.id) { await appendQ('blkm=', { doc: me.id, id: n.id, after: prev }); order.splice(order.indexOf(n.id), 1); order.splice(at, 0, n.id); wrote = true; }
+      if (order[at] !== n.id) { await put('blkm=', { doc: me.id, id: n.id, after: prev }); order.splice(order.indexOf(n.id), 1); order.splice(at, 0, n.id); wrote = true; }
       if (old.bn && !drawable(old.bn) && s.x === wordsIn(old.bn)) { prev = n.id; at++; continue; }   // drawn as its words and not touched: it stays what it was
-      if (stableText(toEditor(old)) !== stableText(n)) { await appendQ('blk=', body); wrote = true; }
+      if (stableText(toEditor(old)) !== stableText(n)) { await put('blk=', body); wrote = true; }
     }
     prev = n.id; at++;
   }
