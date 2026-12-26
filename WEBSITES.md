@@ -55,7 +55,7 @@ data must be sealed (`facade/vault.mjs`) or out of the reader's grant scope.
 
 ## 3. Public-write, private-read (forms)
 
-Tables with a public form (`app/forms.mjs`, `facade/mcp.mjs:publish_form`):
+Tables with a public form (`app/forms.mjs`):
 visitors answer in their browser, answers are sealed to the form's key before
 they leave, the server holds ciphertext only; collecting opens with the private
 key kept in the space. Same shape as the site wall: open to write, gated to read.

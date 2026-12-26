@@ -336,10 +336,11 @@ const RUNNERS = {
   model: async ({ fields, inputs, ctx }) => {
     const prompt = String(inputs.prompt !== undefined ? inputs.prompt : fields.prompt || ''), system = String(inputs.system !== undefined ? inputs.system : fields.system || '');
     if (!prompt) throw new Error('the model node needs something to ask: write it in the node or wire text into it');
+    if (ctx.askModel) await (await import('./infer.mjs')).noted('automation', fields.model);
     if (ctx.askModel) return { answer: String(await ctx.askModel(prompt, system, { model: fields.model || '' }) || '').trim(), model: fields.model || '', node: 'this device' };
     if (!ctx.space) throw new Error('the model node needs a space to ask through, or a model on this device');
     const { ask } = await import('./infer.mjs');
-    const r = await ask(ctx.space, { prompt, system, model: String(fields.model || '').trim() });
+    const r = await ask(ctx.space, { door: 'automation', prompt, system, model: String(fields.model || '').trim() });
     return { answer: r.text.trim(), model: r.model, node: r.node };
   },
   store: async ({ fields, inputs, ctx }) => {

@@ -14,7 +14,7 @@ after(async () => { for (const s of sessions) s.space?.close(); for (const r of 
 test('a node has the organ on, and taking a place off is recorded as a reclaim after the file is elsewhere', async () => {
   const one = await startRelay({ port: 0 }), two = await startRelay({ port: 0 }); relays.push(one, two);
   const u1 = `relay:${one.url}`, u2 = `relay:${two.url.replace('127.0.0.1', 'localhost')}`;
-  const s = new Session({ dir, write: true, syncMs: 3_600_000 }); sessions.push(s);
+  const s = new Session({ dir, write: true, syncMs: 3_600_000, words: 'made up words' }); sessions.push(s);
   await s._open({ name: 'n', isNew: true });
   const space = s.space;
   assert.ok(space.redundancy, 'the node opens with the organ');

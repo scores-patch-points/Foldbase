@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resourcesIn, gpuName, detect, announce, offerOf, serveModels, ask, serving, localModels } from '../resources.mjs';
+import { recordAsks } from '../infer.mjs';
+const ASKED = []; recordAsks((r) => ASKED.push(r));   // nothing is asked unless it is written down first
 
 const { systemInfo } = createRequire(import.meta.url)('../../desktop/system-info.cjs');
 const GB = 1024 ** 3;

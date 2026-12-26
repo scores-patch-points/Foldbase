@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chosen, messagesFor, share, sharing } from '../remote-chat.mjs';
+import { recordAsks } from '../infer.mjs';
+const ASKED = []; recordAsks((r) => ASKED.push(r));   // nothing is asked unless it is written down first
 
 test('the far model is used when the person picked it, or when this device cannot answer', () => {
   assert.equal(chosen(['a', 'b'], 'b', true), 'b');

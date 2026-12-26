@@ -48,27 +48,11 @@ test('without the bridge key the voice answers nobody', async () => {
   assert.equal(r.status, 401);
 });
 
-test('speechify goes out with the server key, cleaned words and voice, and comes back audio', async () => {
+test('a cloud voice is refused: the words stay on this device, key or no key', async () => {
   const { port } = await boot();
   hits = 0;
-  const r = await post(port, { provider: 'speechify', voice: 'george', text: 'hi #there ' + '```x```' }, KEY);
-  assert.equal(r.status, 200);
-  assert.match(r.headers.get('content-type'), /mpeg/);
-  assert.ok((await r.arrayBuffer()).byteLength > 44, 'audio, not an empty answer');
-  assert.equal(hits, 1);
-  assert.equal(seen[0].url, '/v1/audio/speech');
-  assert.equal(seen[0].auth, 'Bearer ' + SKEY, 'the server key — never the bridge key');
-  assert.deepEqual(seen[0].body, { input: 'hi #there (code omitted)', voice_id: 'george', audio_format: 'mp3' });
-});
-
-test('without a speechify key the server names the installer step, not a status', async () => {
-  const { port } = await boot();
-  delete process.env.EODB_SPEECHIFY_KEY;
-  try {
-    const r = await post(port, { provider: 'speechify', voice: 'george', text: 'hi' }, KEY);
-    assert.equal(r.status, 503);
-    assert.match((await r.json()).error, /EODB_SPEECHIFY_KEY/);
-  } finally { process.env.EODB_SPEECHIFY_KEY = SKEY; }
+  const r = await post(port, { provider: 'speechify', voice: 'george', text: 'hi there' }, KEY);
+  assert.equal(r.status, 403); assert.match((await r.json()).error, /not sent off your devices/); assert.equal(hits, 0);
 });
 
 test('unknown voices and empty words are refused before anything is fetched', async () => {

@@ -27,7 +27,7 @@ Status: **tested** means a test in this repo exercises it; **kit** means written
 | [Coding agent (OpenCode) through the app](#coding-agent) | node | tool | - | - | tested |
 | [Coding agent in the page (no server)](#browser-agent) | browser | tool | - | - | tested |
 | [Grounded code provenance (UDHR reading capacity)](#udhr-provenance) | both | tool | - | - | tested |
-| [Reading answers aloud (BYO Speechify or open voices)](#voice) | both | tool | - | - | tested |
+| [Reading answers aloud (open voices)](#voice) | both | tool | - | - | tested |
 | [Email bridge (IMAP/SMTP)](#email-bridge) | node | tool | - | - | tested |
 | [Mail, calendar and contacts helper (a headless node with --pim)](#mail-helper) | node | tool | - | - | tested |
 | [Node-RED flows](#node-red-flows) | browser | tool | - | - | tested |
@@ -167,13 +167,13 @@ add --infer-agents to that so OpenCode and other agent tools can work through it
 ## Projection server (tables, SQL, export, webhooks)
 <a id="projection-server"></a>
 
-A peer that answers HTTP over the space, with a token: tables, SQL, search, notes, files, forms, exports, automations; with --write also new tables, rows, notes, files, forms and links. Webhooks come in at POST /webhook/:path. Described at /openapi.json.
+A peer that answers HTTP over the space, to callers with a lease and through the AI gate: counts, tables and stand-ins. Every look is recorded. Webhooks come in at POST /webhook/:path. Described at /openapi.json.
 
 - **Needs:** Node 18+; a directory and a passphrase
 - **Joins a shared space:** yes (--join)
-- **Writes:** auto-event entries from webhooks, and the runs they trigger; with --write, what the assistant connection writes
+- **Writes:** auto-event entries from webhooks, and the runs they trigger
 - **Files:** `app/server.mjs`, `app/connect/api.mjs`, `app/connect/cli.mjs`, `app/relational.mjs`, `app/worker.mjs`; **tests:** `app/test/server.test.mjs`, `app/test/api.test.mjs`, `app/test/relational.test.mjs`
-- **Limits:** keeps itself at the newest version as the headless node does; --no-update keeps this one; no direct or reticulum routes (the headless node has them); one token with full access to what the server may do: no per-person tokens or scopes; answers only this computer unless started with --host; it is plain HTTP, so put TLS in front of it before it goes further; webhooks are not rate limited
+- **Limits:** keeps itself at the newest version as the headless node does; --no-update keeps this one; no direct or reticulum routes (the headless node has them); gives nothing out raw: a program that holds the space uses createServer(space, ctx, { raw: true }); answers only this computer unless started with --host; it is plain HTTP, so put TLS in front of it before it goes further; webhooks are not rate limited
 
 Install:
 ```
@@ -182,20 +182,20 @@ git clone the repo
 Run:
 ```
 node app/server.mjs --dir ./srv --passphrase "$PW" --join "eodb-join:1:..." --port 8852 [--worker] [--write]
-curl -H "Authorization: Bearer $(cat ./srv/api-token)" http://127.0.0.1:8852/api/tables
-npx -y -p github:scores-patch-points/Foldbase foldbase serve   # the same, with no clone and no passphrase to choose
+curl -H "Authorization: Bearer $LEASE" http://127.0.0.1:8852/api/overview   # from: foldbase lease --dir ./srv --agent NAME --for 2h
+npx -y -p github:scores-patch-points/Foldbase foldbase serve   # the same, with no clone
 ```
 
 ## Assistant connection (MCP server)
 <a id="assistant"></a>
 
-A space for an AI assistant over the Model Context Protocol: databases, tables, SQL, search, notes, files and forms. Read-only unless FOLDBASE_WRITE=1; nothing it offers deletes. Secrets come from the environment.
+A space for an AI assistant over the Model Context Protocol: tables with a stand-in for whatever could name someone. It holds no key: it shows a lease to the keeper the person unlocked. Read-only, and every look is recorded (foldbase audit).
 
-- **Needs:** Node 18+ and git; an MCP client (Claude Desktop, Claude Code or another); a link to the space, or a relay to make a new one through
-- **Joins a shared space:** yes (FOLDBASE_LINK, or the join_space tool)
-- **Writes:** with FOLDBASE_WRITE=1: tables, fields, rows, cell values, notes, files, forms and collected answers, share links
-- **Files:** `app/connect/mcp.mjs`, `app/connect/tools.mjs`, `app/connect/data.mjs`, `app/connect/session.mjs`; **tests:** `app/test/mcp.test.mjs`, `app/test/mcp-package.test.mjs`
-- **Limits:** npx fetches the newest version each time the assistant starts it; one left running stays as it is until then; reads no text out of PDF or Word files and calculates no formulas: the app in a browser does both; run against a local relay and inbox on one computer, never against a hosted relay; tried with a test client, not yet inside Claude Desktop or another assistant
+- **Needs:** Node 18+ and git; an MCP client (Claude Desktop, Claude Code or another); a person at the terminal: foldbase unlock, foldbase lease
+- **Joins a shared space:** no: the keeper has joined (foldbase join)
+- **Writes:** nothing
+- **Files:** `app/connect/mcp.mjs`, `app/connect/keeper.mjs`, `app/connect/leased.mjs`, `app/connect/tools.mjs`, `app/connect/session.mjs`, `app/connect/ai-run.mjs`, `app/hyphae/ai-wall.mjs`, `app/hyphae/ai-shapes.mjs`, `app/hyphae/ai-cleared.mjs`, `app/hyphae/ai-journal.mjs`, `app/hyphae/ai-judge.mjs`, `app/hyphae/ai-judge.py`, `app/hyphae/BOUNDARY.md`, `app/local/ai-login.mjs`, `app/local/ai-reader.mjs`, `app/local/ai-reader.lock`, `app/local/ai-sandbox.mjs`, `app/local/roles.mjs`, `app/local/vault-role.mjs`; **tests:** `app/test/keeper.test.mjs`, `app/test/ai-wall.test.mjs`, `app/test/ai-login.test.mjs`, `app/test/ai-reader.test.mjs`, `app/test/vault-role.test.mjs`, `app/test/mcp.test.mjs`, `app/test/mcp-package.test.mjs`
+- **Limits:** npx fetches the newest version each time the assistant starts it; one left running stays as it is until then; free text is withheld until `foldbase reader install` (about 560 MB; it needs Python 3.12 to 3.14); run against a local relay and inbox on one computer, never against a hosted relay; tried with a test client, not yet inside Claude Desktop or another assistant
 
 Install:
 ```
@@ -203,7 +203,7 @@ nothing: the client runs it with npx (see README.md)
 ```
 Run:
 ```
-FOLDBASE_LINK="eodb-join:..." npx -y -p github:scores-patch-points/Foldbase foldbase-mcp
+FOLDBASE_LEASE_TOKEN="fbl_..." npx -y -p github:scores-patch-points/Foldbase foldbase-mcp
 ```
 
 ## Blind relay
@@ -400,26 +400,26 @@ P.provenance({ task, generator, edits, base, artifact, bits }) then P.verifyProv
 P.reproduce(s) replays the recorded edits and must yield the attested artifact
 ```
 
-## Reading answers aloud (BYO Speechify or open voices)
+## Reading answers aloud (open voices)
 <a id="voice"></a>
 
-A play button on each chat answer reads it aloud: Speechify with your key, or Kokoro/Piper spoken on the machine serve.mjs runs on. Audio is cached in this browser, so a replay is free and offline.
+A play button on each chat answer reads it aloud: Kokoro or Piper, spoken on the machine serve.mjs runs on. Audio is cached, sealed, in this browser, so a replay is free and offline.
 
-- **Needs:** a Speechify API key (platform.speechify.ai/api-keys; the app subscription does not include it), or installed open voices: node app/vendor/tts/install.mjs --from <voice pack>
+- **Needs:** installed open voices: node app/vendor/tts/install.mjs --from <voice pack>
 - **Joins a shared space:** n/a
 - **Writes:** cached audio in this browser OPFS audio workspace, keyed by provider, voice and words; installed voices under app/vendor/tts/ (gitignored)
 - **Files:** `app/tts.mjs`, `app/tts-local.mjs`, `app/VOICE.md`, `app/vendor/tts/install.mjs`, `app/vendor/tts/README.txt`; **tests:** `app/test/tts.test.mjs`, `app/test/tts-local.test.mjs`, `app/test/vendor-tts.test.mjs`, `app/test/tts-route.test.mjs`
-- **Limits:** a cloud voice hears the words it speaks; a local voice never leaves this machine; Speechify bills per character: the cache is the throttle; local voices need installing first, and answer plainly with the command when missing; Kokoro has fixed voices (numeric); Piper names come from installed packs
+- **Limits:** a cloud voice (Speechify) is refused: it would hear the words; local voices need installing first, and answer plainly with the command when missing; Kokoro has fixed voices (numeric); Piper names come from installed packs
 
 Install:
 ```
 open the app and press the speaker chip in the chat header
-pick Speechify (your key on the server), Kokoro (quality, open) or Piper (tiny, open)
+pick Kokoro (quality) or Piper (tiny)
 for open voices: node app/vendor/tts/install.mjs --from <folder or https tarball>, --check to see what is there
 ```
 Run:
 ```
-press play on an answer: the server speaks it (Speechify cloud, or sherpa-onnx here) and the browser caches the audio
+press play on an answer: the server speaks it (sherpa-onnx here) and the browser caches the audio
 ```
 
 ## Email bridge (IMAP/SMTP)
@@ -568,7 +568,7 @@ A route is how two apps reach each other. Each is the same three calls on sealed
 ## Why they are commensurable
 
 - **One log.** Every app holds the same pharos log: content-addressed entries with a cell, a kind, an address and the causal frontier its writer had seen. The log is the database; tables, indexes and exports are deletable folds of it. (`app/vendor/pharos/core.mjs`)
-- **One vocabulary of writes.** Every surface writes the same 124 ops, each a pharos kind: retract (retract), tomb+ (tombstone), keep= (kept-at), dev= (device-set), sinv+ (sealed-invite), space= (space-set), rule= (rule-set), acct-pair+ (acct-pair), acct-ask+ (acct-ask), acct-rec+ (acct-rec), acct-join+ (acct-join), acct-journal+ (acct-journal), splice+ (splice), splice-key+ (splice-key), head= (ack), lock= (lock), ws+ (ws), tb+ (tb), fld+ (fld), fld= (fld-set), row+ (row), rows+ (rows), cell= (cell-set), file+ (file), doc+ (doc), doc= (doc-set), cmt+ (cmt), cmt= (cmt-set), share+ (share), blk+ (blk), blk= (blk-set), voice+ (voice), voice-t= (voice-transcript), read (read), map (map), form+ (form), form= (form-set), view+ (view), view= (view-set), inbox+ (inbox), inbox= (inbox-set), auto+ (auto), place+ (place), auto-run+ (auto-run), auto-node+ (auto-node), auto-trigger+ (auto-trigger), auto-event+ (auto-event), auto-claim+ (auto-claim), infer+ (infer), infer-node= (infer-node), infer-claim+ (infer-claim), infer-done+ (infer-done), login-grant+ (login-grant), login-call+ (login-call), login-done+ (login-done), remote-ask+ (remote-ask), remote-tell+ (remote-tell), branch+ (branch), branch-merge+ (branch-merge), project+ (project), chat+ (chat), chatmsg+ (chatmsg), chat= (chat-set), vfile+ (vfile), media+ (media), ws= (ws-set), tb= (tb-set), blkm= (blk-move), shc= (sheet-cells), shs= (sheet-tabs), site= (site-set), site-page= (site-page), link= (link-set), portal= (portal-set), seat= (seat-set), pdata= (person-data), tie= (tie-set), ice= (ice-set), mail+ (mail), mail-out+ (mail-out), cal+ (cal), cal-out+ (cal-out), ct+ (contact), ct-out+ (contact-out), pim-claim+ (pim-claim), pim-done+ (pim-done), pgp+ (pgp-key), pgp-me= (pgp-mine), mail-st+ (mail-state), msg+ (msg), radio+ (radio), radio-out+ (radio-out), radio-done+ (radio-done), rule+ (mail-rule), calsrc+ (calendar-source), feed+ (feed), feed= (feed-set), play= (podcast-place), bigfolder+ (bigfolder), bigfolder= (bigfolder-set), folder+ (folder), folder= (folder-set), in= (placed-in), pos= (placed-at), ficon= (folder-icon), url-in+ (url-in), pim-cred+ (pim-cred), pim-key+ (pim-key), pim-acct= (pim-acct), pim-helper= (pim-helper), pim-ok= (pim-approve), browse+ (browse), browse= (browse-set), node-res= (node-res), fork+ (fork), fork-part+ (fork-part), fork-name= (fork-name), fork-flag= (fork-flag), fork-hold+ (fork-hold), fork-judge+ (fork-judge), fork-merge+ (fork-merge), fork-rebase+ (fork-rebase), app+ (app-version), same= (same_referent). (`app/kinds.mjs and app/hyphae/kinds.mjs`)
+- **One vocabulary of writes.** Every surface writes the same 125 ops, each a pharos kind: retract (retract), tomb+ (tombstone), keep= (kept-at), dev= (device-set), sinv+ (sealed-invite), space= (space-set), rule= (rule-set), acct-pair+ (acct-pair), acct-ask+ (acct-ask), acct-rec+ (acct-rec), acct-join+ (acct-join), acct-journal+ (acct-journal), acct-ai+ (acct-ai), splice+ (splice), splice-key+ (splice-key), head= (ack), lock= (lock), ws+ (ws), tb+ (tb), fld+ (fld), fld= (fld-set), row+ (row), rows+ (rows), cell= (cell-set), file+ (file), doc+ (doc), doc= (doc-set), cmt+ (cmt), cmt= (cmt-set), share+ (share), blk+ (blk), blk= (blk-set), voice+ (voice), voice-t= (voice-transcript), read (read), map (map), form+ (form), form= (form-set), view+ (view), view= (view-set), inbox+ (inbox), inbox= (inbox-set), auto+ (auto), place+ (place), auto-run+ (auto-run), auto-node+ (auto-node), auto-trigger+ (auto-trigger), auto-event+ (auto-event), auto-claim+ (auto-claim), infer+ (infer), infer-node= (infer-node), infer-claim+ (infer-claim), infer-done+ (infer-done), login-grant+ (login-grant), login-call+ (login-call), login-done+ (login-done), remote-ask+ (remote-ask), remote-tell+ (remote-tell), branch+ (branch), branch-merge+ (branch-merge), project+ (project), chat+ (chat), chatmsg+ (chatmsg), chat= (chat-set), vfile+ (vfile), media+ (media), ws= (ws-set), tb= (tb-set), blkm= (blk-move), shc= (sheet-cells), shs= (sheet-tabs), site= (site-set), site-page= (site-page), link= (link-set), portal= (portal-set), seat= (seat-set), pdata= (person-data), tie= (tie-set), ice= (ice-set), mail+ (mail), mail-out+ (mail-out), cal+ (cal), cal-out+ (cal-out), ct+ (contact), ct-out+ (contact-out), pim-claim+ (pim-claim), pim-done+ (pim-done), pgp+ (pgp-key), pgp-me= (pgp-mine), mail-st+ (mail-state), msg+ (msg), radio+ (radio), radio-out+ (radio-out), radio-done+ (radio-done), rule+ (mail-rule), calsrc+ (calendar-source), feed+ (feed), feed= (feed-set), play= (podcast-place), bigfolder+ (bigfolder), bigfolder= (bigfolder-set), folder+ (folder), folder= (folder-set), in= (placed-in), pos= (placed-at), ficon= (folder-icon), url-in+ (url-in), pim-cred+ (pim-cred), pim-key+ (pim-key), pim-acct= (pim-acct), pim-helper= (pim-helper), pim-ok= (pim-approve), browse+ (browse), browse= (browse-set), node-res= (node-res), fork+ (fork), fork-part+ (fork-part), fork-name= (fork-name), fork-flag= (fork-flag), fork-hold+ (fork-hold), fork-judge+ (fork-judge), fork-merge+ (fork-merge), fork-rebase+ (fork-rebase), app+ (app-version), same= (same_referent). (`app/kinds.mjs and app/hyphae/kinds.mjs`)
 - **One identity.** An account key grants each device a capability; every entry is signed by its device and counts only if a grant chain reaches the account. A guest device is granted through the invite in the link. (`app/engine.mjs, app/vendor/pharos/access.mjs`)
 - **One seal.** Everything leaves a device AES-256-GCM sealed under the space key, bound to its object name. Relays, mailboxes and bridges carry ciphertext and never hold the key. (`app/net.mjs sealedCarrier`)
 - **One carrier contract.** Every route is the same three calls (list, get, create-only putNew), so a device writes to all its routes at once and repairs one that fell behind. Schemes: relay, http, mailbox, lora, outlook, jmap, gmail, gdrive, matrix, direct, reticulum, lxmf, nearby, webrtc, webdav, nostrbox, file. (`app/net.mjs, app/direct.mjs, app/tcp.mjs`)

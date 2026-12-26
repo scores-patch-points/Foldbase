@@ -20,6 +20,7 @@ import { gate } from '../vendor/pharos/gate.mjs';
 import { model } from '../connect/data.mjs';
 import { Session } from '../connect/session.mjs';
 import { run } from '../connect/cli.mjs';
+import { WORDS, ask } from './_words.mjs';
 import * as S from '../publish-site.mjs';
 import * as L from '../doc-link.mjs';
 import * as P from '../portal.mjs';
@@ -369,7 +370,7 @@ test('`foldbase site` writes only what the owner approved, and leaves a CNAME it
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-author-'));
   closers.push(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const dir = path.join(tmp, 'space'), folder = path.join(tmp, 'pages');
-  const session = new Session({ dir, write: true }), s = await session.create({ name: 'Garden' });
+  const session = new Session({ dir, write: true, words: WORDS }), s = await session.create({ name: 'Garden' });
   s.append('doc+', { id: 'd1', ws: 'w1', title: 'Garden notes', kind: 'doc' });
   s.append('blk+', { doc: 'd1', id: 'b1', t: 'p', x: 'We grow basil.' });
   publish(s);
@@ -388,7 +389,7 @@ test('`foldbase site` writes only what the owner approved, and leaves a CNAME it
   fs.mkdirSync(folder);
   fs.writeFileSync(path.join(folder, '.nojekyll'), '');
   fs.writeFileSync(path.join(folder, 'CNAME'), 'garden.example\n');
-  let got; await run(['site', folder, '--dir', dir], { env: {}, out: (v) => { got = v; } });
+  let got; await run(['site', folder, '--dir', dir], { env: {}, ask, out: (v) => { got = v; } });
   const html = fs.readFileSync(path.join(folder, 'index.html'), 'utf8');
   assert.ok(html.includes('We grow basil.') && !html.includes(EVIL));
   assert.equal(fs.readFileSync(path.join(folder, 'CNAME'), 'utf8'), 'garden.example\n', 'neither replaced nor removed');

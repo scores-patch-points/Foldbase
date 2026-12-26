@@ -43,13 +43,11 @@ test('every command the package names is there, and everything it loads is in th
 test('the text the app hands out starts that command, and so does the README', () => {
   const page = {};
   vm.runInNewContext(fs.readFileSync(path.join(repo, 'app', 'assistant-ui.js'), 'utf8'), { window: page });
-  const text = page.assistantSetupText('eodb-join:3:abc', false), server = JSON.parse(text.apps).mcpServers.foldbase;
-  assert.deepEqual([server.command, server.args[server.args.length - 1], server.env], ['npx', 'foldbase-mcp', { FOLDBASE_LINK: 'eodb-join:3:abc' }]);
+  const text = page.assistantSetupText('fbl_abc'), server = JSON.parse(text.apps).mcpServers.foldbase;
+  assert.deepEqual([server.command, server.args.at(-1), server.env], ['npx', 'foldbase-mcp', { FOLDBASE_LEASE_TOKEN: 'fbl_abc' }]);
   assert.ok(pkg.bin[server.args.at(-1)]);
-  assert.equal(text.code, `claude mcp add foldbase -e FOLDBASE_LINK=eodb-join:3:abc -- npx ${server.args.join(' ')}`);
-  const write = page.assistantSetupText('eodb-join:2:abc', true);
-  assert.equal(JSON.parse(write.apps).mcpServers.foldbase.env.FOLDBASE_WRITE, '1');
-  assert.ok(write.code.includes('-e FOLDBASE_WRITE=1 -- npx'));
+  assert.equal(text.code, `claude mcp add foldbase -e FOLDBASE_LEASE_TOKEN=fbl_abc -- npx ${server.args.join(' ')}`);
+  for (const t of Object.values(text)) for (const whole of ['FOLDBASE_LINK', 'eodb-join', 'FOLDBASE_WRITE', 'PASSPHRASE']) assert.ok(!t.includes(whole), `no setup text carries ${whole}`);
   const readme = fs.readFileSync(path.join(repo, 'README.md'), 'utf8');
   assert.ok(readme.includes(`npx ${server.args.join(' ')}`));
 });

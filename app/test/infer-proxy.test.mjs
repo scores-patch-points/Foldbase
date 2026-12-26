@@ -11,6 +11,8 @@ import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import { ask, serve, serveOnce, pending, ollama, T } from '../infer.mjs';
 import { listenProxy } from '../infer-proxy.mjs';
+import { recordAsks } from '../infer.mjs';
+const ASKED = []; recordAsks((r) => ASKED.push(r));   // nothing is asked unless it is written down first
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));

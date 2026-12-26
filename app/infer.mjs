@@ -36,7 +36,7 @@
 // leaves its request unanswered; the asker, not a timer on the nodes, decides when it has waited enough: it withdraws that request and may ask again. A
 // request nobody claims is also sent to the next device the asker would choose (claimMs); the first to claim goes on and the rest are withdrawn.
 
-import { refuseOffDevice } from './ai-doors.mjs';
+import { refuseOffDevice, farModel } from './ai-doors.mjs';
 import { ledger, inTurn, waitState } from './commons-ledger.mjs';
 import { enforced } from './release.mjs';
 import { deadSet } from './history.mjs';
@@ -170,8 +170,8 @@ const silentOf = (space) => silent.get(space) || silent.set(space, new Set()).ge
  * (space.trustsDevice), only those are ever asked. Among them, those that went silent come last, and otherwise it is chance, so no member can steer it.
  */
 function pick(space, model, tried) {
-  const all = askable(space, model), ours = all.filter((n) => trusts(space, n.card.pub));
-  const open = (ours.length ? ours : all).filter((n) => !tried.has(n.card.box)), quiet = silentOf(space);
+  const ours = askable(space, model).filter((n) => trusts(space, n.card.pub));   // never anyone else's: it would read the request in the clear
+  const open = ours.filter((n) => !tried.has(n.card.box)), quiet = silentOf(space);
   const from = open.some((n) => !quiet.has(n.card.pub)) ? open.filter((n) => !quiet.has(n.card.pub)) : open;
   return from[Math.floor(Math.random() * from.length)] || null;
 }
@@ -238,6 +238,14 @@ async function replyTo(done, s) {
   return null;
 }
 
+let record = null;
+/** where each question to a model is written down before it is asked: the page's own log (index.html aiNoted) or a folder's record (connect/keeper.mjs journalOf). None: nothing is asked. */
+export const recordAsks = (write) => { record = write; };
+export async function noted(door, model) {
+  if (!record) throw fail('NO_RECORD', 'nothing here writes down what a model is shown, so it was not asked');
+  try { await record({ agent: model || 'a model', door, tool: 'ask', mode: 'device', released: 1 }); } catch (e) { throw fail('NO_RECORD', `what a model is shown could not be written down, so it was not asked: ${e.message}`); }
+}
+
 /**
  * ask a device of the space to run a model. Resolves to { text, model, node }. Throws an Error with a `code`:
  *   TOO_LONG    the prompt is over the line a node reads
@@ -245,9 +253,10 @@ async function replyTo(done, s) {
  *   NO_SEAL     devices serve it, but none can be sent a sealed request; nothing is written
  *   TIMEOUT     nobody answered in time; the request is withdrawn
  *   ABORTED     the caller's signal fired; the request is withdrawn
+ *   NO_RECORD   the question could not be written down first (recordAsks); nothing is sent
  *   NODE_FAILED a node took it and could not answer; its words are in the message
  */
-export async function ask(space, { prompt, messages = null, system = '', model = '', temperature, seed, maxTokens, format = null, waitMs = T.waitMs, pollMs = T.pollMs, claimMs = T.claimMs, signal = null } = {}) {
+export async function ask(space, { prompt, messages = null, system = '', model = '', temperature, seed, maxTokens, format = null, waitMs = T.waitMs, pollMs = T.pollMs, claimMs = T.claimMs, signal = null, door = 'own device' } = {}) {
   prompt = String(prompt == null ? '' : prompt); system = String(system || '');
   let turns = null;
   if (messages != null) {
@@ -260,8 +269,10 @@ export async function ask(space, { prompt, messages = null, system = '', model =
   await syncQuietly(space);   // who is serving is a thing the log says: look before asking
   const no = whyNot(space, model);
   if (no) throw no;
+  if (!askable(space, model).some((n) => trusts(space, n.card.pub))) throw fail('NOT_YOURS', 'no device of yours serves that model. If one here is yours, say so under Devices. Nothing was sent.');
   const content = { ...(turns ? { messages: turns } : { prompt }), ...(system ? { system } : {}), ...(Number.isFinite(temperature) ? { temperature } : {}),
     ...(Number.isInteger(seed) ? { seed } : {}), ...(Number.isInteger(maxTokens) && maxTokens > 0 ? { maxTokens } : {}), ...(format ? { format } : {}) };
+  await noted(door, model);
   const tried = new Set();   // the keys a copy was sealed to
   let sent = [];             // the copies standing: { id, entry, node, key, ctx, at }
   const send = async () => {
@@ -451,10 +462,11 @@ export function ollama({ url = 'http://127.0.0.1:11434', model = '', fetch: f = 
     windows: () => ({ ...windows }),
     async models({ signal } = {}) {
       const tags = (await json(await f(`${base}/api/tags`, { signal }), 'ollama')).models || [], out = [];
-      for (const m of tags) if (await writes(m, signal)) out.push(m.name || m.model);
+      for (const m of tags) if (!farModel(m) && await writes(m, signal)) out.push(m.name || m.model);
       return out;
     },
     async generate({ prompt, system, messages, model: m, temperature, seed, format, maxTokens, signal }) {
+      refuseOffDevice(url, { model: m }); await noted('this device', m);
       const said = chatOf({ system, prompt, messages }), ctx = windowFor(m, said.reduce((n, x) => n + x.content.length, 0), maxTokens);
       const j = await json(await f(`${base}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
         body: JSON.stringify({ model: m, stream: false, messages: said, ...(format ? { format } : {}),
@@ -474,6 +486,7 @@ export function openaiCompatible({ url = 'http://127.0.0.1:8080/v1', model = '',
     kind: 'openai', url: base, def: model,
     async models({ signal } = {}) { const j = await json(await f(`${base}/models`, { headers: head, signal }), 'model server'); return (j.data || []).map((m) => m.id); },
     async generate({ prompt, system, messages, model: m, temperature, seed, format, maxTokens, signal }) {
+      await noted('this device', m);
       const j = await json(await f(`${base}/chat/completions`, { method: 'POST', headers: head, signal,
         body: JSON.stringify({ model: m, stream: false, messages: chatOf({ system, prompt, messages }), temperature, ...(Number.isInteger(seed) ? { seed } : {}),
           ...(format ? { response_format: typeof format === 'object' ? { type: 'json_schema', json_schema: { name: 'reply', schema: format } } : { type: 'json_object' } } : {}), ...(maxTokens ? { max_tokens: maxTokens } : {}) }) }), 'model server');

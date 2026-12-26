@@ -12,6 +12,7 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 import { model } from '../connect/data.mjs';
 import { Session } from '../connect/session.mjs';
 import { run } from '../connect/cli.mjs';
+import { WORDS, ask } from './_words.mjs';
 import { approve, buildSite, changed, checkDomain, foldSite, safeInline, withdraw, zipOf } from '../publish-site.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -223,7 +224,7 @@ async function serveFolder(folder) {
 
 test('from a space to a folder on disk, served: `foldbase site`', async () => {
   const dir = path.join(tmp, 'space'), folder = path.join(tmp, 'pages');
-  const session = new Session({ dir, write: true });
+  const session = new Session({ dir, write: true, words: WORDS });
   const s = await session.create({ name: 'Garden' });
   write(s, 'a', 'Home', ['welcome']);
   write(s, 'b', 'Hours', ['Saturdays']);
@@ -233,11 +234,11 @@ test('from a space to a folder on disk, served: `foldbase site`', async () => {
   s.append('site=', { title: 'Our garden', domain: 'garden.example' });
   await s.settle();
   await session.close();
-  const cli = async (...argv) => { let got; await run(['site', ...argv, '--dir', dir], { env: {}, out: (v) => { got = v; } }); return got; };
+  const cli = async (...argv) => { let got; await run(['site', ...argv, '--dir', dir], { env: {}, ask, out: (v) => { got = v; } }); return got; };
 
   const leased = path.join(tmp, 'leased');
-  await assert.rejects(run(['site', leased, '--dir', dir], { env: { FOLDBASE_LEASE: path.join(tmp, 'lease.jsonl') }, out: () => {} }), /a lease releases/);
-  assert.ok(!fs.existsSync(leased), 'an outside agent on a lease is given no site');
+  await assert.rejects(run(['site', leased, '--dir', dir], { env: {}, ask: async () => 'not the words', out: () => {} }), /not the words/);
+  assert.ok(!fs.existsSync(leased), 'whoever has not the words is given no site');
 
   const first = await cli(folder);
   assert.equal(first.domain, 'garden.example');
@@ -251,7 +252,7 @@ test('from a space to a folder on disk, served: `foldbase site`', async () => {
     assert.equal((await web.get('/private7f3a-budget')).status, 404);
   } finally { web.close(); }
 
-  const again = new Session({ dir, write: true });
+  const again = new Session({ dir, write: true, words: WORDS });
   const s2 = await again.get();
   hide(s2, 'b');
   await s2.settle();
@@ -260,7 +261,7 @@ test('from a space to a folder on disk, served: `foldbase site`', async () => {
   assert.deepEqual(second.removed, ['hours.html']);
   assert.ok(!fs.existsSync(path.join(folder, 'hours.html')), 'a page made private leaves the folder');
 
-  const last = new Session({ dir, write: true });
+  const last = new Session({ dir, write: true, words: WORDS });
   const s3 = await last.get();
   hide(s3, 'a');
   await s3.settle();

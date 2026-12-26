@@ -52,8 +52,7 @@ test('setup: a log with a contact in it, and a server on it', async () => {
   s = await serve(dir, { port: 0, site: true });
   closers.push(() => s.close());
   port = s.port;
-  assert.equal(fs.statSync(s.tokenFile).mode & 0o777, 0o600, 'the server\'s key is readable by its user only');
-  assert.equal(s.tokenFile, path.join(path.resolve(dir) + '.keys', 'api-token'));
+  assert.ok(!fs.existsSync(path.join(path.resolve(dir) + '.keys', 'api-token')), 'the server\'s key is in no file');
   assert.ok(s.token.length >= 32);
 });
 
@@ -183,21 +182,17 @@ test('it listens on this computer only, unless told otherwise', async () => {
   assert.equal((await ask(wide.port, '/who')).status, 401, 'and still not without a key');
 });
 
-test('a client with a key reads; one with none is told what it needs; the server\'s key is kept beside the log and shown to this computer only', async () => {
+test('a client with a key reads; one with none is told what it needs, even beside a log with an old key file', async () => {
   const url = `http://127.0.0.1:${port}`;
   assert.match(JSON.stringify(await makeClient({ url, key: readKey }).who()), /alice/);
   assert.match(JSON.stringify(await makeClient({ url, key: s.token }).who()), /alice/);
-  assert.match(JSON.stringify(await makeClient({ url, dir }).who()), /alice/, 'a program beside the log needs no key given');
+  const old = path.join(path.resolve(dir) + '.keys', 'api-token'); fs.writeFileSync(old, 'an-old-key-of-forty-letters-or-thereabouts');
+  await assert.rejects(makeClient({ url, dir }).who(), (e) => e.status === 401); await assert.rejects(makeClient({ url, key: fs.readFileSync(old, 'utf8') }).who(), (e) => e.status === 401); fs.rmSync(old);
   assert.match(JSON.stringify(await makeClient({ url, dir, writer: 'alice' }).who()), /alice/);
   await assert.rejects(makeClient({ url }).who(), (e) => e.status === 401 && /key is needed/.test(e.message));
-  // the key kept for this log goes to this computer's servers, and to no other address
-  const seen = [], real = globalThis.fetch;
-  globalThis.fetch = async (u, o) => { seen.push({ u: String(u), headers: o.headers }); return new Response('[]'); };
-  try { await makeClient({ url: 'https://remote.example', dir }).who(); } finally { globalThis.fetch = real; }
-  assert.deepEqual(seen.map((x) => x.headers.authorization), [undefined]);
 });
 
-test('a server started from the command line says where its key is kept, and in a terminal gives the link that hands it to a browser', async () => {
+test('a server started from the command line keeps no key, and only in a terminal gives the link that hands it to a browser', async () => {
   const start = (extra = []) => new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [...extra, path.join(here, 'cli.mjs'), '--dir', dir, 'serve', '--port', '0'], { env: { ...process.env, HOME: TMP }, stdio: ['ignore', 'pipe', 'pipe'] });
     children.push(child);
@@ -206,11 +201,11 @@ test('a server started from the command line says where its key is kept, and in 
     child.stderr.on('data', (d) => { said += d; });
   });
   const logged = await start();
-  assert.equal(logged.j.key, s.tokenFile); assert.ok(logged.j.pair.endsWith('/pair'));
-  assert.ok(!logged.said.includes(s.token), 'the key is not written to a log');
+  assert.ok(!logged.said.includes('/pair#'), 'the key is not written to a log');
   assert.equal((await ask(Number(new URL(logged.j.listening).port), '/who')).status, 401);
   logged.child.kill('SIGKILL');
   const typed = await start(['--import', 'data:text/javascript,process.stdout.isTTY=true']);
-  assert.equal(typed.j.pair.slice(typed.j.pair.indexOf('/pair#')), `/pair#${encodeURIComponent(s.token)}`);
+  const its = decodeURIComponent(typed.j.pair.split('/pair#')[1]); assert.notEqual(its, s.token, 'another run, another key');
+  assert.equal((await ask(Number(new URL(typed.j.listening).port), '/who', { headers: { authorization: `Bearer ${its}` } })).status, 200);
   typed.child.kill('SIGKILL');
 });

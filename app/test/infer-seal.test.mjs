@@ -12,6 +12,8 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 import { ask, serveOnce, pending, serving, askable, read, deviceOf, NOT_SEALED, T } from '../infer.mjs';
 import { newBox, sealRequest, openRequest, sealReply, openReply } from '../infer-seal.mjs';
 import { agentTurn } from '../agent-door.mjs';
+import { recordAsks } from '../infer.mjs';
+const ASKED = []; recordAsks((r) => ASKED.push(r));   // nothing is asked unless it is written down first
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -115,6 +117,7 @@ test('a trusted device that stays silent is waited for: the request is not hande
 
 test('a device that does not claim is followed by the next: one runs it, the other\'s copy is withdrawn, and it is asked last from then on', async (t) => {
   const [, G, C, D] = await world(4);   // two devices of equal standing
+  G.trustsDevice = () => true;   // both are the person's own
   const rc = runtime(['m:1']), rd = runtime(['m:1']);
   await serveOnce(C, { generate: rc }); await serveOnce(D, { generate: rd }); await G.syncOnce();
   t.mock.method(Math, 'random', () => 1e-9);   // chance falls on the first of those listed: C
