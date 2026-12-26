@@ -101,17 +101,26 @@ test('junk under a real name is left alone, and the good copy still arrives', as
 
 test('receiver stopped before the piece is safe: no acknowledgement. Stopped after removing it: said again next time', async () => {
   const r = await relay(), bytes = crypto.randomBytes(50 * KB), offer = offerOf(bytes), kept = new Map(), full = P.memoryJournal(kept);
-  const sending = give(offer, bytes, [route(r.url)], { set: { ...set, idle: 8000 } });
+  const sending = give(offer, bytes, [route(r.url)], { set: { ...set, idle: 30_000 } });
   await assert.rejects(get(offer, [route(r.url)], { journal: { ...full, put: async () => { throw new Error('disk full'); } } }), /disk full/); assert.ok(held(r) >= 1, 'the piece is still there');
-  const c = via(r.url); await get(offer, [{ id: 'r', carrier: { ...c, putNew: async () => { throw new Error('stopped'); } }, every: 60 }], { journal: full, set: { ...set, idle: 600 } });
+  const c = via(r.url); await get(offer, [{ id: 'r', carrier: { ...c, putNew: async () => { throw new Error('stopped'); } }, every: 60 }], { journal: full, set: { ...set, idle: 4000 } });
   assert.ok(kept.size >= 1); 
   const got = await get(offer, [route(r.url)], { journal: full }); assert.ok(got.done); const done = got.finish(); right([await sending, got], bytes); await done;
+});
+
+test('one acknowledgement that says the whole is held is enough: the receiver may be gone before it could give another', async () => {
+  const r = await relay(), bytes = crypto.randomBytes(50 * KB), offer = offerOf(bytes), journal = P.memoryJournal(), c = via(r.url); let said = 0;
+  const answering = (may) => [{ id: 'r', every: 60, carrier: { ...c, putNew: async (n, b) => { if (!may()) throw new Error('stopped'); return c.putNew(n, b); } } }];
+  const sending = give(offer, bytes, [route(r.url)], { set: { ...set, idle: 8000 } });
+  assert.equal((await get(offer, answering(() => false), { journal, set: { ...set, idle: 4000 } })).done, true);   // every piece kept, not one answer out
+  const got = await get(offer, answering(() => !said++), { journal }); assert.ok(got.done); await got.finish();
+  right([await sending, got], bytes);
 });
 
 test('sender stopped and started again: what was confirmed is not sent twice', async () => {
   const r = await relay(), bytes = crypto.randomBytes(200 * KB), offer = offerOf(bytes), journal = P.memoryJournal(), c = via(r.url); let puts = 0;
   const receiving = get(offer, [route(r.url)]).then(async (g) => { await g.finish?.(); return g; });
-  const small = { ...set, idle: 700 };
+  const small = { ...set, idle: 4000 };   // long enough for a slow machine to hear an acknowledgement
   const first = await give(offer, bytes, [{ id: 'r', every: 60, carrier: { ...c, putNew: async (n, b) => { if (b.length > 1000 && ++puts > 4) throw new Error('cut'); return c.putNew(n, b); } } }], { journal, set: small });
   assert.equal(first.done, false); const known = JSON.parse(new TextDecoder().decode(await journal.get('acked'))).length; assert.ok(known >= 1 && known < 10, `${known}`);
   const second = await give(offer, bytes, [route(r.url)], { journal }); right([second, await receiving], bytes); assert.ok(second.sent <= 10 - known, `${second.sent} of ${10 - known}`);

@@ -193,7 +193,7 @@ export async function send(options) {
   }
 
   for (;;) {
-    if (acked.size === n && whole) { for (const l of lanes) for (const m of l.lying.keys()) away(l, m); for (const k of await journal.keys()) await journal.del(k); return end({ done: true }); }
+    if (whole) { for (const l of lanes) for (const m of l.lying.keys()) away(l, m); for (const k of await journal.keys()) await journal.del(k); return end({ done: true }); }
     if (now() >= offer.until) { for (const l of lanes) for (const m of l.lying.keys()) away(l, m); return end({ done: false, why: 'expired' }); }
     if (now() - moved >= S.idle) return end({ done: false, why: 'quiet' });
     const shut = (l) => l.refused >= S.lost && !l.lying.size && now() - l.since >= S.stall;   // refused over a while, not in one blink
