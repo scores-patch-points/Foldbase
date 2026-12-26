@@ -4909,7 +4909,7 @@ function recordSheet(tb,rid){D=fold();const t=TB(tb),ri=t?t.r.findIndex(r=>r.id=
 async function saveField(tb,rid,fid,ty,el){if(window.AT&&AT.blocked('cell=',{tb}))return AT.refuse();let v=ty==='checkbox'?el.checked:el.value;if(INPUTS[ty]==='number'&&v!=='')v=Number(v);await appendQ('cell=',{tb,rid,fid,v});D=fold();render();}
 /* ---- every control has a name, including the ones that are only a picture ---- */
 const ICON_NAMES=[['x','Close'],['plus','Add'],['trash','Delete'],['dots','More'],['arrow-left','Back'],['caret-down','Expand'],['paperclip','Attach'],['arrow-right','Send'],['magnifying-glass','Search'],['user','Your settings']];
-function nameControls(root){for(const e of root.querySelectorAll('button,a[href],.car,summary')){if(e.getAttribute('aria-label')||e.textContent.trim())continue;let n=e.title;if(!n){const h=e.innerHTML;const hit=ICON_NAMES.find(x=>IC[x[0]]&&h.includes(IC[x[0]].slice(-60)));n=hit?hit[1]:'Button';}e.setAttribute('aria-label',n);}
+function nameControls(root){for(const e of root.querySelectorAll('button,a[href],.car,summary')){if(e.getAttribute('aria-label')||e.textContent.trim())continue;let n=e.title;if(!n){const p=e.querySelector('svg path'),d=p&&p.getAttribute('d');const hit=d&&ICON_NAMES.find(x=>IC[x[0]]&&IC[x[0]].includes('d="'+d+'"'));n=hit?hit[1]:'Button';}e.setAttribute('aria-label',n);}
  for(const e of root.querySelectorAll('input:not([type=hidden]),textarea,select')){if(e.getAttribute('aria-label')||e.closest('label')||(e.id&&root.querySelector('label[for="'+e.id+'"]')))continue;e.setAttribute('aria-label',e.placeholder||e.title||(e.classList.contains('dtitle')?'Title':e.id==='setname'?'Name of this Foldbase':e.id==='myname'?'Your name':e.type==='color'?'Colour':'Value'));}}
 /* ---- the phone's back gesture closes a sheet before it leaves the app ---- */
 // an open note's history entry is also its sheet's entry: nothing is pushed above it
@@ -4938,7 +4938,7 @@ function openProfileEdit(){
  const p=ENGINE.profile();window.__pimg=p.photo||'';
  openSheet('<div class="fh u-mb10"><h2>Edit profile</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>'
   +'<div style="display:flex;gap:14px;align-items:flex-start">'
- +'<div style="width:96px"><img id="pimg" src="'+(p.photo?esc(p.photo):'')+'" style="width:80px;height:80px;border-radius:50%;object-fit:cover;border:1px solid var(--line)'+(p.photo?'':'display:none')+'"><input type="file" id="pfile" accept="image/*" onchange="pickedPhoto()" style="margin-top:8px;font-size:12px"></div>'
+ +'<div style="width:96px"><img id="pimg" src="'+(p.photo?esc(p.photo):'')+'" style="width:80px;height:80px;border-radius:50%;object-fit:cover;border:1px solid var(--line)'+(p.photo?'':';display:none')+'"><input type="file" id="pfile" accept="image/*" onchange="pickedPhoto()" style="width:96px;margin-top:8px;font-size:12px"></div>'
  +'<div class="u-minw0 u-grow"><label class="note">Username</label><input type="text" id="puser" value="'+esc(p.username)+'" placeholder="e.g. alice" class="u-mb10"><label class="note">Bio</label><textarea id="pbio" style="width:100%;min-height:72px" placeholder="A line about you">'+esc(p.bio)+'</textarea></div>'
  +'</div><div class="fh u-mt12"><button class="b p" onclick="saveProfile()">Save</button><button class="b" onclick="closeM()">Cancel</button></div>');
 }
