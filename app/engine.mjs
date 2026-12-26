@@ -384,7 +384,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   let googleIn = null; try { const v = await store.getSecret('google-signin'); if (v && v.length) googleIn = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
   if (google) { googleIn = { id: google.id, address: google.address, ...(google.oauth ? { oauth: true } : { pass: google.pass }) }; await store.putSecret('google-signin', te.encode(JSON.stringify(googleIn))); if (!localRoutes.includes(`gmail:${google.id}`)) { localRoutes.push(`gmail:${google.id}`); await store.putSecret('local-routes', te.encode(JSON.stringify(localRoutes))); } }
   // what this device is (a node, or a server that stays on and keeps a full copy) and what the places only this device has are for: kept with this device's secrets
-  let nodeRole = 'node'; try { const v = await store.getSecret('node-role'); if (v && td.decode(v) === 'server') nodeRole = 'server'; } catch (e) { /* none */ }
+  let nodeRole = 'node', roleSaid = false; try { const v = await store.getSecret('node-role'); if (v && v.length) { roleSaid = true; if (td.decode(v) === 'server') nodeRole = 'server'; } } catch (e) { /* none */ }
   let localRoles = {}; try { const v = await store.getSecret('place-roles'); if (v) { const o = JSON.parse(td.decode(v)); for (const [u, r] of Object.entries(o)) if (r === 'dead-drop' || r === 'personal') localRoles[u] = r; } } catch (e) { /* none */ }
   // what this device keeps of the space: null is the whole space (the default; nothing changes). Set once, when joining on a narrowed link.
   let kept = null;
@@ -542,6 +542,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     let woven = false;
     for (const c of doorGrants(v.caps, root.pub)) {
       const lasting = (x) => x.subject === c.subject && x.grantedBy === root.pub && !x.from && !x.until;
+      if (ownDoors().has(c.grantedBy) && !(share.ownDevs || []).includes(c.subject)) { share.ownDevs = [...(share.ownDevs || []), c.subject]; saveShare().catch(() => {}); }
       if (v.caps.some(lasting)) continue;
       // one taken back before cannot be given again word for word (a revocation is of the grant, not the entry): each new one says '*' once more
       const before = core.entries(h).filter((e) => e.kind === 'capability' && e.body && lasting(e.body)).length;
@@ -1504,7 +1505,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   }
   /** what the founder has said about devices, newest last: that a mirror is always on, that a device is an administrator (it may read what administrators read: see oversight.mjs), that a device is theirs. A yes that anybody takes back is off; a no is turned round only by a later yes of the founder's. */
   function deviceMarks() {
-    const all = core.entries(h), made = byMaker(), takenBack = new Set(all.filter((e) => e.kind === 'retract' && !refused.has(e.id)).flatMap((e) => e.of || [])), out = { alwaysOn: new Map(), admin: new Map(), mine: new Map() };
+    const all = core.entries(h), made = byMaker(), takenBack = new Set(all.filter((e) => e.kind === 'retract' && !refused.has(e.id)).flatMap((e) => e.of || [])), out = { alwaysOn: new Map(), admin: new Map(), mine: new Map(), ours: new Map() };   // ours: which devices came in by the maker's codes for its own (ownDevices); read only where this side already knows the Foldbase is the person's
     for (const e of all) {
       if (e.kind !== 'device-set' || !plain(e.body) || !made(e)) continue;
       for (const [k, m] of Object.entries(out)) if (k in e.body) m.set(e.body.device, e.body[k] === true && !takenBack.has(e.id));
@@ -2164,7 +2165,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.invite, pin: share.pin, keys: share.oldKeys || [], eras: era.forLink() });
       }
       await setUp(rs);
-      if (!share.own) { const inv = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*' }); share.own = { invite: inv.link, entry: inv.entryId, loose: !refreshable }; await saveShare(); signNow(); await syncOnce(); }
+      if (!share.own) { const inv = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*' }); share.own = { invite: inv.link, entry: inv.entryId, loose: !refreshable }; ownDoor(A.parseInvite(inv.link).pub); await saveShare(); signNow(); await syncOnce(); }
       else if (!refreshable && share.own.loose === false) { share.own.loose = true; await saveShare(); }
       if (!refreshable) await copySaved();   // the new copy is this one
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.own.invite, pin: share.own.entry, keys: share.oldKeys || [], eras: era.forLink() });
@@ -2585,10 +2586,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     ids() { return networkIds({ rootPub: space.rootPub, devicePub: dev.pub }); },
     /** what this device is: 'node', or 'server' (it stays on and keeps a full copy) */
     nodeRole() { return nodeRole; },
+    /** has the person ever chosen it here? A 'node' they chose is a 'no' to keeping everything */
+    get roleSaid() { return roleSaid; },
     /** say what this device is. A server keeps every file from now on; the others hear of it from the log (a device that cannot write, or an older network that does not allow it, keeps it to itself: `announced` says which). */
     async setNodeRole(role) {
       if (role !== 'node' && role !== 'server') throw new core.PharosError('BAD_ROLE', 'a device is a node or a server');
-      nodeRole = role; holdAll = holdEverything || role === 'server';
+      nodeRole = role; roleSaid = true; holdAll = holdEverything || role === 'server';
       await store.putSecret('node-role', te.encode(role));
       let announced = false;
       if (share && !mirror) { try { Loc.announce(h, { scope: 'node', uri: `node:${devId}`, caps: { role } }); signNow(); announced = true; } catch (e) { /* kept on this device */ } }
@@ -2985,6 +2988,41 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (on && (!m.verified || m.changed)) throw Object.assign(new core.PharosError('UNVERIFIED', m.changed ? 'that device now has a different key from the one that was checked: compare its code again' : 'compare that device\u2019s code with the one it shows before you say it is yours'), { gap: 'unverified' });
       return space.append('dev=', { device: pub, mine: !!on });
     },
+    /**
+     * which devices here are the person's own, for sharing by itself (own-share.mjs), from what THIS side holds, never from a name, a link's word or what a device says of itself:
+     * on the device that made the space, those that came in by an invitation it made for the person's own (the standing way in, a one-device code); on another device, the maker's,
+     * those that came in by the same own way in, and those the maker listed (markOurs). The last three say something only where this side already knows the Foldbase is the person's,
+     * which is the caller's to establish on a device that joined (`maker` false). `others`: every other device that holds a grant here.
+     */
+    ownDevices() {
+      const out = { maker: !guest, own: [], others: [] };
+      if (!share) return out;
+      const account = root ? root.pub : share.root, now = new Date().toISOString(), doors = guest ? new Set(ownWay() ? [A.parseInvite(share.invite).pub] : []) : ownDoors();
+      const caps = capsNow, kept = new Set(guest ? [] : share.ownDevs || []), listed = guest ? deviceMarks().ours : new Map(), seen = new Set([dev.pub]);
+      for (const c of caps) {
+        const m = /^(?:guest\.)?([0-9a-f]{8})\.\*$/.exec(String(c.writer)); if (!m || seen.has(c.subject) || !String(c.subject).startsWith(m[1]) || (c.until && c.until < now)) continue;   // regex-ok: writer format
+        seen.add(c.subject);
+        const theirs = caps.filter((x) => x.subject === c.subject);
+        const own = (guest && c.grantedBy === account && !String(c.writer).startsWith('guest.')) || theirs.some((x) => doors.has(x.grantedBy)) || kept.has(c.subject) || listed.get(c.subject) === true;
+        (own ? out.own : out.others).push(c.subject);
+      }
+      return out;
+    },
+    /** the maker writes down which devices are its own, so that those devices know each other (ownDevices). Writes only what is not written yet */
+    async markOurs(pubs) {
+      if (guest || !share || mirror) return 0;
+      const had = deviceMarks().ours, news = pubs.filter((p) => had.get(p) !== true);
+      for (const pub of news) space.append('dev=', { device: pub, ours: true });
+      if (news.length) { await space.settle(); await syncOnce(); }
+      return news.length;
+    },
+    /** was this entry signed by one of these devices, under that device's own name? A writer's name alone proves nothing */
+    signedByOne(entryId, pubs) {
+      const all = core.entries(h), e = all.find((x) => x.id === entryId); if (!e) return false;
+      const who = String(e.by).split('.'), id = who[0] === 'guest' ? who[1] : who[0];
+      return all.some((s) => s.kind === 'signature' && s.body && Array.isArray(s.body.ids) && s.body.ids.includes(entryId) && pubs.includes(s.body.key) && String(s.body.key).startsWith(id)
+        && I.verifyBytes(s.body.key, enc8.encode(`pharos-sig/1\n${h.name}\n${[...s.body.ids].sort().join('\n')}`), s.body.sig));
+    },
     /** the founder grants a member a scoped, time-bounded lease: read (and optionally write and grant) on an area, until a date. The Steward primitive: a device that may lock an area and hand on narrower rights inside it, and nothing else. Only a device whose code was compared: the lease names a key that was checked. A lease never widens: the member's other grants are untouched, and what the lease stops covering stays open under them. Nothing here re-locks; the sweep does that when the lease ends. */
     async leaseTo(pub, { scope, rights = ['read'], until = null } = {}) {
       if (guest || !share) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can lease part of it');
@@ -3325,6 +3363,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       catch (e) { if (e && e.code === 'UNDECLARED_KIND') throw new core.PharosError('OLD_SPACE', 'the device that made this space needs the updated app before you can choose where a file is stored'); throw e; }
     },
     /** fetch a file that is not stored on this device. True once it is here. */
+    /** ask for several at once: one pass for all of them, and nothing written */
+    async wantFiles(hashes) { for (const h of hashes) wanted.add(h); for (const [k, x] of stuck) if (hashes.includes(x.hash)) stuck.delete(k); if (hashes.length) await syncOnce(); return hashes.filter((h) => blobApi.has(h)); },
     async fetchFile(hash) { wanted.add(hash); for (const [k, x] of stuck) if (x.hash === hash) stuck.delete(k); await syncOnce(); return blobApi.has(hash); },
     fileProblems, fileTrail, fileStates,
     /** the object name a file is stored under on routes (a keyed hash: opaque to the server, unique per space) */
@@ -3795,10 +3835,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   }
   /** a link is going out now, under the key of now: what openLinks goes by */
   async function handOut(d) { const key = keyId(share.key); if (d && d.key !== key) { d.key = key; await saveShare(); } return d; }
+  const ownDoor = (pub) => { share.ownDoors = [...new Set([...(share.ownDoors || []), pub])]; };
+  /** the invitations the maker made for the person's own devices: the standing way in and the one-device codes. Never the link for other people */
+  const ownDoors = () => new Set([...(share.ownDoors || []), ...Object.keys(share.named || {}), ...(share.codes || []).map((x) => x.pub), ...(share.own ? [A.parseInvite(share.own.invite).pub] : [])]);
   /** a code for one device, good for ten minutes: what the device that comes in by it is called here, and that the code is out */
   async function rememberCode(inv, name, write = true) {
     const until = soonFromNow(), now = new Date().toISOString(); if (name) share.named = { ...share.named, [inv.pub]: name };
-    share.codes = [...(share.codes || []).filter((x) => x.until > now), { pub: inv.pub, entry: inv.entryId, name, until, write, key: keyId(share.key) }]; await saveShare();
+    share.codes = [...(share.codes || []).filter((x) => x.until > now), { pub: inv.pub, entry: inv.entryId, name, until, write, key: keyId(share.key) }]; ownDoor(inv.pub); await saveShare();
   }
   /* LINKS TO ONE FILE (shareFile). share.fileLinks: [{ id, of, hash, uri, box, name, kept, at, ended }]; `box` is the secret that opens the copy's own box, kept on this device and never in the link. */
   const namesOf = (hash) => space.viewAll().filter((e) => !e.br && e.body && BK.named(e) === hash);
