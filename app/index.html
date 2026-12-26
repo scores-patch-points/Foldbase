@@ -69,7 +69,7 @@ import './buffer-shim.mjs';   // Node's Buffer, for mime.mjs below, on pages tha
 import * as MIME from './mime.mjs';window.EODB_MIME=MIME;
 import * as Feeds from './feeds.mjs';window.EODB_FEEDS=Feeds;import * as GmailImap from './gmail-imap.mjs';window.EODB_GMAIL_IMAP=GmailImap;import * as GoogleLogin from './google-login.mjs';window.EODB_GOOGLE=GoogleLogin;import * as GoogleOne from './google-one.mjs';window.EODB_GOOGLE_ONE=GoogleOne;import * as SealedNet from './sealed-net.mjs';window.EODB_SEALED=SealedNet;
 import * as Gmail from './gmail-read.mjs';window.EODB_GMAIL=Gmail;   // reading Gmail in Mail (gmail-ui.js)
-import * as OwnApp from './setup/own-app.mjs';window.EODB_OWNAPP=OwnApp;import * as GoogleKey from './google-key.mjs';window.EODB_GKEY=GoogleKey;window.EODB_GKEY_BOX=GoogleKey.deviceBox();EODB_GKEY_BOX.load().then(k=>{window.EODB_GKEY_HELD=k;});   // how a person makes their own Google app (gmail-ui.js)
+import * as OwnApp from './setup/own-app.mjs';window.EODB_OWNAPP=OwnApp;import * as VideoLink from './video-link.mjs';window.EODB_VIDEO=VideoLink;import * as GoogleKey from './google-key.mjs';window.EODB_GKEY=GoogleKey;window.EODB_GKEY_BOX=GoogleKey.deviceBox();EODB_GKEY_BOX.load().then(k=>{window.EODB_GKEY_HELD=k;});   // how a person makes their own Google app (gmail-ui.js)
 import {browserCache} from './cache.mjs';
 import * as SpaceFile from './space-file.mjs';window.EODB_FILE=SpaceFile;
 import {fetchSharedFile,httpCarrier,mailboxCarrier,parseMailboxRoute} from './net.mjs';window.EODB_HTTP=httpCarrier;window.EODB_MAILBOX={mailboxCarrier,parseMailboxRoute};
@@ -2508,7 +2508,7 @@ async function openCodeLink(code,from){history.replaceState(null,'',location.pat
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Linking this device</h2><p class="sub" id="cmsg">Collecting your link…</p></div></div>');
  try{const t=await EODB_LINK.takeCode(code,relayAt(from||location.origin));const i=EODB_BESIDE.readInvite(t),with_=await EODB_LINK.takeExtra(code,relayAt(from||location.origin));if(with_)sessionStorage.setItem('eodb-link-key',with_);try{await codeNote(code,window.__EODB_BOOT.rootOf(i?i.link:t));}catch(x){/* not a link: the open says so */}if(!besideGo(t,code))goJoin(t);}catch(x){document.getElementById('cmsg').textContent=x.message;}}
 function besideGo(text,via){const i=EODB_BESIDE.readInvite(text);if(!i)return false;history.replaceState(null,'',location.pathname+location.search+'#join='+i.link+'&beside='+String(text).replace(/\s+/g,'')+(via?'&via='+via:''));location.reload();return true;}   // regex-ok: whitespace in a pasted code
-function usePasted(text){if(/^\s*FBQ1\./.test(String(text||'')))return besideGo(text);const p=EODB_LINK.readPasted(text);if(!p)return false;if(p.join)goJoin(p.join);else if(p.code){let from;if(window.EODB_SHELL||onThisComputer())try{from=new URL(text.trim()).origin;}catch{}openCodeLink(p.code,from);}else openSealedLink(p.sealed);return true;}
+function usePasted(text){if(/^\s*FBQ1\./.test(String(text||'')))return besideGo(text);const v=globalThis.EODB_VIDEO&&EODB_VIDEO.readVideoLink(text);if(v){goVideo(v);return true;}const p=EODB_LINK.readPasted(text);if(!p)return false;if(p.join)goJoin(p.join);else if(p.code){let from;if(window.EODB_SHELL||onThisComputer())try{from=new URL(text.trim()).origin;}catch{}openCodeLink(p.code,from);}else openSealedLink(p.sealed);return true;}
 function pasteLink(){joinOpen();}
 function emailSheet(){openSheet('<div class="fh u-mb10"><h2>Email a link to your phone</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div><div class="note u-mb10">The email carries the link locked with this password. You type the password on the phone. Anyone who has both within a week can open your Foldbase, and keeps what they receive.</div><div class="field"><input id="epw" type="password" placeholder="Link password (8 or more characters)" autocomplete="new-password"><input id="epw2" type="password" placeholder="Type it again" autocomplete="new-password" class="u-mt8"></div><div class="fh u-mt10"><button class="b p" onclick="makeEmailLink()">Make locked link</button></div><div id="eout"></div>');}
 async function makeEmailLink(){const a=document.getElementById('epw').value,b=document.getElementById('epw2').value,out=document.getElementById('eout');
@@ -2596,8 +2596,8 @@ const unwrapped=async f=>/\.phr$/i.test(f.name||'')?(await (await import('./port
 function bootFromFile(f){unwrapped(f).then(async g=>{const x=await EODB_FILE.readSpaceFile(g);f=g;return x;}).then(x=>x.locked?newSpaceFromFile(f):alert('This file only opens on a device already linked to its Foldbase. Save it again with a password.')).catch(e=>alert(e&&e.message||e));}
 function newSpaceFromFile(f){HANDED={open:f};
  openSheet(sheetHead('Add the Foldbase in this file')+'<p class="note">Enter the password the file was saved with, or the recovery key of a backup. It is added beside what is already on this device.</p><input id="npw" type="password" class="txt" aria-label="Password of the file" autocomplete="off" onkeydown="if(event.key===\'Enter\')addSpaceFromFile()"><button class="b p wide u-mt10" onclick="addSpaceFromFile()">Add it to this device</button><div class="note" id="fout" role="status"></div>');focusId('npw');}
-async function addSpaceFromFile(){const out=document.getElementById('fout'),say=t=>{out.textContent=t;};
- try{say('Opening\u2026');const typed=document.getElementById('npw').value,link=await EODB_FILE.openFileLink(HANDED.open,EODB_RECOVERY.normalizeRecoveryKey(typed)||typed),B=await waitBoot();
+async function addSpaceFromFile(given,told){const out=document.getElementById('fout'),say=told||(t=>{out.textContent=t;});
+ try{say('Opening\u2026');const typed=given||document.getElementById('npw').value,link=await EODB_FILE.openFileLink(HANDED.open,EODB_RECOVERY.normalizeRecoveryKey(typed)||typed),B=await waitBoot();
   const base=B.spaceOf(link)||'Shared';let n=base,i=1;while(listSpaces().includes(n)||(await B.keymodeFor(n))!=null)n=base+(i++===1?' (shared)':' (shared '+i+')');
   const prev=currentSpace(),hadPrev=(await B.keymodeFor(prev))!=null;
   await B.addFromFile(n,link,HANDED.open);rememberSpace(n,hadPrev?prev:null);
@@ -2638,6 +2638,7 @@ async function boot(){
  let PHR=null,PHRM=null;if(window.EODB_PORTABLE){PHRM=await import('./portable/open.mjs');PHR=await PHRM.start(waitBoot(),{listSpaces,rememberSpace});}
  const B=await waitBoot();
  if(B.file||B.sealed||B.codeSaid||B.code||B.join)opened();   // someone else's device decides how long these take
+ const screenKey=window.EODB_VIDEO&&EODB_VIDEO.readVideoLink(location.hash);if(screenKey)return videoReceive(screenKey);
  if(B.file){return openSharedFile(B.file);}
  if(B.sealed){return openSealedLink(B.sealed);}
  if(B.codeSaid){bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Linking this device</h2><p class="sub">'+esc(B.codeSaid)+'</p><button class="b" onclick="leaveOpening()">Back to Foldbase</button></div></div>');return;}
@@ -4012,13 +4013,40 @@ async function besideOpen(){
     besideStop();openSheet('<div class="note">'+esc(C.making)+'</div>');window.KEEP_CLOSE=besideStop;
     const run=++BESIDE_RUN;await codeReady(()=>ENGINE.besideReady({routes:phoneWays()}));if(run!==BESIDE_RUN)return;const h=await ENGINE.besideStart({routes:phoneWays(),name});if(run!==BESIDE_RUN){h.cancel();return;}BESIDE=h;   // the relay is where the two meet if they cannot connect straight
     h.short=await besideShort(h.code);if(BESIDE!==h)return;
-    openSheet(EODB_NETUI.besideHtml({short:!!h.short,canScan:EODB_SCAN.canScan(),canNfc:('NDEFReader' in window),canChirp:!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=besideStop;
+    const video=!h.short&&!!window.EODB_VIDEO&&!window.EODB_SHELL;   // no relay, no network: the screen carries the Foldbase itself
+    openSheet(EODB_NETUI.besideHtml({video,short:!!h.short,canScan:EODB_SCAN.canScan(),canNfc:('NDEFReader' in window),canChirp:!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=besideStop;
     try{const q=document.getElementById('besidesas');if(q&&window.EODB_BESIDE)q.textContent=await window.EODB_BESIDE.sasOf(h.code);}catch{}
     if(h.short){document.getElementById('besideshort').src=await qrFor(h.short.url);besideWait(h);}
-    else try{besideChirp();}catch{}
-    document.getElementById('besideqr').src=await qrFor(h.code);
+    else if(video)videoBeside(run);else try{besideChirp();}catch{}
+    try{document.getElementById('besideqr').src=await qrFor(h.code);}catch(e){if(!video&&!h.short)throw e;}   // too long for one code: the moving one carries it
     h.done.then(()=>{if(BESIDE!==h)return;besideSay(C.connected);NETC={};setTimeout(()=>{if(BESIDE===h){BESIDE=null;window.KEEP_CLOSE=null;openNetwork();}},1800);},e=>{if(BESIDE===h)besideSay(C.failed+': '+(e&&e.message||e)+'. '+C.stuck,true);});
   }catch(e){besideStop();closeM();alert(C.failed+': '+(e&&e.message||e));}
+}
+async function videoBeside(run){
+  const says=t=>{const e=document.getElementById('videosays');if(e)e.textContent=t;};says('Preparing\u2026');
+  try{const v=await EODB_VIDEO.makeVideo(ENGINE,{base:phoneBase()||'https://foldbase.org/',routes:phoneWays()});const c=document.getElementById('videoqr');if(run!==BESIDE_RUN||!c)return;
+    says((v.leftOut.length?'Too big for a screen, not sent: '+v.leftOut.slice(0,8).join(', ')+(v.leftOut.length>8?' and '+(v.leftOut.length-8)+' more':'')+'. ':'')+'Keep this up until the phone says done.');
+    window.EODB_VIDEO_SENT={bytes:v.bytes,frames:v.K};EODB_VIDEO.play(c,v,()=>run===BESIDE_RUN&&c.isConnected);}
+  catch(e){says(e&&e.message||String(e));}
+}
+/* the phone's side of the moving code (video-link.mjs): the camera only after a press */
+let VIDEO_STOP=null;
+function goVideo(key){history.replaceState(null,'',location.pathname+location.search+'#v='+key);location.reload();}
+function videoReceive(key){
+  bootScreen('<div class="bootwrap"><div class="bootcard"><h2>Point at the other screen</h2><video id="vvideo" playsinline muted hidden style="width:100%;border-radius:8px;background:#000"></video><p class="sub" id="vsays" role="status"></p><button class="b p" id="vgo" type="button">Start camera</button><button class="b u-mt10" type="button" onclick="leaveOpening()">Cancel</button></div></div>');
+  const says=t=>{document.getElementById('vsays').textContent=t;},btn=document.getElementById('vgo');
+  btn.onclick=async()=>{btn.hidden=true;const video=document.getElementById('vvideo');let stream=null,done=false;
+    const stop=()=>{done=true;if(stream)stream.getTracks().forEach(t=>t.stop());};if(VIDEO_STOP)VIDEO_STOP();VIDEO_STOP=stop;addEventListener('pagehide',stop);
+    try{
+      const Q=await import('./offline/qr.mjs');
+      if(typeof BarcodeDetector!=='function'&&!window.jsQR)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='./vendor/jsqr/jsQR.js';s.onload=ok;s.onerror=()=>no(new Error('The code reader did not load.'));document.head.appendChild(s);});
+      stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment'}});video.hidden=false;video.srcObject=stream;await video.play();
+      const read=Q.reader(),got=EODB_VIDEO.collector(key),t0=Date.now();
+      while(!done&&!got.done){let b=null;try{b=await read.read(video);}catch{}const p=got.add(b);if(p.need)says(Math.floor(100*p.have/p.need)+'%');await new Promise(r=>setTimeout(r,30));}
+      if(!got.done)return;stop();
+      const bytes=await got.file();window.EODB_VIDEO_SECONDS=(Date.now()-t0)/1000;says('Opening\u2026');
+      history.replaceState(null,'',location.pathname+location.search);HANDED={open:new File([bytes],'screen.foldbase')};await addSpaceFromFile(key,says);
+    }catch(e){stop();btn.hidden=false;says(e&&e.name==='NotAllowedError'?'The camera was refused.':e&&e.message||String(e));}};
 }
 /* THE DESKTOP APP HAS NO WEB ADDRESS OF ITS OWN, and syncs nowhere until asked. Showing a code for a phone is being asked: the two then meet at the hosted relays and mailbox,
    which hold sealed bytes only, and the phone's camera opens foldbase.org. Not with "Use no outside services" */

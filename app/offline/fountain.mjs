@@ -1,7 +1,7 @@
 // fountain.mjs: a sealed payload cut into frames that can be caught in any order. The first K frames are the K blocks; every later one is the XOR of a
 // pseudo-random half of them, so any K-and-a-few distinct frames rebuild the whole, and a sender with no way to hear back just goes on sending.
 // It is an erasure code, not protection against anyone: the CRC catches a misread frame, and only the seal (pack.mjs) says the content is genuine.
-const HEAD = 16, TAIL = 4, MAGIC = 0xf8, VERSION = 1;
+const HEAD = 16, TAIL = 4, MAGIC = 0xf8, VERSION = 2;
 export const OVERHEAD = HEAD + TAIL;
 export const MAX_PAYLOAD = 2 * 1024 * 1024;   // typed gap: what a screen or a speaker can carry in a sitting
 const MAX_BLOCKS = 8192;
@@ -13,8 +13,9 @@ export function crc32(b) { let c = 0xffffffff; for (let i = 0; i < b.length; i++
 export function maskOf(id, index, K) {
   const m = new Uint32Array(Math.ceil(K / 32));
   if (index < K) { m[index >>> 5] = (1 << (index & 31)) >>> 0; return m; }
-  let s = (Math.imul(id ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(index + 1, 0xc2b2ae35)) >>> 0 || 1;
-  for (let w = 0; w < m.length; w++) { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; m[w] = s; }
+  // mulberry32. It has to be non-linear: under xorshift every mask lay in one 32-wide space, so past 32 blocks the later frames could not make up for lost ones.
+  let s = (Math.imul(id ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(index + 1, 0xc2b2ae35)) >>> 0;
+  for (let w = 0; w < m.length; w++) { s = (s + 0x6d2b79f5) >>> 0; let z = Math.imul(s ^ (s >>> 15), s | 1); z ^= z + Math.imul(z ^ (z >>> 7), z | 61); m[w] = (z ^ (z >>> 14)) >>> 0; }
   if (K & 31) m[m.length - 1] &= (2 ** (K & 31)) - 1;
   if (m.every((w) => !w)) m[0] = 1;
   return m;
