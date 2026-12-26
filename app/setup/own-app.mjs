@@ -1,12 +1,19 @@
 // own-app.mjs: how a person makes their OWN Google app, so that Gmail in Mail depends on nobody else's. Foldbase knows the whole procedure: which page comes
 // next, the one command that does the scripted part, what to press on each page, and what to take back at the end.
 //
+// IN THE DESKTOP APP (gmail-ui.js "Full access", desktop/gmail-signin.cjs) the pages are opened inside the app, the project is made by gcloud where the person has it,
+// and the downloaded client file is taken in by itself. That sign-in asks for FULL_SCOPES.
+//
 // THE PERSON PRESSES EVERY BUTTON ON GOOGLE'S PAGES, and nothing here clicks, types or reads them. Read 2026-12-14: Google's terms bar "using automated means to
 // access content" against a site's machine-readable instructions (policies.google.com/terms), and console.cloud.google.com/robots.txt disallows everything to all
 // robots. Do not make this drive those pages without the owner deciding that with those two facts in front of them.
 
-/** what gets switched on in the person's project. Switching one on grants nothing: a sign-in still asks for its own permissions, and Mail asks to read mail only. */
+/** what gets switched on in the person's project. Switching one on grants nothing: a sign-in still asks for its own permissions. */
 export const APIS = ['gmail.googleapis.com', 'drive.googleapis.com', 'calendar-json.googleapis.com', 'people.googleapis.com'];
+
+/** what the desktop app's "Full access" sign-in asks for: everything in Gmail, Drive, Calendar and Contacts. drive.appdata is named beside drive because the app's own
+ *  hidden folder is not part of drive. What the app itself does with it is narrower, and desktop/gmail-signin.cjs holds its page to that. */
+export const FULL_SCOPES = ['https://mail.google.com/', 'https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/drive.appdata', 'https://www.googleapis.com/auth/calendar', 'https://www.googleapis.com/auth/contacts'];
 
 // WHAT THE PROJECT IS CALLED says nothing about what it is for, so that a list of someone's Google projects or connected apps does not say they use Foldbase: the id is two
 // made-up words and a number, and the two words are the name of the project, of the app on Google's consent screen and of its sign-in client. (A web client's redirect
@@ -14,7 +21,7 @@ export const APIS = ['gmail.googleapis.com', 'drive.googleapis.com', 'calendar-j
 const pick = (from) => from[crypto.getRandomValues(new Uint32Array(1))[0] % from.length];
 const word = () => Array.from({ length: 3 }, () => pick('bdfklmnprstvz') + pick('aeiou')).join('');
 export const newProjectId = () => `${word()}-${word()}-${Array.from({ length: 4 }, () => pick('0123456789')).join('')}`;
-const isProjectId = (s) => /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(String(s));   // regex-ok: Google's project id format
+export const isProjectId = (s) => /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(String(s));   // regex-ok: Google's project id format
 /** the name that goes with a project id: its words, capitalised */
 export const projectName = (project) => String(project).split('-').filter((p) => p && Number.isNaN(Number(p))).map((p) => p[0].toUpperCase() + p.slice(1)).join(' ');
 
@@ -28,6 +35,16 @@ export function shellCommand(project) {
 export function clientFrom(text, desktop) {
   let c = null; try { const j = JSON.parse(text); c = desktop ? j.installed : j.web; } catch { /* not that file */ }
   return c && typeof c.client_id === 'string' ? { clientId: c.client_id, clientSecret: String(c.client_secret || '') } : null;
+}
+
+/** the project a downloaded client file belongs to, or '' */
+export function projectOf(text) { try { const j = JSON.parse(text); return String((j.installed || j.web).project_id || ''); } catch { return ''; } }
+
+/** the console's pages for one project, for the desktop app's short way. `account` keeps the console on the right one of several signed-in accounts. */
+export function ownPages(project, at, account = '') {
+  if (!isProjectId(project)) throw new Error('not a project id');
+  const page = (path) => `${at.console}${path}?project=${project}${account ? `&authuser=${encodeURIComponent(account)}` : ''}`;
+  return { app: page('/auth/overview'), client: page('/auth/clients/create'), terms: page('/welcome'), shell: at.shell, twoStep: at.twoStep };
 }
 
 /** the procedure: [{ id, title, open, say: [..], command?, done: 'person' | 'file' | 'allow' }]. `at` names the pages (gmail-read.mjs endpoints). */

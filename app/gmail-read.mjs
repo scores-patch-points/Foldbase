@@ -1,5 +1,6 @@
 // gmail-read.mjs: reading a person's own Gmail inbox, and nothing else. Sign-in is Google's OAuth (the password is typed at Google, never here) with the one
-// permission gmail.readonly: nothing can be sent, changed or deleted with it. What is read is shown in Mail and held in memory only: it is never written into a
+// permission gmail.readonly: nothing can be sent, changed or deleted with it. (The desktop app's opt-in "Full access" sign-in holds far more: setup/own-app.mjs.
+// Even then only the reads below are ever asked.) What is read is shown in Mail and held in memory only: it is never written into a
 // space, so it is never synced or shared.
 //
 // TWO WAYS IN, by where the page runs (Google refuses a sign-in inside an app's own window):
@@ -29,11 +30,13 @@ export function endpoints(standin = '') {
 /** the id that names an app to Google (public, not a secret) */
 export const isClientId = (s) => /^[0-9]+-[a-z0-9_]+\.apps\.googleusercontent\.com$/.test(String(s || ''));   // regex-ok: Google's client id format
 
+const QUERY = new Set(['labelIds', 'maxResults', 'pageToken', 'format', 'metadataHeaders']);
 /** the only things ever asked of Gmail, all reads: whose mailbox, the list of messages, one message. Returns the path as it will be sent, or null. */
 export function readPath(path) {
   let u; try { u = new URL(String(path), 'https://gmail.invalid'); } catch { return null; }
   if (u.origin !== 'https://gmail.invalid' || !u.pathname.startsWith(`${ME}/`)) return null;
   const [kind, id, ...more] = u.pathname.slice(ME.length + 1).split('/');
+  if ([...u.searchParams.keys()].some((k) => !QUERY.has(k))) return null;   // only the words the reader below uses
   const ok = !more.length && ((kind === 'profile' && id === undefined) || (kind === 'messages' && (id === undefined || /^[A-Za-z0-9_-]+$/.test(id))));   // regex-ok: a Gmail message id
   return ok ? u.pathname + u.search : null;
 }

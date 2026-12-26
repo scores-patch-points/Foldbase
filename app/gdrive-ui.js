@@ -34,7 +34,8 @@ async function gdriveConnect() {
       if (!GMAIL.desk.configured) return gmailDialog('setup', { for: 'drive' });
       id ||= GMAIL.desk.clientId;
       if (!window.EODB_GDRIVE.sameProject(GMAIL.desk.clientId, id)) throw new Error('This Foldbase’s Google Drive belongs to another Google app. Add a Desktop app client to that same Google project, and give Foldbase its file.');
-      go = { done: gdriveAsk('signIn'), cancel: () => { gmailDesk().cancel(); } };
+      const had = await gdriveAsk('status');   // a Full access sign-in covers Drive already
+      go = had.full && had.signedIn ? { done: Promise.resolve(), cancel: () => {} } : { done: gdriveAsk('signIn'), cancel: () => { gmailDesk().cancel(); } };
     } else {
       const as = gdriveClient(id); id ||= as;
       if (!window.EODB_GMAIL.isClientId(as)) return gmailDialog('setup', { for: 'drive' });
