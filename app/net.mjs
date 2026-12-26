@@ -4,7 +4,7 @@
 //                           checked. The relay (or whoever runs it) sees object names, sizes and timing, never contents.
 // Nothing here names or assumes a particular server: the relay address is data in the share link.
 import { PharosError, sha256 } from './vendor/pharos/core.mjs';
-import { PASS_HEADER, STORE_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER, KEY_HEADER, OWNER_ONLY, passFor, boxOf } from './keys/def-ground/box.mjs';
+import { PASS_HEADER, STORE_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER, KEY_HEADER, OWNER_ONLY, RELEASE_HEADER, WORD_HEADER, passFor, boxOf, releaseWord, releaseMark } from './keys/def-ground/box.mjs';
 import { paying } from './relay-work.mjs';
 import { seal as sealEnvelope, open as openEnvelope, fits as tagFits, tagKeyOf, EPOCH_LEN, OVERHEAD } from './keys/ins-figure/envelope.mjs';
 import { BUCKETS, bucketFor, padTo } from './commons-cover.mjs';
@@ -78,9 +78,14 @@ export function mailboxCarrier(base, token, { waitMs, spaceKey, myStore } = {}) 
     async list() { const r = await fetchT(`${root}/v1/list`, { headers: await headed() }, waitMs); if (!r.ok) throw bad(r, 'list'); return (await r.json()).objects.map((o) => o.name); },
     async get(name) { const r = await fetchT(`${root}/v1/objects/${path(name)}`, { headers: await headed() }, waitMs); if (r.status === 404) return null; if (!r.ok) throw bad(r, 'get'); return new Uint8Array(await r.arrayBuffer()); },
     async del(name) { const r = await fetchT(`${root}/v1/objects/${path(name)}`, { method: 'DELETE', headers: await headed() }, waitMs); if (!r.ok && r.status !== 404) throw bad(r, 'delete'); },
-    async putNew(name, bytes) {
+    // a sender with no token: may it have its own objects removed here (box.mjs, LETTING ONE OBJECT GO)? A mailbox on older code does not say so, and then nothing is asked of it
+    ...(token ? {} : {
+      async releases() { const r = await fetchT(`${root}/`, {}, waitMs); if (!r.ok) return false; return (await r.json().catch(() => null))?.release === 1; },
+      async release(name, secret) { const r = await fetchT(`${root}/v1/objects/${path(name)}`, { method: 'DELETE', headers: { ...await headed(), [WORD_HEADER]: await releaseWord(secret, base, name) } }, waitMs); if (!r.ok && r.status !== 404) throw bad(r, 'release'); },
+    }),
+    async putNew(name, bytes, { release } = {}) {
       const headers = await headed();
-      Object.assign(headers, await offering(headers));
+      Object.assign(headers, await offering(headers), release ? { [RELEASE_HEADER]: await releaseMark(await releaseWord(release, base, name)) } : {});
       const r = await paying((more) => fetchT(`${root}/v1/objects/${path(name)}`, { method: 'PUT', headers: { ...headers, ...more }, body: bytes }, waitMs), async () => ({ box: (await boxOf(headers[PASS_HEADER])) || 'mailbox', name, size: bytes.length }));   // the work is for this box alone. A mailbox nobody owns asks for work from whoever has no token
       if (r.status === 409) throw Object.assign(new Error(`${name} exists; carriers never overwrite`), { status: 409 });
       if (!r.ok) throw bad(r, 'put');
