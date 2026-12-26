@@ -132,3 +132,14 @@ test('it closes on its time, and after a crash', { skip: mac }, async () => {
   assert.equal(attached(path.join(root, 'open', c)), false);
   assert.ok(next.status().log.some((e) => e.id === c && e.what === 'closed'));
 });
+
+test('told to close at once, or while it is still opening: it does not stay open', { skip: mac }, async () => {
+  const id = 'a'.repeat(32), key = 'k'.repeat(64), at = path.join(root, 'open', id);
+  let begun; const saving = new Promise((r) => { begun = r; }), disk = make({ approve: async () => {}, beforeClose: () => { begun(); return new Promise(() => {}); } });   // a page that never answers
+  await disk.open({ id, key, name: 'x', minutes: 60 }); assert.ok(attached(at));
+  const slow = disk.closeAll('the vault locked'); await saving; await sleep(300); assert.ok(attached(at), 'control: it waits for the page');
+  await disk.closeNow('the vault locked'); assert.equal(attached(at), false); await slow;
+  // the vault locks while the person is saying yes, or while macOS attaches it
+  let yes; const late = make({ approve: () => new Promise((r) => { yes = r; }) }), opening = late.open({ id, key, name: 'x', minutes: 60 }).then(() => 'open', (e) => e.message);
+  await late.closeAll('the vault locked'); yes(); assert.match(await opening, /closed while it opened/); assert.equal(attached(at), false); assert.equal(late.status().open.length, 0);
+});
