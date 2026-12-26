@@ -66,6 +66,16 @@ let origin = '', win = null, appServer = null;
 /** where the app's own server is on the port Google sends a sign-in back to, that server hears it: -> a way to stop listening, or null */
 const serverHears = (port, take) => { if (!appServer || appServer.port !== port) return null; const { signInBack } = appServer; signInBack.take = take; return () => { if (signInBack.take === take) signInBack.take = null; }; };
 if (!app.requestSingleInstanceLock()) { app.quit(); }
+// a foldbase:// link clicked on this Mac (the packed app names the scheme in its Info.plist, pack-mac.mjs; nothing is registered by running it)
+const { openedLink } = require('./open-link.cjs');
+let waitingLink = null;
+function takeLink() {
+  const w = win, link = waitingLink; if (!w || w.isDestroyed() || !link || w.webContents.isLoading()) return; waitingLink = null;
+  if (w.isMinimized()) w.restore(); w.focus();
+  require('electron').dialog.showMessageBox(w, { type: 'question', message: 'Open this link in Foldbase?', detail: 'It adds a Foldbase to this computer. Open it only if it is yours or from someone you trust.', buttons: ['Open', 'Cancel'], defaultId: 1, cancelId: 1 })
+    .then((r) => { if (r.response === 0 && !w.isDestroyed()) return w.webContents.executeJavaScript(`usePasted(${JSON.stringify(link)});1`, true); }).catch(() => {});
+}
+app.on('open-url', (e, url) => { e.preventDefault(); waitingLink = openedLink(url); takeLink(); });
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 async function startServer() {
@@ -152,6 +162,7 @@ const savedTyped = (w = win) => (w && !w.isDestroyed() ? Promise.race([w.webCont
 function makeWindow() {
   win = new BrowserWindow({ width: 1320, height: 880, minWidth: 480, minHeight: 480, title: 'Foldbase', icon: path.join(__dirname, '..', 'app', 'icon-512.png'), backgroundColor: '#17171a', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true } });
   const wc = win.webContents;
+  wc.on('did-finish-load', () => setTimeout(takeLink, 1000));   // a link that started the app waits for the page
   wc.setWindowOpenHandler(({ url }) => { if (isWebUrl(url)) shell.openExternal(url); return { action: 'deny' }; });   // a link meant for another window goes to the person's own browser
   wc.on('will-navigate', (e, url) => { if (new URL(url).origin !== origin) { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); } });   // Foldbase's window shows Foldbase and nothing else
   let saved = false;

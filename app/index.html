@@ -1418,7 +1418,7 @@ function vShared(){refreshInvites();const guest=ENGINE.role==='guest';let h='<h1
    +'<div class="mrow u-mt8">'+ic('broadcast')+'<span>'+(own?own+' device'+(own===1?'':'s')+' marked as yours':'Your devices')+'</span><button class="b g" onclick="U.setsec=\'devices\';goSection(\'profile\')">Open</button></div></div>';}
  h+=(ENGINE.mirror?'':'<div class="gt">SHARE ONE THING</div><div class="card stlinks"><button class="srow" onclick="shareOne(true)">'+ic('file-text')+'<span>One document<small>Anyone with its link can read it, and nothing else</small></span>'+ic('caret-right')+'</button>'+(guest?'':'<button class="srow" onclick="shareOne(false)">'+ic('archive')+'<span>One file<small>The person gets that file and nothing else</small></span>'+ic('caret-right')+'</button>')+'</div>');
  if(guest&&!ENGINE.mirror)h+=linksHtml(linksOut());
- h+='<div class="gt">OTHER WAYS</div><div class="card stlinks"><button class="srow" onclick="pasteLink()">'+ic('link')+'<span>Open a link someone sent you</span>'+ic('caret-right')+'</button>'
+ h+='<div class="gt">OTHER WAYS</div><div class="card stlinks"><button class="srow" onclick="pasteLink()">'+ic('link')+'<span>Enter a code or link</span>'+ic('caret-right')+'</button>'
   +(ENGINE.mirror?'':'<button class="srow" onclick="openPortals()">'+ic('user')+'<span>Portals<small>Give one person a page of their own records</small></span>'+ic('caret-right')+'</button>')
   +'<button class="srow" onclick="U.setsec=\'who\';goSection(\'profile\')">'+ic('eye')+'<span>Who can see what<small>Every person, device and service, in full</small></span>'+ic('caret-right')+'</button></div>';
  return h;}
@@ -2456,7 +2456,7 @@ function askPassphrase(kind,premsg,spare,leave,mine){return new Promise(done=>{
  if(!isSet&&window.EODB_KEYLOGIN&&!noRelayHere()){const k=document.createElement('button');k.className='b g';k.id='brec';k.type='button';k.style.marginTop='10px';k.textContent=keyOnly?'Use your account\u2019s recovery key':'Use a recovery key';document.querySelector('.bootcard').appendChild(k);
   k.onclick=async()=>{const text=await askKey();if(!text)return;const s=await EODB_KEYLOGIN.secretFromKey(text);if(!s)return err('That does not look like a recovery key.');
    try{const k=await klOpen(s,true);if(k==='none')err('Nothing was found for that key.');if(k==='locked')err(KL_LOCKED);}catch(e){err('The key did not work: '+(e&&e.message||e));}};}
- if(isSet){const p=document.createElement('button');p.className='b g';p.style.marginTop='10px';p.textContent='I have a link from another device';p.onclick=pasteLink;document.querySelector('.bootcard').appendChild(p);
+ if(isSet){const p=document.createElement('button');p.className='b g';p.style.marginTop='10px';p.textContent='Enter a code';p.onclick=pasteLink;document.querySelector('.bootcard').appendChild(p);
   const q=document.createElement('label');q.className='b g';q.style.cssText='margin-top:4px;cursor:pointer';q.textContent='I have a file from another device';const fi=document.createElement('input');fi.type='file';fi.id='bootfile';fi.hidden=true;fi.onchange=()=>{const f=fi.files[0];fi.value='';if(f)bootFromFile(f);};q.appendChild(fi);document.querySelector('.bootcard').appendChild(q);
   const sg=document.createElement('div');sg.style.cssText='margin-top:14px;padding-top:12px;border-top:1px solid var(--line);text-align:center';sg.innerHTML='<div class="note u-mb6">Other ways to sign in</div>';
   for(const [k,l] of [['outlook','Continue with Microsoft'],['jmap','Continue with Fastmail'],['matrix','Continue with your Matrix server']]){const b=document.createElement('button');b.className='b';b.style.cssText='width:100%;margin-top:6px;min-height:44px;justify-content:center';b.innerHTML=ic(k==='matrix'?'broadcast':'envelope')+' '+l;b.onclick=()=>openFromAccount(k);sg.appendChild(b);}
@@ -2465,7 +2465,7 @@ function askPassphrase(kind,premsg,spare,leave,mine){return new Promise(done=>{
   const KL=window.EODB_KEYLOGIN,card=document.querySelector('.bootcard'),subEl=card.querySelector('.sub'),canPk=!!(KL&&KL.supported());
   const h2=card.querySelector('h2'),way=(id,icon,label)=>{const b=document.createElement('button');b.className='b';b.id=id;b.type='button';b.style.cssText='width:100%;margin-top:8px;min-height:46px;justify-content:center;font-size:15px';b.innerHTML=ic(icon)+' '+label;return b;};
   h2.textContent='Foldbase';subEl.textContent=window.EODB_CANT_SAVE?setScreenNote():'No account needed. What you make is saved on this device.';
-  const pb=way('bpasskey','fingerprint','Passkey'),rb=way('bkey','key','Recovery key'),lb=way('blink','link','Link from another device'),have=way('bhave','key','I already use Foldbase'),ways=document.createElement('div');ways.id='bways';ways.hidden=true;lb.onclick=pasteLink;
+  const pb=way('bpasskey','fingerprint','Passkey'),rb=way('bkey','key','Recovery key'),lb=way('blink','link','Enter a code'),have=way('bhave','key','I already use Foldbase'),ways=document.createElement('div');ways.id='bways';ways.hidden=true;lb.onclick=pasteLink;
   // Sign in with Google: the same account, and the same one Foldbase, as the app password below. In a browser with no key yet, a code from their other device is how it gets one
   if(typeof googleCanOAuth==='function'&&googleCanOAuth()&&(window.foldbaseHost||window.EODB_GMAIL.isClientId(gmailClientId()))){const ob=way('bgoauth','key','Sign in with Google');
    ob.onclick=async()=>{ob.disabled=true;try{if(window.foldbaseHost){named();resolve({skip:true});setTimeout(gmailOwnStart,500);return;}const cred=await googleWebSignIn(),g=cred&&await googleStart(cred);if(g==='opened')return;if(g){named();resolve({skip:true,google:g});return;}}catch(e){err(String(e&&e.message||e));}ob.disabled=false;};ways.append(ob);}
@@ -2497,6 +2497,9 @@ function askPassphrase(kind,premsg,spare,leave,mine){return new Promise(done=>{
  if(isSet&&UNSAVED){const n=document.createElement('button');n.className='b g';n.id='bnot';n.style.marginTop='4px';n.textContent='Back';n.onclick=()=>resolve({cancel:true});document.querySelector('.bootcard').appendChild(n);}
 });}
 /* ---- linking devices: a join link opened directly, sealed under a password (for email), or pasted into an installed app ---- */
+/* a join link opened in a phone's or a Mac's browser: the installed app can take it instead. The page carries on as before */
+function openInApp(link){if(window.EODB_SHELL||window.foldbaseHost||!/Android|Macintosh/.test(navigator.userAgent))return;   // regex-ok: which system this browser is on
+ const a=document.createElement('a');a.id='openinapp';a.className='b';a.textContent='Open in app';a.href='foldbase://link#join='+link;a.style.cssText='position:fixed;right:10px;bottom:10px;z-index:2147482000';a.onclick=()=>setTimeout(()=>a.remove(),500);document.documentElement.appendChild(a);setTimeout(()=>a.remove(),20000);}
 function goJoin(link){history.replaceState(null,'',location.pathname+location.search+'#join='+link);location.reload();}
 function openSealedLink(token){
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Link this device</h2><p class="sub">Enter the password you chose when you made this link.</p><input id="lpw" type="password" placeholder="Link password" autocomplete="off"><div class="berr" id="lerr" style="display:none"></div><button class="b p u-mt10" id="lgo">Link this device</button></div></div>');
@@ -2643,7 +2646,7 @@ async function boot(){
  if(B.sealed){return openSealedLink(B.sealed);}
  if(B.codeSaid){bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Linking this device</h2><p class="sub">'+esc(B.codeSaid)+'</p><button class="b" onclick="leaveOpening()">Back to Foldbase</button></div></div>');return;}
  if(B.code){return openCodeLink(B.code);}
- if(B.join){const known=await joinKnown(B);
+ if(B.join){openInApp(B.join);const known=await joinKnown(B);
   if(known&&known.done){rememberSpace(known.name,null);if(window.EODB_AT)EODB_AT.show(known.name);location.reload();return new Promise(()=>{});}   // already in: it opens from what is here, and nothing connects
   bootAnim('join');const prev=currentSpace(),hadPrev=(await B.keymodeFor(prev))!=null;const sp=(known&&known.name)||await joinTarget(B);
   if(sp){if(known)joinedNote(known.k,{name:sp,invite:known.invite,done:false});if(window.EODB_AT)EODB_AT.show(sp);}   // a reload from here on carries on with this join; it does not start another
@@ -3198,7 +3201,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  if(role!=='guest')h+='<div class="u-mt10"><button class="b" onclick="showSignIn(true)">'+ic('eye')+' Link a view-only device</button></div><div class="note">It sees everything here, and can change nothing.</div>';
  if(role!=='guest'&&!guard('ask'))h+='<div class="u-mt10"><button class="b" onclick="emailSheet()">'+ic('envelope')+' Email a password-locked link</button></div>';
  if(onThisComputer())h+='<div class="note u-mt8">'+(linkBase()?'Links made here open the hosted app, because another device cannot open an address on this computer.':esc(NO_LINK))+'</div>';
- h+='<div class="u-mt10"><button class="b g" onclick="pasteLink()">Open a link from another device</button></div>';
+ h+='<div class="u-mt10"><button class="b g" onclick="pasteLink()">Enter a code</button></div>';
  h+='</details>';
   h+='</div>';
  P.link=h;h='';
