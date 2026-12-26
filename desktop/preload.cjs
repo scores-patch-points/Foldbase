@@ -101,5 +101,5 @@ const reach = { status: () => rask('status'), start: () => rask('start'), stop: 
 const places = { add: (kind, secret) => rask('add', kind, secret) };
 /** Radio (LoRa) through Reticulum, run by the main process (radio.cjs): the page gets status and switches, never a serial port */
 const dask = (what, ...a) => invoke(`foldbase:radio:${what}`, ...a);
-const radio = { status: () => dask('status'), start: (o) => dask('start', o), stop: () => dask('stop'), remove: () => dask('remove'), ask: (to, url) => dask('ask', to, url) };
+const radio = { status: () => dask('status'), start: (o) => dask('start', o), stop: () => dask('stop'), remove: () => dask('remove'), ask: (to, url) => dask('ask', to, url), send: (to, text) => dask('send', to, text), take: (seen) => dask('take', seen) };
 contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio });

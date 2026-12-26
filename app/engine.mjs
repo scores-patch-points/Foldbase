@@ -194,7 +194,7 @@ const callsInside = (body) => {
   try { const u = new URL(hs); return u.protocol !== 'https:' || internalHost(u.hostname); } catch { return true; }
 };
 // what a person's own mail accounts leave in a space (pim.mjs): a space with any of it is not opened to other people (setAudience)
-const PERSONAL_KINDS = new Set(['mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct', 'acct-rec', 'acct-join', 'acct-journal']);   // what a space holds that must stay among the person's own devices: their mail, and the list of those devices (the account's own log)
+const PERSONAL_KINDS = new Set(['radio', 'radio-out', 'mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct', 'acct-rec', 'acct-join', 'acct-journal']);   // what a space holds that must stay among the person's own devices: their mail, and the list of those devices (the account's own log)
 const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name', 'rekey', 'ice-set']);   // the last says where devices send
 // a file passed by hand (space-file.mjs) is a route only while someone is holding it: a sync pass never dials it
 const BY_HAND = 'file:by-hand';
@@ -3582,6 +3582,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     networkGraph() { return G.networkGraph(this.network()); },
     networkDot() { return G.toDOT(this.networkGraph()); },
     networkMermaid() { return G.toMermaid(this.networkGraph()); },
+    /** a small secret kept on this device only, sealed like the rest of the store: never in the log, never sent */
+    async keepSecret(name, value) { await store.putSecret(`app:${name}`, te.encode(JSON.stringify(value ?? null))); await store.flush(); },
+    async keptSecret(name) { try { const v = await store.getSecret(`app:${name}`); return v && v.length ? JSON.parse(td.decode(v)) : null; } catch (e) { return null; } },
     /** another tab changed the data */
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
     /** signing or saving progressed (flags and counts changed, the data did not) */
