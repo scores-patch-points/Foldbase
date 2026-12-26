@@ -215,3 +215,20 @@ test('a close the page holds back (a file being edited) asks Leave or Stay, and 
   assert.ok(h.includes('dialog.showMessageBoxSync(win,') && h.includes("buttons: ['Leave', 'Stay']") && h.includes('=== 0) e.preventDefault()') && h.includes('cancelId: 1'), h);
   assert.ok(h.includes('if (restarting) return;') && main.includes('restarting = true; app.quit();'), 'the updater waits for later instead');
 });
+
+test('the app\'s own sheet (Command-K, the side bar\'s search) makes the page view step aside, as the Browser\'s own menu does', () => {
+  const ui = read('app/browser-ui.mjs'), page = read('app/index.html');
+  assert.ok(ui.includes('const clear = () => !covered && !shown() && !menu && !sugg.length;') && ui.includes('const visibleId = () => (clear() ? b.active : null);'), 'the view is shown only when nothing covers it');
+  assert.equal((ui.match(/visible: clear\(\)/g) || []).length, 5, 'every place that sends bounds says the same');   // regex-ok: our own source
+  assert.ok(!ui.includes('visible: !shown()'), 'no second rule beside clear()');
+  assert.ok(ui.includes('cover(on) { covered = !!on; sync();'), 'the Browser can be told');
+  assert.ok(page.includes("window.BZ_COVER.observe(m,{attributes:true,attributeFilter:['class']})") && page.includes("BZ.cover(m.classList.contains('on'))"), 'and the page tells it when #modal opens or closes');
+});
+
+test('a finished download says so, with Show; a failed one says it failed; a closed tab\'s question goes with it', () => {
+  const ui = read('app/browser-ui.mjs');
+  assert.ok(ui.includes("notice = { text: `Downloading ${d.name}…`, download: d.id }") && ui.includes("else if (notice?.download === d.id) notice = d.state === 'done' ? { text: `Downloaded ${d.name}`, act: ['Show in folder', 'Show', () => host.download?.(d.id, 'show')] }"), 'Downloading is replaced when that download ends');
+  assert.ok(ui.includes("`${d.name} did not download.`") && ui.includes('notice.act ? btn(...notice.act) : null'));
+  const at = ui.indexOf('function apply(a) {'), end = ui.indexOf('\n  }\n', at);
+  assert.ok(ui.slice(at, end).includes('prompts = prompts.filter((p) => p.id == null || b.tabs.some((t) => t.id === p.id));'), 'every change to the tabs drops the questions of tabs that are gone');
+});

@@ -5311,6 +5311,9 @@ function browserMount(){
   const [ui,framed]=await Promise.all([import('./browser-ui.mjs'),hosted?null:import('./browser-host-framed.mjs')]);
   BZ_SPACE=ENGINE;
   BZ=ui.mountBrowser({root:layer,host:hosted||framed.framedHost({extension:typeof extensionHere==='function'&&extensionHere()}),space:ENGINE||undefined,device:ENGINE?ENGINE.devicePub:'',name:ENGINE?ENGINE.deviceName:'This device',importBookmarks:typeof bmPickFile==='function'&&!ENGINE.mirror?bmPickFile:null});
+  // the app's own sheets (#modal: Command-K, New, the rest) are drawn under a native page view unless the Browser is told to step aside
+  if(!window.BZ_COVER){const m=document.getElementById('modal');window.BZ_COVER=new MutationObserver(()=>{if(BZ&&BZ.cover)BZ.cover(m.classList.contains('on'));});window.BZ_COVER.observe(m,{attributes:true,attributeFilter:['class']});}
+  if(BZ.cover)BZ.cover(document.getElementById('modal').classList.contains('on'));
  }catch(err){layer.hidden=true;alert('The Browser could not start: '+(err&&err.message||err));}
  })().finally(()=>{BZ_P=null;});
 }

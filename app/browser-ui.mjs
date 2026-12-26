@@ -124,7 +124,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   const read = (k, d) => { try { return JSON.parse(mine.get(k) || 'null') ?? d; } catch { return d; } };
 
   let b = C.newBrowser(), folded = data.get(), history = read('bz-history', []), seen = new Set(read('bz-seen', []));
-  let panel = null, menu = null, sugg = [], pick = -1, downloads = [], prompts = [], findOpen = false, found = null, notice = null, filter = '';
+  let panel = null, menu = null, sugg = [], pick = -1, downloads = [], prompts = [], findOpen = false, found = null, notice = null, filter = '', covered = false;   // covered: the app has a sheet of its own over the Browser
   const offers = new Map(); // tab id -> the plain address to offer if https fails
   const timers = {};
   const later = (k, ms, f) => { clearTimeout(timers[k]); timers[k] = setTimeout(f, ms); };
@@ -196,13 +196,15 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       else if (a.t === 'move') host.move?.(a.id, b.tabs.findIndex((t) => t.id === a.id));
       else if (a.t === 'pin') host.pin?.(a.id, !!a.on);
     }
+    prompts = prompts.filter((p) => p.id == null || b.tabs.some((t) => t.id === p.id));   // a closed tab's question goes with it (the host has told the page no)
     if (a.t === 'select' || a.t === 'open' || a.t === 'close') panel = null; // moving between tabs leaves a panel; a host telling us what its tabs are does not
     sync();
     paint();
     later('session', 400, saveSession);
     later('announce', 3000, announce);
   }
-  const visibleId = () => (shown() || menu || sugg.length ? null : b.active); // a native page view paints over the DOM, so it steps aside for anything drawn over it
+  const clear = () => !covered && !shown() && !menu && !sugg.length;
+  const visibleId = () => (clear() ? b.active : null); // a native page view paints over the DOM, so it steps aside for anything drawn over it
   const sync = () => { if (host.surface) host.show(visibleId()); syncDoing(); };
   const act = (what) => { const t = tab(); if (t) { if (what === 'reload') { offers.delete(t.id); dropLive(t.id); } host.action(t.id, what); } };
   const newTab = (opts = {}) => apply({ t: 'open', url: opts.url ?? '', private: !!opts.private, background: !!opts.background, from: opts.from });
@@ -238,7 +240,11 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       const said = C.permissionFor(folded.sites, ev.origin, ev.permission);
       if (said === 'ask') { prompts.push(ev); paint(); } else host.answer?.(ev.request, said === 'allow');
     }
-    else if (ev.t === 'download') { downloads = [ev.item, ...downloads.filter((d) => d.id !== ev.item.id)]; if (ev.item.state === 'progress' && !panel) notice = { text: `Downloading ${ev.item.name}…` }; paint(); }
+    else if (ev.t === 'download') {
+      const d = ev.item; downloads = [d, ...downloads.filter((x) => x.id !== d.id)];
+      if (d.state === 'progress') { if (!panel) notice = { text: `Downloading ${d.name}…`, download: d.id }; } else if (notice?.download === d.id) notice = d.state === 'done' ? { text: `Downloaded ${d.name}`, act: ['Show in folder', 'Show', () => host.download?.(d.id, 'show')] } : { text: d.state === 'failed' ? `${d.name} did not download.` : `${d.name}: download cancelled.`, warn: d.state === 'failed' };
+      paint();
+    }
     else if (ev.t === 'found') { found = ev; paintFind(); }
     else if (ev.t === 'command') command(ev.name, ev.arg);
     else if (ev.t === 'sync') { folded = data.get(); paint(); }
@@ -409,12 +415,12 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   function paint() {
     paintTabs(); paintBar(); paintNote(); paintFind(); paintBookmarks(); paintPanel(); showLive();
     hole.hidden = !host.surface; hole.style.display = host.surface && !shown() ? '' : 'none';
-    if (host.surface) host.bounds?.({ ...rectOf(hole), visible: !shown() && !menu && !sugg.length });
+    if (host.surface) host.bounds?.({ ...rectOf(hole), visible: clear() });
   }
   const rectOf = (n) => { const r = n.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; };
-  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (!host.surface) return; host.bounds?.({ ...rectOf(hole), visible: !shown() && !menu && !sugg.length }); syncDoing(); }) : null;
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (!host.surface) return; host.bounds?.({ ...rectOf(hole), visible: clear() }); syncDoing(); }) : null;
   ro?.observe(hole);
-  const onScroll = () => host.surface && host.bounds?.({ ...rectOf(hole), visible: !shown() && !menu && !sugg.length });
+  const onScroll = () => host.surface && host.bounds?.({ ...rectOf(hole), visible: clear() });
   globalThis.addEventListener?.('resize', onScroll);
 
   function paintTabs() {
@@ -488,7 +494,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     if (i?.state === 'ask') bars.push(el('div', { class: 'bz-note' }, el('span', { class: 'grow', text: `Keep this sign-in to ${site} on this computer? If not, it goes when this tab and the ones opened from it close.${i.kept ? ' It takes the place of the one you kept before.' : ''}` }), btn('Keep it', 'Keep it', () => signin('keep')), btn('Not this time', 'Not this time', () => signin('no'))));
     else if (i?.state === 'saved' && !putOff.has(i.site)) bars.push(el('div', { class: 'bz-note' }, el('span', { class: 'grow', text: `You kept a sign-in for ${site}. This tab is not using it.${i.tor ? ' Using it takes this tab off Tor.' : ''}` }), btn('Use my sign-in here', 'Use my sign-in here', () => signin('use')), btn('Always use my sign-in on this site', 'Always on this site', () => signin('always')), btn('Not now', '×', () => { putOff.add(i.site); paint(); })));
     else if (i?.state === 'ended' && !putOff.has(i.site)) bars.push(el('div', { class: 'bz-note' }, el('span', { class: 'grow', text: `The sign-in you kept for ${site} has ended. Sign in again to keep a new one.` }), btn('Close', '×', () => { putOff.add(i.site); paint(); })));
-    if (notice) bars.push(el('div', { class: `bz-note${notice.warn ? ' warn' : ''}` }, el('span', { class: 'grow', text: notice.text }), btn('Close', '×', () => { notice = null; paint(); })));
+    if (notice) bars.push(el('div', { class: `bz-note${notice.warn ? ' warn' : ''}` }, el('span', { class: 'grow', text: notice.text }), notice.act ? btn(...notice.act) : null, btn('Close', '×', () => { notice = null; paint(); })));
     noteEl.replaceChildren(...bars);
   }
   const answer = (p, allow, remember) => {
@@ -688,10 +694,10 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     later('menuaway', 0, () => doc.addEventListener('mousedown', away, true));
   }
   function away(e) { if (menu && !menu.contains(e.target)) closeMenu(); }
-  function closeMenu() { if (!menu) return; menu.remove(); menu = null; doc.removeEventListener('mousedown', away, true); sync(); if (host.surface) host.bounds?.({ ...rectOf(hole), visible: !shown() && !sugg.length }); }
+  function closeMenu() { if (!menu) return; menu.remove(); menu = null; doc.removeEventListener('mousedown', away, true); sync(); if (host.surface) host.bounds?.({ ...rectOf(hole), visible: clear() }); }
 
   return {
-    command, state: () => ({ tabs: b.tabs, active: b.active, panel: shown(), settings: settings(), bookmarks: folded.bookmarks }),
+    command, cover(on) { covered = !!on; sync(); if (host.surface) host.bounds?.({ ...rectOf(hole), visible: clear() }); }, state: () => ({ tabs: b.tabs, active: b.active, panel: shown(), settings: settings(), bookmarks: folded.bookmarks }),
     destroy() { for (const t of Object.values(timers)) clearTimeout(t); if (trafTimer) clearInterval(trafTimer); clearInterval(timers.liveClock); [...jobs.keys()].forEach(dropLive); doc.removeEventListener('keydown', onKey, true); globalThis.removeEventListener?.('resize', onScroll); ro?.disconnect(); off?.(); offData(); data.close(); closeMenu(); host.dispose?.(); root.replaceChildren(); },
   };
 }
