@@ -19,7 +19,7 @@ if (!CHROME) { say('skipped: no Chrome found. Set CHROME=/path/to/chrome to run 
 const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 async function waitFor(what, fn, ms = 60000) { const end = Date.now() + ms; let last; for (;;) { try { last = await fn(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`timed out waiting for ${what}: ${String(last)}`); await sleep(150); } }
 
-let failed = 0;
+let failed = 0, errors = [];   // out here: the catch below reads it
 const ok = (name, pass, detail = '') => { if (!pass) failed++; say((pass ? 'PASS ' : 'FAIL ') + name + (!pass && detail ? ' \u2014 ' + detail : '')); };
 const dir = await mkdtemp(path.join(tmpdir(), 'e2e-phone-')), profile = path.join(dir, 'profile');
 let app, chrome, relay, where = async () => '';
@@ -32,7 +32,7 @@ try {
   await waitFor('the app server', async () => (await fetch('http://127.0.0.1:' + port + '/')).ok, 30000);
   const browser = await launch(profile, { args: ['--disable-background-networking', '--disable-component-update', '--disable-sync', '--password-store=basic', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost', '--window-size=1200,900'] });
   chrome = browser.process;
-  const { send, on } = await connect(browser.version.webSocketDebuggerUrl), errors = [];
+  const { send, on } = await connect(browser.version.webSocketDebuggerUrl);
   const cdp = (method, params, sessionId) => { let t; return Promise.race([send(method, params, sessionId), new Promise((_res, rej) => { t = setTimeout(() => rej(new Error('Chrome did not answer ' + method + ' in 90s')), 90000); })]).finally(() => clearTimeout(t)); };
   on((m) => { if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const evalIn = async (session, expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true, userGesture: true }, session); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result?.value; };

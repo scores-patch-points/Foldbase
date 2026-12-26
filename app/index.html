@@ -2503,14 +2503,14 @@ function openFromDrive(id){
   bootScreen('<div class="bootwrap"><div class="bootcard"><h2>Foldbase.html</h2><p class="sub" id="dsays" role="status"></p><button class="b p" id="dgo" type="button">Sign in with Google</button><div id="dcode" hidden><input id="dkey" class="txt" placeholder="Code" aria-label="Code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="b p u-mt10" id="dopen" type="button">Open</button></div><button class="b u-mt10" type="button" id="dno">Cancel</button></div></div>');
   const el=i=>document.getElementById(i),says=t=>{el('dsays').textContent=t;};el('dno').onclick=()=>location.replace(location.pathname);
   if(!window.EODB_GMAIL.isClientId(client)){el('dgo').hidden=true;says('This browser has no Google app yet. Add your client ID to the Open URL, after ?gapp=');return;}
-  let sealed=null;
+  let phr=null;
   el('dgo').onclick=async()=>{says('');try{
     const go=window.EODB_GMAIL.signInWeb({clientId:client,scope:EODB_DHTML.FILE_SCOPE+' https://www.googleapis.com/auth/drive.install',at:gmailAt()});const got=await go.done;says('Fetching\u2026');
-    const phr=EODB_DHTML.dataIn(await EODB_DHTML.driveFile({token:()=>got.token,...(gmailAt().drive?{api:gmailAt().drive}:{})}).read(id));if(!phr)throw new Error('That file holds no Foldbase.');
-    sealed=(await (await import('./portable/phr.mjs')).fromPhr(phr)).sealed;el('dgo').hidden=true;el('dcode').hidden=false;says('Enter your code.');el('dkey').focus();
+    phr=EODB_DHTML.dataIn(await EODB_DHTML.driveFile({token:()=>got.token,...(gmailAt().drive?{api:gmailAt().drive}:{})}).read(id));if(!phr)throw new Error('That file holds no Foldbase.');
+    el('dgo').hidden=true;el('dcode').hidden=false;says('Enter your code.');el('dkey').focus();
   }catch(e){says(e&&e.message||String(e));}};
   el('dopen').onclick=async()=>{says('Opening\u2026');try{
-    const typed=el('dkey').value,link=await EODB_FILE.openFileLink(sealed,EODB_RECOVERY.normalizeRecoveryKey(typed)||typed),B=await waitBoot();
+    const {link,sealed}=await (await import('./portable/open.mjs')).readPhr(phr,el('dkey').value),B=await waitBoot();
     const name=(B.spaceOf(link)||'Foldbase')+' ('+(await printOf(B.rootOf(link))).slice(0,8)+')';
     if((await B.keymodeFor(name))==null)await B.addFromFile(name,link,sealed);rememberSpace(name,null);sessionStorage.setItem('eodb-space',name);location.replace(location.pathname);
   }catch(e){says('That code did not open it.');console.warn(e);}};
