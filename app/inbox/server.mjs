@@ -21,6 +21,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { sealWith, PAD_SIZES, SEALED_OVERHEAD } from '../forms.mjs';
+import { helped, failed } from '../cli-start.mjs';
 
 const HOUR = 3600_000;
 const OWNER_ONLY = 'only the owner’s devices can open an address or change its page';
@@ -217,8 +218,9 @@ export function serve(opts = {}) {
 
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const flags = {}, argv = process.argv.slice(2);
+  helped('usage: node inbox/server.mjs [--datadir DIR] [--port 8793] [--days N]   (INBOX_OPERATOR_TOKEN opens new inboxes)', argv);
   for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) flags[argv[i].slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true;
-  const s = await serve({ datadir: flags.datadir, port: Number(flags.port) || 8793, days: Number(flags.days) || undefined });
+  const s = await serve({ datadir: flags.datadir, port: Number(flags.port) || 8793, days: Number(flags.days) || undefined }).catch(failed('inbox'));
   process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}` }) + '\n');
   const stop = async () => { await s.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);

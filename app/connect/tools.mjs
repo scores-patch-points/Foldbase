@@ -88,12 +88,12 @@ export const TOOLS = [
   { name: 'shred_audit', title: 'What deletion would leave behind', inputSchema: obj({ hash: str('The content hash of the file.') }, ['hash']),
     description: `What shredding a file would leave: every log entry that still names it, every tombstone, local key and copy state, and how many epochs could still open retained relay copies. The log forgets nothing; read this before promising a file is gone.${NOTICE}`,
     run: reading((space, a) => space.shredAudit(String(a.hash))) },
-  { name: 'repack', title: 'Rotate, verify, evict, tier (prune deferred)', write: true, destructive: true, inputSchema: obj({ evict: { type: 'boolean', description: 'Also evict what the demand ledger calls cold where something else holds it (default false).' }, horizon: { type: 'integer', minimum: 0, description: 'Days after which an unpinned file counts as cold (default 90).' }, prune: { type: 'boolean', description: 'Force the prune on a shared space now (default deferred: old boxes are kept until every device has followed; run pruneEpochs or repack with prune true once they have).' } }),
+  { name: 'repack', title: 'Rotate, verify, evict, tier (prune deferred)', write: true, destructive: true, shell: true, inputSchema: obj({ evict: { type: 'boolean', description: 'Also evict what the demand ledger calls cold where something else holds it (default false).' }, horizon: { type: 'integer', minimum: 0, description: 'Days after which an unpinned file counts as cold (default 90).' }, prune: { type: 'boolean', description: 'Force the prune on a shared space now (default deferred: old boxes are kept until every device has followed; run pruneEpochs or repack with prune true once they have).' } }),
     description: `One maintenance pass: rotate the epoch, verify the new one serves everything, optionally evict the cold, and report rotated, freed, locality and copies. On a shared space the prune is deferred by default so a guest that syncs late can still follow the rotation; pass prune true only once every device has followed. New keys are re-wrapped to every device that stays; nobody is removed. Irreversible where it forgets: old epochs do not come back.${NOTICE}`,
     run: writing((space, a) => space.repack({ evict: !!a.evict, ...(a.horizon === undefined ? {} : { horizonDays: a.horizon }), ...(a.prune ? { prune: true } : {}) })) },
-  { name: 'shred', title: 'Delete a file for good', write: true, destructive: true, inputSchema: obj({ hash: str('The content hash of the file.') }, ['hash']),
+  { name: 'shred', title: 'Delete a file for good', write: true, destructive: true, shell: true, inputSchema: obj({ hash: str('The file: its id, exact name or content hash.') }, ['hash']),
     description: `True deletion as far as this device can take it: tombstone every live name so nothing serves the file again, destroy its local keys and forget its bytes, and return the audit of what the log still names. Relay copies stay readable to whoever kept the epoch keys; rotate and prune to finish that half. Re-running is harmless.${NOTICE}`,
-    run: writing((space, a) => space.shred(String(a.hash))) },
+    run: writing((space, a) => space.shred(D.fileHash(space, String(a.hash)))) },
   { name: 'list_forms', title: 'List public forms', inputSchema: obj(),
     description: `The space's public web forms: the table each one fills, its web address and how many answers are waiting to be collected. Collected answers are rows of that table.${NOTICE}`,
     run: reading((space) => D.listForms(space)) },
@@ -136,7 +136,8 @@ export const TOOLS = [
 
 /** the tools to offer: changing ones only where changes are allowed, setting-up ones only where there is no space yet */
 // on a lease only what the lease can ever name is listed (keys/def-pattern/agent-lease.mjs READ_TOOLS); a connection on a lease cannot write
-export const offered = ({ write, setup, leased = false }) => TOOLS.filter((t) => (leased ? READ_TOOLS.includes(t.name) : (!t.write || write) && (!t.setup || setup)));
+// shell: only the person at the command line (cli.mjs) may use it; an assistant is promised it cannot delete
+export const offered = ({ write, setup, leased = false }) => TOOLS.filter((t) => !t.shell && (leased ? READ_TOOLS.includes(t.name) : (!t.write || write) && (!t.setup || setup)));
 export const definition = (t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: { title: t.title, readOnlyHint: !t.write && t.name !== 'join_space', destructiveHint: !!t.destructive, openWorldHint: !!t.openWorld } });
 
 /* ---- arguments are checked against the shape before anything is done ---- */
@@ -175,8 +176,8 @@ function check(value, schema, where) {
 }
 
 /** run one tool, one at a time per space. Throws Refused for what the asker can put right. */
-export async function callTool(session, name, args) {
-  const tool = TOOLS.find((t) => t.name === name);
+export async function callTool(session, name, args, { shell = false } = {}) {
+  const tool = TOOLS.find((t) => t.name === name && (shell || !t.shell));
   if (!tool) throw new Refused(`there is no tool "${name}"`, 404);
   // an outside agent on a lease (keys/def-pattern/agent-lease.mjs): the lease is asked BEFORE the arguments are read, so a tool it may not use says nothing about its shape
   if (session.o.leaseFile || session.o.gated) return (await import('./leased.mjs')).leasedCall(session, tool, (a) => check(a ?? {}, tool.inputSchema, name), args);

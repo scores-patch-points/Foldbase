@@ -14,7 +14,7 @@ Do not promise more than this. Get legal advice before saying anything about sub
 
 ## Steps (as root)
 1. Node 18+. Make a user `inbox`, folders `/opt/inbox` and `/mnt/inbox` (owned by `inbox`, mode 700).
-2. Copy `app/forms.mjs` to `/opt/inbox/forms.mjs` and `app/inbox/server.mjs` to `/opt/inbox/inbox/server.mjs`.
+2. Copy the files listed in `FILES` (the server and what it loads) from `app/` to `/opt/inbox/`, keeping their folders. From `app/`: `while read -r f; do install -D -m 644 "$f" "/opt/inbox/$f"; done < deploy/inbox/FILES`.
 3. `/etc/inbox/env` (root-only, mode 600): `INBOX_OPERATOR_TOKEN=<openssl rand -hex 32>`.
 4. Install `inbox.service`, then `systemctl enable --now inbox`.
 5. Install `nginx-inbox.conf` as a new site with your hostname, add TLS, `nginx -t`, reload.
