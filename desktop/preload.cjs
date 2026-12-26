@@ -73,6 +73,7 @@ const extensions = {
 };
 /** what this computer has to lend: processor, memory, disk */
 const system = () => ipcRenderer.invoke('foldbase:system');
+const update = () => ipcRenderer.invoke('foldbase:update');   // the page met something from a newer Foldbase: look now. Takes nothing from the page
 /** setting up the person's own Cloudflare server and claiming it, done by the app itself (claim-run.cjs). One channel; what it answers is listed there. */
 const ask = (what, arg) => ipcRenderer.invoke('foldbase:cloud', what, arg);
 const cloud = {
@@ -95,4 +96,4 @@ const gmail = { status: () => gask('status'), setup: (client) => gask('setup', c
 const rask = (what, ...a) => ipcRenderer.invoke(`foldbase:reach:${what}`, ...a);
 const reach = { status: () => rask('status'), start: () => rask('start'), stop: () => rask('stop'), allow: (boxes, space) => rask('allow', boxes, space), subscribe(listener) { const f = (_event, now) => listener(now); ipcRenderer.on('foldbase:reach:event', f); return () => ipcRenderer.removeListener('foldbase:reach:event', f); } };
 const places = { add: (kind, secret) => rask('add', kind, secret) };
-contextBridge.exposeInMainWorld('foldbaseHost', { update: () => ipcRenderer.invoke('foldbase:update'), browser, passwords, extensions, system, cloud, gmail, reach, places });
+contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update });

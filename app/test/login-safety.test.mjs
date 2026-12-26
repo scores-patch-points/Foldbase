@@ -120,9 +120,10 @@ async function kept() {
   return { routes, maker, box, old, lock };
 }
 /** the page's own turnCheck, with this mailbox behind the place */
-const turn = async (maker, routes, box, down = false) => { const ctx = vm.createContext({ window: { ENGINE: maker }, ENGINE: maker, DEFAULT_ROUTES: routes, EODB_RECOVERY: R, EODB_KEYLOGIN: {}, U: {}, console: { warn() {} }, setInterval() {}, routePlaces: () => { if (down) throw new Error('signed out'); return [{ name: 'mail', carrier: box }]; } }); vm.runInContext(cut('async function turnCheck(', '\nsetInterval(turnCheck'), ctx); await ctx.turnCheck(); };
+const turn = async (maker, routes, box, down = false) => { const ctx = vm.createContext({ window: { ENGINE: maker }, ENGINE: maker, DEFAULT_ROUTES: routes, EODB_RECOVERY: R, EODB_KEYLOGIN: {}, U: {}, console: { warn() {} }, setInterval() {}, keepRelay: () => routes[0].slice(6), keptThere: async () => false, routePlaces: () => { if (down) throw new Error('signed out'); return [{ name: 'mail', carrier: box }]; } }); vm.runInContext(cut('async function turnCheck(', '\nsetInterval(turnCheck'), ctx); await ctx.turnCheck(); };
 test('a copy kept under a password in a place of this Foldbase is written again when the key changes, with the password not kept', async () => {
   const { routes, maker, box, old, lock } = await kept(); assert.ok(!JSON.stringify(lock).includes('a long password'));
+  let asked = 0; await maker.lookAtKept(async () => { asked++; return false; }); assert.equal(asked, 0, 'a copy kept in a place is not looked for in a relay\u2019s box');
   assert.notEqual((await maker.rotationState()).held, 'saved-link', 'it does not hold the automatic change back');
   await maker.rotateKeys(); await turn(maker, routes, box, true);
   assert.equal((await maker.rotationState()).copyOld, true, 'signed out there: the person is told'); assert.equal(box.m.size, 1);
