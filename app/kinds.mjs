@@ -9,8 +9,8 @@
 const jsonOf = (b) => { try { return JSON.parse(b.json) || {}; } catch { return {}; } };
 const INBOX_OWNERS = { again: 'inbox=', paths: [['json', 'secret'], ['json', 'priv']], bind: (b) => `inbox|${b.id}|${jsonOf(b).server || ''}` };   // what collects from the inbox, and what opens its post
 const FORM_OWNERS = { again: 'form=', paths: [['json', 'key', 'priv']], bind: (b) => `form|${b.id}|${jsonOf(b).server || ''}` };   // what opens the answers people send
-const FILEN_OWNERS = { paths: [['json']], bind: () => 'filen', dropExposed: true };
-import { finishedSteps } from './forget.mjs';   // `trace`: when an entry of this kind is only a trace and may be let go from memory (forget.mjs)   // a sign-in that was once readable by everyone is not used again
+const FILEN_OWNERS = { paths: [['json']], bind: () => 'filen', dropExposed: true };   // a sign-in that was once readable by everyone is not used again
+import { finishedSteps } from './forget.mjs';   // `trace`: when an entry of this kind is only a trace and may be let go from memory (forget.mjs)
 export const APP_KINDS = [
   // `scope` (read by the engine's scoped sharing, expandScope and normScope): which entries a link for chosen databases covers. `database` says an entry IS a database; `within(body, dbs)` lists the address prefixes this entry puts in the link when its database is among `dbs`.
   { op: 'ws+', kind: 'ws', cell: 'INS·Figure', addr: (b) => `ws:${b.id}`, scope: { database: (b) => (b && b.id ? { id: b.id, name: b.name || b.id } : null), within: (b, dbs) => (b && b.id && dbs.includes(b.id) ? [`ws:${b.id}`] : []) } },

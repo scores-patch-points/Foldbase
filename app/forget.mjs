@@ -20,13 +20,14 @@ export function forgettable(ents, { kinds, counted, sent = () => true, epoch = n
 }
 
 /** What lets something else go must stay itself: a step that arrives after its run's $done was let go would never go, and two devices would end with different logs (found by test).
- *  A run's steps are over when the run is ($done) and a later run of the same trigger is too. What a step sent out stays (places.mjs tells where copies went); so do the run and the event it answered (worker.mjs) */
+ *  A run's steps are over when the run is ($done) and a later run of the same trigger is too. What a step sent out stays (places.mjs tells where copies went), and a model's prompt and answer; so do the run and the event it answered (worker.mjs) */
+const KEEP_STEP = new Set(['send', 'model']);   // a step that sent something out; a model's prompt and answer, which a person may read
 export function finishedSteps(steps, { ents, counted }) {
   const runs = new Map(), done = new Set(), last = new Map(), out = [];
   for (const e of ents) if (e.kind === 'auto-run' && counted.has(e.id) && e.body) runs.set(e.body.id, e);
   for (const s of steps) { const r = runs.get(s.body.run); if (r && s.body.node === '$done' && s.by === r.by) done.add(s.body.run); }   // only the runner says its run is over
   const key = (r) => `${r.by.split('.').slice(0, 2).join('.')}\u0000${r.body.triggerId || r.body.auto || r.body.id}`;
   for (const [id, r] of runs) if (done.has(id)) { const p = last.get(key(r)); if (!p || (r.body.ts || 0) >= (p.body.ts || 0)) last.set(key(r), r); }
-  for (const s of steps) { const r = runs.get(s.body.run); if (r && s.by === r.by && done.has(s.body.run) && last.get(key(r)).body.id !== s.body.run && s.body.type !== 'send' && s.body.node !== '$done') out.push(s.id); }
+  for (const s of steps) { const r = runs.get(s.body.run); if (r && s.by === r.by && done.has(s.body.run) && last.get(key(r)).body.id !== s.body.run && !KEEP_STEP.has(s.body.type) && s.body.node !== '$done') out.push(s.id); }
   return out;
 }

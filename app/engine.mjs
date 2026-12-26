@@ -3967,7 +3967,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     return { ...result, lines: [...deleteLines(result), ...new Set(gone.filter((x) => x.state !== 'removed').map((x) => `What is in ${x.name} could not be removed from here. It is locked, and it can be deleted there by hand.`))] };
   };
   space.sweepTombstones().catch(() => {});
-  /** true deletion, as far as this device can take it. Tombstone every live name (so nothing serves it again),
+  /** true deletion, as far as this device can take it. Withdraw every live name, tombstone this device's own (another writer's copy is only withdrawn),
    *  destroy its local keys and forget its bytes (so nothing here opens it again), purge it from the blob cache,
    *  and return the audit of what remains: the log keeps naming it — names, sizes, writers, times. A tombstone
    *  is a witness, not an eraser: content destroyed, record permanent. Relay copies stay readable to whoever kept
@@ -3976,7 +3976,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     mustWrite();
     if (typeof hash !== 'string' || !hash) throw new core.PharosError('BAD_HASH', 'shred needs the content hash');
     await blobStore.putSecret(`content:${hash}`, SEAL.destroyedKey); contentKeys.delete(hash);
-    const done = await shredFile(space, hash);
+    const done = await shredFile(space, hash, { mine: (e) => mineIds.has(e.id) && inMyName(e.writer) });
     if (cache) await cache.purge(hash).catch(() => {});
     return { ...done, records: await dropRecords([hash]) };
   };
