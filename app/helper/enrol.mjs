@@ -129,4 +129,4 @@ async function main(argv) {
   }
   process.exit(bad ? 1 : 0);
 }
-if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) main(process.argv.slice(2)).catch((e) => { console.error(e.message); process.exit(2); });
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) main(process.argv.slice(2)).catch((e) => { console.error(e.message); process.exit(2); });

@@ -215,7 +215,7 @@ export function serve(opts = {}) {
   });
 }
 
-if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const flags = {}, argv = process.argv.slice(2);
   for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) flags[argv[i].slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true;
   const s = await serve({ datadir: flags.datadir, port: Number(flags.port) || 8793, days: Number(flags.days) || undefined });

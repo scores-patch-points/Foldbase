@@ -108,7 +108,7 @@ export async function startCarrier(given = {}, hooks = {}) {
   return { url: `http://127.0.0.1:${server.address().port}`, dir, settings: S, store, close: () => new Promise((r) => { clearInterval(sweeper); server.closeAllConnections?.(); server.close(() => { try { store.close(); } catch (e) { /* already */ } r(); }); }) };
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const a = process.argv.slice(2), f = {};
   for (let i = 0; i < a.length; i += 2) f[a[i].replace(/^--/, '').replace(/-(\w)/g, (x, c) => c.toUpperCase())] = a[i + 1];
   const c = await startCarrier(f);

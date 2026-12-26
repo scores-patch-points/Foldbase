@@ -184,7 +184,7 @@ export function serve(opts = {}) {
   });
 }
 
-if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {   // in Electron argv[1] may be a switch, not a file
   const argv = process.argv.slice(2), value = (f) => argv.flatMap((a, i) => (a === f && argv[i + 1] ? [argv[i + 1]] : []));
   let place = {}; const trying = argv.includes('--try'), file = value('--relays')[0], me = value('--me')[0];
   if (argv.includes('--relays') || argv.includes('--me')) {

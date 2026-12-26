@@ -95,7 +95,7 @@ const openBrowser = (url) => {
   spawn(cmd, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
 };
 
-if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   let w;
   const stop = async () => { await w.close(); process.exit(0); };
   const at = process.argv.indexOf('--app'), app = at > 0 && process.argv[at + 1] ? process.argv[at + 1] : undefined;
