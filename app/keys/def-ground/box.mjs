@@ -62,6 +62,18 @@ export function noRemoving(claimedPub, sentPub) {
 }
 export const KEEPER_ONLY = 'only the device that made this space can remove anything of it from here';
 
+// LETTING ONE OBJECT GO. On a mailbox only its owner's token removes. So whoever puts an object may leave beside it the MARK of a release word, and whoever then shows the WORD may have that one object
+// removed: its sender, and the reader who found the secret inside a sealed message. The word is made for one mailbox and one name, so it is worth nothing anywhere else; the box's pass alone is not enough.
+export const RELEASE_HEADER = 'x-hyphae-release', WORD_HEADER = 'x-hyphae-release-word';
+/** the word for the object `name` at the mailbox `url`; `secretHex` is 32 random bytes that only sender and reader hold */
+export async function releaseWord(secretHex, url, name) {
+  if (!/^[0-9a-f]{64}$/.test(secretHex || '')) throw new Error('a release secret is 32 bytes of hex');   // regex-ok: key format
+  const base = await globalThis.crypto.subtle.importKey('raw', unhex(secretHex), 'HKDF', false, ['deriveBits']);
+  return hex(new Uint8Array(await globalThis.crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: te.encode('hyphae-release/1'), info: te.encode(await sha256(`${relayOrigin(url)}|${name}`)) }, base, 256)));
+}
+/** what lies beside the object: the word's fingerprint, or null for what is not a word */
+export const releaseMark = async (word) => (/^[0-9a-f]{64}$/.test(word || '') ? sha256(`hyphae-release-mark/1|${word}`) : null);   // regex-ok: word format
+
 // ONE SPACE'S TOKEN on a mailbox (mailbox/mailbox.mjs). The mailbox's own token opens all of it, so it never goes in a link: a link carries a token made from it, for one space's room there. 'use' lists,
 // reads and adds; 'keep' also removes, and stays on the device that made the space. The mailbox knows both by its own token, so there is nothing to set up. A new token on the mailbox ends them all.
 const SPACE_TOKEN = /^s-([0-9a-f]{32})-(use|keep)-([0-9a-f]{64})$/;   // regex-ok: token format

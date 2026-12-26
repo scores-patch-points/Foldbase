@@ -4,7 +4,7 @@
 //                           checked. The relay (or whoever runs it) sees object names, sizes and timing, never contents.
 // Nothing here names or assumes a particular server: the relay address is data in the share link.
 import { PharosError, sha256 } from './vendor/pharos/core.mjs';
-import { PASS_HEADER, STORE_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER, KEY_HEADER, OWNER_ONLY, passFor, boxOf } from './keys/def-ground/box.mjs';
+import { PASS_HEADER, STORE_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER, KEY_HEADER, OWNER_ONLY, RELEASE_HEADER, WORD_HEADER, passFor, boxOf, releaseWord, releaseMark } from './keys/def-ground/box.mjs';
 import { paying } from './relay-work.mjs';
 import { seal as sealEnvelope, open as openEnvelope, fits as tagFits, tagKeyOf, EPOCH_LEN, OVERHEAD } from './keys/ins-figure/envelope.mjs';
 import { BUCKETS, bucketFor, padTo } from './commons-cover.mjs';
@@ -13,7 +13,21 @@ const httpErr = (r, what) => Object.assign(new Error(`relay ${what} failed: ${r.
 // a route that is down must fail fast, not hang the whole sync: every request aborts after a short wait; one sending a large body is given
 // longer, enough for 32 KB a second (typed gap: a hand-set rate). A caller whose way is slower by nature (Tor) gives a longer wait (`waitMs`).
 const TIMEOUT_MS = 5000;
-const fetchT = async (u, opts = {}, waitMs = TIMEOUT_MS) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), waitMs + Math.ceil((opts.body?.byteLength || 0) / 32)); try { return await fetch(u, { ...opts, signal: c.signal }); } finally { clearTimeout(t); } };
+// The answer's body is read under limits too, or headers followed by silence (or by bytes that never end) would hold the caller for ever. No gap between pieces of it over 3 x `waitMs`; the whole no slower
+// than about 1 KB a second after that; never longer than 15 minutes; never more than 96 MB, over the largest object a mailbox takes (typed gaps: all hand-set).
+export const BODY = Object.freeze({ most: 96 * 1024 * 1024, longest: 15 * 60_000 });
+const fetchT = async (u, opts = {}, waitMs = TIMEOUT_MS) => {
+  const c = new AbortController(); let t = setTimeout(() => c.abort(), waitMs + Math.ceil((opts.body?.byteLength || 0) / 32));
+  try {
+    const r = await fetch(u, { ...opts, signal: c.signal });
+    if (!r.body?.getReader) return r;
+    const from = Date.now(), reader = r.body.getReader(), parts = [], gap = 3 * waitMs; let got = 0;
+    const arm = () => { clearTimeout(t); t = setTimeout(() => c.abort(), Math.max(0, Math.min(gap, from + Math.min(BODY.longest, gap + got) - Date.now()))); };
+    for (arm(); ; arm()) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; if (got > BODY.most) { c.abort(); throw new Error('the answer is larger than anything asked for here'); } }
+    const body = new Uint8Array(got); let at = 0; for (const p of parts) { body.set(p, at); at += p.length; }
+    return new Response(body, { status: r.status, statusText: r.statusText, headers: r.headers });
+  } finally { clearTimeout(t); }
+};
 
 // `spaceKey` (hex) opens this space's own box on the relay (box.mjs); without it only a shared file can be read there. `ownerKey()` gives the key a relay
 // may ask for before it starts a new box. `keeper()` gives what lets this device remove from the box, or null on a device that may not (box.mjs).
@@ -44,9 +58,9 @@ export function httpCarrier(base, { spaceKey, ownerKey, keeper, waitMs, near } =
     async del(name) { const r = await call('/o/' + encodeURIComponent(name), { method: 'DELETE' }); if (!r.ok) throw httpErr(r, 'delete'); },   // only a key object may be removed
     /** ask the relay to forget this space: it erases the box this pass opens. A request, not a proof; a relay on older code answers 405 and keeps it. */
     async erase({ keepFiles = false } = {}) { const r = await call(keepFiles ? '/o?files=keep' : '/o', { method: 'DELETE' }); if (!r.ok) throw httpErr(r, 'erase'); },
-    async putNew(name, bytes) {
+    async putNew(name, bytes, { again } = {}) {
       // a relay that anyone may put into can ask for work first (relay-work.mjs): it is done here, and the put sent again
-      const r = await paying((headers) => call('/o/' + encodeURIComponent(name), { method: 'PUT', body: bytes, headers }), async () => ({ box: await boxOf(await (pass ||= passFor(spaceKey, base))), name, size: bytes.length }));
+      const r = await paying((headers) => call('/o/' + encodeURIComponent(name), { method: 'PUT', body: bytes, headers }), async () => ({ box: await boxOf(await (pass ||= passFor(spaceKey, base))), name, size: bytes.length }), again);
       if (r.status === 409) throw Object.assign(new Error(`${name} exists with different bytes; carriers never overwrite`), { status: 409 });
       if (r.status === 403) throw Object.assign(new Error(OWNER_ONLY), { status: 403 });
       if (r.status === 507) throw Object.assign(new Error(await r.text().catch(() => 'this relay is full')), { status: 507 });   // full, not too big: never a reason to send smaller pieces (relay limits, limits.mjs)
@@ -78,10 +92,15 @@ export function mailboxCarrier(base, token, { waitMs, spaceKey, myStore } = {}) 
     async list() { const r = await fetchT(`${root}/v1/list`, { headers: await headed() }, waitMs); if (!r.ok) throw bad(r, 'list'); return (await r.json()).objects.map((o) => o.name); },
     async get(name) { const r = await fetchT(`${root}/v1/objects/${path(name)}`, { headers: await headed() }, waitMs); if (r.status === 404) return null; if (!r.ok) throw bad(r, 'get'); return new Uint8Array(await r.arrayBuffer()); },
     async del(name) { const r = await fetchT(`${root}/v1/objects/${path(name)}`, { method: 'DELETE', headers: await headed() }, waitMs); if (!r.ok && r.status !== 404) throw bad(r, 'delete'); },
-    async putNew(name, bytes) {
+    // a sender with no token: may it have its own objects removed here (box.mjs, LETTING ONE OBJECT GO)? A mailbox on older code does not say so, and then nothing is asked of it
+    ...(token ? {} : {
+      async releases() { const r = await fetchT(`${root}/`, {}, waitMs); if (!r.ok) return false; return (await r.json().catch(() => null))?.release === 1; },
+      async release(name, secret) { const r = await fetchT(`${root}/v1/objects/${path(name)}`, { method: 'DELETE', headers: { ...await headed(), [WORD_HEADER]: await releaseWord(secret, base, name) } }, waitMs); if (!r.ok && r.status !== 404) throw bad(r, 'release'); },
+    }),
+    async putNew(name, bytes, { release, again } = {}) {
       const headers = await headed();
-      Object.assign(headers, await offering(headers));
-      const r = await paying((more) => fetchT(`${root}/v1/objects/${path(name)}`, { method: 'PUT', headers: { ...headers, ...more }, body: bytes }, waitMs), async () => ({ box: (await boxOf(headers[PASS_HEADER])) || 'mailbox', name, size: bytes.length }));   // the work is for this box alone. A mailbox nobody owns asks for work from whoever has no token
+      Object.assign(headers, await offering(headers), release ? { [RELEASE_HEADER]: await releaseMark(await releaseWord(release, base, name)) } : {});
+      const r = await paying((more) => fetchT(`${root}/v1/objects/${path(name)}`, { method: 'PUT', headers: { ...headers, ...more }, body: bytes }, waitMs), async () => ({ box: (await boxOf(headers[PASS_HEADER])) || 'mailbox', name, size: bytes.length }), again);   // the work is for this box alone. A mailbox nobody owns asks for work from whoever has no token
       if (r.status === 409) throw Object.assign(new Error(`${name} exists; carriers never overwrite`), { status: 409 });
       if (!r.ok) throw bad(r, 'put');
     },
