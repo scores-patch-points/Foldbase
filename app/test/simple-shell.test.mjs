@@ -18,7 +18,7 @@ function shell(over = {}) {
     U: { sel: 'home' }, D: { projects: [], docs: [], files: [], ws: [] }, LOG: [], NETINV: [], UNSAVED: false, FRAMED: null, window: {}, document: { querySelectorAll: () => [] }, console,
     ic: (n) => `<svg data-i="${n}"></svg>`, esc: (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]),   // regex-ok: characters
     shows: (k) => !off.has(k), PIM: () => ({ accts: new Map(), mail: [], contacts: [] }), TB: () => null, DOC: () => null, personName: (d) => d.name || d.id, deviceScopeSuffix: () => '', nicks: () => ({}),
-    listSpaces: () => ['One'], spaceLabel: () => 'One', photoSrc: () => '', binItems: () => [], refreshInvites: () => {}, wasRemoved: () => !!((ctx.ENGINE.report().share || {}).removed), waiting: (n) => `${n} change${n === 1 ? '' : 's'} not sent yet`,
+    ONE_SPACE: true, listSpaces: () => ['One'], spaceLabel: () => 'One', photoSrc: () => '', binItems: () => [], refreshInvites: () => {}, wasRemoved: () => !!((ctx.ENGINE.report().share || {}).removed), waiting: (n) => `${n} change${n === 1 ? '' : 's'} not sent yet`,
     ENGINE: { role: 'founder', mirror: false, branch: { open: 'main' }, profile: () => ({}), report: () => ({ damaged: [], gaps: [] }), devices: () => [], members: () => [], syncMap: () => ({ devices: [] }), sharing: false }, linkBase: () => 'https://x/', NO_LINK: 'no link here', Date, Map, Set, Math, JSON, String, Number, Array, Object,
     ...over.ctx });
   vm.runInContext(block, ctx);
@@ -52,9 +52,22 @@ test('on a phone the places are along the bottom with New above them, and there 
 test('the switcher is there with several, and tucked away when there is one', () => {
   const head = cut('function spaceHead(){', '\nfunction newMenu(');
   assert.ok(head.includes('manySpaces()') && head.includes('spaceMenu()') && head.includes('Foldbase</span>'));
-  assert.equal(shell().run('manySpaces()'), false);
-  assert.equal(shell({ ctx: { listSpaces: () => ['One', 'Two'] } }).run('manySpaces()'), true);
-  assert.equal(shell({ ctx: { FRAMED: 'Two' } }).run('manySpaces()'), true);
+  const off = { ONE_SPACE: false };   // the code kept for when there are several again
+  assert.equal(shell({ ctx: off }).run('manySpaces()'), false);
+  assert.equal(shell({ ctx: { ...off, listSpaces: () => ['One', 'Two'] } }).run('manySpaces()'), true);
+  assert.equal(shell({ ctx: { ...off, FRAMED: 'Two' } }).run('manySpaces()'), true);
+});
+
+test('one Foldbase per Google account: no switcher and no making another, but a shared one opened from Settings still has its way back', () => {
+  assert.match(raw, /\nconst ONE_SPACE=true;\n/, 'on');   // regex-ok: our own source
+  assert.equal(shell({ ctx: { ONE_SPACE: true, listSpaces: () => ['One', 'Two'] } }).run('manySpaces()'), false);
+  assert.equal(shell({ ctx: { ONE_SPACE: true, FRAMED: 'Two' } }).run('manySpaces()'), true);
+  const menus = cut('function spaceMenu(){', '\nfunction spaceHead(');
+  assert.ok(menus.includes("if(!ONE_SPACE)h+='<div class=\"mi\" onclick=\"openNewSpace()\">") && menus.includes("(ONE_SPACE?'':row('plus','New Foldbase'"), 'New Foldbase is hidden in both menus');
+  const card = cut('function spacesCard(){', '\n/* ---- who can see what');
+  assert.ok(card.includes('if(ONE_SPACE)return oneSpaceCard(row);')); const one = card.slice(card.indexOf('function oneSpaceCard'));
+  assert.ok(!/openNewSpace|openFromAccount|\bspaces?\b/i.test(one.replace(/listSpaces|eodb-spaces/g, '')), 'nothing about spaces, and no making another');   // regex-ok: our own source
+  assert.ok(one.includes('SHARED WITH YOU'));
 });
 
 /* ---- filters on Home ---- */
