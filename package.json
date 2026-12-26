@@ -141,6 +141,8 @@
     "app/nostr-shelf.mjs",
     "app/push-watch.mjs",
     "app/delta.mjs",
+    "app/pim-trust.mjs",
+    "app/keys/con-figure/own-list.mjs",
     "app/keys/con-figure/pq-wrap.mjs",
     "app/outlook.mjs",
     "app/route-memory.mjs",

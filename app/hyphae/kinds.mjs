@@ -43,9 +43,9 @@ export const HYPHAE_KINDS = [
   // what the founder says about a linked device: that a mirror is an always-on server
   { op: 'dev=', kind: 'device-set', cell: 'DEF·Figure', addr: (b) => `device:${String(b.device).slice(0, 16)}` },
   // what only the person's own devices read: which devices are theirs, and what those keep for each other (keys/con-figure/own-list.mjs). The log shows that there is one, not what it says or for whom
-  { op: 'own=', kind: 'own', cell: 'CON·Figure', addr: (b, n) => `own:${n}` },
+  { op: 'own=', kind: 'own', cell: 'CON·Figure', addr: (b, n) => `own:${n()}` },
   // one step between the two ends of a link (connect.mjs): asking to be merged, and the password check
-  { op: 'step+', kind: 'step', cell: 'SIG·Figure', addr: (b, n) => `step:${n}` },
+  { op: 'step+', kind: 'step', cell: 'SIG·Figure', addr: (b, n) => `step:${n()}` },
   // an invitation to another space, sealed to ONE device's key (a DM, or an administrator's read access): the log shows that it exists and for whom, not what it says
   { op: 'sinv+', kind: 'sealed-invite', cell: 'INS·Figure', addr: (b) => `sinv:${b.id}` },
   // the space's display name; the log keeps the name it was founded under
