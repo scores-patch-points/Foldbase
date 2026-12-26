@@ -75,9 +75,15 @@ function shown(s) {
 const MOST_HTML = 4e6;   // typed in: far more markup than any letter has
 /** html to its words: tags dropped, entities for the common few turned back, line breaks kept at blocks */
 export function htmlWords(html) {
-  return untagged(shown(String(html).slice(0, MOST_HTML)), (t) => (/^<(br|\/p|\/div|\/li|\/tr|\/h[1-6])\b/i.test(t) ? '\n' : ''))   // regex-ok: markup
-    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();   // regex-ok: markup
+  return unentity(untagged(shown(String(html).slice(0, MOST_HTML)), (t) => (/^<(br|\/p|\/div|\/li|\/tr|\/h[1-6])\b/i.test(t) ? '\n' : '')))   // regex-ok: markup
+    .replace(/\n{3,}/g, '\n\n').trim();   // regex-ok: markup
 }
+const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '\u2013', mdash: '\u2014', lsquo: '\u2018', rsquo: '\u2019', ldquo: '\u201c', rdquo: '\u201d', hellip: '\u2026', laquo: '\u00ab', raquo: '\u00bb', copy: '\u00a9', reg: '\u00ae', trade: '\u2122', middot: '\u00b7', bull: '\u2022', deg: '\u00b0', euro: '\u20ac', pound: '\u00a3' };
+/** character references (&gt; &#8217; &#x2019;) as the characters they stand for, once; one it does not know is left as it is */
+export const unentity = (s) => String(s ?? '').replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,8});/gi, (m, e) => {   // regex-ok: character references, not language
+  if (e[0] !== '#') return Object.hasOwn(NAMED, e.toLowerCase()) ? NAMED[e.toLowerCase()] : m;
+  const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 0 && n < 0x110000 && !(n >= 0xd800 && n < 0xe000) ? String.fromCodePoint(n) : m;
+});
 function walk(u8, state, depth) {   // state.keep: also decode attachment bytes
   if (depth > 8) return;
   const [head, body] = split(u8), h = headersOf(head), type = first(h['content-type']) || 'text/plain';
