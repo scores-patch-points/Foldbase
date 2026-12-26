@@ -48,3 +48,41 @@ A link has its own keys. All of a person's merged nodes open the same link with 
 - Hidden timing or network addresses. A relay, or two people comparing notes, may still guess.
 - Erasing. Neither a removed node nor someone I shared with can be made to forget.
 - That codes and links handed out before this change are safer than they were: see the notes below as they are added.
+
+---
+
+## Note, 2026-12-26, evening: what is built
+
+Both steps are on the screens (`app/connect.mjs`, `app/connect-copy.mjs`, `app/connect-ui.js`; the check in `app/keys/ins-figure/merge-auth.mjs`; the sealed list in `app/keys/con-figure/own-list.mjs`).
+
+- **Connect.** Every picture the app draws for a camera is now an empty link. A link that opens a whole Foldbase is only ever text; the page refuses to draw one.
+- **Merge.** Matching number, a yes, the password. Five wrong guesses a link, ten a day, counted on the device that answers. The recovery key opens the Foldbase with no other device.
+- **The sealed list** replaces `dev=` marks. Old marks are read until the maker's device writes a list, then carried into it. `own-share.mjs` reads the list only and writes nothing that links.
+  The account's own `acct-pair+` entries are written only where nobody else can read.
+- **Google.** Nothing is kept there without the Foldbase password. A way in the password opened wins over an open one lying in the mailbox, which anyone who can write to that mailbox could have put there.
+- **The slow code.** It waited for a full sync round over every place of the main Foldbase, dead ones included, then for the computer's public address. The link is met at the default relays and waits for neither.
+  Fresh desktop app, real relays, one run each on one busy machine: 38.5 s before, 1.1 s after (112 and 118 s were measured earlier that day). The public address is left out of a link on purpose: it would name the computer to
+  whoever scanned. Merged devices still get it, inside the Foldbase.
+
+### Existing Foldbases
+
+- They open as before. No device is cut off. The first merge asks for a password if there is none.
+- A code from an older Foldbase, scanned by this one: refused, "update the other device". Codes last ten minutes. A code from this one, scanned by an older Foldbase: opens an empty Foldbase there.
+- Full links already handed out go on working until the key is changed or that device is taken out.
+- A Google way in saved without a password still opens with Google alone, with a warning, until the device that made the Foldbase sets one. Then the key is changed too. Copies Google kept are out of reach.
+- By screen, with no network, now also needs the password.
+
+### What still leaks
+
+- **Old `dev=` entries**, and which door each device came in by (`grantedBy`), stay in every copy of a Foldbase that was shared whole. Members of such a Foldbase can still count its devices.
+- **The relay** sees addresses, sizes and times, and which addresses use one box. It is also told a Foldbase's public root key by the device that made it, to keep others out of the box; so it can follow one Foldbase over a change
+  of key. It is not told a device's key, name or code.
+- **Two people comparing**: the same words or file match, and so may the times.
+- **`own=` entries**: that there is a list, when it changed, and which device wrote it. In a Foldbase shared whole, only the maker's device writes them.
+- **Guessing offline**: whoever has an unlocked device's sealed list (Argon2id, 64 MB a guess), or the locked copy at Google or the relay (PBKDF2, 600,000 rounds). A weak password falls.
+- **A stolen, unlocked device** holds the links' identities until it is taken out, and in that time can speak as the person over them, and could move a link to itself first.
+
+### Limits
+
+- Only the device that made a Foldbase can take devices out, or change the password where Google is used.
+- The guess limits are kept by each device: a person with three devices online could be guessed at three times as often.

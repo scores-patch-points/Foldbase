@@ -109,3 +109,10 @@ test('a device taken out cannot come back in with what it kept: not by the way i
   for (const link of [r.link, kept]) { const back = await open({ name: 'back' + Math.random(), join: link }).catch(() => null); if (!back) continue; await sync(back, a.main, back, a.main); assert.ok(!titles(back).includes('after it was lost')); assert.ok(!a.main.devices().some((d) => d.pub === back.devicePub), 'and it is not let in'); }
   await sync(in_); assert.ok(!titles(in_).includes('after it was lost')); assert.ok(!a.main.ownDevices().own.includes(in_.devicePub));
 });
+test('a device let in by one that did not make the Foldbase is listed as the person\'s on all three', async () => {
+  const a = await device(), b = await device(), l = await linked(a, b); await a.C.setPassword(PW); yes(a, l.a.id); await note(a.main, 'mine');
+  const r = await b.C.merge(l.b.id, { password: async () => PW }), b2 = await device({ name: 'in', join: r.link }); await sync(b2.main, a.main); await b.C.merged(l.b.id, r, b2.main); await a.C.tend(); await sync(a.main, b2.main);
+  const c = await device(), l2 = await linked(b2, c); yes(b2, l2.a.id); const r2 = await c.C.merge(l2.b.id, { password: async () => PW }), c2 = await open({ name: 'third', join: r2.link }); await sync(c2, a.main, b2.main);
+  await c.C.merged(l2.b.id, r2, c2); await b2.C.tend(); await sync(b2.main, a.main);
+  await a.C.tend(); await sync(a.main, b2.main, c2); assert.ok(a.main.ownDevices().own.includes(c2.devicePub)); assert.deepEqual(a.main.ownDevices().others, []); assert.deepEqual(b2.main.ownDevices().others, []);
+});

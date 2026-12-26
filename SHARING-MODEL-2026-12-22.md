@@ -89,3 +89,10 @@ Two more facts that change the plan: `mine` does not depend on the account at al
 ## Decision, 2026-12-22 later (owner delegated it): the names of the five acts
 
 *My device* (use this on my other device: everything, as me), *Look only* (a person or device sees named things and changes nothing), *Work together* (named things, read and write, can expire), *Share a login* (one saved login, used by the owner's device on the other's behalf by default, the secret itself only after a warning), *Back up* (a place that holds sealed bytes and can read nothing: not a grant). Names only. No screen uses them, and the stages S3 to S6 are unchanged.
+
+---
+
+## Note, 2026-12-26: "mine" is now sealed, and a code only connects
+
+The owner asked for connect, then merge (CONNECT-MERGE-2026-12-26.md). `members()` still says which devices are mine, but on the person's own devices only: it reads a list sealed to them (`own=`), not a mark every member can read.
+Sharing a chosen thing with one person goes over a link of its own, with an identity made for that person, not through a grant in the whole Foldbase.

@@ -105,3 +105,8 @@ Limits, said plainly:
 - `keptThrough` is the revoker's word; with two revokers the smaller is used. That a node's entries up to that number are the ones the revoker saw is the per-writer hash chain's job, not read here.
 - A device label is an opaque string the caller sealed. Hyphae does not seal or open it.
 - Nothing here has run on two real devices.
+
+## Note, 2026-12-26: when a pair is written
+
+A pocket sees that two of its nodes are one person's (above). The owner does not want that known, so the page now calls `tend` only for a pocket nobody else is in. In a shared pocket no new `acct-pair+` is written; taking a lost device out of one is
+done by that pocket's founder. Pairs written before stay in the copies others have.
