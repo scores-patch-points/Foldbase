@@ -35,6 +35,7 @@
     "app/vendor/dafthunk/",
     "app/connect/",
     "app/engine.mjs",
+    "app/forget.mjs",
     "app/hyphae/agent.mjs",
     "app/hyphae/endings.mjs",
     "app/owner-fields.mjs",
