@@ -13,6 +13,7 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 <script src="./vendor/qrcode.js"></script>
 <script src="./vendor/phosphor.js"></script>
 <script src="./editing.js"></script>
+<script src="./typed.js"></script>
 <script src="./viewing.js"></script>
 <script src="./fileedit.js"></script>
 <script src="./people.js"></script>
@@ -155,7 +156,8 @@ window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()
 // the space a share link names (the founder's own name for it); null for a link made before links carried it, or a malformed one (the open reports that)
 const joinSpace=()=>{try{return join&&parseJoin(join).space||null;}catch{return null;}};
 // A link entered in a tab that already has the app open changes only the #part, which loads nothing by itself: start over so it is acted on.
-addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.slice(1));if(h.has('join')||h.has('pjoin')||h.has('p')||h.has('file'))location.reload();else if(h.has('doc')||h.has('note'))laterOpenAddress();else if(h.has('s')){const n=window.EODB_AT&&EODB_AT.nameOf(h.get('s'));if(n&&n!==window.__SPACE)location.reload();}});
+const reloadKept=()=>Promise.race([window.EODB_SAVE_TYPED?EODB_SAVE_TYPED():0,new Promise(r=>setTimeout(r,3000))]).catch(()=>{}).then(()=>location.reload());   // what is being typed is written first
+addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.slice(1));if(h.has('join')||h.has('pjoin')||h.has('p')||h.has('file'))reloadKept();else if(h.has('doc')||h.has('note'))laterOpenAddress();else if(h.has('s')){const n=window.EODB_AT&&EODB_AT.nameOf(h.get('s'));if(n&&n!==window.__SPACE)reloadKept();}});
 // a link made in the app has no relay to join by: the phone that made it has to be found first
 const beside=nearby&&join&&(()=>{try{return parseJoin(join).routes.includes('nearby:');}catch{return false;}})();
 // a space that arrives as a file: made on this device under the given name, filled from the file, then opened like any other
@@ -2110,13 +2112,21 @@ function keepNew(list){const K={color:'none',pinned:false,asDoc:false};
  document.getElementById('ndoc').onclick=()=>{K.asDoc=true;closeM();};
  const addItem=after=>{const w=document.createElement('div');w.className='ned-item';const c=document.createElement('input');c.type='checkbox';c.setAttribute('aria-label','Done');c.onchange=()=>w.classList.toggle('done',c.checked);const i=document.createElement('textarea');i.rows=1;i.className='kitem';i.placeholder='List item';i.setAttribute('aria-label','List item');i.oninput=()=>nedGrow(i);i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addItem(w);}else if(e.key==='Backspace'&&!i.value&&w.previousElementSibling){e.preventDefault();const p=w.previousElementSibling;w.remove();p.querySelector('textarea').focus();}};const x=document.createElement('button');x.type='button';x.className='ned-btn ned-x';x.title='Remove';x.setAttribute('aria-label','Remove item');x.innerHTML=ic('x');x.onclick=()=>{w.remove();};w.append(c,i,x);const box=document.getElementById('kitems');if(after)after.after(w);else box.appendChild(w);i.focus();};
  if(list){addItem();document.getElementById('kadd').onclick=()=>addItem();}else focusId('ktxt');
- window.KEEP_CLOSE=async()=>{const title=document.getElementById('kti').value.trim(),text=list?'':document.getElementById('ktxt').value.trim(),items=list?[...document.querySelectorAll('#kitems .ned-item')].map(r=>({x:r.querySelector('textarea').value.trim(),done:r.querySelector('input').checked})).filter(i=>i.x):[];
-  if(!title&&!text&&!items.length&&!K.asDoc)return;
-  const pinned=K.pinned,labels=kparse(document.getElementById('klb').value),id=uid('d'),vanishMs=+document.getElementById('kvan').value||0;
-  await appendQ('doc+',{id,ws:U.ws,title:title||(text||(items[0]&&items[0].x)||(K.asDoc?'Untitled document':'Note')).split('\n')[0].slice(0,48),kind:K.asDoc?'doc':'note'});
-  if(K.color!=='none'||pinned||labels.length||vanishMs)await appendQ('doc=',{id,color:K.color,pinned,labels,...(vanishMs?{vanish:Date.now()+vanishMs}:{})});
-  let after=null;for(const it of list?(items.length?items:[{x:''}]):[{x:text}]){const b=uid('b');await appendQ('blk+',{doc:id,id:b,after,t:list?'todo':'p',x:it.x,h:list?null:nlHtml(it.x)});if(it.done)await appendQ('blk=',{doc:id,id:b,done:true});after=b;}
-  D=fold();render();if(K.asDoc){U.sel='doc:'+id;openFull(id);}};}
+ const ws=U.ws,kti=document.getElementById('kti'),ktxt=document.getElementById('ktxt'),kbox=document.getElementById('kitems'),klb=document.getElementById('klb'),kvan=document.getElementById('kvan');
+ const W=keepWriter({append:appendQ,uid,html:nlHtml});   // written at each pause and on leaving (typed.js), so it need not be closed to be kept
+ const snap=()=>({ws,list,title:kti.value.trim(),text:list?'':ktxt.value.trim(),rows:list?[...kbox.querySelectorAll('.ned-item')].map(r=>({key:r,x:r.querySelector('textarea').value.trim(),done:r.querySelector('input').checked})):[],color:K.color,pinned:K.pinned,labels:kparse(klb.value),vanishMs:+kvan.value||0,asDoc:K.asDoc});
+ const save=async final=>{const had=W.id,id=await W.save(snap(),final);if(id){D=fold();if(final||!had)render();}return id;};
+ window.KEEP_NEW=save;
+ window.KEEP_CLOSE=async()=>{if(window.KEEP_NEW===save)window.KEEP_NEW=null;const id=await save(true);if(id&&K.asDoc){U.sel='doc:'+id;openFull(id);}};}
+/* typed.js: a pause in typing, or leaving the page, writes what is typed in a note, a list or a new record */
+const typedField=x=>!!x&&!!x.closest&&(x.tagName==='TEXTAREA'||(x.tagName==='INPUT'&&!['checkbox','radio','hidden','file','button','submit','range','color'].includes(x.type)))&&(!!(x.closest('#ned')&&window.KEEP_NEW)||(!!x.closest('.ned[data-doc]')&&!x.classList.contains('ned-labels'))||!!x.closest('[data-pin]'));
+async function saveTyped(el,leaving){
+ if(window.KEEP_NEW)await window.KEEP_NEW(leaving);
+ for(const x of new Set([el,document.activeElement]))if(x&&x.isConnected&&!x.closest('#ned')&&typedField(x)&&typedUnkept(x))x.dispatchEvent(new Event('change',{bubbles:true}));   // its own change handler writes it, as leaving the field would
+ if(leaving&&typeof ED!=='undefined'&&ED&&ED.dirty)await ED.save();
+ if(leaving&&window.ENGINE&&ENGINE.settle)await ENGINE.settle().catch(()=>{});}   // saved now, not in a moment the page may not have
+const TYPING=typedWatch({doc:document,win:window,typed:typedField,save:saveTyped});
+window.EODB_SAVE_TYPED=()=>TYPING.now(true);   // for the hosts (desktop, Android) before they close or restart the page
 const kparse=v=>[...new Set(v.split(',').map(s=>s.trim()).filter(Boolean))];
 /* a scribble is its own thing: a quick thought that fades with each look and goes after two views (or a time you set).
    It is made from the Scribble button, never as a note with a twist, and it can be kept as a note if it turns out to matter. */

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 
 import { page as wholePage } from './page.mjs';
 const page = wholePage();
+const typed = fs.readFileSync(new URL('../typed.js', import.meta.url), 'utf8');
 
 test('the fold carries the expiry and the history names it', () => {
   assert.ok(page.includes("for(const k of ['color','pinned','archived','labels','vanish','scribble','views'])"), 'vanish folds like colour and pin');
@@ -15,7 +16,7 @@ test('the fold carries the expiry and the history names it', () => {
 
 test('a new note and an open note both offer disappearing, and the card counts down', () => {
   assert.ok(page.includes('<input type="hidden" id="kvan" value="0">') && page.includes("document.getElementById('kvan').value"), 'the new-note sheet asks');
-  assert.ok(page.includes('vanish:Date.now()+vanishMs'), 'the choice becomes an absolute time in the log, so every device agrees');
+  assert.ok(typed.includes('vanish: now() + s.vanishMs') && page.includes('vanishMs:+kvan.value||0'), 'the choice becomes an absolute time in the log, so every device agrees (typed.js writes the new note)');
   assert.ok(page.includes('async function keepVanish(id,ms)') && page.includes('Disappears \'+esc(vanishWord(d.vanish))'), 'an open note can change or clear it, and says what it holds');
   assert.ok(page.includes('Disappears \'+esc(vanishWord(d.vanish))'), 'the card counts down');
 });
