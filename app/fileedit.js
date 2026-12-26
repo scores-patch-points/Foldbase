@@ -32,14 +32,6 @@ function versionsOf(f) {
   return out;
 }
 const superseded = () => new Set(LOG.filter((e) => e.op === 'file+' && e.body.prev).map((e) => e.body.prev));
-function versionPanel(f) {
-  const v = versionsOf(f); if (!v.length) return '';
-  return '<div class="card vers"><b>Earlier versions</b>' + v.map((x, i) => '<div class="ver"><span>Version ' + (v.length - i) + ' · ' + fmtSize(x.size || 0) + '</span>' +
-    (BLOBS.get(x.hash) ? '<button class="b" onclick="downloadVersion(\'' + f.hash + '\',' + i + ')">' + ic('download-simple') + ' Download</button>' + (ENGINE.mirror ? '' : '<button class="b" onclick="restoreVersion(\'' + f.hash + '\',' + i + ')">' + ic('arrow-counter-clockwise') + ' Restore</button>') : '<small>not on this device</small>') + '</div>').join('') + '</div>';
-}
-function downloadVersion(hash, i) { const f = D.files.find((x) => x.hash === hash), v = f && versionsOf(f)[i], b = v && BLOBS.get(v.hash); if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b.bytes])); a.download = v.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-async function restoreVersion(hash, i) { const f = D.files.find((x) => x.hash === hash), v = f && versionsOf(f)[i], b = v && BLOBS.get(v.hash); if (!b) return; U.view = await saveVersion(f, b.bytes); U.fpanel = null; render(); }
-
 /* ---- the one open file editor, kept outside redraws like the others ---- */
 let VX = null;
 const editorKey = () => (U.vedit ? [U.vedit, isDark()].join('|') : null);

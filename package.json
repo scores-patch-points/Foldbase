@@ -54,6 +54,7 @@
     "app/place-care.mjs",
     "app/copy-target.mjs",
     "app/place-delete.mjs",
+    "app/pieced.mjs",
     "app/commons-clock.mjs",
     "app/commons-cover.mjs",
     "app/commons-dmd.mjs",

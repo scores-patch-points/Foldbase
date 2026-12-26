@@ -56,7 +56,7 @@ test('a file is sealed under a key of its own: the key derived from the space ke
 });
 
 test('deleting a file for good removes its record and nothing of any other file: its objects are still there and do not open', async () => {
-  const { shelf, open } = world(), A = await open();
+  const { shelf, open } = world({ pieces: false }), A = await open();
   const key = parseJoin(await A.share({ routes: ['gdrive:one'] })).key;
   const small = random(4000), big = random(1_700_000), kept = random(5000);
   const one = add(A, 'small.bin', small), two = add(A, 'big.bin', big), three = add(A, 'kept.bin', kept);
@@ -154,4 +154,19 @@ test('when the era changes the record is made again under it and the file is not
   assert.ok(same(await readAsNewcomer(shelf, key, A, hash, eras), bytes), 'with the era it does');
   await rounds(2, G);
   assert.equal(await G.fetchFile(hash), true, 'and the device that was in opens it');
+});
+
+test('deleting a pieced file for good removes the record of each piece only it had, and no other', async () => {
+  const { shelf, open } = world(), A = await open();
+  const key = parseJoin(await A.share({ routes: ['gdrive:one'] })).key;
+  const first = random(3_000_000), other = Buffer.concat([Buffer.from(first.subarray(0, 1_500_000)), Buffer.from(random(1_000_000))]);
+  const one = add(A, 'one.bin', first), two = add(A, 'two.bin', other);
+  await rounds(2, A);
+  const parts = (f) => f.e.parts?.[f.hash]?.map((p) => p[0]) || A.viewAll().find((e) => e.id === f.e.id).body.parts[f.hash].map((p) => p[0]);
+  const only = parts(one).filter((p) => !parts(two).includes(p));
+  assert.ok(only.length && only.length < parts(one).length, 'they share some');
+  for (const p of parts(one)) assert.ok(await readAsNewcomer(shelf, key, A, p), 'control: every piece opens');
+  await A.shred(one.hash);
+  for (const p of only) assert.equal(await readAsNewcomer(shelf, key, A, p), null, 'its own pieces no longer open');
+  for (const p of parts(two)) assert.ok(await readAsNewcomer(shelf, key, A, p), 'the other file opens');
 });
