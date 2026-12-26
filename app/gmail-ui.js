@@ -38,7 +38,8 @@ async function gmailAppConnect() {
     const kept = ENGINE.google && ENGINE.google(), same = window.EODB_GOOGLE && kept && window.EODB_GOOGLE.sameAddress(kept.address) === window.EODB_GOOGLE.sameAddress(address);
     if (same && kept.pass !== pass) ENGINE.setGoogle({ ...kept, pass }, DEFAULT_ROUTES).catch(() => {});
     gmailForget(); GMAIL_LINE = line; localStorage.setItem('eodb-gmail-app', JSON.stringify({ address, pass })); closeM();
-    if (!same && window.EODB_GOOGLE && typeof googleSignedIn === 'function') {   // one Foldbase per Google account: signing in here is signing in (google-ui.js)
+    const at = typeof googleAccountOf === 'function' ? googleAccountOf(ENGINE) : '';
+    if (!kept && window.EODB_GOOGLE && typeof googleSignedIn === 'function' && (!at || googleSame(at, address))) {   // one Foldbase per Google account: signing in here is signing in (google-ui.js). One kept in an account already stays there: another Gmail is only read
       const car = window.EODB_GOOGLE.googleShelf({ address, pass });
       try { await googleSignedIn({ address, pass, car, ways: await window.EODB_GOOGLE.waysIn(car, { sameAs: googleRoot }) }); } catch (e) { alert('Mail is connected, but this Foldbase is not kept in Google: ' + ((e && e.message) || e)); } finally { car.close(); }
     }

@@ -1409,7 +1409,7 @@ function vShared(){refreshInvites();const guest=ENGINE.role==='guest';let h='<h1
   h+='<div class="card rowcard"><div class="mrow">'+ic('broadcast')+'<span><b>Add my device</b><div class="note">Your own phone or computer. Nobody else gets in.</div></span><button class="b" onclick="addDeviceSheet()">'+ic('plus')+' Add my device</button></div></div>';
   h+='<div class="card"><div class="fh">'+ic('users-three')+'<b>Invite a person</b></div><p class="u-m0 sharewarn">Whoever opens your link <b>can see everything in this Foldbase</b>, '+OLDTOO+'. With the editing link they can change all of it.</p>'
    +'<div class="acts"><button class="b p" onclick="shareInvite(false)"'+noLink+'>'+ic('note-pencil')+' Link that can edit</button><button class="b" onclick="shareInvite(true)"'+noLink+'>'+ic('eye')+' Link that can only view</button></div>'+(inviteNow()?inviteBox(inviteNow()):'<div class="note u-mt8">'+(noLink?esc(NO_LINK):'A link lasts a week.')+'</div>')
-   +'<div class="note u-mt10">To keep things apart, make another Foldbase and share that one.</div><button class="b g" onclick="openNewSpace()">'+ic('plus')+' New Foldbase</button></div>';
+   +(ONE_SPACE?'':'<div class="note u-mt10">To keep things apart, make another Foldbase and share that one.</div><button class="b g" onclick="openNewSpace()">'+ic('plus')+' New Foldbase</button>')+'</div>';
   const out=linksOut(),yes=d=>d.mirror&&!d.assistant&&!d.alwaysOn?'<button class="b p" onclick="letItEdit(\''+d.pub+'\')">Let it edit</button>':'';
   h+=linksHtml(out);
   h+='<div class="gt">WHO HAS ACCESS</div><div class="card rowcard">'+(theirs.map(d=>'<div class="mrow">'+ic(d.mirror?'eye':'user')+'<span><b>'+(personName(d)===d.id?'No name given yet':esc(personName(d)))+'</b><div class="note">'+(d.mirror?'Can view':'Can edit')+(personName(d)===d.id?' &middot; '+esc(d.id):'')+deviceScopeSuffix(d)+'</div></span>'+yes(d)+'<button class="b" onclick="removeAsk(\''+d.pub+'\')">Stop sharing</button></div>').join('')||'<div class="note">'+(out.some(x=>x.door)?'Nobody else is in yet. Whoever opens a link above gets in.':'Nobody else has access.')+'</div>')
@@ -2736,7 +2736,7 @@ function keepNow(ask){if(!UNSAVED)return Promise.resolve(true);
 
   for(const [op,body,of,opts] of todo)ENGINE.append(op,body,of,opts);
   if(r.keylogin){try{await attachKeyLogin(r.keylogin);}catch(e){alert('Your Foldbase is made, but keeping it under your key did not finish: '+(e&&e.message||e)+' You can finish from Settings.');}}
-  if(r.google){try{await googleKeep(r.google);}catch(e){alert('Your Foldbase is made on this device, but it is not in Google yet: '+(e&&e.message||e)+' You can finish in Settings, Sign in.');}}
+  if(r.google){try{await googleKeep(r.google);await googleSettle(r.google);}catch(e){alert('Your Foldbase is made on this device, but it is not in Google yet: '+(e&&e.message||e)+' You can finish in Settings, Sign in.');}}
   refreshLog();D=fold();render();SAVING=null;return true;
  })());}
 // Another device cannot open an address that only works on this computer. A copy running here never routes devices through itself: its links open at
@@ -3242,7 +3242,8 @@ function spacesCard(){const l=listSpaces(),cur=currentSpace(),row=(icon,label,ru
 function oneSpaceCard(row){const cur=currentSpace(),list=k=>{try{return JSON.parse(localStorage.getItem(k)||'[]');}catch(e){return [];}},theirs=list('eodb-theirs'),brought=list('eodb-brought'),l=listSpaces();
  const open=n=>row(n===cur?'check':theirs.includes(n)?'users-three':'archive',esc(spaceLabel(n)),n===cur?'void 0':'switchSpace(listSpaces()['+l.indexOf(n)+'])',n===cur?' cur':''),others=l.filter(n=>n!==cur&&!brought.includes(n));
  const shared=others.filter(n=>theirs.includes(n)),before=others.filter(n=>!theirs.includes(n));
- return (shared.length?'<div class="gt">SHARED WITH YOU</div><div class="card stlinks">'+shared.map(open).join('')+'</div>':'')+(before.length?'<div class="gt">ALSO ON THIS DEVICE</div><div class="card stlinks">'+before.map(open).join('')+'</div>':'')
+ const bring=n=>typeof googleCanBring==='function'&&googleCanBring(n)?row('download-simple','Bring into this one','googleBringOne(listSpaces()['+l.indexOf(n)+'])'):'';
+ return (shared.length?'<div class="gt">SHARED WITH YOU</div><div class="card stlinks">'+shared.map(open).join('')+'</div>':'')+(before.length?'<div class="gt">ALSO ON THIS DEVICE</div><div class="card stlinks">'+before.map(n=>open(n)+bring(n)).join('')+'</div>':'')
   +'<div class="card stlinks u-mt10">'+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove from this device','removeSpace()',' danger')+'</div>';}
 /* ---- who can see what (exposure.mjs): the one screen that says, in plain words, what this space exposes and to whom ---- */
 /* Top strip: in/out traffic that touches Foldbase data (sealed bytes only) + the pipe it travels on (firewall/VPN/proxy). Desktop app only: elsewhere there is no host to ask. */
