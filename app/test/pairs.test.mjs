@@ -113,3 +113,11 @@ test('a space other people can read keeps no talks, and one with talks is not op
   const { a } = await met(); await assert.rejects(() => a.s.setAudience('others'), { code: 'HOLDS_MAIL' });
   const s = await open(); await s.setAudience('others'); const p = await person(s); await assert.rejects(() => p.P.invite({ name: 'x', me: 'y' }), { code: 'shared' });
 });
+
+test('one relay that lies or is down does not stop a talk that has another', async () => {
+  const bad = await startRelay({ port: 0 }), routes = () => [`relay:${relay.url}`, `relay:${bad.url}`], mk = async () => { const s = await open(), P = pairs(s, { routes, base: () => 'https://foldbase.org/', now, WS: null }); stops.push(async () => P.close()); return { s, P }; };
+  const a = await mk(), b = await mk(), { link } = await a.P.invite({ name: 'Bo', me: 'Al' }), id = await b.P.accept(await b.P.look(link), { me: 'Bo' }); await a.P.tick();
+  await b.P.send(id, 'through'); await b.P.tick(); await new Promise((r) => setTimeout(r, 300));
+  for (const m of bad.store.values()) m.fill(7); await a.P.tick(); assert.deepEqual(said(a, id), ['<through']);
+  await bad.close(); await a.P.send(id, 'still'); await a.P.tick(); await b.P.tick(); assert.deepEqual(said(b, id), ['>through', '<still']);
+});

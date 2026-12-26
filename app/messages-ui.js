@@ -96,10 +96,10 @@ function inviteKnown(id) { const c = MSG.card; closeM(); return msgTry(async () 
 function inviteMake() {
   const name = val('ivto'), me = val('ivme'), card = MSG.card, b = document.getElementById('ivgo');
   if (!name || !me) { document.getElementById(name ? 'ivme' : 'ivto').focus(); return; }
-  b.disabled = true; keepMyName(me);
+  b.disabled = true; b.textContent = 'Making…'; keepMyName(me);
   return msgTry(async () => {
     try { if (!await keepNow()) throw new Error('This Foldbase could not be saved.'); const { link } = await (await pairsNow()).invite({ name, me, card }); await launcher(link, name, me, card ? card.title : ''); }
-    finally { b.disabled = false; }
+    finally { b.disabled = false; b.textContent = 'Invite'; }
   });
 }
 /** the link, and the apps it can go by. Each opens on this device with the words filled in; the link goes to no web page on the way */

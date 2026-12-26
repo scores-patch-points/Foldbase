@@ -113,7 +113,7 @@ export function talks(space, now = Date.now()) {
 
 /** `space`: the person's own. `routes()`: where their invites may meet. `onChange()`: something was written. */
 export function pairs(space, { routes = () => [], base = () => globalThis.location?.href, now = Date.now, onChange = () => {}, WS } = {}) {
-  const period = () => Math.floor(now() / PERIOD_MS), opened = new Map(), looked = new Map(), watchers = new Map();
+  const period = () => Math.floor(now() / PERIOD_MS), opened = new Map(), looked = new Map(), names = new Map(), watchers = new Map(), down = new Map();
   let busy = null, again = false, shut = false;
   const wrote = async () => { await space.settle(); onChange(); };
   const mine = () => { if (space.mirror || !space.owner().here || (space.audience && space.audience() === 'others')) throw new PairError('shared'); };
@@ -124,7 +124,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   const keys = new Map();
   const keyOf = async (p) => keys.get(p.s) || keys.set(p.s, await keyFrom(p.s)).get(p.s);
   const other = (side) => (side === 'a' ? 'b' : 'a');
-  const nameFor = async (p, what, n, side, id) => 'm/' + hex(await bits(p.s, `${what}|${n}|${side}|${id}`));
+  const nameFor = async (p, what, n, side, id) => { const k = `${p.id}|${what}|${n}|${side}|${id}`; return names.get(k) || names.set(k, 'm/' + hex(await bits(p.s, `${what}|${n}|${side}|${id}`))).get(k); };
   const boxAt = async (relay, p, n) => httpCarrier(relay, { spaceKey: hex(await bits(p.s, 'box|' + n)) });
   /** put, where the same name already being there is as good */
   const put = async (box, name, bytes) => { try { await box.putNew(name, bytes); } catch (e) { if (e.status !== 409) throw e; } };
@@ -212,10 +212,10 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   async function lookIn(p) {
     const key = await keyOf(p), at = period(), first = Math.max(Math.floor(p.ts / PERIOD_MS) - 1, at - 3); let n = 0;
     const known = new Set(p.messages.filter((m) => !m.mine).map((m) => m.id)), waiting = p.messages.filter((m) => m.mine && !m.got); let end = (p.messages.at(-1) || {}).at || 0;
-    for (const relay of p.relays) for (let k = at + ((now() % PERIOD_MS) > PERIOD_MS - 2 * DAY ? 1 : 0); k >= first; k--) {
+    await Promise.all(p.relays.map(async (relay) => { for (let k = at + ((now() % PERIOD_MS) > PERIOD_MS - 2 * DAY ? 1 : 0); k >= first; k--) {
       // this month at every look; last month now and then; older ones once
       const mark = relay + p.id + k, last = looked.get(mark) || 0; if (k < at && last && (k < at - 1 || now() - last < 600_000)) continue;
-      const box = await boxAt(relay, p, k); let names; try { names = new Set(await box.list()); } catch { continue; }
+      const box = await boxAt(relay, p, k); let names; if ((down.get(relay) || 0) > Date.now()) break; try { names = new Set(await box.list()); } catch { down.set(relay, Date.now() + 60_000); break; }
       looked.set(mark, now());
       for (const m of waiting) if (!m.got && names.has(await nameFor(p, 'got', k, other(p.side), m.id))) { m.got = true; await space.append('dm-done+', { of: m.id, pair: p.id, st: 'got' }); n++; }
       const skip = new Set(); for (const m of p.messages) { skip.add(await nameFor(p, 'msg', k, m.mine ? p.side : other(p.side), m.id)); skip.add(await nameFor(p, 'got', k, m.mine ? other(p.side) : p.side, m.id)); }
@@ -223,9 +223,9 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
       for (const id of known) if (names.has(await nameFor(p, 'msg', k, other(p.side), id))) await receipt(id);
       let took = 0; const fresh = [];
       for (const name of names) {
-        if (skip.has(name) || opened.has(name)) continue; if (took++ >= PER_LOOK) break;
+        if (skip.has(name) || opened.has(relay + name)) continue; if (took++ >= PER_LOOK) break;
         let bytes; try { bytes = await box.get(name); } catch { break; }
-        const m = bytes && await unseal(key, name, bytes); opened.set(name, 1);
+        const m = bytes && await unseal(key, name, bytes); opened.set(relay + name, 1);
         if (!m || !isHex(m.id, 24) || name !== await nameFor(p, 'msg', k, other(p.side), m.id)) continue;   // a receipt, or not theirs to say
         fresh.push(m);
       }
@@ -237,15 +237,15 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
         }
         await receipt(m.id);
       }
-    }
+    } }));
     return n;
   }
   async function flush(p) {
     const key = await keyOf(p), at = period(); let n = 0;
     for (const m of p.messages) {
       if (!m.mine || m.got || (m.n >= 0 && m.n > at - 2)) continue;   // left where they no longer look, and never collected: left again
-      const name = await nameFor(p, 'msg', at, p.side, m.id), bytes = await seal(key, name, { id: m.id, x: m.x, at: m.at, ...(m.card ? { card: m.card } : {}) }); let ok = false;
-      for (const relay of p.relays) try { await put(await boxAt(relay, p, at), name, bytes); ok = true; } catch { /* another place, or later */ }
+      const name = await nameFor(p, 'msg', at, p.side, m.id), bytes = await seal(key, name, { id: m.id, x: m.x, at: m.at, ...(m.card ? { card: m.card } : {}) });
+      const ok = await Promise.any(p.relays.map(async (relay) => put(await boxAt(relay, p, at), name, bytes))).then(() => true, () => false);   // sent once one has it; the others go on taking it
       if (!ok) break;   // in order
       await space.append('dm-done+', { of: m.id, pair: p.id, st: 'sent', n: at }); n++;
     }
@@ -267,11 +267,12 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
           again = false; try { mine(); } catch { return n; }
           n += await answers(); await space.settle();
           let got = 0;
-          for (const p of list().pairs) { if (p.blocked || !p.s || shut) continue; got += await lookIn(p); }
+          const each = async (f) => { const l = list().pairs.filter((p) => !p.blocked && p.s); for (let i = 0; i < l.length && !shut; i += 6) for (const x of await Promise.all(l.slice(i, i + 6).map(f))) got += x; };
+          await each(lookIn);
           if (got) await space.settle();
           for (const p of list().pairs) if (!p.blocked && p.s) { await forward(p); }
           await space.settle();
-          for (const p of list().pairs) { if (p.blocked || !p.s || shut) continue; got += await flush(p); }
+          await each(flush);
           n += got; await space.settle(); if (!shut) await watch(list().pairs.filter((p) => !p.blocked && p.s));
         } while (again && !shut);
       } finally { busy = null; if (n) onChange(); }
