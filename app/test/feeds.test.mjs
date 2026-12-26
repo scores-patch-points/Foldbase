@@ -1,7 +1,7 @@
 // feeds.mjs: finding a site's feed and reading it
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { feedImage, feedsIn, findFeed, isFeed, podcastShows, readFeed, readOpml, siteAddress } from '../feeds.mjs';
+import { feedImage, feedsIn, feedTitle, findFeed, isFeed, podcastShows, readFeed, readOpml, siteAddress } from '../feeds.mjs';
 
 const RSS = `<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>A &amp; B</title>
 <item><title>Older</title><link>https://a.test/1</link><guid>1</guid><pubDate>Mon, 01 Dec 2025 10:00:00 GMT</pubDate><description>short</description></item>
@@ -74,4 +74,19 @@ test('shows can be put in order of name instead, ignoring case and counting numb
   const n = [{ id: 'a', title: 'Show 10' }, { id: 'b', title: 'Show 9' }], g = new Map([['a', { items: [ep('1', '2025-01-01T00:00:00.000Z')] }], ['b', { items: [ep('1', '2025-01-01T00:00:00.000Z')] }]]);
   assert.deepEqual(podcastShows(n, g, new Set(), 'name').map((s) => s.title), ['Show 9', 'Show 10']);
   assert.deepEqual(podcastShows(n, g, new Set()).map((s) => s.title), ['Show 9', 'Show 10'], 'the same last date: by name');
+});
+
+test('a name is words, not markup: "NYT &gt; Top Stories" reads "NYT > Top Stories", wherever it came from', () => {
+  const nyt = '<?xml version="1.0"?><rss version="2.0"><channel><title>NYT &gt; Top Stories</title><item><title>Taiwan&#8217;s chips &amp; spies</title><link>https://www.nytimes.com/a.html</link><description>It&#x2019;s &lt;b&gt;bold&lt;/b&gt;</description></item></channel></rss>';
+  const f = readFeed(nyt, 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml');
+  assert.equal(f.title, 'NYT > Top Stories'); assert.equal(f.items[0].title, 'Taiwan\u2019s chips & spies'); assert.equal(f.items[0].text, 'It\u2019s bold');
+  assert.deepEqual(readOpml('<opml><body><outline title="NYT &gt; Top Stories" xmlUrl="http://www.nytimes.com/services/xml/rss/nyt/HomePage.xml"/></body></opml>'), [{ url: 'https://www.nytimes.com/services/xml/rss/nyt/HomePage.xml', title: 'NYT > Top Stories' }]);
+  assert.deepEqual(feedsIn('<link rel="alternate" type="application/rss+xml" title="NYT &gt; World" href="/w.xml">', 'https://a.test/'), [{ url: 'https://a.test/w.xml', title: 'NYT > World' }]);
+  assert.equal(feedTitle('NYT &gt; Top Stories'), 'NYT > Top Stories', 'a name kept before'); assert.equal(feedTitle('Tom &amp;amp; Jerry'), 'Tom &amp; Jerry', 'once only'); assert.equal(feedTitle('a &bogus; b'), 'a &bogus; b');
+});
+
+test('a podcast feed (Patreon-style: CDATA, an enclosure, an address with a key) keeps its sound and its words', () => {
+  const pod = '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title><![CDATA[Some Show & Friends]]></title><item><title><![CDATA[Episode 1: <Pilot>]]></title><enclosure url="https://c10.patreonusercontent.com/a.mp3?token-time=1&amp;token-hash=x" type="audio/mpeg" length="9"/><pubDate>Wed, 24 Dec 2026 10:00:00 GMT</pubDate><guid>p1</guid><description><![CDATA[<p>Hello</p>]]></description></item></channel></rss>';
+  const f = readFeed(pod, 'https://www.patreon.com/rss/show?auth=abc');
+  assert.equal(f.title, 'Some Show & Friends'); assert.equal(f.items[0].audio, 'https://c10.patreonusercontent.com/a.mp3?token-time=1&token-hash=x'); assert.equal(f.items[0].text, 'Hello');
 });
