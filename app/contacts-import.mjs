@@ -51,6 +51,8 @@ export function fromCsv(text) {
   return rows.slice(0, MOST).map((r) => ({ uid: '', name: get(r, full) || [first, mid, last].map((i) => get(r, i)).filter(Boolean).join(' '), emails: many(r, mails).map((x) => x.toLowerCase()).filter((x) => x.includes('@')), phones: many(r, tels), org: get(r, org), notes: get(r, notes).slice(0, 2000) }))
     .filter((c) => c.name || c.emails.length || c.phones.length);
 }
+/** a file from a phone or a computer: UTF-8, or the UTF-16 some programs write */
+export function textOf(bytes) { const u = new Uint8Array(bytes); return new TextDecoder(u[0] === 0xff && u[1] === 0xfe ? 'utf-16le' : u[0] === 0xfe && u[1] === 0xff ? 'utf-16be' : 'utf-8').decode(u); }
 export const fromFile = (text) => (String(text).toUpperCase().includes('BEGIN:VCARD') ? fromVcf(text) : fromCsv(text));
 /** what the phone's picker gives (navigator.contacts.select) */
 export const fromPicker = (list) => (list || []).map((c) => ({ uid: '', name: ((c.name || [])[0] || '').trim(), emails: (c.email || []).map((x) => x.toLowerCase()), phones: c.tel || [], org: '', notes: '' })).filter((c) => c.name || c.emails.length || c.phones.length);

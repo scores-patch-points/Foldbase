@@ -23,3 +23,12 @@ test('people already written with are offered; machines and contacts are not', (
   assert.deepEqual(fromMail(mail, [{ emails: ['ana@x.org'] }]).map((c) => [c.name, c.emails[0]]), [['Cy', 'cy@x.org']]);
   assert.deepEqual(fromPicker([{ name: ['Di'], tel: ['1'], email: [] }, {}]).length, 1);
 });
+test('what is imported stays here: a mail account’s helper does not send it on', async () => {
+  const fs = await import('node:fs'), page = fs.readFileSync(new URL('../people.js', import.meta.url), 'utf8');
+  assert.match(page, /pimPut\('ct-out\+', \{ id: c\.id[^}]*acct: 'here' \}\)/);
+  const { openSpace } = await import('../engine.mjs'), B = await import('../vendor/pharos/browser-store.mjs'), { syncDav } = await import('../pim.mjs'), cells = JSON.parse(fs.readFileSync(new URL('../vendor/pharos/cells.json', import.meta.url), 'utf8'));
+  const s = await openSpace({ name: 'x', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false }), sent = [];
+  s.append('ct-out+', { id: 'a', name: 'Imported', emails: [], phones: [], acct: 'here' }); s.append('ct-out+', { id: 'b', name: 'By hand', emails: [], phones: [] }); await s.settle();
+  await syncDav(s, { id: 'work', dav: { url: 'https://x.example' } }, { dav: () => ({ pull: async () => ({ events: [], contacts: [], calendars: [], books: [{ name: 'c', href: '/c/' }] }), addContact: async (h, c) => sent.push(c.name) }) }, 0);
+  assert.deepEqual(sent, ['By hand']); s.close();
+});
