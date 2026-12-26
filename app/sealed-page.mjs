@@ -167,8 +167,8 @@ async function bytesOf(r, most) {
 const secure = (u, base) => { const x = new URL(u, base); if (x.protocol === 'http:' && !x.port) x.protocol = 'https:'; if (x.protocol !== 'https:' || x.port || x.username || x.password) throw new Error('It leads to an address without a secure connection.'); return x; };
 const timed = (signal, ms) => AbortSignal.any([signal, AbortSignal.timeout(ms)]);
 
-/** one address, its redirects followed -> { r, url } */
-async function follow(session, url, opts, hops) {
+/** one address, its redirects followed -> { r, url }. One to http is asked for over https: the pipe carries nothing else. Also for feeds (sealed-net.mjs) */
+export async function follow(session, url, opts, hops) {
   let u = secure(url); const hash = u.hash;
   for (let i = 0; i <= hops; i++) {
     const r = await session.get(u.href, opts), to = r.status >= 300 && r.status < 400 && r.headers.get('location');

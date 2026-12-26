@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { cssAt, decode, importsOf, open, policy, quirky, refusesFrame, SANDBOX } from '../sealed-page.mjs';
+import { cssAt, decode, follow, importsOf, open, policy, quirky, refusesFrame, SANDBOX } from '../sealed-page.mjs';
 
 test('which answers refuse a frame', () => {
   const no = (h) => refusesFrame(new Headers(h));
@@ -29,6 +29,13 @@ test('it stays on https, stops going round, keeps to its limits, and gives the l
   await new Promise((r) => setTimeout(r, 60)); assert.equal(s.opened, s.closed, 'an unused line is given back'); stop.abort(); assert.equal(await p.part('https://a.example/p'), null, 'nothing after leaving');
   await assert.rejects(open('https://r.example/', { session: s.make, signal: signal() }), /circles/); await assert.rejects(open('https://o.example/', { session: s.make, signal: signal() }), /secure connection/); assert.ok(s.asked.every((u) => /^https:\/\/[a-z.]+\//.test(u)));
   const n = s.asked.length; assert.equal(await p.part('http://127.0.0.1:80/'), null); assert.equal(s.asked.length, n);
+});
+test('a redirect to http is followed over https, as www.nytimes.com sends its feeds; one to another port is not', async () => {
+  const asked = [], at = { 'https://www.nytimes.com/services/xml/rss/nyt/HomePage.xml': [301, { location: 'http://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml' }], 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml': [200, {}, '<rss></rss>'], 'https://p.example/': [302, { location: 'http://p.example:8080/' }] };
+  const line = { get: async (u) => { asked.push(u); const [status, headers, body] = at[u] || [404, {}]; return new Response(body ?? null, { status, headers }); } };
+  const { r, url } = await follow(line, 'https://www.nytimes.com/services/xml/rss/nyt/HomePage.xml', {}, 8);
+  assert.equal(await r.text(), '<rss></rss>'); assert.equal(url, 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml'); assert.ok(asked.every((u) => u.startsWith('https://')));
+  await assert.rejects(follow(line, 'https://p.example/', {}, 8), /secure connection/);
 });
 test('the frame may load nothing by address, and nothing here writes', () => {
   assert.ok(!/https?:|\*|'self'|unsafe-eval/.test(policy('x'))); assert.ok(!/same-origin|popups|navigation/.test(SANDBOX));
