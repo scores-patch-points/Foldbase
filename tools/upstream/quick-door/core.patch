@@ -1,0 +1,29 @@
+--- a/lib/core.mjs
++++ b/lib/core.mjs
+@@ -358,6 +358,7 @@
+ // last complete record are read; otherwise (shrunk, replaced) it is re-parsed from the start.
+ const CACHE = new Map();
+ function parseFile(store, f) {
++  if (store.parsed) return store.parsed(f);   // an overlay: already parsed
+   const key = store.id + '/' + f;
+   const st = store.stat(f); // throws if the stream vanished
+   let c = CACHE.get(key);
+@@ -370,11 +371,17 @@
+   c.pos = from + used;
+   c.pending = used < buf.length ? { file: f, offset: c.pos, reason: 'truncated tail' } : null;
+   Object.assign(c, { gen: st.gen, size: st.size, stamp: st.stamp });
+-  CACHE.set(key, c);
++  if (!store.passing) CACHE.set(key, c);   // a piece read once (a store marked `passing`) is not kept
+   return c;
+ }
+ /** the parsed state of one stream of this pharos: { ents, corrupt, pending } (throws if the stream is gone) */
+ export const streamInfo = (h, name) => parseFile(h.store, name);
++/** entries already parsed, as a handle of their own, beside `base`'s streams if given: for judging them (access, the gate) with nothing copied, encoded or parsed again, and nothing kept after. Never written. */
++export function overlay(name, ents, base = null) {
++  const top = '~over.phr', mine = { ents, corrupt: [], pending: null, frames: ents.some((e) => e.kind === 'frame'), gen: 0, size: ents.length, stamp: 0 };
++  const store = { id: 'overlay', dir: null, ensure() {}, list: () => (base ? [...base.store.list(), top] : [top]), stat: (f) => (f === top ? mine : base.store.stat(f)), parsed: (f) => (f === top ? mine : parseFile(base.store, f)), read() { throw new Error('an overlay is not read'); }, append() { throw new Error('an overlay is not written'); } };
++  return { name, dir: null, writer: 'check', by: 'check', store, file: null };
++}
+ 
+ // Union of every stream in the store, deduped by id. Damaged records are reported, never fatal.
+ function load(h) {
