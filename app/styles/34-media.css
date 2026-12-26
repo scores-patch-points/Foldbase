@@ -729,3 +729,66 @@
   opacity: .85;
   padding: 6px 14px calc(10px + env(safe-area-inset-bottom));
 }
+
+/* ---- pod: playing a podcast (podcast-ui.js). While the bar is there, --podH is its height, and what is fixed at the bottom or as tall as the screen makes room for it ---- */
+body.podon { --podH: 64px; }
+body.podon:not(.immersive) { padding-bottom: var(--podH); }
+body.immersive,body.kbup { --podH: 0px; }
+body.immersive #podbar,body.kbup #podbar { display: none; }
+#podbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 62; box-sizing: border-box; height: 64px; display: flex; align-items: center; gap: 4px; padding: 0 12px; background: var(--s1); color: var(--ink); border-top: 1px solid var(--line2); }
+.podline { position: absolute; left: 0; top: -1px; width: 0; height: 2px; background: var(--acc); }
+.podopen { flex: 1; min-width: 0; min-height: 56px; display: flex; align-items: center; gap: 10px; padding: 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.podopen .fpic { width: 44px; height: 44px; border-radius: 6px; font-size: 18px; }
+.podwords { min-width: 0; }
+.podwords b,.podwords small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.podwords b { font-size: 14px; font-weight: 600; }
+.podwords small { font-size: 13px; color: var(--mut); }
+.podstep,.podplay { flex: none; position: relative; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
+.podstep svg { width: 26px; height: 26px; }
+.podstep small { position: absolute; bottom: 0; right: 1px; font: 600 10px system-ui; background: var(--s1); border-radius: 4px; padding: 0 1px; }
+.podstep:disabled { opacity: .3; cursor: default; }
+.podplay { background: var(--acc); color: var(--bg); }
+.podplay svg { width: 22px; height: 22px; }
+.podstep.podturn.up svg { transform: rotate(180deg); }
+.podx svg { width: 20px; height: 20px; }
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
+  #podbar { bottom: calc(55px + env(safe-area-inset-bottom)); z-index: 41; padding: 0 6px; gap: 2px; }
+  body.viewing #podbar { bottom: 0; }
+  body.navopen #podbar { display: none; }
+  .podx { display: none; }
+}
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) { .podend { display: none; } }   /* the bar has it */
+@media (max-width:360px) { .podopen .podart { display: none; } }
+.podrow { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.podrow .fitem { flex: 1; min-width: 0; border-bottom: 0; }
+.podrow .podgo { flex: none; width: 44px; min-height: 44px; justify-content: center; }
+.podacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.podacts .b { min-height: 44px; }
+.pod h3 { margin: 0; font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; }
+.pod h4 { margin: 16px 0 4px; font-size: 14px; }
+.podhead { display: flex; gap: 12px; align-items: center; margin: 8px 0 12px; }
+.podhead>div { min-width: 0; }
+.podhead .fpic { flex: none; width: 88px; height: 88px; font-size: 34px; }
+.podhead .note { margin: 4px 0 0; }
+.podhead .note:empty { display: none; }
+.pod input[type=range] { width: 100%; height: 32px; margin: 0; accent-color: var(--acc); }
+.podtimes { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.podkeys { display: flex; align-items: center; justify-content: center; gap: 28px; margin: 12px 0; }
+.podkeys .podstep { width: 52px; height: 52px; }
+.podkeys .podstep svg { width: 34px; height: 34px; }
+.podkeys .podstep small { font-size: 12px; bottom: 3px; }
+.podkeys .podplay { width: 64px; height: 64px; }
+.podkeys .podplay svg { width: 30px; height: 30px; }
+.podset { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.podset span { display: block; font-size: 13px; color: var(--mut); }
+.podset select { width: 100%; min-height: 44px; font: inherit; font-size: 16px; color: var(--ink); background: var(--s2); border: 1px solid var(--line2); border-radius: 8px; padding: 4px 8px; }
+.podmore summary { min-height: 44px; display: flex; align-items: center; font-size: 14px; font-weight: 600; cursor: pointer; }
+.podmore summary svg { width: 16px; height: 16px; margin-left: 6px; }
+.podmore[open] summary svg { transform: rotate(180deg); }
+.podmore .srow { width: 100%; justify-content: space-between; }
+.podq { list-style: none; margin: 0; padding: 0; }
+.podq li { display: flex; align-items: center; border-top: 1px solid var(--line); }
+.podqgo { flex: 1; min-width: 0; min-height: 56px; padding: 6px 4px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.podqgo b { display: block; font-weight: 400; line-height: 1.3; overflow-wrap: anywhere; }
+.podqgo small { color: var(--mut); font-size: 13px; }
+.podq .podstep svg { width: 18px; height: 18px; }

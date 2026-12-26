@@ -115,6 +115,7 @@ export function parseRss(xml) {
     date: tag(b, 'pubDate') || tag(b, 'updated') || tag(b, 'published') || '',
     guid: tag(b, 'guid') || tag(b, 'id') || '',
     content: inner(b, 'content:encoded', 'content', 'description', 'summary'), audio: enclosed(b),
+    duration: tag(b, 'itunes:duration'), chapters: tagsNamed(b, 'psc:chapter'), chapterFile: tagsNamed(b, 'podcast:chapters')[0] || '',
   })).filter((i) => i.title || i.link);
   return { title, description, items };
 }

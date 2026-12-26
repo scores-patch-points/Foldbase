@@ -95,8 +95,8 @@ try {
     check(JSON.stringify(await run(`[...document.querySelectorAll('.fitem b')].map(b=>b.textContent)`)) === JSON.stringify(['a episode 2', 'a episode 1']), name + ': its episodes newest first');
     await narrow(name + ' show'); await shot(name + '-2-show');
     await click('.fitem');
-    check(await run(`!!document.querySelector('.fart audio')`), name + ': an episode opens with its sound');
-    const played = await run(`(async()=>{const a=document.querySelector('.fart audio');await a.play();for(let i=0;i<40&&a.currentTime<0.3;i++)await new Promise(r=>setTimeout(r,100));const t=a.currentTime;a.pause();return t;})()`).catch((e) => String(e));
+    check(await run(`!!document.querySelector('.podacts .podgo')`), name + ': an episode opens with its sound');
+    const played = await run(`(async()=>{document.querySelector('.podacts .podgo').click();const a=document.getElementById('podsound');for(let i=0;i<40&&a.currentTime<0.3;i++)await new Promise(r=>setTimeout(r,100));const t=a.currentTime;podClose();return t;})()`).catch((e) => String(e));
     check(typeof played === 'number' && played > 0.2, name + ': it plays (' + played + ')');
     await narrow(name + ' episode'); await shot(name + '-3-episode');
     await click('.vhead .back');
@@ -111,7 +111,7 @@ try {
     await click('.fsopen[data-f="fm"]');
     check(await run(page) === 'NYT > Daily' && JSON.stringify(await run(`[...document.querySelectorAll('.fitem b')].map(b=>b.textContent)`)) === JSON.stringify(['m episode 1']), name + ': a name from before reads as words; the one episode far down its feed is listed');
     await click('.fitem');
-    check(await run(`!!document.querySelector('.fart audio')`), name + ': and it opens');
+    check(await run(`!!document.querySelector('.podacts .podgo')`), name + ': and it opens');
     await click('.vhead .back'); await key('Escape');
     // a show that has episodes and could not be read again: the reason across the page, not in the picture's column
     await run(`FEEDS.got.get('fa').err='It answered 500. Try again.';feedShowOpen('fa');true`);
