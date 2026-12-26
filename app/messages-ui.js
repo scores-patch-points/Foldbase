@@ -6,7 +6,7 @@
   u.searchParams.delete('loginToken'); history.replaceState(null, '', u.pathname + u.search + u.hash); if (kept) sessionStorage.setItem('eodb-matrix-sso', JSON.stringify({ ...kept, token })); })();
 const MSG = { open: null, mx: null, mxBusy: '', mxErr: '', draft: '', radio: null, sig: '', timer: null, ok: null };
 const chatSpaces = () => { try { return JSON.parse(localStorage.getItem('eodb-chats') || '[]'); } catch { return []; } };
-const chatAdd = (name) => { const l = chatSpaces(); if (!l.includes(name)) localStorage.setItem('eodb-chats', JSON.stringify([...l, name])); };
+function chatAdd(name) { const l = chatSpaces(); if (!l.includes(name)) localStorage.setItem('eodb-chats', JSON.stringify([...l, name])); }
 const msgDraw = () => { if (U.sel === 'messages') render(); };
 const msgTry = async (f) => { try { await f(); } catch (e) { alert(String((e && e.message) || e)); } msgDraw(); };
 const newId = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -113,8 +113,55 @@ async function radioTick() {
 setInterval(radioTick, 4000);
 function radioNew() { const to = val('rdto').toLowerCase().split('<').join('').split('>').join(''); if (to.length !== 32 || [...to].some((c) => !'0123456789abcdef'.includes(c))) return alert('A radio address is 32 letters and digits.'); MSG.open = { via: 'lora', id: to }; closeM(); render(); }
 
+/* ---- unread, notices, and the ways in from elsewhere ---- */
+const seenAll = () => { try { return JSON.parse(localStorage.getItem('eodb-msg-seen') || '{}'); } catch { return {}; } };
+const markSeen = (c) => { const s = seenAll(), k = c.via + ':' + c.id; if ((s[k] || 0) >= c.at) return false; s[k] = c.at; localStorage.setItem('eodb-msg-seen', JSON.stringify(s)); return true; };
+const isUnread = (c) => (c.invite || (!c.mine && c.last !== '')) && c.at > (seenAll()[c.via + ':' + c.id] || 0);
+let UNREAD = 0;
+function msgUnread() { return UNREAD; }
+/** a notice with the name only, never the words, and only while this window is not being looked at */
+async function msgNotice(c) {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !document.hidden) return;
+  const title = c.name, o = { body: 'New message', tag: 'msg-' + c.via + ':' + c.id };
+  try { const r = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (r) await r.showNotification(title, o); else new Notification(title, o); } catch { /* no notices here */ }
+}
+const askNotices = () => { try { if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission(); } catch { /* none */ } };
+const TOLD = new Map();
+/** every few seconds, wherever the person is: count what is new */
+function msgTick() {
+  if (!window.ENGINE || !ENGINE.role || FRAMED) return;
+  if (chatSpaces().length || (ENGINE.keptSecret && !MSG.resumed)) mxResume();
+  let n = 0;
+  const open = U.sel === 'messages' && !document.hidden && MSG.open;
+  for (const c of msgList()) {
+    const k = c.via + ':' + c.id;
+    if (open && open.via === c.via && open.id === c.id) markSeen(c);
+    if (!isUnread(c)) continue; n++;
+    if (TOLD.get(k) !== c.at) { if (TOLD.has(k) || MSG.ticked) msgNotice(c); TOLD.set(k, c.at); }
+  }
+  MSG.ticked = true;
+  if (n !== UNREAD) { UNREAD = n; render(); }
+}
+setInterval(msgTick, 3000);
+/** for the search palette */
+function msgJumps() { try { return msgList().map((c) => ({ icon: 'chat-text', label: c.name, hint: 'Message', run: () => { MSG.open = { via: c.via, id: c.id }; MSG.draft = ''; goSection('messages'); } })); } catch { return []; } }
+/** from a contact: the chat with that name, or a new one with the name filled in */
+function msgTo(name) {
+  const had = msgList().find((c) => c.name === name);
+  MSG.open = had ? { via: had.via, id: had.id } : null; goSection('messages');
+  if (!had) { msgNew(); const el = document.getElementById('fbwho'); if (el) el.value = name; }
+}
+/** Settings > Connected apps */
+function msgSettingsCard() {
+  mxResume();
+  return '<div class="gt">MATRIX</div><div class="card"><div class="mrow">' + ic('chat-text') + '<span><b>' + esc(MSG.mx ? MSG.mx.me : 'Matrix') + '</b></span>'
+    + (MSG.mx ? (MSG.ok ? '' : '<button class="b" onclick="mxAskKey()">Verify</button>') + '<button class="b g" onclick="mxSignOut()">Sign out</button>' : '<button class="b p" onclick="msgNew()">Sign in</button>') + '</div></div>';
+}
+const mxAskKey = () => openSheet('<h3>Verify this device</h3><div class="msg-form"><input id="mxrk" placeholder="Matrix recovery key"><button class="b p" onclick="mxVerify()">Verify</button></div>');
+
 /* ---- the screen ---- */
 function msgNew() {
+  askNotices();
   openSheet('<h3>New chat</h3>'
     + '<div class="gt">FOLDBASE</div><div class="msg-form"><input id="fbwho" placeholder="Their name"><button class="b p" onclick="fbNew()">Make link</button></div><div class="msg-form"><input id="fblink" placeholder="Paste their link"><button class="b" onclick="fbJoin()">Join</button></div>'
     + '<div class="gt">MATRIX</div>' + (MSG.mx ? '<div class="msg-form"><input id="mxto" placeholder="@name:server or #room:server"><button class="b p" onclick="mxNew()">Start</button></div>'
@@ -128,14 +175,14 @@ function mxNew() {
 }
 function msgList() {
   const out = [];
-  if (MSG.mx) for (const r of MSG.mx.rooms()) out.push({ via: 'matrix', id: r.id, name: r.name, last: r.invite ? 'Invite' : r.last, at: r.at, invite: r.invite });
-  for (const n of chatSpaces().filter((x) => listSpaces().includes(x))) { fbWake(n); const m = fbMessages(n), l = m[m.length - 1]; out.push({ via: 'fold', id: n, name: fbTitle(n), last: l ? l.x : '', at: l ? l.at : 0 }); }
-  for (const [peer, m] of radioRows()) { const l = m[m.length - 1]; out.push({ via: 'lora', id: peer, name: peer.slice(0, 8), last: l.x, at: l.at }); }
+  if (MSG.mx) for (const r of MSG.mx.rooms()) out.push({ via: 'matrix', id: r.id, name: r.name, last: r.invite ? 'Invite' : r.last, at: r.at, invite: r.invite, mine: r.mine });
+  for (const n of chatSpaces().filter((x) => listSpaces().includes(x))) { fbWake(n); const m = fbMessages(n), l = m[m.length - 1]; out.push({ via: 'fold', id: n, name: fbTitle(n), last: l ? l.x : '', at: l ? l.at : 0, mine: l ? l.mine : false }); }
+  for (const [peer, m] of radioRows()) { const l = m[m.length - 1]; out.push({ via: 'lora', id: peer, name: peer.slice(0, 8), last: l.x, at: l.at, mine: l.mine }); }
   if (MSG.open && MSG.open.via === 'lora' && !out.some((c) => c.via === 'lora' && c.id === MSG.open.id)) out.push({ via: 'lora', id: MSG.open.id, name: MSG.open.id.slice(0, 8), last: '', at: Date.now() });
   return out.sort((a, b) => (b.at || 0) - (a.at || 0));
 }
 const VIA = { matrix: 'Matrix', fold: 'Foldbase', lora: 'Radio' };
-const msgOpenAt = (i) => { const c = MSG.shown[i]; MSG.open = { via: c.via, id: c.id }; MSG.draft = ''; msgDraw(); };
+const msgOpenAt = (i) => { const c = MSG.shown[i]; MSG.open = { via: c.via, id: c.id }; MSG.draft = ''; markSeen(c); msgDraw(); };
 const msgBack = () => { MSG.open = null; msgDraw(); };
 function msgSend() {
   const el = document.getElementById('msgq'), x = (el && el.value || '').trim(), o = MSG.open; if (!x || !o) return;
@@ -161,10 +208,11 @@ function vMessages() {
   msgWatch(); mxResume();
   const list = MSG.shown = msgList(), o = MSG.open, cur = o && list.find((c) => c.via === o.via && c.id === o.id);
   if (!cur) {
-    let h = '<h1>Messages</h1><div class="msg-form"><button class="b p" onclick="msgNew()">' + ic('plus') + ' Chat</button>' + (MSG.mx ? (MSG.ok ? '' : '<button class="b" onclick="openSheet(\'<h3>Verify this device</h3><div class=msg-form><input id=mxrk placeholder=&quot;Matrix recovery key&quot;><button class=&quot;b p&quot; onclick=mxVerify()>Verify</button></div>\')">Verify</button>') + '<button class="b g" onclick="mxSignOut()">Sign out of Matrix</button>' : '') + '</div>';
+    let h = '<h1>Messages</h1><div class="msg-form"><button class="b p" onclick="msgNew()">' + ic('plus') + ' Chat</button>' + (MSG.mx ? (MSG.ok ? '' : '<button class="b" onclick="mxAskKey()">Verify</button>') + '<button class="b g" onclick="mxSignOut()">Sign out of Matrix</button>' : '') + '</div>';
     if (MSG.mxBusy) h += '<div class="note">' + MSG.mxBusy + '</div>'; if (MSG.mxErr) h += '<div class="note">' + esc(MSG.mxErr) + '</div>';
-    return h + (list.length ? '<div class="card">' + list.map((c, i) => '<button class="srow" onclick="msgOpenAt(' + i + ')">' + ic(c.via === 'lora' ? 'broadcast' : 'chat-text') + '<span>' + esc(c.name) + '<small>' + esc(String(c.last).slice(0, 60)) + '</small></span><em>' + VIA[c.via] + '</em></button>').join('') + '</div>' : '<div class="note">No chats yet.</div>');
+    return h + (list.length ? '<div class="card">' + list.map((c, i) => '<button class="srow" onclick="msgOpenAt(' + i + ')">' + ic(c.via === 'lora' ? 'broadcast' : 'chat-text') + '<span>' + (isUnread(c) ? '<i class="msg-dot" role="img" aria-label="New"></i>' : '') + esc(c.name) + '<small>' + esc(String(c.last).slice(0, 60)) + '</small></span><em>' + VIA[c.via] + '</em></button>').join('') + '</div>' : '<div class="note">No chats yet.</div>');
   }
+  markSeen(cur);
   let rows = [], foot = true;
   if (cur.via === 'matrix') { if (cur.invite) foot = false; else rows = MSG.mx.messages(cur.id); }
   else if (cur.via === 'fold') rows = fbMessages(cur.id); else rows = radioRows().get(cur.id) || [];

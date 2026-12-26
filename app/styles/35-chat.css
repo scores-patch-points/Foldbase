@@ -744,3 +744,4 @@ body.inchat .cinput {
 .msg-head em { margin-left: auto; font-style: normal; opacity: .6; }
 .msg-foot { position: sticky; bottom: calc(8px + env(safe-area-inset-bottom)); background: var(--bg); padding: 6px 0; }
 .cmsg .cbody small { opacity: .7; }
+.msg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); margin-right: 6px; }
