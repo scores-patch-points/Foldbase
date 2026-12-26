@@ -69,7 +69,7 @@ export async function openChat(session, { password = '', sdk, onChange = () => {
     recovery: () => recovery,
     rooms() {
       return client.getRooms().filter((r) => ['join', 'invite'].includes(r.getMyMembership()) && !r.isSpaceRoom())
-        .map((r) => { const m = messagesOf(r), last = m[m.length - 1]; return { id: r.roomId, name: r.name, invite: r.getMyMembership() === 'invite', last: last ? last.x : '', at: last ? last.at : r.getLastActiveTimestamp() }; })
+        .map((r) => { const m = messagesOf(r), last = m[m.length - 1]; return { id: r.roomId, name: r.name, invite: r.getMyMembership() === 'invite', last: last ? last.x : '', mine: !!last?.mine, at: last ? last.at : r.getLastActiveTimestamp() }; })
         .sort((a, b) => (b.at || 0) - (a.at || 0));
     },
     messages: (id) => messagesOf(room(id)),
