@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
-import { makeLane, wordOf, turns } from '../lane.mjs';
+import { makeLane, wordOf, turns, readAhead } from '../lane.mjs';
 import { sha256 } from '../vendor/pharos/core.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 
@@ -100,4 +100,14 @@ test('makeLane: a place under way is asked once more when it is done, never twic
   await lane.ask(['c']); assert.equal(lane.lead, 'c'); assert.deepEqual([await lane.look(), (await wait(5), free?.(), await lane.done(), await lane.look())], [['c', 'a'], ['c', 'b']]);
   assert.equal(wordOf(['x', 'y']), wordOf(['y', 'x'])); assert.notEqual(wordOf(['x', 'y']), wordOf(['x', 'z']));
   const inTurn = turns(), said = []; await Promise.all([inTurn('p', async () => { await wait(20); said.push(1); }), inTurn('p', async () => { said.push(2); }), inTurn('q', async () => { said.push(0); })]); assert.deepEqual(said, [0, 1, 2]);
+});
+
+test('readAhead: each piece is read once, a few at a time, in any order; a failure reaches only whoever asked for that piece', async () => {
+  const asked = []; let open = 0, most = 0;
+  const from = { get: async (n) => { asked.push(n); most = Math.max(most, ++open); await wait(n === 'c' ? 1 : 15); open--; if (n === 'd') throw new Error('gone'); return n + '!'; } };
+  const names = [...'abcdefghij'], r = readAhead(names, from, 3), got = {};
+  for (const n of [...'ajb', ...'cdefghi']) got[n] = await r.get(n).catch((e) => e.message);
+  assert.deepEqual(got, { a: 'a!', j: 'j!', b: 'b!', c: 'c!', d: 'gone', e: 'e!', f: 'f!', g: 'g!', h: 'h!', i: 'i!' });
+  assert.equal(asked.length, 10, 'read once each'); assert.ok(most > 1 && most <= 5, `${most} at once`);
+  assert.equal(await r.get('a'), 'a!', 'asked for again, it is read again'); assert.equal(asked.length, 11);
 });
