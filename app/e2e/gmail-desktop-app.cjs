@@ -93,6 +93,7 @@ async function drive(win) {
   ok('turning it off forgets the list and the choice', (await js('localStorage.getItem("eodb-gmail-unread")')) === null);
 
   // Full access: the person's own app, made with a stand-in gcloud; the "person" presses what is on the stand-in pages
+  await js('window.alert = (m) => { (window.__said ||= []).push(String(m)); }; 1');   // a dialog would stop the run: the mailbox has no stand-in here, and the app says so
   const full = async () => { await press('Connect Gmail'); await press('Full access instead'); };
   await full();
   await sees('Set up as me@example.org');
@@ -130,9 +131,8 @@ async function drive(win) {
   await consentPage.executeJavaScript('document.getElementById("allow").click()', true);   // the person's press
   await sees('Café tomorrow?');
   ok('after Allow the dialog closes and the inbox shows', !(await dialogOpen()) && opened.length === 0);
-  await waitFor('the way in to be kept', () => js('ENGINE.routeList().some((r) => r.uri.startsWith("gdrive:4321-made")) && ENGINE.rememberKept && !UNSAVED'));
-  await waitFor('the way in in Drive', async () => (await js('window.EODB_GOOGLE.waysIn(window.EODB_GDRIVE.driveCarrier("4321-made.apps.googleusercontent.com", { fresh: 0 }), {}).then((w) => w.open.length)')) === 1);
-  ok('this Foldbase is kept in that account\'s Drive, one way in, and its link is this Foldbase\'s', await js('window.EODB_GOOGLE.waysIn(window.EODB_GDRIVE.driveCarrier("4321-made.apps.googleusercontent.com", { fresh: 0 }), {}).then((w) => googleRoot(w.open[0].link) === ENGINE.rootPub)'));
+  // the same sign-in opens the account's one Foldbase from its mailbox. There is no mailbox stand-in in this run, so the app says it is not kept (test/google-oauth-one.test.mjs has the mailbox)
+  await waitFor('the account\'s mailbox to be asked', () => js('(window.__said || []).some((s) => s.includes("not kept in Google"))'));
   ok('the sign-in asked for everything', JSON.parse(gmailFile()).full === true);
   await shot('09-inbox');
   await press('Sign out');

@@ -26,6 +26,8 @@ const WAIT_MS = 30000, SIGN_IN_MS = 5 * 60 * 1000;
 const PAGE = (say) => `<!doctype html><meta charset="utf-8"><title>Foldbase</title><p style="font:16px system-ui;margin:24px">${say}</p>`;   // fixed words only: nothing from the address is shown
 
 function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession = null, browserDownload = null, View = null, userAgent = '', fetcher = (...a) => fetch(...a), standin = '', wait = SIGN_IN_MS, downloads = null, clipboard = null, gcloudPath = null, callbackPort = 8893, serverHears = null, keyRelay = '', imapDial = null }) {
+  // with a stand-in for Google (tests), the real mailbox is never dialled
+  const mailDial = imapDial || (standin ? async () => { throw new Error('No mailbox stand-in.'); } : null);
   const file = path.join(dir, 'gmail.json');
   let code = null;   // app/gmail-read.mjs: the addresses, the scope and what may be asked of Gmail, in one place for the page and this process
   const ownApp = () => import(pathToFileURL(nodePath.join(__dirname, '..', 'app', 'setup', 'own-app.mjs')).href);
@@ -61,7 +63,7 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
   const isFull = () => read().full === true;
   let pending = null;  // the sign-in being waited for: { cancel }
 
-  const status = async () => { const { twoStep, shell, console: pages } = await at(); return { configured: !!read().clientId, clientId: read().clientId || '', signedIn: signedIn(grants.mail), kept: sealed(), ...(isFull() ? { full: true } : {}), at: { twoStep, shell, console: pages } }; };
+  const status = async () => { const { twoStep, shell, console: pages } = await at(); return { configured: !!read().clientId, clientId: read().clientId || '', signedIn: signedIn(grants.mail), kept: sealed(), ...(isFull() ? { full: true, ...(signedIn(grants.mail) && read().address ? { address: read().address } : {}) } : {}), at: { twoStep, shell, console: pages } }; };
   const driveStatus = async () => ({ configured: !!read().clientId, clientId: read().clientId || '', signedIn: signedIn(grants.drive), kept: sealed(), ...(isFull() ? { full: true } : {}) });
 
   async function setup({ clientId, clientSecret } = {}) {
@@ -139,6 +141,10 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
     if (full) {
       write({ ...read(), full: true });
       for (const each of [grants.mail, grants.drive]) { keep(each.name, data.refresh_token || ''); holdAccess(each, data); }
+      const me = await fetcher(`${where.api}/gmail/v1/users/me/profile`, { headers: { authorization: `Bearer ${data.access_token}` }, signal: AbortSignal.timeout(WAIT_MS) });   // whose it is: the account the Foldbase is kept in
+      const address = me.ok ? String((await me.json().catch(() => ({}))).emailAddress || '') : '';
+      if (!address) throw new Error('Google signed you in but did not say which account. Try again.');
+      write({ ...read(), address });
     } else { holdAccess(g, data); keep(g.name, data.refresh_token || ''); }
   }
   const signIn = async () => { await grant(grants.mail); return status(); };
@@ -343,10 +349,28 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
       drop: () => { if (pending) pending.cancel(); drop(grants.mail); drop(grants.drive); keep('secret', ''); const { clientId, full, ...had } = read(); write(had); },
       ...(keyRelay ? { relay: keyRelay } : {}),
     });
-    return K.runKey(handoff, asked, (signIn) => G.googleShelf(signIn, imapDial ? { dial: imapDial } : {}));
+    return K.runKey(handoff, asked, (signIn) => G.googleShelf(signIn, mailDial ? { dial: mailDial } : {}));
   }
 
-  const VERBS = { key, status, setup, signIn, cancel, signOut, get, driveStatus, driveSignIn, driveForget, drive, unread, pickup, view, place, hide, ownStatus, ownMake, copy, signInFull, outside };
+  /* THE ACCOUNT'S FOLDBASE (app/gmail-store.mjs), for a page signed in with Google: the four things the mailbox is asked, over IMAP with this process's token
+   * (XOAUTH2), in the "Foldbase (locked)" folder and its own folders only. The page is handed locked bytes and never the token. */
+  const boxes = new Map();
+  async function box(asked = {}) {
+    const { op = '', folder = '', address = '' } = asked || {};
+    const S = await import(pathToFileURL(nodePath.join(__dirname, '..', 'app', 'gmail-store.mjs')).href);
+    if (!(folder === S.FOLDER || (String(folder).startsWith(`${S.FOLDER}/`) && S.gmailRoute(String(folder).slice(S.FOLDER.length + 1))))) throw new Error('not a folder Foldbase keeps things in');
+    const mine = read().address;
+    if (!isFull() || !signedIn(grants.mail) || !mine || S.sameAddress(mine) !== S.sameAddress(address)) throw Object.assign(new Error('Sign in to Google on this device.'), { code: 'signed-out' });
+    let a = boxes.get(folder);
+    if (!a) boxes.set(folder, (a = S.gmailAdapter({ auth: () => ({ address: read().address, token: () => accessToken(grants.mail) }), folder, ...(mailDial ? { dial: mailDial } : {}) })));
+    if (op === 'insert') return { value: await a.insert(asked.shard) };
+    if (op === 'page') return { value: await a.page(asked.token) };
+    if (op === 'read') return { value: await a.read(asked.id) };
+    if (op === 'trash') { await a.trash(asked.id, { forever: !!asked.forever }); return { value: true }; }
+    throw new Error('not something Foldbase does with that folder');
+  }
+
+  const VERBS = { box, key, status, setup, signIn, cancel, signOut, get, driveStatus, driveSignIn, driveForget, drive, unread, pickup, view, place, hide, ownStatus, ownMake, copy, signInFull, outside };
   /** what the page may ask, answered only to the app's own window. A refusal comes back as { error }, in words. */
   async function answer(what, arg, window) {
     try {
@@ -368,11 +392,12 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
       if (what === 'signinfull') return await VERBS.signInFull(arg, window);
       if (what === 'outside') return await VERBS.outside();
       if (what === 'key') return await VERBS.key(arg);
+      if (what === 'box') return await VERBS.box(arg);
       if (what === 'view') return await VERBS.view(window, arg);
       if (what === 'place') return VERBS.place(window, arg);
       if (what === 'hide') return VERBS.hide();
       return null;
-    } catch (e) { return { error: String((e && e.message) || e), ...(e && ['cancelled', 'terms', 'taken', 'login'].includes(e.code) ? { code: e.code } : {}) }; }
+    } catch (e) { return { error: String((e && e.message) || e), ...(e && ['cancelled', 'terms', 'taken', 'login', 'signed-out', 'full'].includes(e.code) ? { code: e.code } : {}) }; }
   }
 
   return {

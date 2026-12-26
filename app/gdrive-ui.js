@@ -54,34 +54,11 @@ async function gdriveConnect() {
   }
   localStorage.setItem('eodb-gdrive', id);   // this device has been signed in to it: being signed out is said as that
   GMAIL_GUIDE.at = -1; if (GMAIL_DLG.kind) closeM();
-  let theirs = false;
-  try { if (!uri) theirs = await gdriveOpenKept(id); } catch (e) { return alert('Could not look in your Google Drive: ' + ((e && e.message) || e)); }
-  if (theirs) return;
   try {
     const synced = uri ? ENGINE.syncOnce() : ENGINE.addRoute('gdrive:' + id, DEFAULT_ROUTES);
     render(); await synced;
-    await gdriveKeepWay(id);
   } catch (e) { if (!uri) alert('Google Drive was not added: ' + ((e && e.message) || e)); }
   refreshLog(); D = fold(); render();
-}
-
-/* ONE FOLDBASE FOR ONE GOOGLE ACCOUNT (google-login.mjs, the same way in the app password keeps in Gmail): its link is kept in the Drive folder only this person's
-   app reads, locked under the open word, so whichever of their devices signs in finds it. */
-const gdriveShelf = (id) => window.EODB_GDRIVE.driveCarrier(id, { fresh: 0 });
-/** is there a Foldbase there already that is not this one -> it is opened, or left as it is, and nothing of this one is put beside it: true */
-async function gdriveOpenKept(id) {
-  const G = window.EODB_GOOGLE, { open } = await G.waysIn(gdriveShelf(id), { sameAs: googleRoot });
-  if (!open.length || open.some((e) => googleRoot(e.link) === ENGINE.rootPub)) return false;
-  if (UNSAVED || confirm('This Google Drive has a Foldbase. Open it here?')) await openKeptSpace(open[0].link);
-  return true;
-}
-/** keep the way into this Foldbase in the Drive folder, once */
-async function gdriveKeepWay(id) {
-  const G = window.EODB_GOOGLE, car = gdriveShelf(id);
-  if (ENGINE.role === 'guest' || (await G.waysIn(car, { sameAs: googleRoot })).open.some((e) => googleRoot(e.link) === ENGINE.rootPub)) return;
-  const label = (D && D.name) || 'My Foldbase', link = await ENGINE.ownLink({ routes: DEFAULT_ROUTES, refreshable: true }), lock = await window.EODB_RECOVERY.lockOf(G.OPEN, { iterations: 1000 });
-  await window.EODB_RECOVERY.saveEntry(car, { link, label, role: 'Administrator' }, lock);
-  await ENGINE.rememberKept({ place: 'gdrive:' + id, lock, label, role: 'Administrator' });   // written again there after a change of key (turnCheck)
 }
 
 /** what Drive's row in the list of places says and offers, on top of what every row does; null for every other place */

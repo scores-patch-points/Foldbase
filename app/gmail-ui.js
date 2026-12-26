@@ -14,7 +14,7 @@ const gmailDesk = () => (window.foldbaseHost && window.foldbaseHost.gmail) || nu
 const gmailAt = () => window.EODB_GMAIL.endpoints(window.EODB_GOOGLE_STANDIN || '');
 const gmailClientId = () => String(window.EODB_GOOGLE_CLIENT_ID || localStorage.getItem('eodb-gmail-client') || '').trim();   // each person's own app: none is built in
 /* the everyday way in: a Google app password (gmail-imap.mjs), kept in this account's sealed settings on this device. Google's own sign-in stays under it */
-const gmailApp = () => { let a = null; try { a = JSON.parse(localStorage.getItem('eodb-gmail-app')); } catch (e) { /* none */ } if (a) return a; const g = window.ENGINE && ENGINE.google ? ENGINE.google() : null; return g && { address: g.address, pass: g.pass }; };   // or the sign-in this Foldbase is kept with (google-ui.js)
+const gmailApp = () => { let a = null; try { a = JSON.parse(localStorage.getItem('eodb-gmail-app')); } catch (e) { /* none */ } if (a) return a; const g = window.ENGINE && ENGINE.google ? ENGINE.google() : null; return g && !g.oauth ? { address: g.address, pass: g.pass } : null; };   // or the sign-in this Foldbase is kept with (google-ui.js)
 let GMAIL_LINE = null;
 const gmailLine = (a) => window.EODB_GMAIL_IMAP.imapReader({ ...a, dial: (take, over) => window.EODB_SEALED.sealedLine(window.EODB_GMAIL_IMAP.GMAIL_IMAP.host, window.EODB_GMAIL_IMAP.GMAIL_IMAP.port, take, over) });
 /** Connect Gmail: by app password, where the pipe carries it */
@@ -321,7 +321,7 @@ async function gmailOwnSignIn(inside = true) {
   gmailForget(); GMAIL.desk = state;
   if (drive) return gdriveConnect();
   closeM(); goSection('mail');
-  if (gdriveHere()) return gdriveConnect();   // the same sign-in opens this Google account's Foldbase, or keeps this one in its Drive
+  if (state.address && googleCanOAuth()) return googleWithOAuth({ address: state.address, oauth: true });   // the same sign-in opens this Google account's one Foldbase, or keeps this one there
 }
 function gmailOwnPage(n) { GMAIL_OWN.page = n; gmailDialogDraw(); }
 function gmailOwnDialog() {

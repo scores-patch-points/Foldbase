@@ -383,7 +383,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   let localRoutes = []; try { const v = await store.getSecret('local-routes'); if (v) localRoutes = JSON.parse(td.decode(v)).filter((u) => isLoopbackRoute(u) || isGmail(u)); } catch (e) { /* none */ }
   // the person's own Google account as a place (gmail-store.mjs): { id, address, pass }, in this device's sealed store and nowhere else. `google` hands one over when a space is opened by a way in kept there.
   let googleIn = null; try { const v = await store.getSecret('google-signin'); if (v && v.length) googleIn = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
-  if (google) { googleIn = { id: google.id, address: google.address, pass: google.pass }; await store.putSecret('google-signin', te.encode(JSON.stringify(googleIn))); if (!localRoutes.includes(`gmail:${google.id}`)) { localRoutes.push(`gmail:${google.id}`); await store.putSecret('local-routes', te.encode(JSON.stringify(localRoutes))); } }
+  if (google) { googleIn = { id: google.id, address: google.address, ...(google.oauth ? { oauth: true } : { pass: google.pass }) }; await store.putSecret('google-signin', te.encode(JSON.stringify(googleIn))); if (!localRoutes.includes(`gmail:${google.id}`)) { localRoutes.push(`gmail:${google.id}`); await store.putSecret('local-routes', te.encode(JSON.stringify(localRoutes))); } }
   // what this device is (a node, or a server that stays on and keeps a full copy) and what the places only this device has are for: kept with this device's secrets
   let nodeRole = 'node'; try { const v = await store.getSecret('node-role'); if (v && td.decode(v) === 'server') nodeRole = 'server'; } catch (e) { /* none */ }
   let localRoles = {}; try { const v = await store.getSecret('place-roles'); if (v) { const o = JSON.parse(td.decode(v)); for (const [u, r] of Object.entries(o)) if (r === 'dead-drop' || r === 'personal') localRoles[u] = r; } } catch (e) { /* none */ }
@@ -2566,10 +2566,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** this device's Google sign-in for this space: { id, address, pass }, or null */
     google() { return googleIn ? { ...googleIn } : null; },
     /** keep this space in a folder of the person's own Gmail: from this device only. The same `id` again with a new app password replaces the old one. */
-    async setGoogle({ id, address, pass }, first = []) {
+    async setGoogle({ id, address, pass, oauth = false }, first = []) {
       if (!gmailRoute(id)) throw new core.PharosError('BAD_ROUTE', 'a Google place is named by its number');
       if (googleIn && googleIn.id !== id) await this.dropGoogle();
-      googleIn = { id, address: String(address), pass: String(pass) };
+      googleIn = { id, address: String(address), ...(oauth ? { oauth: true } : { pass: String(pass) }) };   // `oauth`: signed in at Google, and the token is not the space's to keep
       await store.putSecret('google-signin', te.encode(JSON.stringify(googleIn)));
       const uri = `gmail:${id}`; memory.drop(uri); routeHealth.delete(uri);
       await this.addLocalRoute(uri, first);
