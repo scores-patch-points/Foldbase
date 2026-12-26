@@ -35,32 +35,42 @@ const native = globalThis.process?.getBuiltinModule?.('node:crypto');   // on No
 const sha = (b) => (native ? native.createHash('sha256').update(b).digest('hex') : hex(sha256(b)));
 
 // ---- one sealed, signed object for one reader -------------------------------------------------------------------------------------------------------------------------------
+// A card names its signer, its reader and its network. None of that is for a relay to see, so card and object go out under one more cover, keyed from `context`, which only the two ends hold.
+// `context` must therefore be a secret of theirs. The cover hides; it proves nothing: the card's signature does that.
+const IV = 12;
+const subtle = () => globalThis.crypto.subtle;
+const coverKey = async (context) => subtle().importKey('raw', await subtle().digest('SHA-256', te.encode(`${AAD}|cover|${context}`)), 'AES-GCM', false, ['encrypt', 'decrypt']);
+const coverOf = (name, iv) => ({ name: 'AES-GCM', iv, additionalData: te.encode(`${AAD}|${name}`) });
+const labelOf = (context) => sha(te.encode(`${AAD}|label|${context}`));
 /** me: { pub, priv }; them: { pub, box }. Bytes only `them` can open, that say they are from `me`, for `name` and `context` and nothing else. */
 export async function sealTo(plain, { me, them, name, context }) {
   const wrap = deviceWrap({ sealFor: (box, h) => wrapKey(box, h, { aad: `${AAD}|${context}` }) });
-  const { object, card } = await lockObject(plain, { space: context, addr: them.pub, name, aad: AAD, readers: [wrap.to(them.box)], sign: me }), c = cardBytes(card);
-  const out = new Uint8Array(4 + c.length + object.length); new DataView(out.buffer).setUint32(0, c.length); out.set(c, 4); out.set(object, 4 + c.length);
+  const { object, card } = await lockObject(plain, { space: labelOf(context), addr: them.pub, name, aad: AAD, readers: [wrap.to(them.box)], sign: me }), c = cardBytes(card);
+  const inner = new Uint8Array(4 + c.length + object.length); new DataView(inner.buffer).setUint32(0, c.length); inner.set(c, 4); inner.set(object, 4 + c.length);
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(IV)), covered = new Uint8Array(await subtle().encrypt(coverOf(name, iv), await coverKey(context), inner));
+  const out = new Uint8Array(IV + covered.length); out.set(iv); out.set(covered, IV);
   return out;
 }
 /** me: { pub, secret }; them: { pub }. The bytes, or null for anything not whole, not from `them`, not for `me`, or not under this name and context. */
-export async function openFrom(blob, { me, them, name, context }) {
+export async function openFrom(covered, { me, them, name, context }) {
   try {
+    const blob = new Uint8Array(await subtle().decrypt(coverOf(name, covered.subarray(0, IV)), await coverKey(context), covered.subarray(IV)));
     const n = new DataView(blob.buffer, blob.byteOffset, 4).getUint32(0); if (n > 16 * KB || blob.length < 4 + n) return null;
     const card = cardFrom(blob.subarray(4, 4 + n)), wrap = deviceWrap({ openSealed: (w) => unwrapKey(me.secret, w, { aad: `${AAD}|${context}` }) });
-    if (card.name !== name || cardWhy(card, { space: context, may: (pub, addr) => pub === them.pub && addr === me.pub }) !== null) return null;
+    if (card.name !== name || cardWhy(card, { space: labelOf(context), may: (pub, addr) => pub === them.pub && addr === me.pub }) !== null) return null;
     return await openLocked(new Uint8Array(blob.subarray(4 + n)), card, { unwrap: wrap.unwrap, aad: AAD, name });
   } catch { return null; }
 }
 
 // ---- the offer ---------------------------------------------------------------------------------------------------------------------------------------------------------------
-/** what the receiver must be told, in a sealed and signed message: `from` and `to` are the two devices' public keys, `until` (ms) is when both ends give up */
+/** what the receiver must be told, in a sealed and signed message: `id` makes the names and the cover, `release` (a secret of its own) lets an object go from a mailbox; `from` and `to` are the two devices' public keys, `until` (ms) is when both ends give up */
 export function makeOffer(bytes, { from, to, until = Date.now() + 86_400_000, piece = PASS.piece }) {
-  return { v: 1, id: random(32), from, to, size: bytes.length, sha: sha(bytes), piece, until };
+  return { v: 1, id: random(32), release: random(32), from, to, size: bytes.length, sha: sha(bytes), piece, until };
 }
 const countOf = (o) => Math.max(1, Math.ceil(o.size / o.piece));
 /** why an offer cannot be used, or null */
 export function offerWhy(o, { now = Date.now() } = {}) {
-  if (!o || o.v !== 1 || ![o.id, o.from, o.to, o.sha].every((x) => isHex(x, 64))) return 'not an offer';
+  if (!o || o.v !== 1 || ![o.id, o.release, o.from, o.to, o.sha].every((x) => isHex(x, 64))) return 'not an offer';
   if (!Number.isSafeInteger(o.size) || o.size < 0 || !Number.isSafeInteger(o.piece) || o.piece < 1 || o.piece + 8 * KB > PASS.window || countOf(o) > 100_000) return 'not an offer';
   if (!Number.isSafeInteger(o.until) || o.until > now + PASS.days * 86_400_000) return 'it does not say when it ends';
   return o.until <= now ? 'expired' : null;
@@ -77,7 +87,7 @@ export function memoryJournal(map = new Map()) {
 }
 const readJson = async (j, k) => { const b = await j.get(k); try { return b ? JSON.parse(td.decode(b)) : null; } catch { return null; } };
 const writeJson = (j, k, v) => j.put(k, te.encode(JSON.stringify(v)));
-/** at most `most` bytes a day (UTC) from this device through shared relays, all transfers together, counting what is sent twice */
+/** at most `most` bytes a day (UTC) through shared relays, over all transfers that spend from this one, counting what is sent twice */
 export function dailyAllowance({ journal = memoryJournal(), most = PASS.day, now = Date.now } = {}) {
   let line = Promise.resolve();
   const spend = async (n) => {
@@ -88,11 +98,15 @@ export function dailyAllowance({ journal = memoryJournal(), most = PASS.day, now
   return { spend: (n) => { const r = line.then(() => spend(n)); line = r.catch(() => {}); return r; } };
 }
 
+// A limit that starts again at every call is no limit. Not told otherwise, a transfer spends from the one its journal carries (pass-disk.mjs: kept on disk, shared by the folder), else from one for the whole program,
+// which a restart forgets (typed gap: a place with its own lasting journal hands in `allowance`).
+export const programAllowance = dailyAllowance();
+
 // ---- routes --------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 /** how this transfer puts and removes on a route. A mailbox removes for whoever shows an object's release word (box.mjs); a relay for the box's keeper. */
 function handsOn(route, offer) {
   const c = route.carrier;
-  return c.release ? { put: (n, b) => c.putNew(n, b, { release: offer.id }), del: (n) => c.release(n, offer.id) } : { put: (n, b) => c.putNew(n, b), del: (n) => c.del(n) };
+  return c.release ? { put: (n, b) => c.putNew(n, b, { release: offer.release }), del: (n) => c.release(n, offer.release) } : { put: (n, b) => c.putNew(n, b), del: (n) => c.del(n) };
 }
 /** does this route let us remove what we put? Asked first with a name that is not there, so that a place that never lets us is left with nothing. Throws if it does not answer. */
 async function canRemove(route, hands) {
@@ -113,7 +127,7 @@ const failed = (lane, S, t) => { lane.fails++; lane.next = t + Math.min(S.slowes
  * 'quiet' (not known: call again with the same offer and journal to go on), 'no-route', 'allowance', 'expired', 'too-large', or what is wrong with the offer.
  */
 export async function send(options) {
-  const { offer, bytes, me, them, routes, journal = memoryJournal(), allowance = dailyAllowance(), now, sleep, set: S } = defaults(options);
+  const { offer, bytes, me, them, routes, journal = memoryJournal(), allowance = journal.allowance || programAllowance, now, sleep, set: S } = defaults(options);
   const no = offerWhy(offer, { now: now() }); if (no) return { done: false, why: no };
   if (offer.from !== me.pub || offer.to !== them.pub || bytes.length !== offer.size || sha(bytes) !== offer.sha) return { done: false, why: 'the offer is not for these bytes and these devices' };
   const allowed = routes.filter((r) => r.shared === false || offer.size <= S.most); if (!allowed.length) return { done: false, why: routes.length ? 'too-large' : 'no-route' };

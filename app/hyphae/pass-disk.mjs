@@ -1,16 +1,21 @@
 // pass-disk.mjs: a journal for pass.mjs in a folder, for Node. Each entry is a file, written whole under another name, flushed, then given its own: after a crash it is there or it is not.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { dailyAllowance } from './pass.mjs';
 
 const NAME = /^[a-z0-9-]{1,80}$/;   // regex-ok: names made in pass.mjs
 const ok = (k) => { if (!NAME.test(k)) throw new Error('not a journal name'); return k; };
 const absent = (v) => (e) => { if (e.code === 'ENOENT') return v; throw e; };
+// one allowance a folder, so that transfers in one program take turns at its count (two programs on one folder at once can still undercount: typed gap)
+const allowances = new Map();
 
 /** one journal for each transfer: `diskJournals(dir).of(offer.id)` */
 export function diskJournals(root) {
+  const shared = () => { const at = path.resolve(root); if (!allowances.has(at)) allowances.set(at, dailyAllowance({ journal: of('allowance') })); return allowances.get(at); };
   const of = (id) => {
     const dir = path.join(root, ok(id)), at = (k) => path.join(dir, ok(k)), flush = async (p) => { const h = await fs.open(p, 'r'); try { await h.sync(); } finally { await h.close(); } };
     return {
+      get allowance() { return shared(); },
       get: (k) => fs.readFile(at(k)).then((b) => new Uint8Array(b.buffer, b.byteOffset, b.length)).catch(absent(null)),
       async put(k, bytes) {
         const to = at(k), half = `${to}~`; await fs.mkdir(dir, { recursive: true, mode: 0o700 });
