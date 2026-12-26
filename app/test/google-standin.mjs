@@ -52,7 +52,7 @@ export async function startStandin({ mail = SAMPLE, address = 'me@example.org', 
 
     if (u.pathname === '/o/oauth2/v2/auth' || u.pathname === '/consent') {
       const back = q.get('redirect_uri') || '', type = q.get('response_type');
-      const loopback = back.startsWith('http://127.0.0.1:') || back.startsWith('http://localhost:');
+      const loopback = back.startsWith('http://127.0.0.1:') || back.startsWith('http://localhost:') || back === 'https://foldbase.org/google-callback.html';   // the last is the Android app's way back
       const scope = q.get('scope');
       if (!String(scope || '').split(' ').every((s) => Object.hasOwn(ASKS, s)) || !q.get('state') || !loopback || !['token', 'code'].includes(type)) return send(400, '<p>Error 400: invalid_request</p>');
       if (type === 'code' && (q.get('code_challenge_method') !== 'S256' || !q.get('code_challenge'))) return send(400, '<p>Error 400: PKCE is required here</p>');
@@ -63,7 +63,7 @@ export async function startStandin({ mail = SAMPLE, address = 'me@example.org', 
       const out = new URLSearchParams({ state: q.get('state') });
       if (q.get('choice') !== 'allow') out.set('error', 'access_denied');
       else if (type === 'token') { const t = token('access'); state.access.add(t); state.scopeOf.set(t, scope); for (const [k, v] of [['access_token', t], ['token_type', 'Bearer'], ['expires_in', String(state.expiresIn)], ['scope', scope]]) out.set(k, v); }
-      else { const code = token('code'), granted = scope.split(' ').filter((s) => !untick.includes(s)).join(' '); state.codes.set(code, { challenge: q.get('code_challenge'), redirect: back, client: q.get('client_id'), scope: granted }); out.set('code', code); out.set('scope', granted); }
+      else { const code = token('code'), granted = scope.split(' ').filter((s) => !untick.includes(s)).join(' '); state.codes.set(code, { challenge: q.get('code_challenge'), redirect: back, client: q.get('client_id'), scope: granted, offline: q.get('access_type') === 'offline' }); out.set('code', code); out.set('scope', granted); }
       return send(302, '', { location: `${back}${type === 'token' ? '#' : '?'}${out}` });
     }
     // the web sign-in: a cookie with the attributes a real one can carry, then the feed and the message pages it opens
@@ -73,9 +73,9 @@ export async function startStandin({ mail = SAMPLE, address = 'me@example.org', 
     if (u.pathname === '/mail/u/0/') return send(200, webIn ? `<title>Stand-in</title><p>Stand-in message ${xml(q.get('message_id') || '')}</p>` : '<p>Sign in</p>');
 
     // stand-ins for the pages the setup procedure opens: they do nothing but exist, and the last one hands out a client file the way the console does
-    if (['/twostep', '/shell', '/welcome', '/auth/overview'].includes(u.pathname)) return send(200, `<title>Stand-in</title><p>Stand-in page ${xml(u.pathname)}</p>`);
+    if (['/twostep', '/shell', '/welcome', '/auth/overview', '/auth/branding', '/auth/audience'].includes(u.pathname)) return send(200, `<title>Stand-in</title><p>Stand-in page ${xml(u.pathname)}</p>`);
     if (u.pathname === '/auth/clients/create') return send(200, `<title>Stand-in</title><p>Stand-in client page</p><a id="download" href="/client.json?project=${xml(q.get('project') || '')}" download>Download JSON</a>`);
-    if (u.pathname === '/client.json') return send(200, { installed: { client_id: '4321-made.apps.googleusercontent.com', client_secret: 'stand-in-client-secret', ...(q.get('project') ? { project_id: q.get('project') } : {}) } }, { 'content-disposition': 'attachment; filename="client_secret_4321-made.apps.googleusercontent.com.json"' });
+    if (u.pathname === '/client.json') return send(200, { web: { client_id: '4321-made.apps.googleusercontent.com', client_secret: 'stand-in-client-secret', redirect_uris: ['http://localhost:8893/google-callback.html', 'https://foldbase.org/google-callback.html'], ...(q.get('project') ? { project_id: q.get('project') } : {}) } }, { 'content-disposition': 'attachment; filename="client_secret_4321-made.apps.googleusercontent.com.json"' });
 
     if (u.pathname === '/token' && req.method === 'POST') {
       if (state.secret && form.get('client_secret') !== state.secret) return send(400, { error: 'invalid_request', error_description: 'client_secret is missing.' });
@@ -84,6 +84,7 @@ export async function startStandin({ mail = SAMPLE, address = 'me@example.org', 
       if (form.get('grant_type') === 'authorization_code') {
         const c = state.codes.get(form.get('code')); state.codes.delete(form.get('code'));
         if (!c || c.redirect !== form.get('redirect_uri') || c.client !== form.get('client_id') || createHash('sha256').update(form.get('code_verifier') || '').digest('base64url') !== c.challenge) return bad();
+        if (!c.offline) return give(c.scope, {});   // a web client gets a long-lived token only when it asks for one
         const r = token('refresh'); state.refresh.add(r); state.scopeOf.set(r, c.scope); return give(c.scope, { refresh_token: r });
       }
       return form.get('grant_type') === 'refresh_token' && state.refresh.has(form.get('refresh_token')) ? give(state.scopeOf.get(form.get('refresh_token')), {}) : bad();

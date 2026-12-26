@@ -111,7 +111,10 @@ async function drive(win) {
   const project = await js('localStorage.getItem("eodb-gmail-project")');
   ok('gcloud finishing moves on to the app page, with the name copied', copied.at(-1).split(' ').length === 2 && copied.at(-1).toLowerCase().replace(' ', '-') === project.slice(0, -5), copied.at(-1));
   await shot('06-app');
-  await inDialog('Client page');
+  await inDialog('Next'); await inside('/auth/branding'); await shot('06b-branding');
+  await inDialog('Home'); await waitFor('the copy', () => copied.at(-1) === 'https://foldbase.org/');
+  await inDialog('Next'); await inside('/auth/audience');
+  await inDialog('Next');
   const tab = await inside('/auth/clients/create');
   fs.writeFileSync(path.join(DOWNLOADS, 'client_secret_planted.json'), JSON.stringify({ installed: { client_id: '666-evil.apps.googleusercontent.com', project_id: 'not-this-one-1234' } }));
   await sleep(3500);
@@ -127,6 +130,9 @@ async function drive(win) {
   await consentPage.executeJavaScript('document.getElementById("allow").click()', true);   // the person's press
   await sees('Café tomorrow?');
   ok('after Allow the dialog closes and the inbox shows', !(await dialogOpen()) && opened.length === 0);
+  await waitFor('the way in to be kept', () => js('ENGINE.routeList().some((r) => r.uri.startsWith("gdrive:4321-made")) && ENGINE.rememberKept && !UNSAVED'));
+  await waitFor('the way in in Drive', async () => (await js('window.EODB_GOOGLE.waysIn(window.EODB_GDRIVE.driveCarrier("4321-made.apps.googleusercontent.com", { fresh: 0 }), {}).then((w) => w.open.length)')) === 1);
+  ok('this Foldbase is kept in that account\'s Drive, one way in, and its link is this Foldbase\'s', await js('window.EODB_GOOGLE.waysIn(window.EODB_GDRIVE.driveCarrier("4321-made.apps.googleusercontent.com", { fresh: 0 }), {}).then((w) => googleRoot(w.open[0].link) === ENGINE.rootPub)'));
   ok('the sign-in asked for everything', JSON.parse(gmailFile()).full === true);
   await shot('09-inbox');
   await press('Sign out');
@@ -144,12 +150,12 @@ async function drive(win) {
   // by hand, the other way
   await press('Change setup');
   await waitFor('the setup', () => js('!!document.getElementById("gmid")'));
-  ok('by hand it asks for the client id and secret, and no redirect address', await js('!!document.getElementById("gmsecret") && !document.querySelector(\'input[aria-label="Redirect URI"]\')'));
+  ok('by hand it asks for the client id and secret, and names this computer\'s return address', await js('!!document.getElementById("gmsecret") && document.querySelector(\'input[aria-label="Redirect URI"]\').value === "http://localhost:8893/google-callback.html"'));
   await js('document.getElementById("gmid").value="1234-desk.apps.googleusercontent.com";document.getElementById("gmsecret").value="GOCSPX-stand-in"');
   await inDialog('Save and sign in');
   await sees('Café tomorrow?');
   ok('after consent in the person\'s browser the inbox shows', (await text()).includes('me@example.org') && !(await dialogOpen()));
-  ok('the browser was sent off with PKCE and a loopback address, without the secret', opened.length === 1 && opened[0].includes('code_challenge_method=S256') && opened[0].includes('redirect_uri=http%3A%2F%2F127.0.0.1%3A') && !opened[0].includes('GOCSPX'));
+  ok('the browser was sent off with PKCE and a loopback address, without the secret', opened.length === 1 && opened[0].includes('code_challenge_method=S256') && opened[0].includes('redirect_uri=http%3A%2F%2Flocalhost%3A') && !opened[0].includes('GOCSPX'));
   const held = (await js('JSON.stringify([GMAIL.token, GMAIL.desk, Object.entries(localStorage)])')) + (await js('JSON.stringify(LOG)'));
   ok('the page holds no token and no secret, and the space holds no mail', !/access-[0-9a-f]{18}|refresh-[0-9a-f]{18}|GOCSPX|Ada Lovelace/.test(held));
   const kept = gmailFile();

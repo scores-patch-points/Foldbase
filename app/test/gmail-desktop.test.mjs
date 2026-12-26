@@ -3,6 +3,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -18,7 +19,7 @@ const key = (there = true) => ({ isEncryptionAvailable: () => there, encryptStri
 const disk = (dir) => fs.readFileSync(path.join(dir, 'gmail.json'), 'utf8');
 const opened = [];
 const browser = (choice = 'allow') => async (url) => { opened.push(url); await fetch(await consent(url, choice)); };
-const make = (dir, more = {}) => createGmail({ safeStorage: key(), fs, path, dir, openExternal: browser(), standin: google.url, ...more });
+const make = (dir, more = {}) => createGmail({ safeStorage: key(), fs, path, dir, openExternal: browser(), standin: google.url, callbackPort: 0, ...more });   // any free port: never the real 8893
 const tokensAtGoogle = () => [...google.state.access, ...google.state.refresh];
 
 test('sign-in goes through the person\'s own browser with PKCE, and keeps the long-lived token sealed', async () => {
@@ -31,7 +32,7 @@ test('sign-in goes through the person\'s own browser with PKCE, and keeps the lo
   assert.equal(now.signedIn, true);
   const asked = new URL(opened.at(-1)).searchParams;
   assert.equal(asked.get('response_type'), 'code'); assert.equal(asked.get('code_challenge_method'), 'S256'); assert.equal(asked.get('scope'), 'https://www.googleapis.com/auth/gmail.readonly');
-  assert.equal(new URL(asked.get('redirect_uri')).hostname, '127.0.0.1'); assert.equal(asked.get('client_secret'), null, 'the secret never goes through the browser');
+  assert.equal(new URL(asked.get('redirect_uri')).hostname, 'localhost'); assert.equal(new URL(asked.get('redirect_uri')).pathname, '/google-callback.html'); assert.equal(asked.get('access_type'), 'offline'); assert.equal(asked.get('client_secret'), null, 'the secret never goes through the browser');
   for (const secret of [...tokensAtGoogle(), 'GOCSPX-not-really']) assert.ok(!disk(dir).includes(secret) && !JSON.stringify(now).includes(secret), 'nothing secret in the clear on disk or in the answer');
   assert.equal(fs.statSync(path.join(dir, 'gmail.json')).mode & 0o777, 0o600);
 });
@@ -76,7 +77,7 @@ test('a refused, cancelled or unanswered sign-in says so, and another page\'s an
   assert.match((await no.answer('signin')).error, /did not allow/);
   const slow = make(dir, { openExternal: () => {}, wait: 20 }); assert.match((await slow.answer('signin')).error, /did not answer/);
   let wrong;
-  const G = make(dir, { openExternal: async (url) => { const back = new URL(url).searchParams.get('redirect_uri'); wrong = (await fetch(`${back}/?state=planted&code=planted`)).status; setTimeout(() => G.answer('cancel'), 5); } });
+  const G = make(dir, { openExternal: async (url) => { const back = new URL(url).searchParams.get('redirect_uri'); wrong = (await fetch(`${back}?state=planted&code=planted`)).status; setTimeout(() => G.answer('cancel'), 5); } });
   assert.equal((await G.answer('signin')).code, 'cancelled'); assert.equal(wrong, 404);
   const needs = await startStandin({ secret: 'GOCSPX-needed' }); after(() => needs.close());
   const bare = make(tmp(), { standin: needs.url }); await bare.answer('setup', { clientId: CLIENT });
@@ -90,6 +91,17 @@ test('only the app\'s own window is answered', async () => {
   assert.equal(await handler(ev('https://evil.example/'), 'status'), null); assert.equal(await handler(ev('http://127.0.0.1:8893/index.html', {}), 'status'), null);
   assert.equal((await handler(ev('http://127.0.0.1:8893/index.html'), 'status')).configured, false);
   assert.equal(await handler(ev('http://127.0.0.1:8893/index.html'), 'token'), null, 'there is no asking for a token');
+});
+
+test('the sign-in comes back through the app\'s own server where that holds the port; a port held by another program is said', async () => {
+  const busy = http.createServer(); await new Promise((r) => busy.listen(0, '127.0.0.1', r)); after(() => { busy.closeAllConnections(); busy.close(); });
+  const { port } = busy.address();
+  const no = make(tmp(), { callbackPort: port }); await no.answer('setup', { clientId: CLIENT });
+  assert.match((await no.answer('signin')).error, new RegExp(`Port ${port} is busy`));
+  let take = null, stopped = 0;
+  busy.on('request', (req, res) => { if (!take?.(req, res)) { res.writeHead(404); res.end(); } });
+  const yes = make(tmp(), { callbackPort: port, serverHears: (p, t) => { assert.equal(p, port); take = t; return () => { take = null; stopped++; }; } }); await yes.answer('setup', { clientId: CLIENT });
+  assert.equal((await yes.answer('signin')).signedIn, true); assert.equal(stopped, 1); assert.equal(take, null, 'not listening afterwards');
 });
 
 test('a stand-in off this computer is refused outright', async () => {
@@ -116,7 +128,7 @@ test('unread with no setup: asked with the Browser\'s own sign-in, one fixed add
 });
 
 const PROJECT = 'bavo-kemi-4821';
-const clientFile = (project, id = '4321-made.apps.googleusercontent.com') => JSON.stringify({ installed: { client_id: id, client_secret: 'stand-in-client-secret', project_id: project } });
+const clientFile = (project, id = '4321-made.apps.googleusercontent.com', redirect_uris = ['http://localhost:8893/google-callback.html', 'https://foldbase.org/google-callback.html']) => JSON.stringify({ web: { client_id: id, client_secret: 'stand-in-client-secret', project_id: project, redirect_uris } });
 const NAME = 'client_secret_4321-made.apps.googleusercontent.com.json';
 
 test('the client file is taken in only when it is this project\'s: from Downloads or the Browser, sealed, then deleted', async () => {
@@ -127,9 +139,10 @@ test('the client file is taken in only when it is this project\'s: from Download
   assert.deepEqual(await G.answer('pickup'), { found: false }, 'no project, nothing is read');
   fs.writeFileSync(path.join(down, 'notes.json'), clientFile(PROJECT));
   const planted = path.join(down, 'client_secret_planted.json'); fs.writeFileSync(planted, clientFile('someone-elses-1111', '666-evil.apps.googleusercontent.com'));
-  const bare = path.join(down, 'client_secret_bare.json'); fs.writeFileSync(bare, JSON.stringify({ installed: { client_id: '666-evil.apps.googleusercontent.com' } }));
+  const bare = path.join(down, 'client_secret_bare.json'); fs.writeFileSync(bare, JSON.stringify({ web: { client_id: '666-evil.apps.googleusercontent.com' } }));
   assert.deepEqual(await pick(), { found: false }, 'another project\'s file, or one that names none, is left alone');
-  fs.writeFileSync(file, JSON.stringify({ web: { client_id: '1-web.apps.googleusercontent.com', project_id: PROJECT } })); assert.match((await pick()).why, /Desktop app/);
+  fs.writeFileSync(file, JSON.stringify({ installed: { client_id: '1-desk.apps.googleusercontent.com', project_id: PROJECT } })); assert.match((await pick()).why, /Web application/);
+  fs.writeFileSync(file, clientFile(PROJECT, '1-web.apps.googleusercontent.com', ['https://foldbase.org/google-callback.html'])); assert.match((await pick()).why, /localhost:8893/);
   fs.writeFileSync(file, clientFile(PROJECT));
   const got = await pick();
   assert.equal(got.found, true); assert.equal(got.configured, true); assert.equal(got.clientId, '4321-made.apps.googleusercontent.com'); assert.equal(got.deleted, true);
@@ -211,6 +224,8 @@ test('only the command and the app\'s name can be put on the clipboard', async (
   assert.deepEqual(await G.answer('copy', { what: 'name', project: PROJECT }), { copied: true }); assert.equal(put.at(-1), 'Bavo Kemi');
   await G.answer('copy', { what: 'command', project: PROJECT }); assert.match(put.at(-1), /^gcloud projects create bavo-kemi-4821 /);
   assert.deepEqual(await G.answer('copy', { what: 'command', project: 'x && evil' }), { copied: false }); assert.equal(put.length, 2);
+  await G.answer('copy', { what: 'redirect-local' }); assert.equal(put.at(-1), 'http://localhost:8893/google-callback.html');
+  for (const what of ['__proto__', 'constructor', 'anything']) assert.deepEqual(await G.answer('copy', { what, project: PROJECT }), { copied: false }, what);
 });
 
 const FULL = ['https://mail.google.com/', 'https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/drive.appdata', 'https://www.googleapis.com/auth/calendar', 'https://www.googleapis.com/auth/contacts'];

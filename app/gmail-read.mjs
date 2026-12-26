@@ -81,6 +81,42 @@ export function signInWeb({ clientId, scope = SCOPE, ask = {}, at = GOOGLE, redi
   });
   return { done, cancel };
 }
+/** the Android app: the sign-in happens in the phone's own browser (never in the app's window), which lands on the hosted google-callback.html; that page hands the
+ *  answer back through foldbase://link, and the shell gives it to EODB_GOOGLE_ANSWER. Any app can claim or send such a link, so the answer is a code that is worth
+ *  nothing without the PKCE verifier kept here, and one with another `state` is passed over. -> { done: Promise<{ token, until }>, cancel() } */
+export const APP_REDIRECT = 'https://foldbase.org/google-callback.html';
+function hearApp(take) { globalThis.EODB_GOOGLE_ANSWER = (fragment) => take(String(fragment || '')); return () => { delete globalThis.EODB_GOOGLE_ANSWER; }; }
+const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+export function signInApp({ clientId, clientSecret, scope = SCOPE, ask = {}, at = GOOGLE, open = (u) => globalThis.location.assign(u), listen = hearApp, wait = SIGN_IN_MS, fetcher = (...a) => fetch(...a) }) {
+  if (!isClientId(clientId)) throw new Error('That is not a Google client ID: it ends in .apps.googleusercontent.com');
+  if (!clientSecret) throw new Error('Add the client secret.');
+  const denied = ask.denied || 'Nothing was allowed.', missing = ask.missing || 'Google did not give that permission.';
+  const state = `app-${random()}`, verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  let cancel;
+  const done = new Promise((res, rej) => {
+    let stop = () => {}, timer = null, over = false;
+    const end = (err, value) => { if (over) return; over = true; clearTimeout(timer); stop(); if (err) rej(err); else res(value); };
+    cancel = () => end(Object.assign(new Error('Sign-in cancelled'), { code: 'cancelled' }));
+    timer = setTimeout(() => end(new Error('Google did not answer. Try again.')), wait);
+    stop = listen(async (fragment) => {
+      const q = new URLSearchParams(fragment);
+      if (q.get('state') !== state) return;
+      stop();   // one answer is taken
+      if (q.get('error')) return end(new Error(denied));
+      try {
+        const r = await fetcher(at.token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code: q.get('code') || '', code_verifier: verifier, redirect_uri: APP_REDIRECT, client_id: clientId, client_secret: clientSecret }).toString(), signal: AbortSignal.timeout(WAIT_MS) });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data.access_token) return end(new Error(`Google would not finish the sign-in (${String(data.error_description || data.error || `HTTP ${r.status}`).slice(0, 200)})`));
+        if (data.scope && !String(data.scope).split(' ').includes(scope)) return end(new Error(missing));
+        end(null, { token: data.access_token, until: Date.now() + (Number(data.expires_in || 3600) - 60) * 1000 });   // the hour's token only: nothing long-lived is asked for
+      } catch (e) { end(e); }
+    });
+    crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)).then((hash) => {
+      if (!over) open(`${at.auth}?${new URLSearchParams({ client_id: clientId, redirect_uri: APP_REDIRECT, response_type: 'code', scope, state, code_challenge: b64url(new Uint8Array(hash)), code_challenge_method: 'S256', prompt: 'select_account' })}`);
+    }).catch(end);
+  });
+  return { done, cancel };
+}
 /** give the permission back to Google, best effort */
 export async function revoke(token, at = GOOGLE, fetcher = (...a) => fetch(...a)) {
   try { await fetcher(at.revoke, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token }), signal: AbortSignal.timeout(WAIT_MS) }); } catch { /* it expires on its own */ }

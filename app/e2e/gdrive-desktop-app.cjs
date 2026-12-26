@@ -57,7 +57,7 @@ async function drive(win) {
     await press('Save and sign in');
     await waitFor('the place', async () => (await row()).includes('Working'));
     ok('after Allow in the person\'s browser Your Google Drive is a place that works', !(await js('document.getElementById("modal").classList.contains("on")')) && !(await has('Sign in again')));
-    ok('the browser was sent off with PKCE, a loopback address and the app-folder permission alone, without the secret', opened.length === 1 && opened[0].includes('code_challenge_method=S256') && opened[0].includes('redirect_uri=http%3A%2F%2F127.0.0.1%3A') && new URL(opened[0]).searchParams.get('scope') === 'https://www.googleapis.com/auth/drive.appdata' && !opened[0].includes('GOCSPX'), opened.join(' '));
+    ok('the browser was sent off with PKCE, a loopback address and the app-folder permission alone, without the secret', opened.length === 1 && opened[0].includes('code_challenge_method=S256') && opened[0].includes('redirect_uri=http%3A%2F%2Flocalhost%3A') && new URL(opened[0]).searchParams.get('scope') === 'https://www.googleapis.com/auth/drive.appdata' && !opened[0].includes('GOCSPX'), opened.join(' '));
     await goesUp('fo1', 'Heron count');
     ok('what is written reaches Drive', true);
     const held = (await js('JSON.stringify([GDRIVE.desk, Object.entries(localStorage), Object.entries(sessionStorage)])')) + (await js('JSON.stringify(LOG)'));

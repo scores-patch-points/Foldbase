@@ -16,8 +16,8 @@ const gdriveIdOf = (uri) => uri.slice('gdrive:'.length);
 const gdriveUri = () => (ENGINE.routeList().find((r) => r.uri.startsWith('gdrive:')) || {}).uri || '';
 /** the client id this device signs in with, for the place made with `id` ('' before there is one): its own where that is of the same Google project, else the place's */
 const gdriveClient = (id) => { const mine = gmailClientId(); return !id || window.EODB_GDRIVE.sameProject(mine, id) ? mine : id; };
-/** not in the Android app (Google refuses a sign-in in its window), not in a desktop app window from before this (a popup from it answers nobody), not with outside services off */
-const gdriveHere = () => !!window.EODB_GDRIVE && !window.EODB_SHELL && (!window.foldbaseHost || !!gdriveDesk()) && !guard('private');
+/** not in an Android app whose shell cannot bring a sign-in back from the phone's browser, not in a desktop app window from before this (a popup from it answers nobody), not with outside services off */
+const gdriveHere = () => !!window.EODB_GDRIVE && (!window.EODB_SHELL || !!window.EODB_GOOGLE_BACK) && (!window.foldbaseHost || !!gdriveDesk()) && !guard('private');
 const gdriveSignedIn = (id) => (gdriveDesk() ? !!GDRIVE.desk && GDRIVE.desk.signedIn && window.EODB_GDRIVE.sameProject(GDRIVE.desk.clientId, id) : !!window.EODB_GDRIVE.savedToken(id));
 
 function gdriveCancel() { const w = GDRIVE.waiting; GDRIVE.waiting = null; if (w) w.cancel(); }
@@ -38,8 +38,9 @@ async function gdriveConnect() {
       go = had.full && had.signedIn ? { done: Promise.resolve(), cancel: () => {} } : { done: gdriveAsk('signIn'), cancel: () => { gmailDesk().cancel(); } };
     } else {
       const as = gdriveClient(id); id ||= as;
-      if (!window.EODB_GMAIL.isClientId(as)) return gmailDialog('setup', { for: 'drive' });
-      go = window.EODB_GDRIVE.signIn(id, { as });   // before any await, or the browser blocks the window
+      const clientSecret = window.EODB_SHELL ? localStorage.getItem('eodb-gmail-secret') || '' : '';
+      if (!window.EODB_GMAIL.isClientId(as) || (window.EODB_SHELL && !clientSecret)) return gmailDialog('setup', { for: 'drive' });
+      go = window.EODB_GDRIVE.signIn(id, { as, clientSecret });   // before any await, or the browser blocks the window
     }
     GDRIVE.waiting = go; gmailDialog('wait', { for: 'drive' });
     await go.done; if (GDRIVE.waiting !== go) return;
@@ -53,11 +54,34 @@ async function gdriveConnect() {
   }
   localStorage.setItem('eodb-gdrive', id);   // this device has been signed in to it: being signed out is said as that
   GMAIL_GUIDE.at = -1; if (GMAIL_DLG.kind) closeM();
+  let theirs = false;
+  try { if (!uri) theirs = await gdriveOpenKept(id); } catch (e) { return alert('Could not look in your Google Drive: ' + ((e && e.message) || e)); }
+  if (theirs) return;
   try {
     const synced = uri ? ENGINE.syncOnce() : ENGINE.addRoute('gdrive:' + id, DEFAULT_ROUTES);
     render(); await synced;
+    await gdriveKeepWay(id);
   } catch (e) { if (!uri) alert('Google Drive was not added: ' + ((e && e.message) || e)); }
   refreshLog(); D = fold(); render();
+}
+
+/* ONE FOLDBASE FOR ONE GOOGLE ACCOUNT (google-login.mjs, the same way in the app password keeps in Gmail): its link is kept in the Drive folder only this person's
+   app reads, locked under the open word, so whichever of their devices signs in finds it. */
+const gdriveShelf = (id) => window.EODB_GDRIVE.driveCarrier(id, { fresh: 0 });
+/** is there a Foldbase there already that is not this one -> it is opened, or left as it is, and nothing of this one is put beside it: true */
+async function gdriveOpenKept(id) {
+  const G = window.EODB_GOOGLE, { open } = await G.waysIn(gdriveShelf(id), { sameAs: googleRoot });
+  if (!open.length || open.some((e) => googleRoot(e.link) === ENGINE.rootPub)) return false;
+  if (UNSAVED || confirm('This Google Drive has a Foldbase. Open it here?')) await openKeptSpace(open[0].link);
+  return true;
+}
+/** keep the way into this Foldbase in the Drive folder, once */
+async function gdriveKeepWay(id) {
+  const G = window.EODB_GOOGLE, car = gdriveShelf(id);
+  if (ENGINE.role === 'guest' || (await G.waysIn(car, { sameAs: googleRoot })).open.some((e) => googleRoot(e.link) === ENGINE.rootPub)) return;
+  const label = (D && D.name) || 'My Foldbase', link = await ENGINE.ownLink({ routes: DEFAULT_ROUTES, refreshable: true }), lock = await window.EODB_RECOVERY.lockOf(G.OPEN, { iterations: 1000 });
+  await window.EODB_RECOVERY.saveEntry(car, { link, label, role: 'Administrator' }, lock);
+  await ENGINE.rememberKept({ place: 'gdrive:' + id, lock, label, role: 'Administrator' });   // written again there after a change of key (turnCheck)
 }
 
 /** what Drive's row in the list of places says and offers, on top of what every row does; null for every other place */

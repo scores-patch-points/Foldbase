@@ -228,7 +228,7 @@
 
 /* Gmail's dialog (gmail-ui.js): one step, its buttons and, in the desktop app, Google's page inside it */
 #sheet:has(>.gmdlg.wide) { width: min(1080px, 96vw); max-height: 96vh; }
-.gmdlg .gmview { height: min(58vh, 720px); margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--s2); }
+.gmdlg .gmview { height: min(50vh, 720px); margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--s2); }
 .gmdlg .gmfoot { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 12px; }
 .gmdlg textarea { width: 100%; }
 

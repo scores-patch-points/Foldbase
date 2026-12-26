@@ -1,7 +1,8 @@
 'use strict';
 // gmail-signin.cjs: the desktop app signing a person in to their own Google, to read their Gmail and, asked for separately, to keep a space in their Drive. Google
-// refuses a sign-in inside an app's own window, so it happens in the person's own browser, which answers an address on this computer (127.0.0.1, a port open only
-// while waiting): the authorization-code flow with PKCE, for a client of Google's "Desktop app" type. Two grants, each with one permission of its own: Mail's is
+// refuses a sign-in inside an app's own window, so it happens in the person's own browser, which comes back to http://localhost:8893/google-callback.html (the app's
+// own server where that is its port, else a port open only while waiting): the authorization-code flow with PKCE and the secret of the person's one "Web
+// application" client (app/setup/own-app.mjs). Two grants, each with one permission of its own: Mail's is
 // app/gmail-read.mjs's (read-only), Drive's is app/gdrive.mjs's (the folder Google keeps for the app).
 //
 // FULL ACCESS, only when the person picks it: one sign-in for everything in Gmail, Drive, Calendar and Contacts (app/setup/own-app.mjs FULL_SCOPES), with their own
@@ -24,7 +25,7 @@ const CHANNEL = 'foldbase:gmail';
 const WAIT_MS = 30000, SIGN_IN_MS = 5 * 60 * 1000;
 const PAGE = (say) => `<!doctype html><meta charset="utf-8"><title>Foldbase</title><p style="font:16px system-ui;margin:24px">${say}</p>`;   // fixed words only: nothing from the address is shown
 
-function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession = null, browserDownload = null, View = null, userAgent = '', fetcher = (...a) => fetch(...a), standin = '', wait = SIGN_IN_MS, downloads = null, clipboard = null, gcloudPath = null }) {
+function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession = null, browserDownload = null, View = null, userAgent = '', fetcher = (...a) => fetch(...a), standin = '', wait = SIGN_IN_MS, downloads = null, clipboard = null, gcloudPath = null, callbackPort = 8893, serverHears = null }) {
   const file = path.join(dir, 'gmail.json');
   let code = null;   // app/gmail-read.mjs: the addresses, the scope and what may be asked of Gmail, in one place for the page and this process
   const ownApp = () => import(pathToFileURL(nodePath.join(__dirname, '..', 'app', 'setup', 'own-app.mjs')).href);
@@ -85,25 +86,34 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
   const client = () => ({ client_id: read().clientId, ...(secretOf('secret') ? { client_secret: secretOf('secret') } : {}) });
   const holdAccess = (g, data) => { g.access = { token: data.access_token, until: Date.now() + (Number(data.expires_in || 3600) - 60) * 1000 }; return g.access.token; };
 
-  /** wait on 127.0.0.1 for the browser to come back with the code */
+  /** wait for the browser to come back with the code, at the address the person's client lists: http://localhost:8893/google-callback.html. Where the app's own
+   *  server is on that port it hears it; else a server opened only while waiting does. A port held by another program is said, not moved. */
   function answerFrom(state, denied, open) {
     return new Promise((resolve, reject) => {
-      let done = false, timer = null;
-      const server = nodeHttp.createServer((req, res) => {
+      let done = false, timer = null, stop = () => {}, port = callbackPort;
+      const redirect = () => `http://localhost:${port}/google-callback.html`;
+      /** this sign-in's answer, taken -> true; anything else is left alone */
+      const take = (req, res) => {
         const u = new URL(req.url, 'http://127.0.0.1');
-        const reply = (status, say) => { res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', connection: 'close' }); res.end(PAGE(say)); };
-        if (req.method !== 'GET' || u.pathname !== '/' || u.searchParams.get('state') !== state) return reply(404, 'Nothing here.');   // not this sign-in's answer: keep waiting
+        if (req.method !== 'GET' || u.pathname !== '/google-callback.html' || u.searchParams.get('state') !== state) return false;
         const error = u.searchParams.get('error'), got = u.searchParams.get('code');
-        reply(200, error || !got ? 'Nothing was allowed. You can close this window.' : 'Foldbase has the answer. You can close this window and go back to it.');
-        if (error) return end(new Error(error === 'access_denied' ? denied : `Google would not sign in (${String(error).slice(0, 80)}).`));
-        if (!got) return end(new Error('Google answered but gave no code.'));
-        end(null, { code: got, redirect: `http://127.0.0.1:${server.address().port}` });
-      });
-      const end = (err, value) => { if (done) return; done = true; clearTimeout(timer); pending = null; server.close(); if (err) reject(err); else resolve(value); };
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', connection: 'close' });
+        res.end(PAGE(error || !got ? 'Nothing was allowed. You can close this window.' : 'Foldbase has the answer. You can close this window and go back to it.'));
+        if (error) end(new Error(error === 'access_denied' ? denied : `Google would not sign in (${String(error).slice(0, 80)}).`));
+        else if (!got) end(new Error('Google answered but gave no code.'));
+        else end(null, { code: got, redirect: redirect() });
+        return true;
+      };
+      const end = (err, value) => { if (done) return; done = true; clearTimeout(timer); pending = null; stop(); if (err) reject(err); else resolve(value); };
       pending = { cancel: () => end(Object.assign(new Error('Sign-in cancelled'), { code: 'cancelled' })) };
       timer = setTimeout(() => end(new Error('Google did not answer. Try again.')), wait);
-      server.on('error', end);
-      server.listen(0, '127.0.0.1', () => { Promise.resolve(open(`http://127.0.0.1:${server.address().port}`)).catch(end); });
+      const go = () => { if (!done) Promise.resolve(open(redirect())).catch(end); };
+      const hears = serverHears && serverHears(port, take);
+      if (hears) { stop = hears; return go(); }
+      const server = nodeHttp.createServer((req, res) => { if (!take(req, res)) { res.writeHead(404, { connection: 'close' }); res.end(PAGE('Nothing here.')); } });
+      stop = () => server.close();
+      server.on('error', (e) => end(e.code === 'EADDRINUSE' ? new Error(`Port ${callbackPort} is busy. Close the other program, then try again.`) : e));
+      server.listen(callbackPort, '127.0.0.1', () => { port = server.address().port; go(); });
     });
   }
 
@@ -117,7 +127,7 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
     let got;
     try {
       got = await answerFrom(state, full ? 'Nothing was allowed.' : g.denied, (redirect) => {
-        asking = `${where.auth}?${new URLSearchParams({ client_id: read().clientId, redirect_uri: redirect, response_type: 'code', scope: needs.join(' '), state, code_challenge: challenge, code_challenge_method: 'S256' })}`;
+        asking = `${where.auth}?${new URLSearchParams({ client_id: read().clientId, redirect_uri: redirect, response_type: 'code', scope: needs.join(' '), access_type: 'offline', prompt: 'consent', state, code_challenge: challenge, code_challenge_method: 'S256' })}`;
         return open(asking);
       });
     } finally { if (!pending) asking = ''; }
@@ -143,11 +153,12 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
     if (!gcloud) throw new Error('gcloud is not on this computer.');
     return { made: true, ...await gcloud.make({ project, name: projectName(project), apis: APIS, another: !!another }) };
   }
-  /** the command for Cloud Shell, or the app's name, put on the clipboard: nothing else can be */
+  /** the command for Cloud Shell, the app's name, or one of the console's fixed words (own-app.mjs COPY) put on the clipboard: nothing else can be */
   async function copy({ what: which, project } = {}) {
-    const { shellCommand, projectName, isProjectId } = await ownApp();
-    if (!clipboard || !isProjectId(project)) return { copied: false };
-    clipboard.writeText(which === 'command' ? shellCommand(project) : projectName(project));
+    const { shellCommand, projectName, isProjectId, COPY } = await ownApp();
+    const fixed = Object.hasOwn(COPY, String(which)) ? COPY[which] : '';
+    if (!clipboard || (!fixed && (!isProjectId(project) || !['name', 'command'].includes(which)))) return { copied: false };
+    clipboard.writeText(fixed || (which === 'command' ? shellCommand(project) : projectName(project)));
     return { copied: true };
   }
   /** Full access: the sign-in, on Google's page in the app (`inside`) or in the person's browser. Answers when the loopback does. */
@@ -257,17 +268,18 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
   /** the client file for `project`, taken in, sealed, and the download deleted. ONLY that project's: any web page can leave a file of this name in Downloads, and
    *  signing in to a stranger's client would hand them the account. The secret never goes to the page. */
   async function pickup({ project } = {}) {
-    const { clientFrom, projectOf, isProjectId } = await ownApp();
+    const { clientFrom, projectOf, isProjectId, LOCAL_CALLBACK } = await ownApp();
     if (!isProjectId(project)) return { found: false };
     const { files, blind } = clientFiles();
     for (const file of files) {
       let text = ''; try { if (fs.statSync(file).size > 20000) continue; text = fs.readFileSync(file, 'utf8'); } catch { continue; }
       if (projectOf(text) !== project) continue;
-      const found = clientFrom(text, true);
-      if (!found) return { found: false, why: 'That is not a “Desktop app” client.' };
+      const found = clientFrom(text);
+      if (!found) return { found: false, why: 'That is not a “Web application” client.' };
+      if (!found.redirects.includes(LOCAL_CALLBACK) || !found.clientSecret) return { found: false, why: `Add ${LOCAL_CALLBACK} to the client’s redirect URIs.` };
       const now = await setup(found);
       let deleted = false;
-      if (sealed() || !found.clientSecret) { try { fs.unlinkSync(file); deleted = true; } catch { /* it stays */ } }   // unsealed, the file is the only copy that outlasts this run
+      if (sealed()) { try { fs.unlinkSync(file); deleted = true; } catch { /* it stays */ } }   // unsealed, the file is the only copy that outlasts this run
       return { found: true, file: path.basename(file), deleted, ...now };
     }
     return { found: false, ...(blind ? { why: 'Foldbase cannot see Downloads. Choose the file.' } : {}) };
