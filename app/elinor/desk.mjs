@@ -11,7 +11,7 @@ const lines = (file) => { try { return fs.readFileSync(file, 'utf8').split('\n')
 
 export function openDesk(dir) {
   core.configure({ cells: JSON.parse(fs.readFileSync(new URL('../vendor/pharos/cells.json', import.meta.url), 'utf8')) });
-  for (const d of ['items', 'blobs']) fs.mkdirSync(path.join(dir, d), { recursive: true, mode: 0o700 });
+  for (const d of ['items', 'blobs', 'marks']) fs.mkdirSync(path.join(dir, d), { recursive: true, mode: 0o700 });
   const file = path.join(dir, 'foldbase.jsonl'), store = core.memoryStore();
   const had = lines(file), h = core.open('desk', { writer: 'foldbase', store, frame: !had.length });
   if (had.length) core.appendTo(h, 'foldbase.phr', had);
@@ -30,5 +30,7 @@ export function openDesk(dir) {
     drop(k) { fs.rmSync(path.join(dir, 'items', k), { force: true }); },
     blob(k) { try { return fs.readFileSync(path.join(dir, 'blobs', k), 'utf8'); } catch { return null; } },
     took(k) { fs.rmSync(path.join(dir, 'blobs', k), { force: true }); },
+    /** a mark's own words, for whoever keeps marks as tests (marks.mjs): a file, not the log, so it can be deleted */
+    keepMark(id, m) { const f = path.join(dir, 'marks', `${sha(id).slice(0, 24)}.json`); if (!fs.existsSync(f)) fs.writeFileSync(f, JSON.stringify(m), { mode: 0o600 }); },
   };
 }

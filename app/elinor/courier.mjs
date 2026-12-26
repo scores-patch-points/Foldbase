@@ -72,7 +72,13 @@ export async function makeCourier({ session, dir }) {
       } else desk.say('space.message', b.id, { id: b.id, chat: b.chat, text: String(b.text || '') });
     }
     const marked = new Set(desk.mine().filter((e) => e.kind === 'space.mark').map((e) => e.body.id));
-    for (const e of all) { const b = e.body; if (b.mark && b.role === 'user' && !marked.has(b.id)) desk.say('space.mark', b.id, { id: b.id, of: b.mark.of, re: b.mark.re || null, ...(b.mark.right ? { right: String(b.mark.right) } : {}) }); }
+    for (const e of all) {
+      const b = e.body; if (!b.mark || b.role !== 'user' || marked.has(b.id)) continue;
+      // what was said and what she replied go beside the mark as a file, for a keeper of tests (marks.mjs). A reply that quotes an item is left out: a kept test must not outlive a deleted item's words
+      const asked = all.find((x) => x.body.id === b.mark.re), reply = all.find((x) => x.id === b.mark.of), quotes = !!(reply?.body.cites || []).length;
+      if (asked) desk.keepMark(b.id, { id: b.id, said: String(asked.body.text || ''), reply: reply && !quotes ? String(reply.body.plain || reply.body.text || '') : null, ...(quotes ? { quoted: true } : {}), ...(b.mark.right ? { right: String(b.mark.right) } : {}) });
+      desk.say('space.mark', b.id, { id: b.id, of: b.mark.of, re: b.mark.re || null, ...(b.mark.right ? { right: String(b.mark.right) } : {}) });
+    }
     // 4. what she says
     const posted = new Set(msgs().map((e) => e.body.re).filter(Boolean)), asked = new Map(all.map((e) => [e.body.id, e.body]));
     const taken = new Set();   // removed only after every reply was looked at: two replies may name one file
