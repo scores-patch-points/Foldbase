@@ -379,7 +379,7 @@ export function nameSealer(keyHex) {
   };
 }
 // what a route knows about itself, kept on the route's own object for as long as it is held
-const SALTS = new WeakMap(), FORMS = new WeakMap(), OPENED = new WeakMap();
+const SALTS = new WeakMap(), FORMS = new WeakMap(), NAMES = new Map();
 /** a route's own address as a salt: what it is called in the link, without a token that rides after #, without a closing slash. '' when the route does not know its address. */
 export const routeSalt = (uri) => (typeof uri === 'string' && uri ? `route|${placeBehind(uri) || uri.split('#')[0].replace(/\/+$/, '')}` : '');   // regex-ok: a closing slash of an address
 /** A bridge on this computer to a place that OTHER computers reach through bridges of their own (a synced folder, IPFS) says which in its address: http://127.0.0.1:<port>/at/<place>. The port is each computer's
@@ -395,9 +395,11 @@ const earlierSalt = (raw) => (!raw.account && routeSalt(raw.routeUri) ? '' : nul
 const mapOf = (weak, raw) => weak.get(raw) || weak.set(raw, new Map()).get(raw);
 /** a sealed name opened, remembered: a long listing is not opened again at every pass. Gives { name, old } (`old`: it is under the earlier salt), or null if it is not this space's. */
 const opener = (raw, sealer, kind, salt, earlier = null) => async (wire) => {
-  const cache = mapOf(OPENED, raw), k = `${sealer.id}|${wire}`;
+  const at = await salt(), under = `${sealer.id}|${kind}|${at}|${earlier}`, k = wire;   // kept by key, kind and place, not by the route's object: the engine wraps a route anew at every pass, so nothing was remembered
+  if (!NAMES.has(under) && NAMES.size >= 64) NAMES.clear();
+  const cache = NAMES.get(under) || NAMES.set(under, new Map()).get(under);
   if (cache.has(k)) return cache.get(k);
-  let hit = null, name = await sealer.open(kind, await salt(), wire);
+  let hit = null, name = await sealer.open(kind, at, wire);
   if (name !== null) hit = { name, old: false };
   else if (earlier !== null && (name = await sealer.open(kind, earlier, wire)) !== null) hit = { name, old: true };
   if (cache.size > 100_000) cache.clear(); cache.set(k, hit); return hit;

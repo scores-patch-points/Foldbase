@@ -5,8 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import vm from 'node:vm';
 import { createRequire } from 'node:module';
-const { createUpdates } = createRequire(import.meta.url)('../../desktop/updates.cjs');
+const { createUpdates, oldShell, TYPED, PAGE_SAFE } = createRequire(import.meta.url)('../../desktop/updates.cjs');
 
 const SHA = 'a4b3f8713d434ea482a5255f484008a98bdc75f2';
 function setup(stub) {
@@ -71,4 +72,30 @@ test('the repeating check calls back only when a new copy was put in place', asy
   await new Promise((r) => setTimeout(r, 250));
   stop();
   assert.equal(called, 0);
+});
+
+test('a new copy on the disk is started once nobody is at the window and nothing typed would be lost, whoever put it there', async () => {
+  const { dir, u } = setup(printing({ status: 'current' }));
+  let away = 0, safe = false, restarts = 0;
+  const k = u.keep({ away: () => away, safe: async () => safe, restart: () => { restarts++; }, lookMs: 1e9, tryMs: 1e9 });
+  await k.look(); assert.equal(restarts, 0, 'nothing new');
+  fs.writeFileSync(path.join(dir, 'VERSION'), 'e'.repeat(40));   // the launcher, pressed again while the app was open
+  assert.equal(u.waiting(), true);
+  await k.look(); assert.equal(restarts, 0, 'the person is at it');
+  away = 9e8; await k.look(); assert.equal(restarts, 0, 'something typed is still there');
+  safe = true; await k.look(); await k.look(); assert.equal(restarts, 1, 'once');
+  k.stop();
+});
+
+test('an Electron a whole number behind what the code was made for is old; a newer or the same one is not', () => {
+  assert.equal(oldShell('43.1.0', '^45.7.0'), true); assert.equal(oldShell('45.0.0', '^45.7.0'), false); assert.equal(oldShell('46.0.0', '^45.7.0'), false); assert.equal(oldShell('45.7.0', undefined), false);
+});
+
+test('what is asked of a tab: something typed counts, what a page came with does not', () => {
+  const ask = (fields, active = null) => vm.runInNewContext(TYPED, { document: { activeElement: active, querySelectorAll: () => fields } });
+  assert.equal(ask([{ type: 'text', value: 'a', defaultValue: 'a' }, { type: 'checkbox', value: 'on', defaultValue: '' }]), false);
+  assert.equal(ask([{ type: 'textarea', value: 'a letter', defaultValue: '' }]), true); assert.equal(ask([], { isContentEditable: true }), true);
+  assert.equal(vm.runInNewContext(PAGE_SAFE(1000), {}), false, 'a page still on its way in is not interrupted');
+  assert.equal(vm.runInNewContext(PAGE_SAFE(1000), { updateSafe: () => true, askedAgain: () => 3600000 }), false, 'nor is a password asked for too soon');
+  assert.equal(vm.runInNewContext(PAGE_SAFE(4e6), { updateSafe: () => true, askedAgain: () => 3600000 }), true);
 });

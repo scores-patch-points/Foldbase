@@ -178,14 +178,15 @@ test('4. a link made for a member (the Pruner\'s design): refused when only the 
 });
 
 // ---- 5. only the founder's word is a rule ---------------------------------------------------------------------------------------------------------------------------------------------------------------------
-test('5. a member cannot change a rule: it cannot say one, and a rule entry or a retraction it writes counts in the log and changes nothing', async () => {
+test('5. a member cannot change a rule: it cannot say one, a rule entry it writes counts in the log and changes nothing, and a retraction of the founder\'s is not taken in', async () => {
   const w = await pocket({ name: 'guest-rules', rules: { add: 'members' }, members: 1 }), [g] = w.joined, F = w.F;
   assert.equal(g.mirror, false, 'control: in this pocket a member writes');
   await assert.rejects(RS.setRule(g, 'add', 'founder'), { code: 'NOT_FOUNDER' }); await assert.rejects(RS.letIn(g, F.devicePub), { code: 'NOT_FOUNDER' });
   const mine = F.view().find((e) => e.op === 'rule=' && e.body.rule === 'add'); assert.ok(mine, 'control: the founder\'s entry is there');
   g.append('rule=', { rule: 'add', value: 'founder' }); g.append('rule=', { rule: 'newDevice', value: 'read' }); g.append('retract', { of: mine.id, why: 'a member takes the founder\'s rule back' }); await sync(w.all);
   assert.ok(F.view().some((e) => e.op === 'rule=' && e.writer.startsWith('guest.') && e.ok), 'control: the member\'s rule entry reached the founder and the log counts it');
-  assert.ok(F.view().some((e) => e.op === 'retract' && e.writer.startsWith('guest.') && e.ok), 'control: so does its retraction');
+  assert.ok(g.raw().some((e) => e.kind === 'retract' && e.of.includes(mine.id)) && g.report().share.pending === 0, 'control: its retraction was sent');
+  assert.equal(F.view().some((e) => e.op === 'retract' && e.writer.startsWith('guest.')), false, 'and refused');
   assert.deepEqual([RS.effectiveOf(F).add, RS.effectiveOf(F).newDevice, RS.effectiveOf(F).set.newDevice], ['members', 'write', false], 'but the rules are as the founder left them');
   assert.deepEqual([RS.effectiveOf(g).add, RS.effectiveOf(g).newDevice], ['members', 'write'], 'and a member reads the same');
   const next = await F.share({ routes: w.routes }); assert.ok(!next.startsWith('eodb-join:3:'), 'and the next link is made by the founder\'s rules, not the member\'s');

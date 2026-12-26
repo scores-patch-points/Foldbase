@@ -13,7 +13,7 @@ Tests run on your own computer: the commands are in [`AGENTS.md`](AGENTS.md#run)
 
 **1. Get the text from the app.** In Foldbase: Settings, **Connect an assistant**, Show the setup text, Copy. It is view only unless you tick "Let it add and change things". Then paste it as below, where it says.
 
-Without the card: Settings, **Link a view-only device**, Copy link, and put that address in the lines below. It works once, for ten minutes, so start the assistant right away. With no space yet, skip to "From nothing".
+Without the card: Settings, **Link a view-only device**, Copy link, and put that address in the lines below. Use it within ten minutes and show it to nobody else: whoever has it can see everything. With no space yet, skip to "From nothing".
 
 **2. Add it to the assistant.** Claude Desktop (Settings, Developer, Edit Config), or any client that takes `mcpServers`:
 
@@ -65,7 +65,7 @@ Then: "Create a Foldbase space called Garden, add a table of plants, and give me
 | `FOLDBASE_INBOX_SERVER`, `FOLDBASE_INBOX_TOKEN` | for forms |
 | `FOLDBASE_FILES_DIR` | a folder the assistant may add files from (off unless set; Foldbase's own folders are never read) |
 
-**Tools.** Always: `space_overview`, `query`, `search`, `list_documents`, `read_document`, `list_files`, `read_file`, `list_forms`. With changes allowed: `create_table`, `add_fields`, `add_rows`, `update_row`, `write_document` (new, or added to the end), `add_file`, `publish_form`, `collect_form_answers`, `get_link`. With no space yet: `create_space`, `join_space`.
+**Tools.** Always: `space_overview`, `query`, `search`, `list_documents`, `read_document`, `list_files`, `read_file`, `list_forms`, `safety`, `shred_audit`. With changes allowed: `create_table`, `add_fields`, `add_rows`, `update_row`, `write_document` (new, or added to the end), `add_file`, `publish_form`, `collect_form_answers`, `get_link`. With no space yet: `create_space`, `join_space`.
 
 **Still needs a browser:** reading the text out of PDF, Word and picture files (add the file here, then open it in the app and press Read again); formula results; editing spreadsheets; setting up a Cloudflare inbox of your own (once set up, it can be used from here); undo and the recycle bin. Mail, calendar, contacts, chats and automations are not offered to assistants yet.
 

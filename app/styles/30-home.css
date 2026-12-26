@@ -37,7 +37,7 @@
 @media (max-width:1100px) {
   .widgrid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .widgrid { grid-template-columns: 1fr 1fr; }
   .widgrid .span2 { grid-column: 1/-1; }
   .widgrid { grid-template-columns: 1fr; }
@@ -126,7 +126,7 @@
   width: 11px;
   height: 11px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .statgrid { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 
@@ -209,7 +209,7 @@
   grid-template-columns: repeat(auto-fill,minmax(150px,1fr));
   gap: 8px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .sgrid { grid-template-columns: repeat(2,1fr); }
 }
 
@@ -289,7 +289,7 @@
   -webkit-mask-image: linear-gradient(90deg,#000 calc(100% - 32px),transparent);
   mask-image: linear-gradient(90deg,#000 calc(100% - 32px),transparent);
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .dbar.hbar { margin: 0; }
 }
 
@@ -309,7 +309,7 @@
   margin: 0!important;
 }
 .dtools .itools { margin-left: auto; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   /* a phone is too narrow for the kinds and the view controls side by side: the kinds take the row, the controls the next one, right-aligned. Still one toolbar. */
   .dtools { flex-wrap: wrap; row-gap: 8px; }
   .dtools .chips { flex: 1 1 100%; }
@@ -345,7 +345,7 @@
 .dpath button:hover { background: var(--sel); }
 .dpath i { display: inline-flex; font-style: normal; }
 .dpath svg { width: 12px; height: 12px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .dpath button,.dpath b {
     min-height: 44px;
     display: inline-flex;
@@ -368,7 +368,7 @@
   gap: 8px;
   margin: 2px 0 10px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .fgrid { grid-template-columns: repeat(2,1fr); }
 }
 
@@ -528,7 +528,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .hname { grid-column: 2/4; }
 }
 
@@ -553,7 +553,7 @@
 
 /* ---- hkind ---- */
 .hkind,.hwhen { color: var(--mut); font-size: 13px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .hkind { grid-column: 2; }
 }
 
@@ -571,7 +571,7 @@
   color: var(--mut);
   cursor: pointer;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .hmore { width: 44px; height: 44px; }
 }
 
@@ -579,7 +579,7 @@
 .hbar { align-items: center; }
 
 /* ---- homelay ---- */
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   .homelay-top {
     position: absolute;
     top: 8px;
@@ -601,7 +601,7 @@
   }
   .homelay-top:hover { background: var(--sel); }
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .homelay-top { display: none; }
 }
 
@@ -617,7 +617,7 @@
 }
 
 /* ---- hwhen ---- */
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .hwhen { grid-column: 3; white-space: pre; }
   .hwhen:not(:empty)::before { content: " · "; }
 }
@@ -685,7 +685,7 @@
 }
 .rowmore svg { width: 16px; height: 16px; }
 .rowmore:hover { background: var(--sel2); }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .rowmore {
     opacity: 1;
     width: 44px;

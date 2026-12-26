@@ -19,7 +19,7 @@
   const state = () => ({ ...P.foldPortals(LOG, ENGINE.owner()), db: R.materialize(LOG) });
   const peopleOf = (s, portal) => s.db.tables.find((t) => t.id === portal.people.table);
   const nameOf = (table, row) => String(row.v[table.columns[0]?.id] ?? '') || 'Unnamed';
-  const viewOf = (s, seat) => { const portal = s.portals.get(seat.portal); return { from: portal.from || spaceLabel(), records: P.recordsFor(s.db, portal, seat.row, s.ties), messages: seat.replies || [] }; };
+  const viewOf = (s, seat) => { const portal = s.portals.get(seat.portal); return { from: portal.from || spaceLabel(), records: P.recordsFor(s.db, portal, seat.row, s.ties, s.since), messages: seat.replies || [] }; };
 
   /* ---- with the server ---- */
   /** their grant, and whatever they have written since we last kept it */
@@ -104,6 +104,15 @@
     catch { snack('Not sent: the server did not answer.'); }
   };
   window.portalShare = async (portal, row, tb, rid) => { if (notHere()) return; await act('tie=', { portal, tb, rid, person: row, on: true }); };
+  // anybody may untie a row (portal.mjs foldPortals)
+  window.portalUnshare = async (portal, row, tb, rid) => { if (!ENGINE.mirror) await act('tie=', { portal, tb, rid, person: row, on: false }); };
+  /** the people whose portal is open to them: for Who can see what. null: not known yet */
+  window.portalSeatsOut = () => {
+    if (!LOG.some((e) => e.op === 'seat=')) return [];
+    if (!P || !R) { load(); return null; }
+    const s = state();
+    return [...s.seats.values()].filter((x) => !x.ended && s.portals.has(x.portal)).map((x) => { const p = s.portals.get(x.portal), t = peopleOf(s, p), row = t?.rows.find((r) => r.id === x.row); return { name: row ? nameOf(t, row) : 'Someone', portal: p.name }; });
+  };
   window.portalFrom = async (id, value) => { if (notHere()) return; const portal = state().portals.get(id), from = value.trim().slice(0, 80); if (portal && from && from !== portal.from) await act('portal=', { ...portal, from }); };
   window.portalReply = async (id, form) => {
     if (notHere()) return;
@@ -151,15 +160,15 @@
   function personPage(s, portal, rowId) {
     const t = peopleOf(s, portal), row = t?.rows.find((r) => r.id === rowId);
     if (!row) return listPage(s);
-    const seat = s.seats.get(P.seatId(portal.id, rowId)), records = P.recordsFor(s.db, portal, rowId, s.ties), untied = P.untiedFor(s.db, portal, rowId, s.ties);
+    const seat = s.seats.get(P.seatId(portal.id, rowId)), records = P.recordsFor(s.db, portal, rowId, s.ties, s.since), untied = P.untiedFor(s.db, portal, rowId, s.ties, s.since);
     let h = head(nameOf(t, row), call('goSection', 'portals:' + portal.id));
     h += '<div class="pt-row"><span class="chip">' + esc(statusOf(seat)) + '</span>' + actionOf(portal.id, rowId, seat) + '</div>';
     for (const table of records.tables) {
       if (!table.rows.length) continue;
       h += '<h2 class="pt-h">' + esc(table.name) + '</h2>';
-      for (const r of table.rows) h += '<div class="card pt-card"><dl>' + table.fields.filter((f) => String(r.v[f.id]) !== '').map((f) => '<dt>' + esc(f.name) + '</dt><dd>' + esc(r.v[f.id]) + '</dd>').join('') + '</dl></div>';
+      for (const r of table.rows) h += '<div class="card pt-card"><dl>' + table.fields.filter((f) => String(r.v[f.id]) !== '').map((f) => '<dt>' + esc(f.name) + '</dt><dd>' + esc(r.v[f.id]) + '</dd>').join('') + '</dl>' + (table.id !== portal.people.table && !ENGINE.mirror ? button('Stop sharing', call('portalUnshare', portal.id, rowId, table.id, r.id), 'b g') : '') + '</div>';
     }
-    if (untied.length) h += '<h2 class="pt-h">Not shared</h2>' + untied.map((u) => '<div class="pt-row"><span>' + esc(u.tableName + ': ' + u.title) + '</span>' + button('Share', call('portalShare', portal.id, rowId, u.tb, u.rid)) + '</div>').join('');
+    if (untied.length) h += '<h2 class="pt-h">Not shared</h2>' + untied.map((u) => '<div class="pt-row"><span>' + esc(u.tableName + ': ' + u.title) + '</span>' + (u.moved ? '<span class="note">Now names ' + esc(u.moved) + '</span>' : button('Share', call('portalShare', portal.id, rowId, u.tb, u.rid))) + '</div>').join('');
     if (seat?.node && !seat.ended) {
       const locked = grants.get(seat.id) === null;
       const messages = [...(theirs.get(seat.id)?.messages || []).map((m) => ({ ...m, theirs: true })), ...(seat.replies || [])].sort((a, b) => String(a.at).localeCompare(String(b.at)));

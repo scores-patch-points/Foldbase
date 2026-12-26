@@ -58,9 +58,9 @@ export async function startHelper({ dir, token, port = DEFAULTS.port, listen = D
   const refuse = (req, res, code, why) => { res.shouldKeepAlive = false; res.writeHead(code, { 'content-type': 'text/plain', connection: 'close', 'access-control-allow-origin': '*' }); res.end(why, () => req.socket.destroy()); return false; };
 
   // the address gate is mailbox.mjs's and runs first; this runs for the addresses it lets in
-  const admit = (req, res) => {
+  const admit = (req, res, oneSpace) => {   // `oneSpace`: a token of one space's, made from this one's (keys/def-ground/box.mjs)
     const url = (req.url || '').split('?')[0], open = req.method === 'OPTIONS' || (req.method === 'GET' && url === '/health');
-    if (!open && !same(req.headers.authorization || '', bearer)) return refuse(req, res, 401, 'token required');
+    if (!open && !oneSpace && !same(req.headers.authorization || '', bearer)) return refuse(req, res, 401, 'token required');
     if (url.startsWith('/v1/objects/') && url.split('/').length > 3 + 6) return refuse(req, res, 400, 'bad object name');   // every folder of a name takes disk
     let most = HEADROOM;
     if (req.method === 'PUT') {
@@ -99,7 +99,7 @@ async function main(argv) {
   const stop = async () => { await helper.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
 }
-if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   process.on('uncaughtException', (e) => { console.error(`helper stopped: ${e.code || e.name}`); process.exit(1); });   // the code only: a network error's message can hold an address
   main(process.argv.slice(2)).catch((e) => { console.error(e.code ? `helper could not start: ${e.code}` : e.message); process.exit(2); });
 }

@@ -11,6 +11,8 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { 
 const pidsOf = (stderr) => { const m = /pids ([0-9 ]+)\)/.exec(stderr); return m ? m[1].trim().split(' ').map(Number) : []; };   // regex-ok: reading the tool's own status line
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (fn()) return true; await sleep(50); } return fn(); };
+// a `sleep` of this run's own: `sleep 60` alone also matches other programs on the machine (a shell loop that sleeps a minute made test 2 fail, and test 3's pkill would have stopped it)
+const NAP = `60.${process.pid}`;
 const strays = [];   // whatever a failing test leaves, so the test run itself never strands one
 test.after(() => { for (const p of strays) try { process.kill(p, 'SIGKILL'); } catch (e) { /* gone */ } });
 
@@ -23,7 +25,7 @@ test('1. the workers are gone when the command ends, and its output and exit cod
 });
 
 test('2. a signal to the tool stops the workers and the command at once', async () => {
-  const t = spawn(process.execPath, [TOOL, '--cores', '2', '--seconds', '60', '--', 'sleep', '60'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const t = spawn(process.execPath, [TOOL, '--cores', '2', '--seconds', '60', '--', 'sleep', NAP], { stdio: ['ignore', 'ignore', 'pipe'] });
   let err = ''; t.stderr.on('data', (d) => { err += d; });
   assert.ok(await until(() => pidsOf(err).length === 2), 'the workers started'); const pids = pidsOf(err); strays.push(...pids);
   assert.ok(pids.every(alive), 'and they are running');
@@ -31,17 +33,17 @@ test('2. a signal to the tool stops the workers and the command at once', async 
   t.kill('SIGTERM');
   assert.ok(await until(() => pids.every((p) => !alive(p))), 'the workers were stopped by the signal');
   assert.equal(await exited, 143);
-  assert.equal(spawnSync('pgrep', ['-f', '^sleep 60$']).stdout.toString().trim(), '', 'and the command it started was told too: no sleep is left');
+  assert.equal(spawnSync('pgrep', ['-f', `^sleep ${NAP}$`]).stdout.toString().trim(), '', 'and the command it started was told too: no sleep is left');
 });
 
 test('3. THE POINT: killed outright, the tool leaves nothing behind that outlives its ceiling', async () => {
-  const t = spawn(process.execPath, [TOOL, '--cores', '2', '--seconds', '2', '--', 'sleep', '60'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const t = spawn(process.execPath, [TOOL, '--cores', '2', '--seconds', '2', '--', 'sleep', NAP], { stdio: ['ignore', 'ignore', 'pipe'] });
   let err = ''; t.stderr.on('data', (d) => { err += d; });
   assert.ok(await until(() => pidsOf(err).length === 2)); const pids = pidsOf(err); strays.push(...pids);
   t.kill('SIGKILL');                                                     // no handler can run: nothing stops the workers but their own clock
   await new Promise((r) => t.on('exit', r));
   assert.ok(await until(() => pids.every((p) => !alive(p)), 6000), 'and by the ceiling (2 s) every one has stopped by itself');
-  spawnSync('pkill', ['-f', 'sleep 60']);                               // the orphaned `sleep`, which is the command\'s, not the tool\'s
+  spawnSync('pkill', ['-f', `^sleep ${NAP}$`]);                               // the orphaned `sleep`, which is the command\'s, not the tool\'s
 });
 
 test('4. no command, or a command that does not exist, starts no workers that stay', async () => {

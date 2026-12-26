@@ -1,9 +1,11 @@
 # Foldbase Matrix: TLS, and only the client and media API reach Synapse. Everything else (federation, keys, admin) is "not found".
-# No access log is written (Caddy writes none unless asked), so this machine keeps no trail of who connected.
+# No access log is written (Caddy writes none unless asked), so this machine keeps no trail of who connected. Nor are requests it could not pass on (http.log.error):
+# each names the person's address and, for /pipe/, the site. NEEDS DEPLOYMENT (written 25 Dec 2026, not yet on the server; not tried on a real Caddy).
 {
 	admin off
-	log {
+	log default {
 		level ERROR
+		exclude http.log.error
 	}
 	servers {
 		timeouts {
@@ -14,6 +16,12 @@
 }
 
 matrix.foldbase.org {
+	# the blind pipe (deploy/pipe/README.md), service pipe on 8794: as on the server since 25 Dec 2026, written here too
+	handle_path /pipe/* {
+		reverse_proxy 127.0.0.1:8794 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
 	@delivered path /_synapse/client/foldbase/delivered
 	handle @delivered {
 		request_body {

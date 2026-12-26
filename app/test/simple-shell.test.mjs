@@ -19,7 +19,7 @@ function shell(over = {}) {
     ic: (n) => `<svg data-i="${n}"></svg>`, esc: (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]),   // regex-ok: characters
     shows: (k) => !off.has(k), PIM: () => ({ accts: new Map(), mail: [], contacts: [] }), TB: () => null, DOC: () => null, personName: (d) => d.name || d.id, deviceScopeSuffix: () => '', nicks: () => ({}),
     listSpaces: () => ['One'], spaceLabel: () => 'One', photoSrc: () => '', binItems: () => [], refreshInvites: () => {}, wasRemoved: () => !!((ctx.ENGINE.report().share || {}).removed), waiting: (n) => `${n} change${n === 1 ? '' : 's'} not sent yet`,
-    ENGINE: { role: 'founder', mirror: false, branch: { open: 'main' }, profile: () => ({}), report: () => ({ damaged: [], gaps: [] }), devices: () => [], members: () => [], syncMap: () => ({ devices: [] }), sharing: false }, Date, Map, Set, Math, JSON, String, Number, Array, Object,
+    ENGINE: { role: 'founder', mirror: false, branch: { open: 'main' }, profile: () => ({}), report: () => ({ damaged: [], gaps: [] }), devices: () => [], members: () => [], syncMap: () => ({ devices: [] }), sharing: false }, linkBase: () => 'https://x/', NO_LINK: 'no link here', Date, Map, Set, Math, JSON, String, Number, Array, Object,
     ...over.ctx });
   vm.runInContext(block, ctx);
   return { ctx, run: (c) => JSON.parse(JSON.stringify(vm.runInContext(c, ctx) ?? null)) };
@@ -107,7 +107,10 @@ test('"Up to date" is said only when every device in the engine\'s own report is
   assert.equal(status(OK, ['self', 'in-sync', 'in-sync']).say, 'Up to date on 3 devices');
   for (const l of ['behind', 'ahead', 'diverged', 'unheard', 'mirror']) assert.ok(!/^Up to date on 3 devices/.test(status(OK, ['self', 'in-sync', l]).say), l);
   for (const l of ['behind', 'unheard', 'mirror']) { assert.equal(status(OK, ['self', 'in-sync', l]).say, 'All changes sent', l); assert.equal(status(OK, ['self', l]).tone, 'ok', `${l}: a quiet device is not a fault, since it shows what it has only when it writes`); }
-  assert.equal(status(OK, ['self', 'ahead']).say, 'Still catching up'); assert.equal(status(OK, ['self']).say, 'Connected');
+  assert.equal(status(OK, ['self', 'ahead']).say, 'Still catching up');
+  assert.equal(status(OK, ['self']).say, 'All changes sent', 'no other device listed yet: says nothing is waiting here, not only that it is connected');
+  assert.equal(status(OK, ['self'], { mirror: true }).say, 'View only', 'a device that can only look says so');
+  assert.equal(status({ share: { routesUp: 0 } }, ['self'], { mirror: true }).say, 'Reconnecting\u2026', 'the network is said first');
   for (const share of [{ routesUp: 0 }, { routesUp: 1, error: 'x' }, { routesUp: 1, pending: 2 }, { routesUp: 1, unsynced: 1 }, { routesUp: 1, removed: true }, { routesUp: 1, alone: true }, { byHand: true }, { routesUp: 1, pin: { state: 'waiting' } }]) assert.ok(!/Up to date/.test(status({ share }, ['self', 'in-sync']).say), JSON.stringify(share));   // regex-ok: our own words
   assert.ok(!/Up to date/.test(status(OK, null).say), 'no report on the devices: no claim');   // regex-ok: our own words
 });
@@ -138,7 +141,7 @@ test('the share screen says a person who opens the link sees everything, before 
   const s = shell(), out = s.run('vShared()'), t = text(out);
   assert.match(t, /can see everything in (it|this Foldbase)/i); assert.match(t, /change/i);
   assert.ok(out.search(/see everything/i) < out.indexOf('shareInvite('), 'said first');   // regex-ok: our own words
-  assert.match(t, /isn\u2019t possible yet/);
+  assert.match(t, /earlier versions and deleted things/); assert.ok(!/isn\u2019t possible yet/.test(t), 'one document can be shared by its link');   // regex-ok: our own words
   assert.ok(!/only (this|the) (note|document|file|thing)/i.test(t));   // regex-ok: our own words
 });
 
@@ -151,6 +154,13 @@ test('a link made on Shared is one for other people: a week, shown there with it
   s.ctx.ENGINE.name = 'two'; assert.ok(!s.run('vShared()').includes('#join='), 'never shown as the link of another Foldbase');
   const mail = mk({ mailShareOk: () => false }); await vm.runInContext('shareInvite(false)', mail.ctx); assert.equal(calls.length, 2, 'mail here, and the person said no');
   const at = mk(); at.ctx.ENGINE.share = async () => { throw new Error('This Foldbase holds your copy of an Airtable base.'); }; await vm.runInContext('shareInvite(false)', at.ctx); assert.match(said.pop(), /not made: This Foldbase holds your copy/); assert.ok(!at.run('vShared()').includes('#join='));
+});
+
+test('on a copy no other device can reach, Shared\'s link buttons are off and say why, before anything is pressed', () => {
+  const out = shell({ ctx: { linkBase: () => null, NO_LINK: 'This copy runs on this computer only, so another device cannot open its links.' } }).run('vShared()');
+  assert.ok(out.includes('onclick="shareInvite(false)" disabled>') && out.includes('onclick="shareInvite(true)" disabled>'));
+  assert.ok(text(out).includes('another device cannot open its links') && !text(out).includes('A link lasts a week'));
+  assert.ok(!shell().run('vShared()').includes(' disabled>'), 'and on the web they are on');
 });
 
 test('Shared lists the people, not the person\'s own devices, and Stop sharing removes that one device', () => {

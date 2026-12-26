@@ -29,3 +29,18 @@ test('add a second place, see both answer, lose the first, drop it, and never dr
 test('adding a place without --write is refused', async () => {
   await assert.rejects(cli('add-place', 'relay:https://relay.example.org'));
 });
+
+test('add-place refuses what is not a place, drop-place one it does not have, and places prints no token', async () => {
+  const one = await startRelay({ port: 0 }); relays.push(one);
+  const d = fs.mkdtempSync(path.join(dir, 'p2-')), c = async (...argv) => { let got; await run([...argv, '--dir', d], { env: {}, out: (v) => { got = v; } }); return got; };
+  await c('create', '--name', 'p', '--relay', one.url, '--write');
+  await assert.rejects(c('add-place', 'garbage', '--write'), /not a place/);
+  await assert.rejects(c('add-place', 'relay:notaurl', '--write'), /not a place/);
+  assert.deepEqual(routes(await c('places')), [`relay:${one.url}`], 'nothing was kept');
+  await assert.rejects(c('drop-place', 'relay:https://never.example', '--write'), /no place/);
+  const added = await c('add-place', 'http://127.0.0.1:1', '--write');
+  assert.ok(routes(added).includes('relay:http://127.0.0.1:1'), 'a bare address is taken as a relay');
+  const boxed = await c('add-place', 'mailbox:http://127.0.0.1:2#made-up-token-0123456789abcdef', '--write');
+  assert.ok(!JSON.stringify(boxed).includes('#') && !JSON.stringify(await c('places')).includes('#'), 'no token is printed');
+  assert.ok(!routes(await c('drop-place', 'mailbox:http://127.0.0.1:2', '--write')).includes('mailbox:http://127.0.0.1:2'), 'dropped by the name places shows');
+});

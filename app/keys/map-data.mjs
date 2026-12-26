@@ -248,6 +248,7 @@ export const UNPLACED = {
   'connect/api.mjs': 'a space over HTTP behind `foldbase serve`; its tokens are not read here',
   'doc-link.mjs': 'a document\'s link: one page sealed and signed for whoever holds the link; no cell chosen: reading needed (header read only)',
   'engine.mjs': 'placed: see STAYS',
+  'home-line.mjs': 'a person\'s own computer as their way out: fresh X25519 keys, signed by each device\'s account key, then AES-GCM over the relay; no cell chosen: reading needed',
   'filen.mjs': 'a carrier client for Filen; key derivation fixed by Filen\'s own protocol',
   'forms-matrix.mjs': 'public forms over Matrix; Matrix\'s own crypto and the form seal (form-seal): reading needed',
   'forms.mjs': 'placed: see STAYS',

@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import { resolveOc } from './oc-local.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { helped, failed } from './cli-start.mjs';
 import { buildExtension, stampOf } from '../extension/package.mjs';
 import { smtpSend, imapFetch } from './mail.mjs';
 import * as Tts from './tts.mjs';
@@ -34,6 +35,8 @@ import { piping } from './pipe/server.mjs';
 import { parseAllow, allows, clientAddress } from './gate.mjs';
 import { execFile } from 'node:child_process';
 import os from 'node:os';
+import { serialize, deserialize } from 'node:v8';
+import { stay } from './local/stay.mjs';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const relay = relayCalls({ ownerKey: process.env.EODB_RELAY_KEY || '', limits: fromVars(process.env, 'EODB_'), work: process.env.EODB_WORK === '1' ? workFromVars(process.env, 'EODB_') : null, pairWork: process.env.EODB_WORK !== '0', pairsPerSource: process.env.EODB_PAIRS_PER_SOURCE, trustProxy: process.env.EODB_TRUST_PROXY === '1', claimsFile: process.argv[1] && process.argv[1].endsWith('serve.mjs') ? claimsFileFrom(process.env, process.argv[2] || 8852) : '' });   // the same boxes, passes, pairing drops and limits (limits.mjs) as relay.mjs
@@ -122,8 +125,11 @@ const scan = async () => (SCAN ||= import('./scan-bridge.mjs').then((m) => ({ ..
  *  from GITHUB_SHA), else this checkout's own commit read from git — GitHub is the source either way, EODB_VERSION_SHA wins when
  *  set. Public: knowing a version exists names nothing. Computed once; a new deploy is a new process. */
 let VERSIONSTAMP;
+// a copy kept current by update.mjs (the Mac app) says in VERSION which it is; read as this starts, because the file changes when a newer copy is put in place
+const INSTALLED = (() => { try { const sha = fs.readFileSync(path.join(dir, '..', 'VERSION'), 'utf8').trim(); return /^[0-9a-f]{40}$/.test(sha) && fs.existsSync(path.join(dir, '..', 'update.mjs')) ? { sha, at: '', installed: true } : null; } catch { return null; } })();   // regex-ok: commit id
 async function versionStamp() {
   if (VERSIONSTAMP !== undefined) return VERSIONSTAMP;
+  if (INSTALLED) return (VERSIONSTAMP = INSTALLED);
   const stamped = await fs.promises.readFile(path.join(dir, 'version.json'), 'utf8').then((s) => { try { return JSON.parse(s); } catch { return null; } }).catch(() => null);
   if (stamped && /^[0-9a-f]{40}$/.test(stamped.sha || '')) VERSIONSTAMP = { sha: stamped.sha, at: stamped.at || '' };
   else if (/^[0-9a-f]{40}$/.test((process.env.EODB_VERSION_SHA || '').trim())) VERSIONSTAMP = { sha: process.env.EODB_VERSION_SHA.trim(), at: process.env.EODB_VERSION_AT || '' };
@@ -274,7 +280,13 @@ const server = http.createServer((req, res) => {
 });
 
 // the bundled OpenCode server is this server's child, so it goes when this one does; a found one is not ours to stop
-for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => { OC?.stop?.(); process.exit(0); });
+// started again on a newer version (local/stay.mjs), what the relay holds, all of it sealed, is handed on: it is in memory only
+const HOLD = process.env.FOLDBASE_HOLD || '';
+for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => {
+  OC?.stop?.();
+  if (HOLD) try { const held = relay.held(); if (held) fs.writeFileSync(HOLD, serialize(held), { mode: 0o600 }); } catch (e) { console.error(`the relay's contents could not be handed on: ${e.message}`); }
+  process.exit(0);
+});
 
 // The page's own sealed lines (Gmail by app password, feeds from sites that refuse a browser) leave from this computer, not through anybody's pipe: only for a page opened on this computer, from this address.
 const LINES = piping({ sites: true });
@@ -288,10 +300,15 @@ relay.push.attach(server, { gate: GATE, trustProxy: TRUST_PROXY, other: ownLine 
 
 export { server };
 
-if (process.argv[1] && process.argv[1].endsWith('serve.mjs')) {
+if (process.argv[1] && process.argv[1].endsWith('serve.mjs')) helped('usage: node serve.mjs [port 8852]   (EODB_HOST=0.0.0.0 opens it to the network)');
+if (process.argv[1] && process.argv[1].endsWith('serve.mjs') && !(await stay({ script: 'serve.mjs', root: path.join(dir, '..'), dir: process.env.FOLDBASE_CODE || '' }))) {
+  if (HOLD && fs.existsSync(HOLD)) try { relay.hold(deserialize(fs.readFileSync(HOLD))); } catch (e) { console.error(`the relay's contents could not be taken over: ${e.message}`); } finally { fs.rmSync(HOLD, { force: true }); }
   const port = Number(process.argv[2] || 8852);
   const host = process.env.EODB_HOST || '127.0.0.1';   // this computer only, unless asked: EODB_HOST=0.0.0.0 opens it to the network
+  if (!(Number.isInteger(port) && port >= 0 && port <= 65535)) failed('serve')({ code: 'ERR_SOCKET_BAD_PORT' });
+  const early = failed('serve'); server.once('error', early);
   server.listen(port, host, () => {
+    server.off('error', early);
     const at = `http://${host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host}:${server.address().port}`;
     console.log(`eodb (page + blind relay + opencode proxy) on http://${host}:${server.address().port} — tunnel this one port for HTTPS`);
     // the link carries the key, so it is shown only to a person at a terminal; a log file gets where the key is kept

@@ -7,6 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { helped, failed } from '../cli-start.mjs';
 import { setUpInbox, TERMS, PRIVACY } from './cloudflare.mjs';
 import { latestApp, connectionCode } from './flow.mjs';
 
@@ -95,11 +96,12 @@ const openBrowser = (url) => {
   spawn(cmd, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
 };
 
-if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
+  helped('usage: foldbase-setup [--no-open] [--app URL]   sets up your own inbox in your browser');
   let w;
   const stop = async () => { await w.close(); process.exit(0); };
   const at = process.argv.indexOf('--app'), app = at > 0 && process.argv[at + 1] ? process.argv[at + 1] : undefined;
-  w = await startWizard({ onFinish: stop, ...(app ? { app } : {}) });
+  w = await startWizard({ onFinish: stop, ...(app ? { app } : {}) }).catch(failed('foldbase-setup'));
   if (!process.argv.includes('--no-open')) openBrowser(w.url);
   process.stdout.write(`Setup is open in your browser. If it is not, go to:\n  ${w.url}\nPress Ctrl-C to stop.\n`);
   setTimeout(stop, 75 * 60_000).unref();   // longer than the hour a claim has

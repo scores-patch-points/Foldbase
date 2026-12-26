@@ -49,7 +49,7 @@ function findSources(kind) {
     '<div class="addchips">' + Object.entries(PROVIDERS).map(([k, p]) => '<button class="chipx' + (k === kind ? ' on' : '') + '" onclick="findSources(\'' + k + '\')">' + ic(p.icon) + p.name + '</button>').join('') + '</div>' +
     '<p class="note findnote">' + esc(cur.hint) + '. From ' + esc(cur.by) + '; what you search for is sent to them.</p>' +
     '<div id="findres" class="findres"></div><div class="findbar"><span id="findcount">Nothing selected</span><button class="b p" id="findadd" disabled onclick="addPicked()">Add to Files</button></div></div>';
-  const m = document.getElementById('modal'); m.classList.add('on'); m.classList.toggle('bottom', matchMedia('(max-width:800px)').matches);
+  const m = document.getElementById('modal'); m.classList.add('on'); m.classList.toggle('bottom', matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches);
   runFind(true); focusId('findq');
 }
 async function runFind(fresh) {

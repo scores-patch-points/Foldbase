@@ -74,5 +74,19 @@ export async function releaseWord(secretHex, url, name) {
 /** what lies beside the object: the word's fingerprint, or null for what is not a word */
 export const releaseMark = async (word) => (/^[0-9a-f]{64}$/.test(word || '') ? sha256(`hyphae-release-mark/1|${word}`) : null);   // regex-ok: word format
 
+// ONE SPACE'S TOKEN on a mailbox (mailbox/mailbox.mjs). The mailbox's own token opens all of it, so it never goes in a link: a link carries a token made from it, for one space's room there. 'use' lists,
+// reads and adds; 'keep' also removes, and stays on the device that made the space. The mailbox knows both by its own token, so there is nothing to set up. A new token on the mailbox ends them all.
+const SPACE_TOKEN = /^s-([0-9a-f]{32})-(use|keep)-([0-9a-f]{64})$/;   // regex-ok: token format
+export async function spaceToken(token, id, may) {
+  const key = await globalThis.crypto.subtle.importKey('raw', te.encode(token), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return `s-${id}-${may}-${hex(new Uint8Array(await globalThis.crypto.subtle.sign('HMAC', key, te.encode(`foldbase-mailbox-space/1|${id}|${may}`))))}`;
+}
+export const isSpaceToken = (sent) => SPACE_TOKEN.test(sent || '');
+/** { id, may } when `sent` is one of `token`'s, else null. Compared by fingerprint, so the time it takes says nothing about it. */
+export async function spaceOfToken(sent, token) {
+  const m = SPACE_TOKEN.exec(sent || ''); if (!m || !token) return null;
+  return (await sha256(sent)) === (await sha256(await spaceToken(token, m[1], m[2]))) ? { id: m[1], may: m[2] } : null;
+}
+
 export const NO_PASS = 'this relay needs the pass of a space';
 export const OWNER_ONLY = 'this relay takes new spaces only from its owner';

@@ -372,6 +372,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
       if (signedIn && !asked) return { no: 'ask' };
       const got = await contents.executeJavaScriptInIsolatedWorld(WORLD, [{ code: PAGE_TEXT }]).catch(() => null);
       if (contents.isDestroyed() || contents.getURL() !== url) return { no: 'gone' };   // it went elsewhere meanwhile: what was taken is nobody's
+      if (got && got.never === true) return { no: 'never' };   // the page says it is never to be read: a Foldbase page, whose words may have come over Reticulum
       return got ? { ...cleanPage(got), url, signedIn } : { no: 'nopage' };
     },
     /** the sites with a kept sign-in; use one always, or only when asked; forget one */

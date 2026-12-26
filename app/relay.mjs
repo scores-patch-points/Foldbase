@@ -18,6 +18,7 @@ import { claimBook, claimsFileFrom } from './relay-claims.mjs';
 import { makeCarryStore, carryAnswer, RECORD, POST_MOST } from './carry-store.mjs';
 import { sha256 } from './vendor/pharos/core.mjs';
 import { pushHub } from './relay-push.mjs';
+import { isMain, helped, failed } from './cli-start.mjs';
 
 const PAIR_MAX = 4096, PAIR_MS = 10 * 60 * 1000;
 
@@ -125,9 +126,10 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
       if (have) return Buffer.compare(have, body) === 0 ? send(200, 'same') : send(409, 'exists with different bytes');   // the same object again is no put: never refused for room
       const isNew = !boxes.has(box);
       if (isNew) sweep(true);   // make room before saying no
-      const no = mayPut(L, { size: body.length, use: { bytes: use.get(box)?.bytes || 0, objects: boxes.get(box)?.size || 0 }, isNew, boxes: boxes.size, total, file: isFileObject(name) });
+      const pub = claimSent(req.headers[KEEPER_PUB_HEADER], req.headers[KEEPER_SIG_HEADER], box);
+      const no = mayPut(L, { size: body.length, use: { bytes: use.get(box)?.bytes || 0, objects: boxes.get(box)?.size || 0 }, isNew, boxes: boxes.size, total, file: isFileObject(name), others: pins.has(box) && pins.get(box) !== pub });
       if (no) return send(no.status, no.why);
-      if (!pins.has(box)) { const pub = claimSent(req.headers[KEEPER_PUB_HEADER], req.headers[KEEPER_SIG_HEADER], box); if (pub) pins.set(box, pub); }
+      if (pub && !pins.has(box)) pins.set(box, pub);
       const mine = boxes.get(box) || new Map(); mine.set(name, body); boxes.set(box, mine);
       use.set(box, { bytes: (use.get(box)?.bytes || 0) + body.length, last: now() }); total += body.length;
       if (isFileName(name) && !files.has(name)) { files.set(name, body); fileBox.set(name, box); }
@@ -139,6 +141,13 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
     boxes, files, limits: L, push, sweep: () => sweep(true), get total() { return total; },
     /** everything held, by name, whichever box it is in: for tests that check what a relay can see */
     get store() { const all = new Map(); for (const b of boxes.values()) for (const [n, v] of b) if (!all.has(n)) all.set(n, v); return all; },
+    /** everything held, to give to the next run of this server, and taking it over (serve.mjs): the objects are sealed; the claims are on disk already (relay-claims.mjs) */
+    held: () => (total || pairs.size ? { boxes, use, hidden, fileBox, pairs: pairs.all() } : null),
+    hold(was) {
+      for (const [box, m] of was.boxes) { const mine = new Map([...m].map(([n, v]) => [n, Buffer.from(v)])); boxes.set(box, mine); use.set(box, was.use.get(box)); total += was.use.get(box).bytes; if (was.hidden.has(box)) hidden.set(box, was.hidden.get(box)); }
+      for (const [n, box] of was.fileBox) if (boxes.get(box)?.has(n)) { files.set(n, boxes.get(box).get(n)); fileBox.set(n, box); }
+      for (const [id, v] of was.pairs) pairs.put(id, Buffer.from(v.body), v);
+    },
     handle(req, res, u, send) {
       if (u.pathname === '/carry') {
         if (!carried) { send(404, 'not found'); return true; }
@@ -181,13 +190,14 @@ export function startRelay({ port = 0, host = '127.0.0.1', socket = '', maxBytes
     if (!calls.handle(req, res, u, send)) send(404, 'not found');
   });
   calls.push.attach(server, { gate, trustProxy });
-  return new Promise((resolve) => server.listen(...(socket ? [socket] : [port, host]), () => resolve({ server, files: calls.files, boxes: calls.boxes, limits: calls.limits, sweep: calls.sweep, push: calls.push, get store() { return calls.store; }, url: socket ? '' : `http://${host}:${server.address().port}`, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }) })));
+  return new Promise((resolve, reject) => server.once('error', reject).listen(...(socket ? [socket] : [port, host]), () => (server.off('error', reject), resolve({ server, files: calls.files, boxes: calls.boxes, limits: calls.limits, sweep: calls.sweep, push: calls.push, get store() { return calls.store; }, url: socket ? '' : `http://${host}:${server.address().port}`, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }) }))));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
+  helped('usage: node relay.mjs [port 8853] [host 127.0.0.1]   (EODB_RELAY_KEY, EODB_ALLOW_FROM and the limits are read from the environment)');
   const ownerKey = process.env.EODB_RELAY_KEY || '';
   const work = ownerKey || process.env.EODB_WORK === '0' ? null : Work.fromVars(process.env, 'EODB_');
-  const r = await startRelay({ port: Number(process.argv[2] || 8853), host: process.argv[3] || '127.0.0.1', ownerKey, allowFrom: process.env.EODB_ALLOW_FROM || '', trustProxy: process.env.EODB_TRUST_PROXY === '1', limits: fromVars(process.env, 'EODB_'), work, ...(process.env.EODB_CARRY ? { carry: process.env.EODB_CARRY === '1' } : {}), pairWork: process.env.EODB_WORK !== '0', pairsPerSource: process.env.EODB_PAIRS_PER_SOURCE, claimsFile: claimsFileFrom(process.env, process.argv[2] || 8853) });
+  const r = await startRelay({ port: Number(process.argv[2] || 8853), host: process.argv[3] || '127.0.0.1', ownerKey, allowFrom: process.env.EODB_ALLOW_FROM || '', trustProxy: process.env.EODB_TRUST_PROXY === '1', limits: fromVars(process.env, 'EODB_'), work, ...(process.env.EODB_CARRY ? { carry: process.env.EODB_CARRY === '1' } : {}), pairWork: process.env.EODB_WORK !== '0', pairsPerSource: process.env.EODB_PAIRS_PER_SOURCE, claimsFile: claimsFileFrom(process.env, process.argv[2] || 8853) }).catch(failed('relay'));
   const mb = (n) => (n ? `${Math.round(n / 1048576)} MB` : 'no limit'), L = r.limits;
   console.log(`blind relay listening on ${r.url} (objects in memory only; stores sealed bytes, never reads them${ownerKey ? '; new spaces only with the owner key' : ''}${work ? '; new spaces and large puts cost the sender some work' : ''}${process.env.EODB_ALLOW_FROM ? '; answers only ' + process.env.EODB_ALLOW_FROM : ''}; one space up to ${mb(L.boxBytes)}, ${L.boxes || 'any number of'} spaces, ${mb(L.totalBytes)} in all${L.idleMs ? `, a space nobody touches for ${Math.round(L.idleMs / 86400000)} days goes` : ''})`);
 }

@@ -14,7 +14,7 @@ Do not promise more than this. Get legal advice before saying anything about sub
 
 ## Steps (as root)
 1. Node 18+. Make a user `inbox`, folders `/opt/inbox` and `/mnt/inbox` (owned by `inbox`, mode 700).
-2. Copy `app/forms.mjs` to `/opt/inbox/forms.mjs` and `app/inbox/server.mjs` to `/opt/inbox/inbox/server.mjs`.
+2. Copy the files listed in `FILES` (the server and what it loads) from `app/` to `/opt/inbox/`, keeping their folders. From `app/`: `while read -r f; do install -D -m 644 "$f" "/opt/inbox/$f"; done < deploy/inbox/FILES`.
 3. `/etc/inbox/env` (root-only, mode 600): `INBOX_OPERATOR_TOKEN=<openssl rand -hex 32>`.
 4. Install `inbox.service`, then `systemctl enable --now inbox`.
 5. Install `nginx-inbox.conf` as a new site with your hostname, add TLS, `nginx -t`, reload.
@@ -35,4 +35,4 @@ To make a webhook address (anything posted to it lands in the space's **Inbox** 
 Several addresses per inbox are supported, but there is no screen for managing webhook addresses. No cover traffic (dummy fetches). No sending from one space to another's inbox.
 
 ## Limits (typed in, not measured)
-5 MiB a webhook, 5000 items or 500 MiB waiting per inbox, 30 sends per connection per 10 minutes, no CAPTCHA.
+5 MiB a webhook, 5000 items or 500 MiB waiting per inbox, 30 sends per connection (an IPv6 line counts as one) per 10 minutes, 128 MiB held for sends on their way in, no CAPTCHA.

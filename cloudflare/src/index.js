@@ -34,6 +34,12 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS pairs (id TEXT PRIMARY KEY, value BLOB, expires INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS pair_from (id TEXT PRIMARY KEY, source TEXT NOT NULL, bits INTEGER NOT NULL, expires INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS pair_from_source ON pair_from (source, expires)',
+  // who started boxes lately, while WORK is on: a fingerprint of the address and no box. Gone after a day.
+  'CREATE TABLE IF NOT EXISTS box_from (source TEXT NOT NULL, expires INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS box_from_source ON box_from (source, expires)',
+  'CREATE INDEX IF NOT EXISTS box_from_expires ON box_from (expires)',
+  // what the whole relay holds, kept as it changes: adding up every box on each put would use up the rows a free database may read in a day
+  'CREATE TABLE IF NOT EXISTS box_total (one INTEGER PRIMARY KEY, bytes INTEGER NOT NULL, boxes INTEGER NOT NULL, at INTEGER NOT NULL)',
   // file objects an erase left for their links: not listed and not read with a pass
   'CREATE TABLE IF NOT EXISTS hidden (box TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (box, name))',
 ];
@@ -45,11 +51,23 @@ async function noRemovingFrom(env, request, box) {
 // the limits (app/limits.mjs) come from Worker variables: BOX_MB, MAX_BOXES, RELAY_MB, BOX_OBJECTS, MAX_PAIRS, IDLE_DAYS. Idle expiry is off unless set, so nothing is let go that the operator did not ask for.
 // Idle here means no put: a box that is only read is not counted as used. Counts are checked then written, so a burst of puts at once can pass a limit by a few objects.
 const limitsFor = (env) => limitsOf(fromVars(env));
+const RECOUNT_MS = 6 * 60 * 60 * 1000;   // typed gap: hand-set. Puts at the same moment can leave the running total a little off
+/** { bytes, boxes }: what the whole relay holds (box_total), added up afresh now and then */
+async function wholeOf(env, now) {
+  const kept = await env.DB.prepare('SELECT bytes, boxes, at FROM box_total WHERE one = 1').first();
+  if (kept && now - kept.at < RECOUNT_MS) return kept;
+  const all = await env.DB.prepare('SELECT COALESCE(SUM(bytes), 0) AS bytes, COUNT(*) AS boxes FROM box_use').first();
+  await env.DB.prepare('INSERT OR REPLACE INTO box_total (one, bytes, boxes, at) VALUES (1, ?, ?, ?)').bind(all.bytes, all.boxes, now).run();
+  return all;
+}
+/** take a box off the total, before its box_use row goes; and put one back */
+const takenOff = (env, box) => env.DB.prepare('UPDATE box_total SET bytes = MAX(bytes - COALESCE((SELECT bytes FROM box_use WHERE box = ?), 0), 0), boxes = MAX(boxes - (SELECT COUNT(*) FROM box_use WHERE box = ?), 0)').bind(box, box);
+const putBack = (env, box) => env.DB.prepare('UPDATE box_total SET bytes = bytes + COALESCE((SELECT bytes FROM box_use WHERE box = ?), 0), boxes = boxes + (SELECT COUNT(*) FROM box_use WHERE box = ?)').bind(box, box);
 /** let go of boxes nothing has been put into for IDLE_DAYS, a few at a time, so a new space can come in; a device that still has the space puts it back */
 async function sweepIdle(env, L, now) {
   if (!L.idleMs) return;
   const { results } = await env.DB.prepare('SELECT box FROM box_use WHERE last < ? ORDER BY last LIMIT 20').bind(now - L.idleMs).all();
-  for (const r of results) await env.DB.batch([env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(r.box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(r.box), env.DB.prepare('DELETE FROM hidden WHERE box = ?').bind(r.box)]);   // its keeper stays: the box is still its maker's
+  for (const r of results) await env.DB.batch([takenOff(env, r.box), env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(r.box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(r.box), env.DB.prepare('DELETE FROM hidden WHERE box = ?').bind(r.box)]);   // its keeper stays: the box is still its maker's
 }
 /** make places for one more drop from `source`: its own oldest go when it holds its share, and when all places are taken, the oldest of whoever holds most, else the oldest least paid for */
 async function roomForDrop(env, L, source, each) {
@@ -67,6 +85,13 @@ async function roomForDrop(env, L, source, each) {
     await gone(row.id);
   }
 }
+/** a fingerprint of who is asking (relay-pairs.mjs sourceOf), or '' when it cannot be told */
+async function sourceHash(request) {
+  const who = sourceOf(request, { header: 'cf-connecting-ip' });
+  return who ? boxOf([...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(who)))].map((b) => b.toString(16).padStart(2, '0')).join('')) : '';
+}
+// each NEW_STEP boxes one address started in a day add a bit to the price of its next one: a household never notices, a flood soon cannot pay (typed gap: hand-set)
+const NEW_STEP = 10, NEW_MS = 24 * 60 * 60 * 1000;
 const made = new WeakMap();   // the tables are made on first use too, so a deploy that skipped the migration still works
 function ready(env) {
   let p = made.get(env.DB);
@@ -126,7 +151,7 @@ export default {
         const bits = env.RELAY_KEY || env.PAIR_WORK === '0' ? 0 : pairPrice({ waiting, limit: L.pairs });
         if (bits && !Work.paysFor(request.headers.get(Work.WORK_HEADER), { box: 'pair', name: p[1], size: body.byteLength, bits, now })) return new Response(Work.ask(bits, now), { status: 428, headers: CORS });
         if (await env.DB.prepare('SELECT id FROM pairs WHERE id = ?').bind(p[1]).first()) return new Response('taken', { status: 409, headers: CORS });
-        const who = sourceOf(request, { header: 'cf-connecting-ip' }), source = who ? await boxOf([...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(who)))].map((b) => b.toString(16).padStart(2, '0')).join('')) : '';
+        const source = await sourceHash(request);
         await roomForDrop(env, L, source, env.PAIRS_PER_SOURCE === undefined ? PER_SOURCE : Number(env.PAIRS_PER_SOURCE));
         const r = await env.DB.prepare('INSERT OR IGNORE INTO pairs (id, value, expires) VALUES (?, ?, ?)').bind(p[1], body, now + PAIR_MS).run();
         if (r.meta.changes) await env.DB.prepare('INSERT OR REPLACE INTO pair_from (id, source, bits, expires) VALUES (?, ?, ?, ?)').bind(p[1], source, bits, now + PAIR_MS).run();
@@ -154,13 +179,15 @@ export default {
           const no = await noRemovingFrom(env, request, box); if (no) return say(no.status, no.why);
           if (url.searchParams.get('files') === 'keep') {   // everything goes but the file objects, readable by their exact names (a file link) and no other way; they still count against the box
             await env.DB.batch([
+              takenOff(env, box),
               env.DB.prepare("DELETE FROM boxed WHERE box = ? AND substr(name, 1, 5) != 'blob/'").bind(box),
               env.DB.prepare('INSERT OR IGNORE INTO hidden (box, name) SELECT box, name FROM boxed WHERE box = ?').bind(box),
               env.DB.prepare('UPDATE box_use SET bytes = (SELECT COALESCE(SUM(LENGTH(value)), 0) FROM boxed WHERE box = ?), objects = (SELECT COUNT(*) FROM boxed WHERE box = ?) WHERE box = ?').bind(box, box, box),
+              putBack(env, box),
             ]);
             return say(200, 'erased');
           }
-          await env.DB.batch([env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(box), env.DB.prepare('DELETE FROM hidden WHERE box = ?').bind(box)]);   // the keeper stays: the box is still its maker's
+          await env.DB.batch([takenOff(env, box), env.DB.prepare('DELETE FROM boxed WHERE box = ?').bind(box), env.DB.prepare('DELETE FROM box_use WHERE box = ?').bind(box), env.DB.prepare('DELETE FROM hidden WHERE box = ?').bind(box)]);   // the keeper stays: the box is still its maker's
           return say(200, 'erased');
         }
         if (request.method !== 'GET') return say(405, 'method not allowed');
@@ -184,7 +211,7 @@ export default {
         if (!box) return say(401, NO_PASS);
         const no = await noRemovingFrom(env, request, box); if (no) return say(no.status, no.why);
         const gone = await env.DB.prepare('DELETE FROM boxed WHERE box = ? AND name = ? RETURNING LENGTH(value) AS n').bind(box, name).first();
-        if (gone) await env.DB.prepare('UPDATE box_use SET bytes = MAX(bytes - ?, 0), objects = MAX(objects - 1, 0) WHERE box = ?').bind(gone.n || 0, box).run();
+        if (gone) await env.DB.batch([env.DB.prepare('UPDATE box_use SET bytes = MAX(bytes - ?, 0), objects = MAX(objects - 1, 0) WHERE box = ?').bind(gone.n || 0, box), env.DB.prepare('UPDATE box_total SET bytes = MAX(bytes - ?, 0)').bind(gone.n || 0)]);
         return say(200, 'gone');
       }
       if (request.method === 'PUT') {
@@ -201,21 +228,25 @@ export default {
         if (!use) use = await env.DB.prepare('SELECT COALESCE(SUM(LENGTH(value)), 0) AS bytes, COUNT(*) AS objects FROM boxed WHERE box = ?').bind(box).first();
         const isNew = !use.objects, W = env.WORK === '1' && !env.RELAY_KEY ? Work.settings(Work.fromVars(env)) : null;
         if (isNew) await sweepIdle(env, L, now);   // make room before saying no
-        const boxes = (isNew || W) && L.boxes ? (await env.DB.prepare('SELECT COUNT(*) AS n FROM box_use').first()).n : 0;
-        const total = L.totalBytes ? (await env.DB.prepare('SELECT COALESCE(SUM(bytes), 0) AS n FROM box_use').first()).n : 0;
+        const whole = L.totalBytes || ((isNew || W) && L.boxes) ? await wholeOf(env, now) : { bytes: 0, boxes: 0 }, boxes = whole.boxes, total = whole.bytes;
+        const source = isNew && W ? await sourceHash(request) : '';
+        if (source) await env.DB.prepare('DELETE FROM box_from WHERE expires < ?').bind(now).run();
         if (W) {
-          const size = body.byteLength, bits = Work.price(W, L, { size, isNew, used: use.bytes, total, boxes });
+          const lately = source ? (await env.DB.prepare('SELECT COUNT(*) AS n FROM box_from WHERE source = ?').bind(source).first()).n : 0;
+          const size = body.byteLength, bits = Work.price(W, L, { size, isNew, used: use.bytes, total, boxes }) + Math.floor(lately / NEW_STEP);
           if (bits && !Work.paysFor(request.headers.get(Work.WORK_HEADER), { box, name, size, bits, now })) return say(428, Work.ask(bits, now));
           const full = Work.room(W, L, { size, total, paid: bits > 0 }); if (full) return say(full.status, full.why);
         }
-        const no = mayPut(L, { size: body.byteLength, use, isNew, boxes, total, file: isFileObject(name) });
+        const pub = claimSent(request.headers.get(KEEPER_PUB_HEADER), request.headers.get(KEEPER_SIG_HEADER), box), kept = await env.DB.prepare('SELECT pub FROM box_keeper WHERE box = ?').bind(box).first();
+        const no = mayPut(L, { size: body.byteLength, use, isNew, boxes, total, file: isFileObject(name), others: !!kept && kept.pub !== pub });
         if (no) return say(no.status, no.why);
-        const pub = claimSent(request.headers.get(KEEPER_PUB_HEADER), request.headers.get(KEEPER_SIG_HEADER), box);
         await env.DB.batch([
           ...(pub ? [env.DB.prepare('INSERT OR IGNORE INTO box_keeper (box, pub) VALUES (?, ?)').bind(box, pub)] : []),
+          ...(source ? [env.DB.prepare('INSERT INTO box_from (source, expires) VALUES (?, ?)').bind(source, now + NEW_MS)] : []),
           env.DB.prepare('INSERT INTO boxed (box, name, value) VALUES (?, ?, ?)').bind(box, name, body),
           env.DB.prepare('INSERT INTO box_use (box, bytes, objects, last) VALUES (?, ?, ?, ?) ON CONFLICT (box) DO UPDATE SET bytes = bytes + ?, objects = objects + 1, last = ?')
             .bind(box, use.bytes + body.byteLength, use.objects + 1, now, body.byteLength, now),
+          env.DB.prepare('UPDATE box_total SET bytes = bytes + ?, boxes = boxes + ?').bind(body.byteLength, isNew ? 1 : 0),
         ]);
         return say(201, 'created');
       }

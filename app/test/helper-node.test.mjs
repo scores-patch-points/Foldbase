@@ -78,10 +78,12 @@ test('a space made from a shell takes a helper with add-place, and a link made a
   const cli = async (...a) => { let got; await runCli([...a, '--dir', folder], { env: {}, out: (v) => { got = v; } }); return got; };
   try {
     await cli('create', '--name', 'p', '--relay', relay.url, '--write');
-    const route = `mailbox:${h.url}#${TOKEN}`, places = await cli('add-place', route, '--write');
-    assert.equal(places.places.find((p) => p.route === route).answered, true);
-    assert.ok((await mailboxCarrier(h.url, TOKEN).list()).length > 0, 'the helper holds pieces of it');
-    assert.ok(parseJoin((await cli('link', '--write')).link).routes.includes(route));
+    const route = `mailbox:${h.url}#${TOKEN}`, places = await cli('add-place', route, '--write'), listed = places.places.find((p) => p.route === `mailbox:${h.url}`); assert.equal(listed.answered, true);
+    assert.ok(!JSON.stringify(places).includes('#'), 'places prints no token');
+    const named = parseJoin((await cli('link', '--write')).link).routes, own = named.find((r) => r.startsWith(`mailbox:${h.url}#`));
+    assert.ok(own && !named.includes(route), 'the link opens this space on the helper, not the helper');
+    assert.ok((await mailboxCarrier(h.url, own.split('#')[1]).list()).length > 0, 'the helper holds pieces of it');
+    await cli('drop-place', route, '--write'); assert.ok(!parseJoin((await cli('link', '--write')).link).routes.some((r) => r.startsWith('mailbox:')), 'taken off by the line it was added with');
   } finally { await relay.close(); }
 });
 

@@ -2,12 +2,13 @@
 // PROVENANCE: copied from eodb-clone/facade/mailbox.mjs (sha256 f37639813d65d57453a81e84569932022e679b7298496b78e316dba092d15598) with seven changes, each marked CHANGE below (and, since, the options a helper node sets: CHANGE (13)):
 //   (1) the token may come from the MAILBOX_TOKEN environment variable, so it need not appear in the process list; (2) --cors answers browser preflights and
 //   adds CORS headers (the page is served from another origin); (3) an upload over the size cap is refused as soon as it passes the cap and the connection
-//   is dropped, instead of reading it all; (4) --max-object makes that cap settable (tests); (5) /health reports the real object count; (6) it starts when launched through a symlinked path; (7) --open takes a put with no token for a price in work (relay-work.mjs), short of the part of the quota kept for the token's holders; (8) --winter BYTES is an open mailbox whose quota follows the computer's own room (commons-winter.mjs), BYTES at most; (9) nothing is listed to the public: without the token a sender sees only the box that its pass opens (keys/def-ground/box.mjs), as on a relay, and /health says no more than that the server is up; (10) a sender without the token is held to one space's room, files to half of it and to half of the whole (limits.mjs); (14) a sender may leave the mark of a release word with an object, and whoever shows the word has it shredded (keys/def-ground/box.mjs); (11) --big DIR keeps large files for the token's holders, in DIR, apart from everything else (bulk-store.mjs). Without it no large file is taken from anyone. (12) --guest-days N: what a stranger leaves is a small cache, shredded after N days; off unless given.
+//   is dropped, instead of reading it all; (4) --max-object makes that cap settable (tests); (5) /health reports the real object count; (6) it starts when launched through a symlinked path; (7) --open takes a put with no token for a price in work (relay-work.mjs), short of the part of the quota kept for the token's holders; (8) --winter BYTES is an open mailbox whose quota follows the computer's own room (commons-winter.mjs), BYTES at most; (9) nothing is listed to the public: without the token a sender sees only the box that its pass opens (keys/def-ground/box.mjs), as on a relay, and /health says no more than that the server is up; (10) a sender without the token is held to one space's room, files to half of it and to half of the whole (limits.mjs); (11) --big DIR keeps large files for the token's holders, in DIR, apart from everything else (bulk-store.mjs). Without it no large file is taken from anyone. (12) --guest-days N: what a stranger leaves is a small cache, shredded after N days; off unless given. (14) a token made from the token opens one space's room and nothing else (keys/def-ground/box.mjs spaceToken): that is what a link carries. (15) a sender may leave the mark of a release word with an object, and whoever shows the word has it shredded (keys/def-ground/box.mjs).
 // mailbox.mjs: the dumb-pipe carrier — a mailbox server for sealed pharos segments (SYNC.md §4, SYNC-CLOUD.md).
 // Contract: list / get / putNew over immutable named objects. Never overwrite. Hold ciphertext only.
 // On top of the client's own sealing, objects are encrypted at rest under a carrier master key, and DELETE "shuffles
 // the bits" (overwrites with random, fsync, unlink) before removal. Quota-bounded (default 1 TB).
 //
+//   (token) is the mailbox's own, or one space's: that one sees its own space only, and removes only if it is the maker's
 //   PUT    /v1/objects/:name      putNew  (token)   body = the object's bytes (already sealed upstream); 409 if present
 //   GET    /v1/objects/:name      get      (open*)  returns the plaintext of the stored object
 //   GET    /v1/list?prefix=p      list     (open*)  { objects: [{ name, size }] } under the prefix
@@ -17,12 +18,13 @@
 import http from 'node:http';
 import { parseAllow, allows, clientAddress } from '../gate.mjs';
 import * as Work from '../relay-work.mjs';
-import { DEFAULTS as ROOM, mayPut, isFileObject } from '../limits.mjs';
-import { PASS_HEADER, STORE_HEADER, RELEASE_HEADER, WORD_HEADER, boxOf, releaseMark } from '../keys/def-ground/box.mjs';
+import { DEFAULTS as ROOM, mayPut, isFileObject, OTHERS_SHARE } from '../limits.mjs';
+import { PASS_HEADER, STORE_HEADER, KEEPER_ONLY, RELEASE_HEADER, WORD_HEADER, boxOf, releaseMark, spaceOfToken } from '../keys/def-ground/box.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { failed } from '../cli-start.mjs';
 
 const MAX_OBJECT = 64 * 1024 * 1024;      // largest single object (hard cap, per request; --max-object overrides)
 const NAME_RE = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
@@ -57,7 +59,7 @@ function seal(key, name, plain, release = null) {
   const ct = Buffer.concat([c.update(plain), c.final()]);
   return JSON.stringify({ ...(release ? { r: release } : {}), v: 1, nonce: nonce.toString('hex'), ct: ct.toString('hex'), tag: c.getAuthTag().toString('hex') });
 }
-// CHANGE (14): the mark of the word that lets this object go is the first thing in its file, so that a wrong word costs one short read
+// CHANGE (15): the mark of the word that lets this object go is the first thing in its file, so that a wrong word costs one short read
 function markOf(full) {
   const b = Buffer.alloc(72), fd = fs.openSync(full, 'r'); try { fs.readSync(fd, b, 0, 72, 0); } finally { fs.closeSync(fd); }
   const m = /^\{"r":"([0-9a-f]{64})"/.exec(b.toString('latin1')); return m ? m[1] : null;   // regex-ok: this file's own format
@@ -150,7 +152,8 @@ export async function serve(opts = {}) {
   const server = http.createServer(async (req, res) => {
     try {
       if (!allows(gate, clientAddress(req, { trustProxy: !!opts.trustProxy }))) { res.writeHead(403, cors ? CORS : {}); return res.end('This mailbox answers only on its own network.'); }
-      if (opts.admit && !opts.admit(req, res)) return;   // CHANGE (10)
+      const space = await spaceOfToken(String(req.headers.authorization || '').replace(/^Bearer /, ''), token);   // CHANGE (14)
+      if (opts.admit && !opts.admit(req, res, !!space)) return;   // CHANGE (10)
       if (cors && req.method === 'OPTIONS') { res.writeHead(204, CORS); return res.end(); }   // CHANGE (2): the browser's preflight
       const u = (req.url || '').split('?')[0];
       const q = new URL(req.url || '/', 'http://x').searchParams;
@@ -177,22 +180,22 @@ export async function serve(opts = {}) {
       }
 
       if (u === '/v1/list') {
-        const box = mine || !W ? null : await boxOf(req.headers[PASS_HEADER]);   // CHANGE (9)
-        if (!mine && !box) return fail(res, 401, 'token or pass required');
+        const box = mine || space || !W ? null : await boxOf(req.headers[PASS_HEADER]);   // CHANGE (9)
+        if (!mine && !space && !box) return fail(res, 401, 'token or pass required');
         const prefix = q.get('prefix') || '';
-        const objs = walk(box ? path.join(objectsDir, 'box', box) : objectsDir).filter((o) => o.name.startsWith(prefix) && (box || !o.name.startsWith('box/'))).map((o) => ({ name: o.name, size: o.size }));
+        const objs = walk(space ? path.join(objectsDir, 'space', space.id) : box ? path.join(objectsDir, 'box', box) : objectsDir).filter((o) => o.name.startsWith(prefix) && (space || box || !/^(box|space)\//.test(o.name))).map((o) => ({ name: o.name, size: o.size }));
         return send(res, 200, { objects: objs });
       }
 
       if (name !== null) {
         if (!validName(name)) return fail(res, 400, 'bad object name');
-        if (name === 'box' || name.startsWith('box/')) return fail(res, 400, 'bad object name');
-        const box = mine || !W ? null : await boxOf(req.headers[PASS_HEADER]);   // CHANGE (9): a sender with a pass is inside its own box and nowhere else
-        if (W && !mine && !box) { req.resume(); return fail(res, 401, 'token or pass required'); }
-        const kept = box ? `box/${box}/${name}` : name, full = path.join(objectsDir, kept);
+        if (/^(box|space)(\/|$)/.test(name)) return fail(res, 400, 'bad object name');
+        const box = mine || space || !W ? null : await boxOf(req.headers[PASS_HEADER]);   // CHANGE (9): a sender with a pass is inside its own box and nowhere else
+        if (W && !mine && !space && !box) { req.resume(); return fail(res, 401, 'token or pass required'); }
+        const kept = space ? `space/${space.id}/${name}` : box ? `box/${box}/${name}` : name, full = path.join(objectsDir, kept);
 
         if (req.method === 'GET') {
-          if (private_ && !authed(req)) return fail(res, 401, 'token required');
+          if (private_ && !mine && !space) return fail(res, 401, 'token required');
           if (!fs.existsSync(full)) return fail(res, 404, 'no such object');
           let plain;
           try { plain = open(key, kept, fs.readFileSync(full, 'utf8')); } catch { return fail(res, 500, 'object failed to decrypt (wrong key or tampered)'); }
@@ -200,7 +203,7 @@ export async function serve(opts = {}) {
         }
 
         if (req.method === 'PUT') {
-          const owner = authed(req);
+          const owner = mine || !!space, room = space && space.may !== 'keep' ? quota * OTHERS_SHARE : quota;   // the last of the room is for the makers
           if (!owner && !W) return fail(res, 401, 'token required');
           if (fs.existsSync(full)) return fail(res, 409, 'object already exists (immutable: never overwrite)');
           if (store && used >= quota) { req.resume(); return fail(res, 507, 'no room to take more just now'); }
@@ -237,7 +240,7 @@ export async function serve(opts = {}) {
               const plain = Buffer.concat(chunks);
               if (declared !== null && plain.length !== declared) return fail(res, 400, 'that is not the size it was said to be');
               const mark = box && req.headers[RELEASE_HEADER], blob = seal(key, kept, plain, /^[0-9a-f]{64}$/.test(mark || '') ? mark : null);   // regex-ok: mark format
-              if (used + cost(blob.length) > quota) return fail(res, fullStatus, 'quota exceeded');
+              if (used + cost(blob.length) > room) return fail(res, fullStatus, 'quota exceeded');
               fs.mkdirSync(path.dirname(full), { recursive: true });
               // written whole under another name, then given its own: a crash or a full disk leaves no broken object behind
               const half = `${full}${HALF}${crypto.randomBytes(6).toString('hex')}`;
@@ -256,7 +259,7 @@ export async function serve(opts = {}) {
         }
 
         if (req.method === 'DELETE') {
-          if (box && req.headers[WORD_HEADER]) {   // CHANGE (14): a sender's own object, let go by whoever holds its word
+          if (box && req.headers[WORD_HEADER]) {   // CHANGE (15): a sender's own object, let go by whoever holds its word
             const mark = await releaseMark(req.headers[WORD_HEADER]);
             if (!fs.existsSync(full)) return fail(res, 404, 'no such object');
             if (!mark || !constEq(markOf(full), mark)) return fail(res, 403, 'that word does not let this object go');
@@ -265,7 +268,8 @@ export async function serve(opts = {}) {
             if (!held.get(box)) { held.delete(box); heldObjects.delete(box); }
             return send(res, 200, { name, shredded: true });
           }
-          if (!authed(req)) return fail(res, 401, 'token required');
+          if (!mine && !space) return fail(res, 401, 'token required');
+          if (space && space.may !== 'keep') return fail(res, 403, KEEPER_ONLY);
           if (!fs.existsSync(full)) return fail(res, 404, 'no such object');
           used -= cost(fs.statSync(full).size);
           shred(full);
@@ -289,7 +293,7 @@ async function main(argv) {
     const a = argv[i];
     if (a.startsWith('--')) { const k = a.slice(2); const nxt = argv[i + 1]; if (nxt === undefined || nxt.startsWith('--')) flags[k] = true; else { flags[k] = nxt; i++; } continue; }
   }
-  if (flags.help) { console.log('usage: node mailbox.mjs --datadir /mnt/mailbox [--token T] [--open] [--quota BYTES] [--winter BYTES] [--big DIR] [--guest-days N [--guest-box BYTES] [--guest-total BYTES]] [--key-file F | MAILBOX_KEY=hex] [--port N] [--private] [--cors] [--max-object BYTES]  (token may also come from MAILBOX_TOKEN)\n  default quota 1 TB; reads are open (sealed ciphertext) unless --private; --open takes puts with no token for a price in work; --winter is an open mailbox that takes pieces while this computer has room, BYTES at most; --big keeps large files for whoever has the token, in DIR, as much as the disk holds; --guest-days shreds what strangers left after N days, and --guest-box and --guest-total cap one and all of them.'); return; }
+  if (flags.help || argv.includes('-h')) { console.log('usage: node mailbox.mjs --datadir /mnt/mailbox [--token T] [--open] [--quota BYTES] [--winter BYTES] [--big DIR] [--guest-days N [--guest-box BYTES] [--guest-total BYTES]] [--key-file F | MAILBOX_KEY=hex] [--port N] [--private] [--cors] [--max-object BYTES]  (token may also come from MAILBOX_TOKEN)\n  default quota 1 TB; reads are open (sealed ciphertext) unless --private; --open takes puts with no token for a price in work; --winter is an open mailbox that takes pieces while this computer has room, BYTES at most; --big keeps large files for whoever has the token, in DIR, as much as the disk holds; --guest-days shreds what strangers left after N days, and --guest-box and --guest-total cap one and all of them.'); return; }
   const s = await serve({ datadir: flags.datadir, token: flags.token, guestDays: Number(flags['guest-days']) || 0, guestBox: Number(flags['guest-box']) || 0, guestTotal: Number(flags['guest-total']) || 0, open: !!flags.open, winter: flags.winter ? Number(flags.winter) : undefined, big: typeof flags.big === 'string' ? path.resolve(flags.big) : undefined, quota: flags.quota ? Number(flags.quota) : undefined, keyFile: flags['key-file'], private: !!flags.private, cors: !!flags.cors || !!flags.winter, allowFrom: typeof flags['allow-from'] === 'string' ? flags['allow-from'] : undefined, trustProxy: !!flags['trust-proxy'], maxObject: flags['max-object'] ? Number(flags['max-object']) : undefined, port: flags.port ? Number(flags.port) : 0 });
   process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, datadir: flags.datadir || './mailbox', note: 'expose through Cloudflare Tunnel / nginx; this server binds loopback' }) + '\n');
   const stop = async () => { await s.close(); process.exit(0); };
@@ -297,4 +301,4 @@ async function main(argv) {
   await new Promise(() => {});
 }
 // CHANGE (6): compare REAL paths. Started through a symlink (a symlinked /opt, macOS /var, a linked install folder) the original comparison was false and the process exited without a word.
-if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) main(process.argv.slice(2));
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) main(process.argv.slice(2)).catch(failed('mailbox'));

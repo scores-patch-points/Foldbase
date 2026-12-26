@@ -25,7 +25,7 @@ after(async () => {
 const client = (env) => mcpClient(tmp, env);
 
 const READ = ['space_overview', 'query', 'search', 'list_documents', 'read_document', 'list_files', 'read_file', 'safety', 'shred_audit', 'list_forms'];
-const WRITE = ['create_table', 'add_fields', 'add_rows', 'update_row', 'write_document', 'add_file', 'repack', 'shred', 'publish_form', 'collect_form_answers', 'get_link'];
+const WRITE = ['create_table', 'add_fields', 'add_rows', 'update_row', 'write_document', 'add_file', 'publish_form', 'collect_form_answers', 'get_link'];
 const names = (rows, columns, column) => rows.map((r) => r[columns.indexOf(column)]);
 // the form page is large: a connection of its own, so that an idle timer on a busy machine cannot cut it off
 const pageAt = (url) => new Promise((resolve, reject) => http.get(url, { agent: false }, (res) => { const parts = []; res.on('data', (c) => parts.push(c)); res.on('end', () => resolve(Buffer.concat(parts).toString())); res.on('error', reject); }).on('error', reject));
@@ -49,6 +49,8 @@ test('an assistant drives the app from nothing: space, tables, rows, notes, file
   assert.equal(made.created, 'Garden');
   assert.match(made.keep_safe, /only owner key/);
   assert.equal(made.sync.shared, true);
+  // an assistant is promised it cannot delete files: shred and repack are for the command line only, and are not taken when named
+  for (const t of ['shred', 'repack']) assert.match(await maker.refused(t, { hash: 'x' }), /no tool/, t);
 
   /* ---- tables and rows ---- */
   const table = await maker.call('create_table', { name: 'Plants', fields: [{ name: 'Name' }, { name: 'Beds', type: 'number' }, { name: 'Sown', type: 'date' }] });

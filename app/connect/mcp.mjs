@@ -124,6 +124,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   // anything a library prints must not break the protocol on stdout
   console.log = console.info = console.debug = (...a) => process.stderr.write(`${a.join(' ')}\n`);
   const at = argv.indexOf('--dir');
+  if (at >= 0 && (!argv[at + 1] || argv[at + 1].startsWith('--'))) { process.stderr.write('foldbase: --dir needs a folder\n'); process.exit(2); }
   let session;
   try { session = Session.fromEnv(env, { ...(at >= 0 ? { dir: argv[at + 1] } : {}), ...(argv.includes('--write') || yes(env.FOLDBASE_WRITE) ? { write: true } : {}) }); }
   catch (e) { process.stderr.write(`foldbase: ${e.message}\n`); process.exit(2); }
@@ -138,4 +139,4 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
 }
 
 // run as the command (npm links a bin to this file, so the real paths are compared)
-if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url))) main();
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url))) main();

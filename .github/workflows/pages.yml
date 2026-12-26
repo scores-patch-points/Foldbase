@@ -11,6 +11,7 @@ on:
       - 'app/**'
       - 'site/**'
       - 'extension/**'
+      - 'tools/site-list.mjs'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -31,14 +32,22 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0      # the whole history, without old files: the list below counts the commits
+          filter: blob:none
       - name: Assemble the site (the app without what app/.assetsignore keeps private, and the pages beside it)
         run: |
           mkdir _site
           rsync -a --exclude-from=app/.assetsignore app/ _site/
           cp site/* _site/
           printf '{"sha":"%s","at":"%s"}\n' "$GITHUB_SHA" "$(git log -1 --format=%cI)" > _site/version.json
+          # the app as one file, and its version (the sha-256 of that file), so a copy opened from a disk can tell that a newer one is out
+          node app/portable/build.mjs _site/foldbase.html
+          printf '{"version":"%s"}\n' "$(sha256sum _site/foldbase.html | cut -d' ' -f1)" > _site/portable.json
           # the extension the app asks people to install: this site only serves files, so the download is made here
           node extension/package.mjs --publish _site --origin https://foldbase.org
+          # last: every published file with its size and hash, for the Android app
+          node tools/site-list.mjs _site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

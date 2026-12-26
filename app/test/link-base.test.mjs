@@ -9,7 +9,7 @@ const app = process.env.APP_DIR || new URL('..', import.meta.url).pathname;
 const page = fs.readFileSync(app + '/index.html', 'utf8'), nearby = fs.readFileSync(app + '/nearby-ui.js', 'utf8');
 const between = (text, from, to) => { const a = text.indexOf(from), b = text.indexOf(to, a); assert.ok(a >= 0 && b > a, `${from} is no longer there`); return text.slice(a, b); };
 const baseCode = between(page, 'function onThisComputer(', "const NO_LINK='") + page.slice(page.indexOf("const NO_LINK='"), page.indexOf('\n', page.indexOf("const NO_LINK='")));
-const joinCode = between(nearby, 'function joinUrl(', '\n}\n') + '\n}';
+const joinCode = between(nearby, 'function joinUrl(', '\n}\n') + '\n}\n' + between(nearby, 'let nearbyAskWanted', '/** keep the card');   // a link for a phone may ask for Bluetooth
 const at = (url, routes, shell) => {
   const u = new URL(url), win = { EODB_ROUTES: routes, EODB_SHELL: shell };
   const cx = { location: { hostname: u.hostname, origin: u.origin, pathname: u.pathname }, window: win, URL, String };
@@ -58,4 +58,13 @@ test('no link, pairing code or file link is still built from this page\'s own ad
   assert.ok(!nearby.includes('location.origin + location.pathname'), 'nearby-ui.js builds a link from its own address');
   assert.ok(page.includes('offerCode(l,relayAt(new URL(linkBase()).origin)') && page.includes('const relayAt=origin=>FILES_ONLY[origin]||origin;'), 'the pairing code is left on the address a link opens at (relayAt only sends a files-only host on to its relay; it starts from linkBase(), not from the page\'s own address)');
   assert.ok(page.includes('relay:\'+relayAt(location.origin)]'), 'a page not on this computer still routes through itself (through relayAt, which sends a files-only host on to its relay and leaves any other as it is)');
+});
+
+test('with no address another device can open, Shared\'s link buttons are off with the reason beside them, and the reason names no file a person cannot reach', () => {
+  const p = at('http://127.0.0.1:8893/', undefined);
+  assert.ok(!p.NO_LINK.includes('config.js'), p.NO_LINK);
+  const shared = between(page, 'function vShared(){', '\nfunction ');
+  assert.ok(shared.includes("noLink=!window.EODB_SHELL&&!linkBase()?' disabled':''"), 'off exactly when shareInvite would refuse');
+  assert.ok(shared.includes('onclick="shareInvite(false)"\'+noLink+\'>') && shared.includes('onclick="shareInvite(true)"\'+noLink+\'>'), 'both buttons');
+  assert.ok(shared.includes("(noLink?esc(NO_LINK):'A link lasts a week.')"), 'the reason is under them');
 });

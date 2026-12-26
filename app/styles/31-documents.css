@@ -112,7 +112,7 @@ body.mirror .be { pointer-events: none; }
   border-radius: 12px;
 }
 .gd.voice .vcard { margin-bottom: 12px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .gd .gside {
     position: fixed;
     top: auto;
@@ -172,7 +172,7 @@ html body.immersive .gd.sheetdoc #edhost,html body.immersive .gd.sheetdoc .edroo
   background: var(--s1);
 }
 .gtop { flex-wrap: nowrap!important; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .gtop { padding: 2px 4px!important; gap: 2px; }
   .gtop .note { display: none; }
 }
@@ -227,7 +227,7 @@ body.immersive .gtop { padding-top: calc(4px + env(safe-area-inset-top))!importa
   border-radius: 6px;
   font: inherit;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .gtool {
     flex-wrap: nowrap!important;
     overflow-x: auto;
@@ -261,7 +261,7 @@ body.immersive .gtop { padding-top: calc(4px + env(safe-area-inset-top))!importa
   overflow: auto;
   padding: 22px 24px 80px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .gcanvas { padding: 12px 10px 110px; }
   .gcanvas { padding: 0 0 110px!important; }
 }
@@ -278,7 +278,7 @@ html body.immersive .gcanvas { padding-bottom: env(safe-area-inset-bottom)!impor
   border: 1px solid var(--line2);
   font-size: 15px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .paper { padding: 24px 18px; min-height: 0; }
   .paper { padding: 18px 14px; }
 }
@@ -314,7 +314,7 @@ html body.immersive .gcanvas { padding-bottom: env(safe-area-inset-bottom)!impor
   padding: 14px;
   overflow: auto;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .gside {
     width: auto;
     border-left: 0;
@@ -337,11 +337,11 @@ html body.immersive .gcanvas { padding-bottom: env(safe-area-inset-bottom)!impor
 
 /* ---- chgbtn ---- */
 .chgbtn svg { width: 15px; height: 15px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .chgbtn span { display: none; }
 }
 .homelay svg { width: 18px; height: 18px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .topbtn svg { width: 22px; height: 22px; }
 }
 
@@ -482,7 +482,7 @@ html body.immersive .gcanvas { padding-bottom: env(safe-area-inset-bottom)!impor
   position: relative;
 }
 .edroot .bn-editor:focus-visible,.edroot .bn-editor :focus-visible { outline: none; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .edroot.ed-doc .bn-editor { padding-inline: 18px; }
   .gd.sheetdoc #main,.edroot.ed-sheet { min-height: 60vh; }
 }
@@ -515,7 +515,7 @@ html body.immersive .gcanvas { padding-bottom: env(safe-area-inset-bottom)!impor
   cursor: pointer;
 }
 .etools button svg { width: 19px; height: 19px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body .ktakein { min-height: 48px; }
   body label.kchk,body .mrow { min-height: 48px; }
   .expmenu button { min-height: 44px; }
@@ -608,7 +608,7 @@ html body.immersive .gcanvas { padding-bottom: env(safe-area-inset-bottom)!impor
 
 /* ---- pclose ---- */
 .pclose { display: none; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .pclose { display: inline-flex; float: right; }
 }
 
@@ -629,7 +629,7 @@ html body.immersive .gcanvas { padding-bottom: env(safe-area-inset-bottom)!impor
 }
 
 /* ---- dtitle ---- */
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body .dtitle { min-height: 44px; font-size: 18px!important; }
 }
 
@@ -669,6 +669,6 @@ html body.immersive .gcanvas { padding-bottom: env(safe-area-inset-bottom)!impor
   white-space: nowrap;
 }
 :root[data-theme="light"] .openbar { background: linear-gradient(135deg,#2c2c33,#141416); }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .openbar { bottom: calc(14px + env(safe-area-inset-bottom)); }
 }

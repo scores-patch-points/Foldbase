@@ -57,7 +57,7 @@ final class Radio implements Bridge.Radio {
     private final Activity activity;
     private final Handler main = new Handler(Looper.getMainLooper());
     private Bridge bridge;
-    private boolean wanted, visible, asked;
+    private boolean wanted, visible;
     private volatile Finder finder;   // set while the radio is up
     private BluetoothServerSocket server;
     private BluetoothLeAdvertiser advertiser;
@@ -94,8 +94,7 @@ final class Radio implements Bridge.Radio {
     @Override
     public void start() {
         main.post(() -> {
-            wanted = true;
-            if (!permitted() && !asked) request();
+            wanted = true;   // Android's question comes only from ask(), when the page has said why
             update();
         });
     }
@@ -114,7 +113,7 @@ final class Radio implements Bridge.Radio {
             try {
                 if (!permitted()) {
                     // Android shows its question only a couple of times; after that the answer is changed in the app's settings
-                    if (asked && !wouldExplain()) activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.getPackageName(), null)));
+                    if (asked() && !wouldExplain()) activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.getPackageName(), null)));
                     else request();
                 } else if (adapter() != null && !adapter().isEnabled()) {
                     activity.startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
@@ -183,8 +182,13 @@ final class Radio implements Bridge.Radio {
         return false;
     }
 
+    /** whether Android has been asked, kept across restarts: a refusal must still read as refused (and not be asked again by itself) after the app is started again */
+    private boolean asked() {
+        return activity.getSharedPreferences("radio", Context.MODE_PRIVATE).getBoolean("asked", false);
+    }
+
     private void request() {
-        asked = true;
+        activity.getSharedPreferences("radio", Context.MODE_PRIVATE).edit().putBoolean("asked", true).apply();
         activity.requestPermissions(needed(), 1);
     }
 
@@ -192,7 +196,7 @@ final class Radio implements Bridge.Radio {
     private String problem() {
         BluetoothAdapter adapter = adapter();
         if (adapter == null || !activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) return "unsupported";
-        if (!permitted()) return "denied";
+        if (!permitted()) return asked() ? "denied" : "unasked";
         if (!adapter.isEnabled()) return "off";
         if (Build.VERSION.SDK_INT < 31 && !activity.getSystemService(LocationManager.class).isLocationEnabled()) return "location";
         return null;
