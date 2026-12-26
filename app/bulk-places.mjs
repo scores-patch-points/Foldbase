@@ -1,6 +1,6 @@
 // bulk-places.mjs: the storage a person owns, as somewhere a large file's pieces can live. One adapter for each kind, all with the same few calls, and all of them made from the carriers that were already here:
-// a folder or a drive the person picks on their computer, this device's private folder, the person's own server (bulk-store.mjs), a WebDAV folder such as a NAS (webdav-carrier.mjs), an S3 bucket and Filen with keys of
-// their own (inbox-storage.mjs, filen.mjs), and Dropbox or Google Drive through an app the person made themselves.
+// a folder or a drive the person picks on their computer, this device's private folder, the person's own server (bulk-store.mjs), a WebDAV folder such as a NAS (webdav-carrier.mjs), an S3 bucket with keys of
+// their own (inbox-storage.mjs), and Dropbox or Google Drive through an app the person made themselves.
 // THERE IS NO FOLDBASE APP AT DROPBOX, GOOGLE OR MICROSOFT, and no client id of ours here (the owner, 23 Dec 2026): what is offered first needs no registration anywhere. A folder that a cloud's own program already
 // keeps in step is a folder like any other, and is how most people use that cloud here; the pieces in it are sealed. Signing in through an app of one's own is for settings (big-ui.js `advanced`).
 //   put(tag, i, bytes, { signal })   one piece. Putting it again is fine: it holds the same bytes
@@ -14,12 +14,11 @@
 import { openStorage } from './inbox-storage.mjs';
 import { webdavCarrier } from './webdav-carrier.mjs';
 import { driveCarrier } from './gdrive.mjs';
-import { filenFolder } from './filen.mjs';
 import { LANES } from './limits.mjs';
 
 const FOLDER = 'foldbase-big';
 /** kind -> what it is called on screen */
-export const KINDS = Object.freeze({ folder: 'A folder', dropbox: 'Dropbox', gdrive: 'Google Drive', s3: 'Your bucket', webdav: 'Your network folder', filen: 'Filen', server: 'Your server', device: 'A device' });
+export const KINDS = Object.freeze({ folder: 'A folder', dropbox: 'Dropbox', gdrive: 'Google Drive', s3: 'Your bucket', webdav: 'Your network folder', server: 'Your server', device: 'A device' });
 export const isKind = (k) => Object.hasOwn(KINDS, k);
 
 /** numbers, in any order, as runs */
@@ -54,11 +53,6 @@ const MAKE = {
       put: (tag, i, bytes, o) => big.put(`${tag}-${i}`, bytes, o), get: (tag, i) => big.get(`${tag}-${i}`), drop: (tag) => big.drop(`${tag}-`), cut: (tag, i) => big.cut(`${tag}-${i}`),
       have: async (tag) => runs((await big.list(`${tag}-`)).map((n) => number(n.slice(tag.length + 1))).filter((n) => n !== null)),
     };
-  },
-  filen(c, { fetcher, urls }) {
-    const f = filenFolder(c, { fetcher, folderName: FOLDER, remember: false, ...(urls ? { urls } : {}) });
-    // there a list is of every file in the folder, each opened with a key: not asked for (have() says null). Removing one file goes piece by piece, as far as there are any
-    return { put: (tag, i, bytes) => f.put(`${tag}-${i}`, bytes), get: (tag, i) => f.get(`${tag}-${i}`), have: async () => null, async cut(tag, i) { for (let again = 0; again < 8 && await f.del(`${tag}-${i}`); again++); }, async drop(tag, count) { for (let i = 0; i < count; i++) for (let again = 0; again < 8 && await f.del(`${tag}-${i}`); again++); } };
   },
   // the person's own always-on computer: mailbox.mjs --big, spoken to with its token
   server(c, { fetcher }) {
@@ -143,9 +137,8 @@ export function openPlace(kind, config, { fetcher = (...a) => fetch(...a), ...mo
   return MAKE[kind](config || {}, { fetcher, ...more });
 }
 /** a route of the space that is also the person's own storage: { kind, config }, else null. Every other route is a shared place, and none of them is ever given a large file. */
-export function ownStorage(uri, { filen = null, dav = null } = {}) {
+export function ownStorage(uri, { dav = null } = {}) {
   if (uri.startsWith('gdrive:')) return { kind: 'gdrive', config: { client: uri.slice('gdrive:'.length) } };
-  if (uri.startsWith('filen:')) return filen ? { kind: 'filen', config: filen } : null;
   if (uri.startsWith('webdav:')) return dav ? { kind: 'webdav', config: { url: uri.slice('webdav:'.length), ...dav } } : null;
   return null;
 }

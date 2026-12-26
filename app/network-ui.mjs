@@ -6,7 +6,7 @@
 import { ROLE_INFO, RULE } from './network-plan.mjs';
 import { nodeColor } from './color-word.mjs';
 
-/** words a person never has to read. The test fails if any appears in COPY. (Names of things people already know, like Filen, Fastmail and relay, are fine.) */
+/** words a person never has to read. The test fails if any appears in COPY. (Names of things people already know, like Fastmail and relay, are fine.) */
 export const JARGON = ['oauth', 'api', 'token', 'json', 'encrypt', 'encrypted', 'encryption', 'sealed', 'segment', 'carrier', 'route', 'routes', 'protocol', 'webrtc', 'cors', 'hash', 'pharos', 'ciphertext',
   'bearer', 'scope', 'client id', 'app id', 'key', 'keys', 'secret', 'credential', 'cipher', 'aes', 'ed25519', 'bridge', 'endpoint', 'http', 'https', 'url', 'sync engine', 'log'];
 
@@ -138,7 +138,7 @@ const plainHelpers = { esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': 
 const H = (h) => ({ ...plainHelpers, ...(h || {}) });
 const roleName = (role) => (ROLE_INFO[role] || ROLE_INFO.node).name;
 /** what an operator (repack.mjs operatorOf) is called; one not named here is shown as the domain it is */
-const OWNERS = { google: 'Google', microsoft: 'Microsoft', fastmail: 'Fastmail', filen: 'Filen' };
+const OWNERS = { google: 'Google', microsoft: 'Microsoft', fastmail: 'Fastmail' };
 /** the files held by one owner or fewer, out of the way until asked for: nothing at all when there are none */
 function singleHtml(files, esc, ic) {
   const D = COPY.details, list = files || []; if (!list.length) return '';

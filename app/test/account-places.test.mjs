@@ -6,9 +6,7 @@ import { findHeld, openHeld, saveEntryInEvery } from '../keys/ins-figure/recover
 import { matrixCarrier, login } from '../matrix-shelf.mjs';
 import { standin } from './matrix-standin.mjs';
 import { graph } from './mail-standins.mjs';
-import { filen } from './filen-standin.mjs';
-import { filenLogin } from '../filen.mjs';
-import { microsoftPlaces, storagePlaces, filenPlaces } from '../account-places.mjs';
+import { microsoftPlaces, storagePlaces } from '../account-places.mjs';
 
 globalThis.sessionStorage = undefined;   // the module degrades to nothing without it
 const ROUNDS = { iterations: 1000 };     // the fewest rounds a reader accepts: these tests are about where copies are, not about how slow the lock is
@@ -176,11 +174,3 @@ test('an S3 bucket keeps a space and finds it again; an empty or unreadable buck
   assert.equal(refused.failed.length, 1, 'an account without access is told it could not look, and nothing about what is there');
 });
 
-test('Filen keeps a space and finds it again after a fresh sign-in', async () => {
-  const stand = filen();
-  const session = await filenLogin({ email: 'me@x.org', password: 'a filen password' }, { fetcher: stand.fetcher });
-  await saveEntryInEvery(filenPlaces(session, { fetcher: stand.fetcher, fresh: 0 }), { ...entry, link: 'eodb-join:3:filen', label: 'On Filen' }, PASS, ROUNDS);
-  const again = await filenLogin({ email: 'me@x.org', password: 'a filen password' }, { fetcher: stand.fetcher });
-  const { entries } = await openHeld((await findHeld(filenPlaces(again, { fetcher: stand.fetcher, fresh: 0 }))).held, PASS);
-  assert.deepEqual(entries.map((e) => e.label), ['On Filen']);
-});

@@ -41,9 +41,9 @@ test('a guest reads everything too, and says it joined', () => {
 });
 
 test('providers are named from their route and can never read content', () => {
-  const m = exposure({ role: 'founder', routes: [{ uri: 'filen:foldbase' }, { uri: 'outlook:o' }, { uri: 'jmap:api.fastmail.com' }, { uri: 'relay:https://relay.example' }] });
+  const m = exposure({ role: 'founder', routes: [{ uri: 'outlook:o' }, { uri: 'jmap:api.fastmail.com' }, { uri: 'relay:https://relay.example' }] });
   const p = m.groups.find((g) => g.title.includes('LOCKED COPY'));
-  assert.deepEqual(p.actors.map((a) => a.name), ['Your Filen', 'Your Microsoft 365 mail', 'Your Fastmail', 'relay.example']);
+  assert.deepEqual(p.actors.map((a) => a.name), ['Your Microsoft 365 mail', 'Your Fastmail', 'relay.example']);
   for (const a of p.actors) {
     assert.equal(a.level, 'locked');
     assert.equal(a.change, 'Nothing');

@@ -124,7 +124,7 @@ It cannot today: there is no way to ask one from inside Foldbase. It should neve
 
 ## Large files and live data (not built)
 
-- Today your own storage (S3-style buckets, WebDAV, Dropbox, Filen, or Google Drive through `rclone`, which signs in to Drive with OAuth) holds **sealed** bytes only. A website cannot read them, which is the point.
+- Today your own storage (S3-style buckets, WebDAV, Dropbox, or Google Drive through `rclone`, which signs in to Drive with OAuth) holds **sealed** bytes only. A website cannot read them, which is the point.
 - Public data needs a separate, deliberate copy: a public bucket, or a Drive file shared with anyone. That is its own publish step with the same rule.
 - Pages built today refuse to load anything from elsewhere, so that would be opened up one address at a time.
 - A Drive link is fine for a visitor to click. I would not count on embedding pictures from Drive, and have not tested it.

@@ -26,7 +26,7 @@ export function classOf(uri) {
   if (scheme === 'webrtc' || scheme === 'direct' || scheme === 'd') return 'direct';
   if (scheme === 'relay' || scheme === 'http' || scheme === 'lora') return 'relay';
   if (scheme === 'mailbox' || scheme === 'outlook' || scheme === 'jmap' || scheme === 'gmail') return 'mailbox';
-  if (scheme === 'filen' || scheme === 'file') return 'store';
+  if (scheme === 'file') return 'store';
   return null;
 }
 

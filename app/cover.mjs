@@ -2,7 +2,7 @@
 //   normal, metered   the common carry (carry.mjs) starts with the page, in one tab. A space's own places are spoken to as they always were: a change goes at once.
 //   full              that, and a space's own places on the common beat too (pulse.mjs): nothing shows there when something was written, and a change waits for the beat.
 // IT NEVER GOES TO THE APP'S DEFAULT RELAYS. They carry what people write, on an allowance by the day; a post here writes several rows, so a few dozen devices would use up what everybody's syncing stands on.
-// It goes to carriers (carrier/README.md), which hold only this, within limits of their own: window.EODB_CARRIERS. With none named, nothing is sent and the page says so.
+// It goes to carriers (carrier/README.md), which hold only this, within limits of their own: CARRIERS below, or the ones this copy names in window.EODB_CARRIERS ([] for none). With none, nothing is sent and the page says so.
 import { makeDream } from './dream.mjs';
 import { makeCarry, PROFILES, perDay } from './carry.mjs';
 import { BASE_MS } from './commons-cover.mjs';
@@ -12,7 +12,9 @@ export const coverChoice = () => { const said = globalThis.localStorage?.getItem
 /** what a place of one's own is asked each beat, with `full`. Typed gaps: hand-set */
 export const PLACE = Object.freeze({ size: 16384, reads: 2 });
 const mb = (n) => Math.round(n / 1e6), carryOf = (k) => PROFILES[k === 'full' ? 'normal' : k];
-export const carriers = () => (Array.isArray(globalThis.EODB_CARRIERS) ? globalThis.EODB_CARRIERS : []).map(String).filter((u) => u.startsWith('https://') || u.startsWith('http://127.0.0.1'));
+/** the carriers every copy knows. Naming one turns nothing on: it is spoken to only after a person chooses shared traffic */
+export const CARRIERS = Object.freeze(['https://matrix.foldbase.org']);
+export const carriers = () => (Array.isArray(globalThis.EODB_CARRIERS) ? globalThis.EODB_CARRIERS : CARRIERS).map(String).filter((u) => u.startsWith('https://') || u.startsWith('http://127.0.0.1'));
 export function coverWords(k) {
   if (k === 'off') return { name: 'Off', says: 'Nothing extra is sent. Someone watching a relay can tell when you make changes.' };
   const most = mb(perDay(carryOf(k), 1e6).bytes);

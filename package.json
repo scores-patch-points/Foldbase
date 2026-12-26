@@ -2,6 +2,7 @@
   "name": "foldbase-setup",
   "version": "0.1.0",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "description": "Foldbase from the command line: foldbase-mcp (your space for an AI assistant), foldbase (your space from a shell, and its HTTP API) and foldbase-setup (your own inbox)",
   "bin": {
     "foldbase-setup": "app/setup/wizard.mjs",
@@ -19,8 +20,6 @@
     "app/keys/seg-ground/agent-gate.mjs",
     "app/keys/sig-ground/agent-want.mjs",
     "app/inbox-storage.mjs",
-    "app/filen.mjs",
-    "app/vendor/filen/",
     "app/ai-doors.mjs",
     "app/release.mjs",
     "app/commons-ledger.mjs",
