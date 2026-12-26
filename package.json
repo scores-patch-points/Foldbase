@@ -130,6 +130,7 @@
     "app/relays.mjs",
     "app/gmail-store.mjs",
     "app/google-login.mjs",
+    "app/google-key.mjs",
     "app/network-id.mjs",
     "app/network-plan.mjs",
     "app/nostr.mjs",
