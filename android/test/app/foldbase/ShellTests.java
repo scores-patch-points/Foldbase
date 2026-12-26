@@ -320,6 +320,9 @@ public final class ShellTests {
         test("an outside address opens only a link to join a space", () -> {
             is(Site.linkPage("join=eodb-join:2:abc_-DEF"), Site.HOME + "#join=eodb-join:2:abc_-DEF", "a join link");
             is(Site.linkPage("pjoin=abcDEF"), Site.HOME + "#pjoin=abcDEF", "a locked one");
+            String invite = "i=" + "aB_-".repeat(12);
+            is(Site.linkPage(invite), Site.HOME + "#" + invite, "an invite from a person");
+            is(Site.linkPage(invite + "&framed=x"), null, "nothing beside it");
             for (String bad : new String[] { null, "", "framed=x", "join=", "join=eodb-join:2:a&framed=x", "join=eodb-join:2:a\"><script>", "file=x" }) is(Site.linkPage(bad), null, "refused: " + bad);
             is(Site.isLink("foldbase", "link", ""), true, "the app's own scheme");
             is(Site.isLink("https", "foldbase.org", "/link.html"), true, "the address only our app is given");
