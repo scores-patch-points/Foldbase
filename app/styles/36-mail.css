@@ -160,7 +160,7 @@
   height: calc(100dvh - 190px - var(--nlgd-h,0px));
   min-height: 420px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .calhost { height: calc(100dvh - 52px - 63px - 130px - var(--nlgd-h,0px)); }
 }
 
@@ -201,7 +201,7 @@
 }
 .calgrid .fc .fc-list-event { cursor: pointer; }
 .calgrid .fc-theme-standard .fc-scrollgrid { border-radius: 12px; overflow: hidden; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .calgrid .fc .fc-toolbar { margin-bottom: 8px; }
   .calgrid .fc .fc-toolbar-title { font-size: 16px; }
   .calgrid .fc .fc-footer-toolbar { margin-top: 8px; justify-content: center; }
@@ -245,11 +245,11 @@
 .fwords { font-size: 17px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
 .factions { position: sticky; bottom: 0; display: flex; border-top: 1px solid var(--line); background: var(--s1); }
 .factions>* { flex: 1; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: none; color: var(--ink); font: 12px system-ui; text-decoration: none; cursor: pointer; }
-@media (max-width:800px) { .factions { bottom: calc(55px + env(safe-area-inset-bottom)); } }   /* above the bar of places */
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) { .factions { bottom: calc(55px + env(safe-area-inset-bottom)); } }   /* above the bar of places */
 .gapp ol { margin: 0 0 12px; padding-left: 20px; }
 .gapp li { margin: 8px 0; }
 
 /* ---- ewhen: an event's day and times; on a phone the day has a row of its own, so the year and AM/PM show ---- */
 .ewhen { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .ewhen>input { flex: 1 1 0; min-width: 0; }
-@media (max-width:800px) { .ewhen>#eday { flex-basis: 100%; } }
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) { .ewhen>#eday { flex-basis: 100%; } }

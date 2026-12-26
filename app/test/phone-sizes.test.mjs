@@ -6,8 +6,10 @@ import vm from 'node:vm';
 import { page as wholePage, rulesFor } from './page.mjs';
 
 const page = wholePage(), read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
-const phoneRules = (re) => [...rulesFor(re).matchAll(/@media \(max-width:800px\)\{([^{}]*)\{([^{}]*)\}\}/g)].map((m) => [m[1], m[2]]);   // regex-ok: CSS
-const deskRules = (re) => [...rulesFor(re).matchAll(/@media \(min-width:801px\)\{([^{}]*)\{([^{}]*)\}\}/g)].map((m) => [m[1], m[2]]);   // regex-ok: CSS
+const PHONE = '@media (max-width:800px),(max-height:500px) and (pointer:coarse)', DESK = '@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none)';
+const inMedia = (css, head) => css.split(head + '{').slice(1).map((s) => /^([^{}]*)\{([^{}]*)\}\}/.exec(s)).filter(Boolean).map((m) => [m[1], m[2]]);   // regex-ok: CSS
+const phoneRules = (re) => inMedia(rulesFor(re), PHONE);
+const deskRules = (re) => inMedia(rulesFor(re), DESK);
 const num = (decl, k) => Number((new RegExp('(?:^|;)' + k + ':(\\d+)px').exec(decl) || [])[1]);   // regex-ok: CSS
 
 test('Documents: a long title keeps clear of the folder button over the card', () => {
@@ -24,7 +26,7 @@ test('small controls answer a 44px touch on a phone: device code, View raw, Chan
   }
   const bz = read('browser-ui.mjs');
   assert.ok(bz.includes("p.bz-mut>button::after{content:'';position:absolute;left:50%;top:50%;width:max(100%,44px);height:44px"), 'Change');
-  const x = /@media \(max-width:800px\)\{[^}]*\.bz-tab \.x\{width:(\d+)px;height:(\d+)px/.exec(bz);   // regex-ok: CSS
+  const x = /\(pointer:coarse\)\{[^}]*\.bz-tab \.x\{width:(\d+)px;height:(\d+)px/.exec(bz);   // regex-ok: CSS
   assert.ok(x && Number(x[1]) >= 32 && Number(x[2]) >= 32, 'close tab is the height of the tab');
 });
 
@@ -63,4 +65,11 @@ test('the keyboard up: the bar of places and + step aside, and the field is brou
 test('a short page with no field being typed in keeps the bar: turning the phone is not the keyboard', () => {
   const k = kb({ focus: { tagName: 'INPUT', type: 'checkbox' } }); k.check(); k.ctx.innerHeight = 471; k.check(); assert.ok(!k.cls.has('kbup'));
   const t = kb(); t.check(); t.ctx.innerWidth = 844; t.ctx.innerHeight = 390; t.check(); assert.ok(!t.cls.has('kbup'), 'a new width starts again');
+});
+
+test('a phone on its side is a phone: every phone and computer rule asks for the same shape, width or a short touch screen (web-phone-5)', () => {
+  const src = ['index.html', 'drive.js', 'editing.js', 'fileedit.js', 'people.js', 'sidehide.js', 'sources.js', 'transcribe.mjs', 'browser-ui.mjs', 'forms-ui.js'].map(read).join('\n') + page;
+  assert.ok(!/\(max-width: ?800px\)(?!,\(max-height:500px\) and \(pointer:coarse\))/.test(src), 'no rule asks for the width alone');   // regex-ok: CSS
+  assert.ok(!/\(min-width: ?801px\)(?! and \(min-height:501px\))/.test(src.replaceAll(DESK.slice(7), '')), 'nor its opposite');   // regex-ok: CSS
+  assert.ok(src.split(PHONE).length > 100 && src.split(DESK).length > 20);
 });

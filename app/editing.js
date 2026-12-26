@@ -152,7 +152,7 @@ function flatten(snap) {
 const tabSig = (tabs, resources) => stableText([tabs.map((t) => [t.id, t.name, t.order, t.extra || null]), resources && resources.length ? resources : null]);
 function startSheet(me, lib, changed, ro) {
   const d = DOC(me.id);
-  const onPhone = !ro && matchMedia('(max-width:800px)').matches;
+  const onPhone = !ro && matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches;
   let host = me.el, bar = null;
   if (onPhone) { me.el.classList.add('phone'); host = document.createElement('div'); host.className = 'grid'; me.el.appendChild(host); bar = sheetBar(me); me.el.appendChild(bar.el); }
   me.api = lib.mount(host, { workbook: workbookFor(d), dark: me.dark, editable: !ro, preview: me.preview, phone: onPhone, onChange: changed, onSelect: bar ? bar.show : undefined });

@@ -1107,17 +1107,17 @@ function render(){queueMicrotask(()=>{if(typeof tvTick==='function')tvTick();if(
  render0();narrowNav();markStandalone();pwaBarSync();if(typeof pageTrail==='function')pageTrail();
  document.querySelectorAll('#main details').forEach((d,i)=>{if(open[i])d.open=true;});for(const id in held){const e=document.getElementById(id);if(e)e.value=held[id];}}
 let NAVOPEN=false;
-function narrowNav(){const on=matchMedia('(max-width:800px)').matches;document.body.classList.toggle('navopen',on&&NAVOPEN);const a=document.querySelector('aside');if(!a)return;let t=document.getElementById('navtoggle');
+function narrowNav(){const on=matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches;document.body.classList.toggle('navopen',on&&NAVOPEN);const a=document.querySelector('aside');if(!a)return;let t=document.getElementById('navtoggle');
  if(!t){t=document.createElement('button');t.id='navtoggle';t.type='button';t.setAttribute('aria-label','Menu');t.onclick=()=>{NAVOPEN=!NAVOPEN;narrowNav();tabbar();};a.appendChild(t);}
  t.textContent=NAVOPEN&&on?'\u00d7':'\u2630';t.setAttribute('aria-expanded',String(NAVOPEN&&on));}
-document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('aside .it, aside .wsh, aside .link')&&matchMedia('(max-width:800px)').matches)NAVOPEN=false;},true);
+document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('aside .it, aside .wsh, aside .link')&&matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches)NAVOPEN=false;},true);
 addEventListener('resize',()=>{if(document.querySelector('aside'))narrowNav();
- const m=document.getElementById('modal');if(m&&m.classList.contains('bottom')&&!matchMedia('(max-width:800px)').matches)closeM();});   // the New sheet belongs to the phone layout
+ const m=document.getElementById('modal');if(m&&m.classList.contains('bottom')&&!matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches)closeM();});   // the New sheet belongs to the phone layout
 /* the keyboard is up: the bar of places and + step aside, and the field being typed in stays in sight. Up means a field is focused and the page is much shorter than it was at this width. */
 let KB_W=0,KB_TALL=0;
 function kbCheck(){const w=innerWidth,vh=window.visualViewport?Math.min(innerHeight,visualViewport.height):innerHeight;if(w!==KB_W){KB_W=w;KB_TALL=0;}KB_TALL=Math.max(KB_TALL,innerHeight);
  const a=document.activeElement,t=a&&a.tagName,typed=!!a&&(a.isContentEditable||t==='TEXTAREA'||(t==='INPUT'&&!['checkbox','radio','button','submit','reset','range','color','file','image','hidden'].includes(a.type)));
- const up=typed&&matchMedia('(max-width:800px)').matches&&vh<KB_TALL*0.8;document.body.classList.toggle('kbup',up);if(up)a.scrollIntoView({block:'nearest'});}
+ const up=typed&&matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches&&vh<KB_TALL*0.8;document.body.classList.toggle('kbup',up);if(up)a.scrollIntoView({block:'nearest'});}
 if(typeof addEventListener==='function'){for(const e of ['focusin','focusout','resize'])addEventListener(e,()=>setTimeout(kbCheck,0));if(window.visualViewport)visualViewport.addEventListener('resize',()=>setTimeout(kbCheck,0));}
 /** a page that cannot be drawn says so and leaves the rest of the app standing */
 function drawn(page){try{return page();}catch(e){console.error(e);return '<div class="empty"><p>This page could not be shown: '+esc(e&&e.message||e)+'</p><div class="acts"><button class="b" onclick="U.sel=\'home\';U.view=null;render()">Home</button></div></div>';}}
@@ -1225,7 +1225,7 @@ function topH(){const t=document.querySelector('.topwrap');document.documentElem
 addEventListener('resize',topH);
 /* ---- the installed app: no browser chrome around it, so the search box is a bar across the top the way a browser's own address bar is. A browser tab keeps the card. ---- */
 function pwaStandalone(){try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;}catch(e){return false;}}   // the same reading Settings > Devices makes (setuppaths.js)
-function pwaBar(){try{return pwaStandalone()&&matchMedia('(max-width:800px)').matches;}catch(e){return false;}}   // the bar across the top is the phone's; a wide installed window keeps the computer's layout
+function pwaBar(){try{return pwaStandalone()&&matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches;}catch(e){return false;}}   // the bar across the top is the phone's; a wide installed window keeps the computer's layout
 function markStandalone(){try{document.body.classList.toggle('standalone',pwaStandalone());}catch(e){}}
 try{matchMedia('(display-mode: standalone)').addEventListener('change',()=>{markStandalone();pwaRerender();});}catch(e){}   // installed or removed while open: the bar comes or goes with it
 window.__pwaBar=pwaBar();
@@ -1330,7 +1330,7 @@ function spaceMenu(){const cur=currentSpace();const l=listSpaces();if(!l.include
  if(canLock())h+='<div class="mi" onclick="lockHere()">'+ic('lock-simple')+'<span>Lock</span></div>';
  h+='<div class="mi" onclick="removeSpace()">'+ic('trash')+'<span>Remove from this device\u2026</span></div>';
  return h+'</div>';}
-function spaceTap(ev){if(!matchMedia('(max-width:800px)').matches)return menuToggle('spmenu',ev);ev.stopPropagation();NAVOPEN=false;render();
+function spaceTap(ev){if(!matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches)return menuToggle('spmenu',ev);ev.stopPropagation();NAVOPEN=false;render();
  const row=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="closeM();'+run+'">'+(icon?ic(icon):'<span class="gap"></span>')+'<span>'+label+'</span></button>';const cur=currentSpace(),l=listSpaces();if(!l.includes(cur))l.unshift(cur);
  openSheet('<div class="fh u-mb6"><h2>Your Foldbases</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>'+l.map((x,i)=>row(x===cur?'check':'',(typeof spaceDot==='function'?spaceDot(x):'')+esc(spaceLabel(x)),x===cur?'void 0':'switchSpace(listSpaces()['+i+'])',x===cur?' cur':'')).join('')+row('note-pencil','Rename this one','renameSpace()')+row('sliders-horizontal','Settings','openSettings()')+(typeof spaceLookSheet==='function'?row('sliders-horizontal','Color and look','spaceLookSheet()'):'')+row('plus','New Foldbase','openNewSpace()')+row('key','Open from an account','openFromAccount(null,true)')+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove from this device','removeSpace()',' danger'));
  document.getElementById('modal').classList.add('on','bottom');}
@@ -1443,7 +1443,7 @@ function newMenu(){const mi=(k,i,l)=>'<div class="mi" onclick="newItem(\''+k+'\'
  return '<div class="newwrap"><button class="newbtn" onclick="menuToggle(\'newmenu\',event)">'+ic('plus')+' New '+ic('caret-down')+'</button><div class="menu" id="newmenu" onclick="event.stopPropagation()">'
   +(shows('notes')?mi('note','note-pencil','Note')+mi('list','list-checks','List')+mi('scribble','sparkle','Snap')+mi('voice','microphone','Voice note'):'')+(shows('files')?mi('file','upload-simple','Upload file'):'')+(shows('docs')?mi('doc','file-text','Document'):'')+(shows('sheets')?mi('sheet','grid-nine','Spreadsheet'):'')+(shows('chat')?mi('chat','chat-circle-text','Chat'):'')+'<div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));widgetSheet()">'+ic('square')+'<span>Widget</span></div>'+(shows('tables')?mi('table','table','Table')+'<div class="ms"></div>'+mi('database','database','Database'):'')+(shows('calendar')?mi('event','calendar-blank','Event'):'')+(shows('contacts')?mi('contact','users-three','Contact'):'')+(ENGINE.mirror?'':'<div class="ms"></div>'+mi('folder','folder-plus','Folder')+mi('project','folder-open','Project'))+'</div></div>';}
 function menuToggle(id,ev){if(ev)ev.stopPropagation();
- if(matchMedia('(max-width:800px)').matches&&!NAVOPEN){NAVOPEN=true;narrowNav();}   // on a phone the collapsed bar would clip the menu: open the panel first
+ if(matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches&&!NAVOPEN){NAVOPEN=true;narrowNav();}   // on a phone the collapsed bar would clip the menu: open the panel first
  const m=document.getElementById(id),was=m&&m.classList.contains('on');
  document.querySelectorAll('#side .menu.on').forEach(x=>x.classList.remove('on'));if(m&&!was)m.classList.add('on');}
 document.addEventListener('click',e=>{if(!e.target.closest||!e.target.closest('#side .menu'))document.querySelectorAll('#side .menu.on').forEach(x=>x.classList.remove('on'));});
@@ -4364,7 +4364,7 @@ async function newerSeen(){if(NEWER_SAID||!ENGINE.report().newer)return;NEWER_SA
  if(at&&!here&&!await V.pin()&&!await window.EODB_CHECK?.().catch(()=>true))return;
  if(document.getElementById('upbar'))return;const b=document.createElement('button');b.id='upbar';b.textContent='Update Foldbase to see everything';
  b.onclick=async()=>{b.remove();if(window.EODB_GET_NEW)return EODB_GET_NEW();if(await V.pin())location.href='./versions.html';else if(!here&&!window.EODB_CANT_SAVE&&!window.EODB_TEMPORARY&&updateSafe(Infinity))location.reload();};document.body.appendChild(b);}
-const phone=()=>matchMedia('(max-width:800px)').matches;
+const phone=()=>matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches;
 /* ---- branches: a line of work that starts from where the space is, goes its own way, and can be merged back (branches.mjs does the reading; syncmap-ui.js draws the map) ---- */
 let SM=null;import('./syncmap-ui.mjs').then(m=>{SM=m;if(U.sel==='net'||U.sel==='branches')render();}).catch(()=>{});
 let EXPO=null;import('./exposure.mjs').then(m=>{EXPO=m;if(U.sel==='profile')render();}).catch(()=>{});
@@ -4649,7 +4649,7 @@ function vProject(){const p=PROJ(U.project);if(!p){U.sel='home';return vHome();}
    only the room it has differs. */
 const HOME_LAYOUTS=[['list','List'],['icons','Icons'],['widgets','Widgets']];
 let HOMELAY=null;
-const homeRoomy=()=>{try{return !matchMedia('(max-width:800px)').matches;}catch(e){return false;}};   // the same width the page calls a phone everywhere else
+const homeRoomy=()=>{try{return !matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches;}catch(e){return false;}};   // the same width the page calls a phone everywhere else
 function homeLayout(){let v=HOMELAY;try{v=localStorage.getItem('eodb-home-layout')||v;if(!v&&localStorage.getItem('eodb-home-widgets-on')==='1')v='widgets';else if(!v&&localStorage.getItem('eodb-home-icons')==='1')v='icons';}catch(e){}if(!v&&homeRoomy())v='widgets';return HOME_LAYOUTS.some(l=>l[0]===v)?v:'list';}
 function homeNext(){const i=HOME_LAYOUTS.findIndex(l=>l[0]===homeLayout());HOMELAY=HOME_LAYOUTS[(i+1)%HOME_LAYOUTS.length][0];try{localStorage.setItem('eodb-home-layout',HOMELAY);}catch(e){}WEDIT=false;pwaBarSync();render();}
 const WIDGET_GLYPH='<svg class="i" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linejoin="round" aria-hidden="true"><rect x="40" y="40" width="176" height="72" rx="10"/><rect x="40" y="144" width="72" height="72" rx="10"/><rect x="144" y="144" width="72" height="72" rx="10"/></svg>';

@@ -5,7 +5,7 @@ import { page as wholePage, rulesFor } from './page.mjs';
 
 const page = wholePage();
 const px = (decl) => Number((/bottom:calc\((\d+)px/.exec(decl) || /bottom:(\d+)px/.exec(decl) || [])[1]);   // regex-ok: CSS
-const phone = (css) => [...css.matchAll(/@media \(max-width:800px\)\{([^{}]*)\{([^{}]*)\}\}/g)];   // regex-ok: CSS
+const phone = (css) => [...css.matchAll(/@media \(max-width:800px\),\(max-height:500px\) and \(pointer:coarse\)\{([^{}]*)\{([^{}]*)\}\}/g)];   // regex-ok: CSS
 const fab = phone(rulesFor(/^#fab$/)).map((m) => m[2]).join(';');
 const top = px(fab) + Number(/height:(\d+)px/.exec(fab)[1]);   // regex-ok: CSS
 

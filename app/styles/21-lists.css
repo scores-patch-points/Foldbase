@@ -19,7 +19,7 @@
   padding: 8px;
 }
 .ked textarea { resize: vertical; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body .ked input:not([type=checkbox]),body .ked textarea,body .jumpin input { font-size: 16px; }
 }
 
@@ -67,19 +67,19 @@
   top: 8px;
 }
 .card:has(>.dmv) { padding-right: 48px; }   /* the words keep clear of the folder button */
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .card:has(>.dmv) { padding-right: 58px; }
 }
 .card.stlist { padding-top: 0; padding-bottom: 0; }
 .fkd { margin: 10px 0; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .card {
     padding: 10px 12px;
     margin-bottom: 8px;
     border-radius: 10px;
   }
 }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   .card { padding: 12px 14px; margin-bottom: 10px; }
 }
 
@@ -93,7 +93,7 @@
   cursor: pointer;
   font-weight: 600;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .wsh,.it { padding-top: 9px; padding-bottom: 9px; }
 }
 
@@ -153,7 +153,7 @@
 }
 .mrow span { flex: 1; }
 .mrow.off { opacity: .6; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body .mrow input,body .kchk input,body .krow input[type=checkbox] { width: 24px; height: 24px; }
 }
 
@@ -217,10 +217,10 @@ details[open]>summary.note::before { transform: rotate(45deg); }
   color: var(--mut);
   margin: 12px 0 6px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .gt { margin: 12px 0 4px!important; }
 }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   .gt { margin: 14px 0 6px!important; }
 }
 
@@ -341,7 +341,7 @@ pre.view {
   display: flex;
   flex-direction: column;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .ehtml[data-show=code] .ehsplit>.vhtml { display: none; }
   .ehtml[data-show=page] .ehsplit>.ecode { display: none; }
 }
@@ -395,7 +395,7 @@ pre.view {
 .drow:last-child { border-bottom: 0; }
 /* not .b or .c: .b is the button class, with a 44px touch height */
 .drow:hover { background: var(--s2); }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .drow {
     padding-top: 8px!important;
     padding-bottom: 8px!important;
@@ -446,7 +446,7 @@ pre.view {
   cursor: pointer;
 }
 .wchip:hover,.wchip:focus-visible { background: var(--sel); outline: none; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .wchip { min-height: 44px; }
 }
 
@@ -515,10 +515,10 @@ pre.view {
   align-items: stretch;
   border-bottom: 1px solid var(--line);
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .lrow { margin: 0 -12px; }
 }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   .lrow { margin: 0; }
 }
 
@@ -545,11 +545,11 @@ pre.view {
   gap: 8px;
 }
 .empty p { margin: 0 0 14px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .empty { padding: 14px 12px!important; }
   .empty p { margin: 0 0 8px; }
 }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   .empty {
     padding: 12px 14px!important;
     display: flex;
@@ -639,7 +639,7 @@ pre.view {
   flex: none;
   color: var(--acc);
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .lmain {
     min-height: 52px;
     padding: 4px 12px;
@@ -647,7 +647,7 @@ pre.view {
   }
   .mrow { padding: 6px 0; }
 }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   .lmain {
     min-height: 42px;
     padding: 2px 8px;
@@ -750,7 +750,7 @@ pre.view {
   cursor: pointer;
 }
 .rcard>b { font-size: 16px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .rcard {
     padding: 10px 12px;
     margin-bottom: 8px;
@@ -791,7 +791,7 @@ pre.view {
 /* ---- ptitle ---- */
 /* density on a phone: see "Space" in mobile-ux.md. Targets stay 44px; what shrinks is the air around them. */
 .ptitle { display: contents; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .ptitle {
     display: flex;
     align-items: center;
@@ -808,7 +808,7 @@ pre.view {
 }
 
 /* ---- fhead ---- */
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .fhead {
     position: absolute;
     width: 1px;
@@ -818,7 +818,7 @@ pre.view {
     margin: 0!important;
   }
 }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   .fhead { margin-bottom: 6px!important; }
 }
 
@@ -835,7 +835,7 @@ pre.view {
   color: inherit;
   cursor: pointer;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .nsecgo,.nsecadd { min-height: 44px; }
 }
 
@@ -853,7 +853,7 @@ pre.view {
   border-radius: 8px;
 }
 .nsecadd:hover { background: var(--sel); }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .nsecadd { width: 44px; }
 }
 
@@ -877,6 +877,6 @@ pre.view {
   padding: 6px 0;
 }
 .alink[disabled] { cursor: default; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .alink { min-height: 44px; }
 }

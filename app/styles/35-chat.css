@@ -35,7 +35,7 @@ body.inchat .cmsgs>* {
   margin-left: auto;
   margin-right: auto;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body.inchat .cmsgs { padding: 14px 12px 6px; }
 }
 
@@ -113,7 +113,7 @@ body.inchat .cmsg.cs .cbody {
   border-left: 1px solid var(--line);
   background: var(--s1);
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .srcp {
     position: fixed;
     inset: 0 0 calc(63px + env(safe-area-inset-bottom)) 0;
@@ -133,7 +133,7 @@ body.inchat .cmsg.cs .cbody {
 }
 .srch .flip { display: flex; transform: rotate(180deg); }
 .srch .cicon svg { width: 18px; height: 18px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .srch { padding-top: calc(10px + env(safe-area-inset-top)); }
   .srch .cicon { width: 40px; height: 40px; }
 }
@@ -546,7 +546,7 @@ body.inchat .cinput {
   padding: 8px 20px 20px;
   flex: none;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body.inchat .cinput { padding: 6px 10px 10px; }
   body .cinput button,body .cinput .ib,body .cinput [role=button] { min-width: 44px; min-height: 44px; }
   body .cinput textarea { min-height: 44px; }
@@ -602,7 +602,7 @@ body.inchat .cinput {
 .cicon.sm { width: 28px; height: 28px; }
 .cicon.sm svg { width: 15px; height: 15px; }
 .cback,.cmore { display: none; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .cmore {
     display: inline-flex;
     min-width: 44px;
@@ -662,7 +662,7 @@ body.inchat .cinput {
   padding: 6px 8px 12px;
 }
 .clist .citem { padding: 7px 8px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .clist .citem {
     min-height: 44px;
     display: flex;
@@ -678,12 +678,12 @@ body.inchat .cinput {
   gap: 6px;
   align-items: center;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .copts { display: none; }
 }
 
 /* ---- chead ---- */
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   /* on a phone the chat's four switches are one menu, so the conversation keeps its name */
   .chead { position: relative; }
   .chead.opts .copts {
@@ -710,7 +710,7 @@ body.inchat .cinput {
   border-bottom: 1px solid var(--line);
   min-height: 48px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .chead { padding: 6px 12px; }
 }
 
@@ -718,7 +718,7 @@ body.inchat .cinput {
 @media (max-width:999px) {
   body:not(.sidehide) .cback { display: inline-flex; }
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .cback {
     min-width: 44px;
     min-height: 44px;

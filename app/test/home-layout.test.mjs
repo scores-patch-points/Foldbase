@@ -66,7 +66,7 @@ test('the widgets are a person\'s to arrange: moved, widened, hidden and put bac
 test('a pop-up menu opens downward and right-aligned on a phone too: upward from a top toolbar leaves the window, left-aligned from a right-end button leaves its side', () => {
   assert.ok(page.includes('.expmenu{position:absolute;right:0;top:calc(100% + 4px);'), 'downward, right-aligned');
   assert.ok(!page.includes('bottom:calc(100% + 4px)'), 'no upward flip left behind');
-  assert.ok(rulesFor(/\.expmenu button/).includes('@media (max-width:800px){.expmenu button{min-height:44px}}'), 'fingers still get their target');   // regex-ok: selectors
+  assert.ok(rulesFor(/\.expmenu button/).includes('@media (max-width:800px),(max-height:500px) and (pointer:coarse){.expmenu button{min-height:44px}}'), 'fingers still get their target');   // regex-ok: selectors
 });
 
 test('the menu foot is the person and what needs doing: nothing waits behind More', () => {
@@ -152,7 +152,7 @@ const layoutCode = between('const HOME_LAYOUTS=', "return HOME_LAYOUTS.some(l=>l
 const widgetCode = between('const WDEF=()=>', 'return out;}');
 const device = ({ phone = false, kept = {} } = {}) => {
   const store = { ...kept };
-  const sandbox = { localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }, matchMedia: (q) => ({ matches: phone && q === '(max-width:800px)' }), WKEY: 'eodb-home-widgets' };
+  const sandbox = { localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }, matchMedia: (q) => ({ matches: phone && q === '(max-width:800px),(max-height:500px) and (pointer:coarse)' }), WKEY: 'eodb-home-widgets' };
   vm.runInNewContext(layoutCode + ';' + widgetCode + ';this.homeLayout=homeLayout;this.widgetsRead=widgetsRead;', sandbox);
   return sandbox;
 };
