@@ -1,7 +1,7 @@
 // shred.mjs: true deletion as far as this device can take it, and the inventory of what remains.
 //
 // A tombstone is a witness, not an eraser: crypto-shredding destroys the content, but the log keeps naming it.
-// shredFile tombstones every live name (so nothing serves the file again), destroys the local keys and forgets
+// shredFile withdraws and tombstones (tomb+) every live name (so nothing serves the file again), destroys the local keys and forgets
 // the bytes (so nothing here opens it again), and returns the audit of what is left behind. Re-running is harmless.
 //
 // The audit answers the only honest question about deletion: what still names this file? Every file entry that
@@ -28,6 +28,7 @@ export async function shredFile(space, hash) {
   let tombstoned = 0;
   for (const e of liveFileEntries(view).filter((e) => e.body.hash === hash)) {
     space.append('retract', { of: e.id });
+    space.append('tomb+', { of: e.id, kind: 'file' });   // the bin's "delete forever": every device's sweep destroys what a tomb+ names, so a peer that holds the bytes lets them go too
     tombstoned++;
   }
   const erased = await space.blobs.erase(hash);

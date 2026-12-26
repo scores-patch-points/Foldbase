@@ -9,7 +9,8 @@
 const jsonOf = (b) => { try { return JSON.parse(b.json) || {}; } catch { return {}; } };
 const INBOX_OWNERS = { again: 'inbox=', paths: [['json', 'secret'], ['json', 'priv']], bind: (b) => `inbox|${b.id}|${jsonOf(b).server || ''}` };   // what collects from the inbox, and what opens its post
 const FORM_OWNERS = { again: 'form=', paths: [['json', 'key', 'priv']], bind: (b) => `form|${b.id}|${jsonOf(b).server || ''}` };   // what opens the answers people send
-const FILEN_OWNERS = { paths: [['json']], bind: () => 'filen', dropExposed: true };   // a sign-in that was once readable by everyone is not used again
+const FILEN_OWNERS = { paths: [['json']], bind: () => 'filen', dropExposed: true };
+import { finishedSteps } from './forget.mjs';   // `trace`: when an entry of this kind is only a trace and may be let go from memory (forget.mjs)   // a sign-in that was once readable by everyone is not used again
 export const APP_KINDS = [
   // `scope` (read by the engine's scoped sharing, expandScope and normScope): which entries a link for chosen databases covers. `database` says an entry IS a database; `within(body, dbs)` lists the address prefixes this entry puts in the link when its database is among `dbs`.
   { op: 'ws+', kind: 'ws', cell: 'INS·Figure', addr: (b) => `ws:${b.id}`, scope: { database: (b) => (b && b.id ? { id: b.id, name: b.name || b.id } : null), within: (b, dbs) => (b && b.id && dbs.includes(b.id) ? [`ws:${b.id}`] : []) } },
@@ -47,7 +48,7 @@ export const APP_KINDS = [
   { op: 'auto+', kind: 'auto', cell: 'INS·Figure', addr: (b, n) => `auto:${n()}` },
   { op: 'place+', kind: 'place', cell: 'INS·Figure', addr: (b) => `place:${b.id}` },
   { op: 'auto-run+', kind: 'auto-run', cell: 'INS·Figure', addr: (b) => `auto-run:${b.id}` },
-  { op: 'auto-node+', kind: 'auto-node', cell: 'INS·Figure', addr: (b, n) => `auto-node:${n()}` },
+  { op: 'auto-node+', kind: 'auto-node', cell: 'INS·Figure', addr: (b, n) => `auto-node:${n()}`, trace: { finished: finishedSteps } },
   { op: 'auto-trigger+', kind: 'auto-trigger', cell: 'INS·Figure', addr: (b) => `auto-trigger:${b.id}` },
   { op: 'auto-event+', kind: 'auto-event', cell: 'INS·Figure', addr: (b, n) => `auto-event:${n()}` },
   { op: 'auto-claim+', kind: 'auto-claim', cell: 'INS·Figure', addr: (b) => b.event ? `auto-claim:${b.trigger}:${b.event}` : `auto-claim:${b.trigger}` },
