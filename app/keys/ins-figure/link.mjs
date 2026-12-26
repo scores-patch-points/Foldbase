@@ -67,3 +67,17 @@ export function readPasted(text) {
   const c = /[#&]p=([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/.exec(t); if (c) return { code: c[1] };   // regex-ok: link format
   const j = /(eodb-join:[123]:[A-Za-z0-9_-]+)/.exec(t); return j ? { join: j[1] } : null;   // regex-ok: link format
 }
+/* What rides with a code, in a third drop worked out from the same 16 bytes: handed out once, within ten minutes, readable only with the code. Left before the code is shown, so whoever collects the code finds it. */
+const extraParts = async (secret) => ({ id: [...(await derive('eodb-pair-extra-id/1', secret)).subarray(0, 16)].map((x) => x.toString(16).padStart(2, '0')).join(''),
+  key: await crypto.subtle.importKey('raw', await derive('eodb-pair-extra-key/1', secret), 'AES-GCM', false, ['encrypt', 'decrypt']) });
+export async function offerExtra(code, text, base, headers = {}) {
+  const { id, key } = await extraParts(dec(code));
+  const r = await dropAt(`${base}/pair/${id}`, id, await crypto.subtle.encrypt({ name: 'AES-GCM', iv: IV }, key, te.encode(text)), headers);
+  if (!r.ok) throw new Error(`The relay would not take it (${r.status})`);
+}
+export async function takeExtra(code, base) {
+  try {
+    const { id, key } = await extraParts(dec(code)), r = await fetch(`${base}/pair/${id}`, { cache: 'no-store' });
+    return r.ok ? td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: IV }, key, await r.arrayBuffer())) : null;
+  } catch { return null; }
+}

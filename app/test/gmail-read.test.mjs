@@ -3,9 +3,9 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { SCOPE, endpoints, isClientId, readPath, redirectUri, signInWeb, revoke, webGet, gmailReader, isFeed, mailLink } from '../gmail-read.mjs';
-import { startStandin, consent } from './google-standin.mjs';
+import { APP_REDIRECT, signInApp, SCOPE, endpoints, isClientId, readPath, redirectUri, signInWeb, revoke, webGet, gmailReader, isFeed, mailLink } from '../gmail-read.mjs';
 import { APIS, newProjectId, projectName, shellCommand, clientFrom, steps } from '../setup/own-app.mjs';
+import { startStandin, consent } from './google-standin.mjs';
 
 const CLIENT = '1234-abc.apps.googleusercontent.com';
 const google = await startStandin({ pageSize: 2 }); after(() => google.close());
@@ -39,7 +39,7 @@ test('a link out of the unread feed is followed only back to Gmail', () => {
 test('only three reads can be asked of Gmail', () => {
   for (const ok of ['/gmail/v1/users/me/profile', '/gmail/v1/users/me/messages?labelIds=INBOX', '/gmail/v1/users/me/messages/18af_-9?format=raw']) assert.equal(readPath(ok), ok, ok);
   for (const no of ['/gmail/v1/users/me/messages/send/', '/gmail/v1/users/me/messages/a/trash', '/gmail/v1/users/me/messages/a/../../drafts', '/gmail/v1/users/me/settings/filters', '/gmail/v1/users/other/profile',
-    '//evil.example/gmail/v1/users/me/profile', 'https://evil.example/gmail/v1/users/me/profile', '/drive/v3/files', '/gmail/v1/users/me/messages/%2e%2e%2fsend', '']) assert.equal(readPath(no), null, no);
+    '//evil.example/gmail/v1/users/me/profile', '/gmail/v1/users/me/messages?access_token=x', '/gmail/v1/users/me/messages/a1?alt=media', 'https://evil.example/gmail/v1/users/me/profile', '/drive/v3/files', '/gmail/v1/users/me/messages/%2e%2e%2fsend', '']) assert.equal(readPath(no), null, no);
   assert.ok(isClientId(CLIENT)); for (const no of ['', 'abc', `${CLIENT}.evil.example`, 'x y.apps.googleusercontent.com']) assert.ok(!isClientId(no), no);
 });
 
@@ -71,6 +71,11 @@ test('the callback page hands the answer to the app, takes it out of its own add
     return did; };
   assert.deepEqual(run('#access_token=t&state=s'), [['address', '/google-callback.html'], ['opener', 'http://127.0.0.1:8899', '#access_token=t&state=s'], ['channel', 'fb-google-auth', '#access_token=t&state=s'], ['close']]);
   assert.deepEqual(run(''), [['address', '/google-callback.html'], ['close']]);
+  // the Android app's sign-in comes back with a code: it goes to the app through its own link, and nowhere else
+  const made = [], location = { hash: '', search: '?state=app-abc&code=4%2F0Ab&scope=x', pathname: '/google-callback.html' };
+  const link = { style: {} };
+  vm.runInNewContext(script, { location, URLSearchParams, history: { replaceState: () => made.push('cleared') }, document: { createElement: () => link, body: { append: () => made.push('shown') } }, window: { close: () => made.push('closed') } });
+  assert.equal(location.href, 'foldbase://link#google=1&state=app-abc&code=4%2F0Ab'); assert.equal(link.href, location.href); assert.deepEqual(made, ['cleared', 'shown']);
   assert.ok(!/src=|fetch\(|XMLHttpRequest|sendBeacon/.test(html), 'it loads nothing and sends nothing elsewhere');   // regex-ok: our own source
 });
 
@@ -132,8 +137,8 @@ test('the client file Google hands out fills the fields, and only the right kind
   vm.createContext(page); vm.runInContext(fs.readFileSync(new URL('../gmail-ui.js', import.meta.url), 'utf8'), page);
   const pick = (json) => { page.input = { files: [{ text: async () => json }] }; return vm.runInContext('gmailPickFile(input)', page); };
   const file = (kind) => JSON.stringify({ [kind]: { client_id: `9-${kind}.apps.googleusercontent.com`, client_secret: 'not-a-real-secret' } });
-  await pick(file('installed')); assert.equal(fields.gmid.value, '9-installed.apps.googleusercontent.com'); assert.equal(fields.gmsecret.value, 'not-a-real-secret');
-  await pick(file('web')); assert.match(vm.runInContext('GMAIL.error', page), /Desktop app/); assert.equal(fields.gmid.value, '9-installed.apps.googleusercontent.com');
+  await pick(file('web')); assert.equal(fields.gmid.value, '9-web.apps.googleusercontent.com'); assert.equal(fields.gmsecret.value, 'not-a-real-secret');
+  await pick(file('installed')); assert.match(vm.runInContext('GMAIL.error', page), /Web application/); assert.equal(fields.gmid.value, '9-web.apps.googleusercontent.com');
   desktop = false; await pick(file('web')); assert.equal(fields.gmid.value, '9-web.apps.googleusercontent.com');
   await pick('not json'); assert.match(vm.runInContext('GMAIL.error', page), /Web application/); assert.ok(drawn >= 2);
 });
@@ -143,17 +148,39 @@ test('the own-app procedure: a command that can only hold a project id, the page
   assert.equal(projectName('tovela-ranuki-4821'), 'Tovela Ranuki');
   assert.equal(shellCommand(id), `gcloud projects create ${id} --name="${projectName(id)}" && gcloud services enable ${APIS.join(' ')} --project=${id}`);
   for (const no of ['x', 'a b', 'a;rm -rf /', '$(id)-project', 'Project', '']) assert.throws(() => shellCommand(no), /not a project id/, no);
-  const at = endpoints(), list = steps({ project: id, desktop: true, at });
+  const at = endpoints(), list = steps({ project: id, at });
   assert.deepEqual(list.map((x) => [x.id, x.done]), [['twostep', 'person'], ['project', 'person'], ['consent', 'person'], ['client', 'file'], ['allow', 'allow']]);
   assert.equal(list[3].open, `https://console.cloud.google.com/auth/clients/create?project=${id}`); assert.equal(list[1].command, shellCommand(id));
-  assert.ok(steps({ project: id, desktop: false, redirect: 'https://foldbase.org/google-callback.html', at })[3].say.some((x) => x.includes('https://foldbase.org/google-callback.html')));
+  assert.ok(list[3].say.some((x) => x.includes('https://foldbase.org/google-callback.html') && x.includes('http://localhost:8893/google-callback.html')));
   // nothing the person is told to call the project, the app or its client says what it is for
-  for (const desktop of [true, false]) {
-    const said = steps({ project: id, desktop, redirect: '', at }), named = [said[1].command, said[2].say[0], said[3].say[0]].join(' ');
-    assert.ok(said[2].say[0].includes(`App name: ${projectName(id)}.`) && said[3].say[0].includes(`Name: ${projectName(id)}.`), named);
+  {
+    const named = [list[1].command, list[2].say[0], list[3].say[0]].join(' ');
+    assert.ok(list[2].say[0].includes(`App name: ${projectName(id)}.`) && list[3].say[0].includes(`Name: ${projectName(id)}.`), named);
     for (const no of ['foldbase', 'mail ', 'mail"', 'mail.', 'hyphae']) assert.ok(!named.toLowerCase().replaceAll('gmail.googleapis.com', '').replaceAll('support email', '').includes(no), `"${no}" in: ${named}`);
   }
-  assert.equal(clientFrom(JSON.stringify({ web: { client_id: 'w' } }), true), null); assert.deepEqual(clientFrom(JSON.stringify({ web: { client_id: 'w' } }), false), { clientId: 'w', clientSecret: '' }); assert.equal(clientFrom('nonsense', true), null);
+  assert.equal(clientFrom(JSON.stringify({ installed: { client_id: 'd' } })), null, 'a Desktop client\'s file is not taken');
+  assert.deepEqual(clientFrom(JSON.stringify({ web: { client_id: 'w' } })), { clientId: 'w', clientSecret: '', redirects: [] }); assert.equal(clientFrom('nonsense'), null);
+});
+
+// the Android app's sign-in: the phone's browser, back through a link any app could send or catch
+test('the Android sign-in: PKCE and a state, one answer taken, a link from elsewhere passed over, and no long-lived token', async () => {
+  const google = await startStandin({ secret: 'the-secret' });
+  try {
+    const at = endpoints(google.url); let take, opened = '';
+    const listen = (f) => { take = f; return () => {}; };
+    assert.throws(() => signInApp({ clientId: CLIENT, clientSecret: '', at }), /client secret/);
+    const go = signInApp({ clientId: CLIENT, clientSecret: 'the-secret', at, listen, open: (u) => { opened = u; } });
+    while (!opened) await new Promise((r) => setTimeout(r, 5));
+    const q = new URL(opened).searchParams;
+    assert.equal(q.get('redirect_uri'), APP_REDIRECT); assert.equal(q.get('response_type'), 'code'); assert.equal(q.get('code_challenge_method'), 'S256'); assert.ok(q.get('state').startsWith('app-'));
+    assert.equal(q.get('client_secret'), null); assert.equal(q.get('access_type'), null, 'nothing long-lived is asked for');
+    const back = new URL(await consent(opened)).searchParams;
+    take(new URLSearchParams({ google: '1', state: 'app-planted', code: 'planted' }).toString());
+    take(new URLSearchParams({ google: '1', state: back.get('state'), code: back.get('code') }).toString());
+    const got = await go.done; assert.ok(got.token && got.until > Date.now()); assert.ok(!('refresh' in got));
+    assert.equal(google.state.seen.filter((x) => x.path === '/token').length, 1);
+    assert.equal(google.state.seen.find((x) => x.path === '/token').form.redirect_uri, APP_REDIRECT);
+  } finally { await google.close(); }
 });
 
 test('nothing in the procedure or its screen reaches into a page of theirs', () => {
@@ -161,3 +188,16 @@ test('nothing in the procedure or its screen reaches into a page of theirs', () 
   assert.ok(!/executeJavaScript|sendInputEvent|insertText|\.debugger|contentDocument|contentWindow/.test(code), 'it opens pages and keeps the place; the person presses');   // regex-ok: our own source
 });
 
+
+test('several permissions asked for: the first must be given, the others may be unticked', async () => {
+  const two = 'https://mail.google.com/ https://www.googleapis.com/auth/drive';
+  const asked = async (granted) => {
+    let take, opened;
+    const go = signInWeb({ clientId: CLIENT, scope: two, redirect: 'http://127.0.0.1:8899/google-callback.html', open: (u) => { opened = new URL(u); return {}; }, listen: (f) => { take = f; return () => {}; } });
+    take('#' + new URLSearchParams({ state: opened.searchParams.get('state'), scope: granted, access_token: 't' }));
+    return go.done;
+  };
+  assert.equal((await asked(two)).token, 't');
+  assert.equal((await asked('https://mail.google.com/')).token, 't');
+  await assert.rejects(asked('https://www.googleapis.com/auth/drive'), /without access/);
+});

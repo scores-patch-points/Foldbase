@@ -8,7 +8,9 @@ import { decodeWords } from '../mime.mjs';
 import { unescapeHtml } from '../mailstore.mjs';
 
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly', DRIVE = 'https://www.googleapis.com/auth/drive.appdata';
-const ASKS = { [SCOPE]: 'view your email messages and settings', [DRIVE]: 'see, create and delete its own configuration data in your Google Drive' };
+const ASKS = { [SCOPE]: 'view your email messages and settings', [DRIVE]: 'see, create and delete its own configuration data in your Google Drive',
+  'https://mail.google.com/': 'read, write and delete all your email', 'https://www.googleapis.com/auth/drive': 'see and change all your Drive files', 'https://www.googleapis.com/auth/calendar': 'see and change your calendars', 'https://www.googleapis.com/auth/contacts': 'see and change your contacts' };
+const has = (granted, ...any) => String(granted || '').split(' ').some((s) => any.includes(s));
 const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url');
 const xml = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 /** the unread feed as Gmail's inbox feed documentation shows it (Atom 0.3), newest first, at most twenty */
@@ -32,7 +34,7 @@ export const SAMPLE = [
     raw: eml({ From: '"<b>Mallory</b>" <m@example.org>', To: 'me@example.org', Subject: '<img src=x onerror="window.__pwned=1">', Date: 'Sat, 12 Dec 2026 08:00:00 +0000', 'Content-Type': 'text/plain' }, '<script>window.__pwned=3</script>') },
 ];
 
-export async function startStandin({ mail = SAMPLE, address = 'me@example.org', secret = '', expiresIn = 3600, pageSize = 25, port = 0 } = {}) {
+export async function startStandin({ mail = SAMPLE, address = 'me@example.org', secret = '', expiresIn = 3600, pageSize = 25, port = 0, untick = [] } = {}) {
   const state = { codes: new Map(), access: new Set(), refresh: new Set(), scopeOf: new Map(), files: [], made: 0, seen: [], mail: [...mail], secret, expiresIn };
   const bearer = (req) => { const t = (req.headers.authorization || '').replace('Bearer ', ''); return state.access.has(t) ? state.scopeOf.get(t) : null; };
   const token = (kind) => `${kind}-${randomBytes(9).toString('hex')}`;
@@ -50,18 +52,18 @@ export async function startStandin({ mail = SAMPLE, address = 'me@example.org', 
 
     if (u.pathname === '/o/oauth2/v2/auth' || u.pathname === '/consent') {
       const back = q.get('redirect_uri') || '', type = q.get('response_type');
-      const loopback = back.startsWith('http://127.0.0.1:') || back.startsWith('http://localhost:');
+      const loopback = back.startsWith('http://127.0.0.1:') || back.startsWith('http://localhost:') || back === 'https://foldbase.org/google-callback.html';   // the last is the Android app's way back
       const scope = q.get('scope');
-      if (!Object.hasOwn(ASKS, scope || '') || !q.get('state') || !loopback || !['token', 'code'].includes(type)) return send(400, '<p>Error 400: invalid_request</p>');
+      if (!String(scope || '').split(' ').every((s) => Object.hasOwn(ASKS, s)) || !q.get('state') || !loopback || !['token', 'code'].includes(type)) return send(400, '<p>Error 400: invalid_request</p>');
       if (type === 'code' && (q.get('code_challenge_method') !== 'S256' || !q.get('code_challenge'))) return send(400, '<p>Error 400: PKCE is required here</p>');
       if (u.pathname === '/o/oauth2/v2/auth') {
         const link = (choice, label) => `<p><a id="${choice}" href="/consent?${new URLSearchParams({ ...Object.fromEntries(q), choice })}" style="font:600 18px system-ui">${label}</a></p>`;
-        return send(200, `<!doctype html><title>Stand-in consent</title><h1 style="font:600 20px system-ui">Stand-in for Google (this computer only)</h1><p style="font:16px system-ui">Your app asks to: ${ASKS[scope]}.</p>${link('allow', 'Allow')}${link('deny', 'Deny')}`);
+        return send(200, `<!doctype html><title>Stand-in consent</title><h1 style="font:600 20px system-ui">Stand-in for Google (this computer only)</h1><p style="font:16px system-ui">Your app asks to: ${scope.split(' ').map((s) => ASKS[s]).join('; ')}.</p>${link('allow', 'Allow')}${link('deny', 'Deny')}`);
       }
       const out = new URLSearchParams({ state: q.get('state') });
       if (q.get('choice') !== 'allow') out.set('error', 'access_denied');
       else if (type === 'token') { const t = token('access'); state.access.add(t); state.scopeOf.set(t, scope); for (const [k, v] of [['access_token', t], ['token_type', 'Bearer'], ['expires_in', String(state.expiresIn)], ['scope', scope]]) out.set(k, v); }
-      else { const code = token('code'); state.codes.set(code, { challenge: q.get('code_challenge'), redirect: back, client: q.get('client_id'), scope }); out.set('code', code); out.set('scope', scope); }
+      else { const code = token('code'), granted = scope.split(' ').filter((s) => !untick.includes(s)).join(' '); state.codes.set(code, { challenge: q.get('code_challenge'), redirect: back, client: q.get('client_id'), scope: granted, offline: q.get('access_type') === 'offline' }); out.set('code', code); out.set('scope', granted); }
       return send(302, '', { location: `${back}${type === 'token' ? '#' : '?'}${out}` });
     }
     // the web sign-in: a cookie with the attributes a real one can carry, then the feed and the message pages it opens
@@ -71,9 +73,9 @@ export async function startStandin({ mail = SAMPLE, address = 'me@example.org', 
     if (u.pathname === '/mail/u/0/') return send(200, webIn ? `<title>Stand-in</title><p>Stand-in message ${xml(q.get('message_id') || '')}</p>` : '<p>Sign in</p>');
 
     // stand-ins for the pages the setup procedure opens: they do nothing but exist, and the last one hands out a client file the way the console does
-    if (['/twostep', '/shell', '/auth/overview'].includes(u.pathname)) return send(200, `<title>Stand-in</title><p>Stand-in page ${xml(u.pathname)}</p>`);
-    if (u.pathname === '/auth/clients/create') return send(200, '<title>Stand-in</title><p>Stand-in client page</p><a id="download" href="/client.json" download>Download JSON</a>');
-    if (u.pathname === '/client.json') return send(200, { installed: { client_id: '4321-made.apps.googleusercontent.com', client_secret: 'stand-in-client-secret' } }, { 'content-disposition': 'attachment; filename="client_secret_4321-made.apps.googleusercontent.com.json"' });
+    if (['/twostep', '/shell', '/welcome', '/auth/overview', '/auth/branding', '/auth/audience'].includes(u.pathname)) return send(200, `<title>Stand-in</title><p>Stand-in page ${xml(u.pathname)}</p>`);
+    if (u.pathname === '/auth/clients/create') return send(200, `<title>Stand-in</title><p>Stand-in client page</p><a id="download" href="/client.json?project=${xml(q.get('project') || '')}" download>Download JSON</a>`);
+    if (u.pathname === '/client.json') return send(200, { web: { client_id: '4321-made.apps.googleusercontent.com', client_secret: 'stand-in-client-secret', redirect_uris: ['http://localhost:8893/google-callback.html', 'https://foldbase.org/google-callback.html'], ...(q.get('project') ? { project_id: q.get('project') } : {}) } }, { 'content-disposition': 'attachment; filename="client_secret_4321-made.apps.googleusercontent.com.json"' });
 
     if (u.pathname === '/token' && req.method === 'POST') {
       if (state.secret && form.get('client_secret') !== state.secret) return send(400, { error: 'invalid_request', error_description: 'client_secret is missing.' });
@@ -82,6 +84,7 @@ export async function startStandin({ mail = SAMPLE, address = 'me@example.org', 
       if (form.get('grant_type') === 'authorization_code') {
         const c = state.codes.get(form.get('code')); state.codes.delete(form.get('code'));
         if (!c || c.redirect !== form.get('redirect_uri') || c.client !== form.get('client_id') || createHash('sha256').update(form.get('code_verifier') || '').digest('base64url') !== c.challenge) return bad();
+        if (!c.offline) return give(c.scope, {});   // a web client gets a long-lived token only when it asks for one
         const r = token('refresh'); state.refresh.add(r); state.scopeOf.set(r, c.scope); return give(c.scope, { refresh_token: r });
       }
       return form.get('grant_type') === 'refresh_token' && state.refresh.has(form.get('refresh_token')) ? give(state.scopeOf.get(form.get('refresh_token')), {}) : bad();
@@ -91,10 +94,10 @@ export async function startStandin({ mail = SAMPLE, address = 'me@example.org', 
     // Drive's files.list, files.get (alt=media), files.create (multipart) and files.delete, on the app folder
     if (u.pathname.startsWith('/drive/v3/files') || u.pathname === '/upload/drive/v3/files') {
       if (!bearer(req)) return send(401, { error: { code: 401, message: 'Invalid Credentials' } });
-      if (bearer(req) !== DRIVE) return send(403, { error: { code: 403, message: 'Request had insufficient authentication scopes.' } });
+      if (!has(bearer(req), DRIVE)) return send(403, { error: { code: 403, message: 'Request had insufficient authentication scopes.' } });
       if (req.method === 'GET' && u.pathname === '/drive/v3/files') {
         if (q.get('spaces') !== 'appDataFolder') return send(403, { error: { code: 403, message: 'Request had insufficient authentication scopes.' } });
-        return send(200, { files: state.files.map(({ id, name, createdTime }) => ({ id, name, createdTime })) });
+        return send(200, { files: state.files.filter((f) => !f.outside).map(({ id, name, createdTime }) => ({ id, name, createdTime })) });
       }
       if (req.method === 'POST' && u.pathname === '/upload/drive/v3/files') {
         const edge = Buffer.from(`--${String(req.headers['content-type']).split('boundary=')[1]}`), a = raw.indexOf('\r\n\r\n') + 4, next = raw.indexOf(edge, a);
@@ -105,6 +108,9 @@ export async function startStandin({ mail = SAMPLE, address = 'me@example.org', 
       }
       const i = state.files.findIndex((f) => `/drive/v3/files/${f.id}` === u.pathname);
       if (i < 0) return send(404, { error: { code: 404, message: 'File not found.' } });
+      // a file a test marks `outside` is one of the person's own: only the whole-Drive permission reaches it
+      if (state.files[i].outside && !has(bearer(req), 'https://www.googleapis.com/auth/drive')) return send(404, { error: { code: 404, message: 'File not found.' } });
+      if (req.method === 'GET' && q.get('fields') === 'spaces') return send(200, { spaces: [state.files[i].outside ? 'drive' : 'appDataFolder'] });
       if (req.method === 'GET' && q.get('alt') === 'media') return send(200, state.files[i].body, { 'content-type': 'application/octet-stream' });
       if (req.method === 'DELETE') { state.files.splice(i, 1); return send(204, ''); }
       return send(404, { error: { code: 404, message: 'File not found.' } });
@@ -112,7 +118,7 @@ export async function startStandin({ mail = SAMPLE, address = 'me@example.org', 
 
     if (u.pathname.startsWith('/gmail/v1/users/me/')) {
       if (!bearer(req)) return send(401, { error: { code: 401, message: 'Invalid Credentials' } });
-      if (req.method !== 'GET' || bearer(req) !== SCOPE) return send(403, { error: { code: 403, message: 'Request had insufficient authentication scopes.' } });
+      if (req.method !== 'GET' || !has(bearer(req), SCOPE, 'https://mail.google.com/')) return send(403, { error: { code: 403, message: 'Request had insufficient authentication scopes.' } });
       const [kind, id] = u.pathname.slice('/gmail/v1/users/me/'.length).split('/');
       if (kind === 'profile') return send(200, { emailAddress: address });
       if (kind === 'messages' && !id) {

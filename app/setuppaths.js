@@ -44,7 +44,7 @@ function setupHtml(w, prompt) {
   return '<div class="gt">FOLDBASE AS AN APP</div><div class="card"><div class="mrow">' + suIc('download-simple') + '<span><b>On this device</b><div class="note">' + suEsc(here.text) + '</div></span>'
     + (here.button ? '<button type="button" class="b p" onclick="suInstall()">' + suEsc(here.button) + '</button>' : '') + '</div>'
     + (suAndroid(w) && here.kind !== 'app' ? '<div class="acts u-mt10"><a class="b' + (here.button ? '' : ' p') + '" href="' + SU_APK + '">' + suIc('download-simple') + ' Download the Android app</a></div>' : '')
-    + '<div class="note u-mt10">Servers, the extension and the other ways to run it are for the people who build it: <a href="https://github.com/scores-patch-points/Foldbase/blob/main/app/INSTALL.md" target="_blank" rel="noopener noreferrer">the list</a>.</div></div>';
+    + (window.EODB_SHELL ? '' : '<div class="note u-mt10">Servers, the extension and the other ways to run it are for the people who build it: <a href="https://github.com/scores-patch-points/Foldbase/blob/main/app/INSTALL.md" target="_blank" rel="noopener noreferrer">the list</a>.</div>') + '</div>';
 }
 /** the install button: the browser's own prompt, once, and the card draws again whatever was answered */
 async function suInstall() {

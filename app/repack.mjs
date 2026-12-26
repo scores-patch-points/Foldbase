@@ -35,14 +35,14 @@ export const hostOf = (uri) => {
 };
 // WHO A COPY FAILS WITH. Two places of one operator are two copies on paper and one in a failure: Gmail and Drive are one company, two machines under one domain are one operator.
 // `operatorOf(uri)` names the thing a place fails with, and the repack counts copies by it (planMoves, safety), not by host name.
-//   1. a route whose SCHEME names a service (gmail:, gdrive:, outlook:, onedrive:, filen:) is that service's operator, whatever the rest of the address says
+//   1. a route whose SCHEME names a service (gmail:, gdrive:, outlook:, onedrive:) is that service's operator, whatever the rest of the address says
 //   2. a host under a domain this table knows is that operator (drive.google.com, googleapis.com and gmail.com are google; graph.microsoft.com, outlook.office365.com and onedrive.live.com are microsoft; api.fastmail.com is fastmail)
 //   3. any other host counts by its registrable domain, so two machines under one domain are one operator; an address, or a host with no dot, counts as itself
 // TYPED GAPS (ours, not measured): the table holds only the operators this app talks to, and a row is added by hand. The registrable domain is the last two labels (three under the short
 // list of two-part public suffixes below); the full public-suffix list is not vendored, so a platform whose tenants share a parent domain (alice.workers.dev, bob.workers.dev) counts as one
 // operator: the safe direction, since it can only count fewer copies than there are. What it cannot know from a name: two unrelated domains on one cloud, or one company under two domains
 // the table lacks. Those count as two.
-const SCHEME_OPERATOR = Object.freeze({ gmail: 'google', gdrive: 'google', googledrive: 'google', outlook: 'microsoft', onedrive: 'microsoft', filen: 'filen' });
+const SCHEME_OPERATOR = Object.freeze({ gmail: 'google', gdrive: 'google', googledrive: 'google', outlook: 'microsoft', onedrive: 'microsoft' });
 const HOST_OPERATOR = Object.freeze({
   'workers.dev': 'cloudflare', 'pages.dev': 'cloudflare', 'trycloudflare.com': 'cloudflare', 'cloudflare.com': 'cloudflare', 'lhr.life': 'localhost.run', 'lhr.rocks': 'localhost.run', 'lhr.pro': 'localhost.run', 'hyphae.social': 'google',
   'google.com': 'google', 'googleapis.com': 'google', 'googleusercontent.com': 'google', 'gstatic.com': 'google', 'gmail.com': 'google', 'googlemail.com': 'google',

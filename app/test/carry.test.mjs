@@ -121,11 +121,12 @@ test('7b. it is off until a person turns it on, never uses the relays that carry
   const had = globalThis.localStorage, set = (v) => Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: { getItem: () => v } });
   try {
     const C = await import('../cover.mjs');
-    set(null); assert.equal(C.coverChoice(), 'off'); assert.deepEqual(C.coverNode(), {});
-    set('normal'); assert.deepEqual(C.coverNode(), {}, 'no carrier is named: nothing is sent'); assert.match(C.coverMeter(), /No carrier/);
+    assert.deepEqual(C.carriers(), [...C.CARRIERS], 'the carriers every copy knows');
+    set(null); assert.equal(C.coverChoice(), 'off'); assert.deepEqual(C.coverNode(), {}, 'and with a carrier known it is still off');
+    globalThis.EODB_CARRIERS = []; set('normal'); assert.deepEqual(C.coverNode(), {}, 'no carrier is named: nothing is sent'); assert.match(C.coverMeter(), /No carrier/);
     globalThis.EODB_ROUTES = ['relay:https://relay.example']; assert.deepEqual(C.coverNode(), {}, 'and the app\'s relays are not taken instead');
     assert.match(C.coverWords('normal').says, /At most \d+ MB a day/);
-  } finally { set(had); delete globalThis.EODB_ROUTES; }
+  } finally { set(had); delete globalThis.EODB_ROUTES; delete globalThis.EODB_CARRIERS; }
   const r = await startRelay({}); try { assert.notEqual((await fetch(`${r.url}/carry?n=8`)).status, 200); } finally { r.server.close(); }
 });
 

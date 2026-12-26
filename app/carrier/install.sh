@@ -35,6 +35,8 @@ fi
 if [ -z "$P" ]; then
   chown -R foldbase-carrier:foldbase-carrier "$DATA"; chmod 700 "$DATA"
   systemctl daemon-reload; systemctl enable --now foldbase-carrier; systemctl restart caddy
-  sleep 3; curl -fsS "http://127.0.0.1:$PORT/carry/status" >/dev/null || die "the carrier did not start: journalctl -u foldbase-carrier -n 30"
+  # its first start writes the whole disk file before it answers (8 s for 2 GB on the Hetzner box, 2026-12-26)
+  n=0; until curl -fsS "http://127.0.0.1:$PORT/carry/status" >/dev/null 2>&1; do n=$((n + 1)); [ "$n" -lt 120 ] || break; sleep 1; done
+  curl -fsS "http://127.0.0.1:$PORT/carry/status" >/dev/null || die "the carrier did not start: journalctl -u foldbase-carrier -n 30"
 fi
 echo "installed: https://$HOST/carry. Switch and meter: foldbase-carrier on|off|status"

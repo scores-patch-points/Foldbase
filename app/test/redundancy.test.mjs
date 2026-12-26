@@ -39,7 +39,7 @@ test('1. operatorOf: one operator behind drive, api and mail; one under a domain
   assert.notEqual(operatorOf('https://one.example.org'), operatorOf('https://one.example.net'), 'a different registrable domain is a different operator');
   assert.equal(operatorOf('matrix:matrix.example.co.uk'), 'example.co.uk', 'a two-part public suffix keeps one more label');
   assert.equal(operatorOf('relay:http://127.0.0.1:8080'), '127.0.0.1', 'an address is itself'); assert.equal(operatorOf('relay:http://[::1]:99'), '::1'); assert.equal(operatorOf('relay://a'), 'a'); assert.equal(operatorOf('localhost'), 'localhost');
-  assert.equal(operatorOf('filen:foldbase'), 'filen'); assert.equal(operatorOf(''), ''); assert.equal(operatorOf(null), '');
+  assert.equal(operatorOf(''), ''); assert.equal(operatorOf(null), '');
   assert.notEqual(operatorOf('https://google.example.org'), 'google', 'a name that merely contains an operator\'s is not that operator');
 });
 

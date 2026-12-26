@@ -302,8 +302,8 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/connect/api.mjs`: a space over HTTP behind `foldbase serve`; its tokens are not read here
 - `app/doc-link.mjs`: a document's link: one page sealed and signed for whoever holds the link; no cell chosen: reading needed (header read only)
 - `app/engine.mjs`: placed: see STAYS
+- `app/google-key.mjs`: the person's own Google app key on its way to their other devices: sealed on the device under a key the browser will not give out, and on the way as a pairing drop or a locked file in their own mailbox; no cell chosen
 - `app/home-line.mjs`: a person's own computer as their way out: fresh X25519 keys, signed by each device's account key, then AES-GCM over the relay; no cell chosen: reading needed
-- `app/filen.mjs`: a carrier client for Filen; key derivation fixed by Filen's own protocol
 - `app/forms-matrix.mjs`: public forms over Matrix; Matrix's own crypto and the form seal (form-seal): reading needed
 - `app/forms.mjs`: placed: see STAYS
 - `app/immune-bench.mjs`: a bench that signs with real keys; not a key act

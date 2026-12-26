@@ -16,8 +16,8 @@ const gdriveIdOf = (uri) => uri.slice('gdrive:'.length);
 const gdriveUri = () => (ENGINE.routeList().find((r) => r.uri.startsWith('gdrive:')) || {}).uri || '';
 /** the client id this device signs in with, for the place made with `id` ('' before there is one): its own where that is of the same Google project, else the place's */
 const gdriveClient = (id) => { const mine = gmailClientId(); return !id || window.EODB_GDRIVE.sameProject(mine, id) ? mine : id; };
-/** not in the Android app (Google refuses a sign-in in its window), not in a desktop app window from before this (a popup from it answers nobody), not with outside services off */
-const gdriveHere = () => !!window.EODB_GDRIVE && !window.EODB_SHELL && (!window.foldbaseHost || !!gdriveDesk()) && !guard('private');
+/** not in an Android app whose shell cannot bring a sign-in back from the phone's browser, not in a desktop app window from before this (a popup from it answers nobody), not with outside services off */
+const gdriveHere = () => !!window.EODB_GDRIVE && (!window.EODB_SHELL || !!window.EODB_GOOGLE_BACK) && (!window.foldbaseHost || !!gdriveDesk()) && !guard('private');
 const gdriveSignedIn = (id) => (gdriveDesk() ? !!GDRIVE.desk && GDRIVE.desk.signedIn && window.EODB_GDRIVE.sameProject(GDRIVE.desk.clientId, id) : !!window.EODB_GDRIVE.savedToken(id));
 
 function gdriveCancel() { const w = GDRIVE.waiting; GDRIVE.waiting = null; if (w) w.cancel(); }
@@ -34,11 +34,13 @@ async function gdriveConnect() {
       if (!GMAIL.desk.configured) return gmailDialog('setup', { for: 'drive' });
       id ||= GMAIL.desk.clientId;
       if (!window.EODB_GDRIVE.sameProject(GMAIL.desk.clientId, id)) throw new Error('This Foldbase’s Google Drive belongs to another Google app. Add a Desktop app client to that same Google project, and give Foldbase its file.');
-      go = { done: gdriveAsk('signIn'), cancel: () => { gmailDesk().cancel(); } };
+      const had = await gdriveAsk('status');   // a Full access sign-in covers Drive already
+      go = had.full && had.signedIn ? { done: Promise.resolve(), cancel: () => {} } : { done: gdriveAsk('signIn'), cancel: () => { gmailDesk().cancel(); } };
     } else {
       const as = gdriveClient(id); id ||= as;
-      if (!window.EODB_GMAIL.isClientId(as)) return gmailDialog('setup', { for: 'drive' });
-      go = window.EODB_GDRIVE.signIn(id, { as });   // before any await, or the browser blocks the window
+      const held = window.EODB_GKEY_HELD, clientSecret = !window.EODB_SHELL ? '' : (held && held.clientId === as ? held.clientSecret : localStorage.getItem('eodb-gmail-secret') || '');
+      if (!window.EODB_GMAIL.isClientId(as) || (window.EODB_SHELL && !clientSecret)) return gmailDialog('setup', { for: 'drive' });
+      go = window.EODB_GDRIVE.signIn(id, { as, clientSecret });   // before any await, or the browser blocks the window
     }
     GDRIVE.waiting = go; gmailDialog('wait', { for: 'drive' });
     await go.done; if (GDRIVE.waiting !== go) return;

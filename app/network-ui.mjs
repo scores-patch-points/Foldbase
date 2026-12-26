@@ -6,7 +6,7 @@
 import { ROLE_INFO, RULE } from './network-plan.mjs';
 import { nodeColor } from './color-word.mjs';
 
-/** words a person never has to read. The test fails if any appears in COPY. (Names of things people already know, like Filen, Fastmail and relay, are fine.) */
+/** words a person never has to read. The test fails if any appears in COPY. (Names of things people already know, like Fastmail and relay, are fine.) */
 export const JARGON = ['oauth', 'api', 'token', 'json', 'encrypt', 'encrypted', 'encryption', 'sealed', 'segment', 'carrier', 'route', 'routes', 'protocol', 'webrtc', 'cors', 'hash', 'pharos', 'ciphertext',
   'bearer', 'scope', 'client id', 'app id', 'key', 'keys', 'secret', 'credential', 'cipher', 'aes', 'ed25519', 'bridge', 'endpoint', 'http', 'https', 'url', 'sync engine', 'log'];
 
@@ -73,7 +73,7 @@ export const COPY = {
   // adding a device that is beside this one, with two codes and nothing in between. Plain words: "a code", "straight to each other"; never a link, a server or a key.
   beside: {
     button: 'Add a device beside you', buttonLine: 'Show a code on this screen and point the other device\u2019s camera at it.', title: 'Add a device beside you',
-    steps: ['On the other device, open Foldbase and choose \u201cI have a link from another device\u201d.', 'Scan the code below with it, or paste it there.', 'It will show a code of its own. Scan that one here.'],
+    steps: ['On the other device, open Foldbase and choose \u201cEnter a code\u201d.', 'Scan the code below with it, or paste it there.', 'It will show a code of its own. Scan that one here.'],
     fine: 'The two devices connect straight to each other, so they need to be near each other, on the same Wi-Fi. Nothing goes through anyone else. While they are connected they can see each other\u2019s network address.',
     stuck: 'Check that both devices are online, or on the same Wi-Fi, and try again.',
     theirs: 'Its code', scan: 'Scan its code', stopScan: 'Stop scanning', paste: 'Or paste its code here', pastePlaceholder: 'The code it shows', connect: 'Connect', cancel: 'Cancel',
@@ -93,7 +93,7 @@ export const COPY = {
   },
   // the new device's side: it has scanned or pasted the first code, and shows its own
   join: {
-    title: 'I have a link from another device', line: 'Paste a link or a code from your other device, or scan its code with the camera.', scan: 'Scan a code', stopScan: 'Stop scanning', placeholder: 'Paste the link or code', go: 'Continue', cancel: 'Cancel',
+    title: 'Enter a code', line: 'Paste a link or a code from your other device, or scan its code with the camera.', scan: 'Scan a code', stopScan: 'Stop scanning', placeholder: 'Paste the link or code', go: 'Continue', cancel: 'Cancel',
     notOurs: 'That is not a link or a code from this app.', noCamera: 'This browser cannot read a code with the camera. Paste it instead.', cameraRefused: 'The camera was not allowed. Paste it instead.',
     showTitle: 'Show this to the other device', showLine: 'On the device that showed you the first code, press \u201cScan its code\u201d and scan this one.', showCopy: 'Copy the code', showWaiting: 'Waiting for the other device\u2026',
     listen: 'Listen for it', stopListen: 'Stop listening', heardMatch: 'Heard, and they match. No need to read anything aloud.',
@@ -138,7 +138,7 @@ const plainHelpers = { esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': 
 const H = (h) => ({ ...plainHelpers, ...(h || {}) });
 const roleName = (role) => (ROLE_INFO[role] || ROLE_INFO.node).name;
 /** what an operator (repack.mjs operatorOf) is called; one not named here is shown as the domain it is */
-const OWNERS = { google: 'Google', microsoft: 'Microsoft', fastmail: 'Fastmail', filen: 'Filen' };
+const OWNERS = { google: 'Google', microsoft: 'Microsoft', fastmail: 'Fastmail' };
 /** the files held by one owner or fewer, out of the way until asked for: nothing at all when there are none */
 function singleHtml(files, esc, ic) {
   const D = COPY.details, list = files || []; if (!list.length) return '';
@@ -216,7 +216,7 @@ export function detailsHtml(summary, { link = '', invites = [], extra = null } =
 }
 
 /** the first device's sheet: its code (a picture, set by the page), a way to read the other's code back, and what happens. `canScan`: this browser can read a code with the camera. `canNfc`, `canChirp`: this browser can write a tag, play the short code aloud. */
-export function besideHtml({ short = false, canScan = false, canNfc = false, canChirp = false } = {}, h) {
+export function besideHtml({ video = false, short = false, canScan = false, canNfc = false, canChirp = false } = {}, h) {
   const { esc, ic } = H(h), C = COPY.beside;
   const head = `<div class="fh u-mb6"><h2>${esc(C.title)}</h2><button class="b g u-push" type="button" aria-label="${esc(C.close)}" onclick="besideClose()">${ic('x')}</button></div>`;
   // the long way: the whole code on the screen and a second one read back. It needs no internet, so it is the whole sheet when no short code could be made and a fold when one was
@@ -232,6 +232,10 @@ export function besideHtml({ short = false, canScan = false, canNfc = false, can
     + `<div class="note u-mt8">${esc(C.paste)}</div><div style="display:flex;gap:8px;margin-top:4px"><input id="besidein" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.pastePlaceholder)}" aria-label="${esc(C.theirs)}" onkeydown="if(event.key==='Enter')besideReply()"><button class="b" type="button" onclick="besideReply()">${esc(C.connect)}</button></div>`;
   const says = `<div id="besidesays" role="status" aria-live="polite" class="u-mt10"${short ? ' style="text-align:center"' : ''}><div class="note">${esc(C.waiting)}</div></div>`;
   const fine = `<div class="note u-mt12">${esc(short ? C.shortFine : C.fine)}</div>`;
+  if (!short && video) return head
+    + `<div style="display:flex;justify-content:center"><canvas id="videoqr" role="img" aria-label="${esc(C.title)}" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></canvas></div>`
+    + `<p style="text-align:center;margin:12px 0 6px">Open it with the phone's camera.</p><div class="note" id="videosays" role="status" style="text-align:center"></div>` + says
+    + `<details class="u-mt12"><summary class="note" style="cursor:pointer">Same Wi-Fi</summary><div class="u-mt8">${long}</div></details>`;
   if (!short) return head + long + says + fine;
   return head
     + `<div style="display:flex;justify-content:center"><img id="besideshort" alt="${esc(C.title)}" style="width:min(280px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>`

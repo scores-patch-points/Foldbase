@@ -5,9 +5,9 @@
 //   a DEAD DROP        a place that holds locked updates until each device collects them, so devices can stay in step even when nobody else is on
 //   a SERVER           a device that stays on and keeps a full copy; others sync with it whenever it is on (a computer with Foldbase open in a browser, or the command-line node)
 //   PERSONAL STORAGE   a private copy only you use. It keeps your data safe; it does not keep other devices in step
-// To keep everyone in sync you need a dead drop or a server. A place can be either: the same Filen folder can be your personal backup, or the dead drop for your own devices.
+// To keep everyone in sync you need a dead drop or a server. A place can be either: the same mail folder can be your personal backup, or the dead drop for your own devices.
 //
-// Typed gap: how far each kind of place reaches (`reaches`) and which role it starts as are OUR judgment of how the service works, not something measured. In particular a mailbox, a Filen folder and
+// Typed gap: how far each kind of place reaches (`reaches`) and which role it starts as are OUR judgment of how the service works, not something measured. In particular a mailbox and
 // a mail folder each belong to one person's account, so they can keep one person's devices in step but not other people's; a relay, a mailbox server and a Reticulum or
 // radio store can be reached by everyone who has the network's link. The test (network-plan.test.mjs) checks that every kind of route the catalog knows is classified, and the shape of every answer.
 import { isLoopbackRoute } from './route-policy.mjs';
@@ -37,7 +37,6 @@ export const PLACE_KINDS = {
   gdrive: K('gdrive', 'Google Drive', 'same-account', 'personal', 'The hidden app folder in one Google Drive, reached through your own Google app. Only devices signed in to that account can use it.'),
   webdav: K('webdav', 'Network folder (WebDAV)', 'same-account', 'personal', 'A folder on your Nextcloud, NAS or other WebDAV server. Only devices that have its sign-in can use it.'),
   matrix: K('matrix', 'Matrix', 'same-account', 'personal', 'A private room on your own Matrix server. Only devices signed in to the same account can use it.'),
-  filen: K('filen', 'Filen', 'same-account', 'personal', 'A folder in one Filen account. Only devices signed in to that account can use it.'),
   direct: K('direct', 'Direct link', 'live', 'node', 'Devices connect straight to each other. Both must be on at the same moment.'),
   webrtc: K('webrtc', 'Straight between devices', 'live', 'node', 'Devices connect straight to each other. Both must be on at the same moment.'),
   nearby: K('nearby', 'Phone nearby', 'live', 'node', 'Over Bluetooth, only while the phones are beside each other.'),

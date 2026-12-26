@@ -46,6 +46,18 @@ final class Site {
         }
     }
 
+    private static final Pattern GOOGLE = Pattern.compile("google=1(&(state|code|error)=[A-Za-z0-9_.~%+*-]{1,2000}){1,3}");   // regex-ok: link format
+
+    /** a Google sign-in coming back (google-callback.html), given the part after #; null for anything else. Only these characters, so it can be handed to the page. */
+    static String googleAnswer(String fragment) {
+        return fragment != null && GOOGLE.matcher(fragment).matches() ? fragment : null;
+    }
+
+    /** the two addresses a code from another phone comes as */
+    static boolean isLink(String scheme, String host, String path) {
+        return "foldbase".equals(scheme) && "link".equals(host) || "https".equals(scheme) && "foldbase.org".equals(host) && "/link.html".equals(path);
+    }
+
     /** the page to open for a foldbase://link#... address, given the part after #; null unless it is a link to join a space */
     static String linkPage(String fragment) {
         return fragment != null && LINK.matcher(fragment).matches() ? HOME + "#" + fragment : null;

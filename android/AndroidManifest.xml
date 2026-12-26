@@ -51,6 +51,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="foldbase" android:host="link" />
             </intent-filter>
+            <!-- the same code as a web address Android has checked is ours (foldbase.org/.well-known/assetlinks.json), so no other app is handed its key -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="foldbase.org" android:path="/link.html" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

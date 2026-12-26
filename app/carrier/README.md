@@ -14,6 +14,9 @@ It needs Caddy already answering for the host (`CARRIER_HOST`, default `matrix.f
 
 `status` shows totals for the day: bytes in and out, posts, takes, refusals, errors, cells held.
 
+## Which carriers the app knows
+`CARRIERS` in `../cover.mjs`. A copy of the app can name its own in `window.EODB_CARRIERS` (config.js), or `[]` for none. Shared traffic stays off until a person turns it on under Settings.
+
 ## Limits (defaults; set with the variables in install.sh)
 | what | default | at the limit |
 |---|---|---|

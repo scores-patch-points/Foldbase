@@ -42,6 +42,7 @@ try {
   await makeIcon(path.join(seed, 'app', 'icon-512.png'), path.join(res, 'Foldbase.icns'));
   await nameBundle(plist);
   run('/usr/libexec/PlistBuddy', ['-c', 'Set :CFBundleIconFile Foldbase.icns', plist]);
+  for (const c of ['Add :CFBundleURLTypes array', 'Add :CFBundleURLTypes:0 dict', 'Add :CFBundleURLTypes:0:CFBundleURLName string Foldbase', 'Add :CFBundleURLTypes:0:CFBundleURLSchemes array', 'Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string foldbase']) run('/usr/libexec/PlistBuddy', ['-c', c, plist]);
 
   run('codesign', ['--force', '--deep', '--sign', '-', bundle]);
   run('codesign', ['--verify', '--deep', '--strict', bundle]);
