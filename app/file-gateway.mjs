@@ -99,7 +99,7 @@ const fileProp = (f, h) => '<D:displayname>' + esc(f.name) + '</D:displayname><D
 const dirProp = (h) => '<D:displayname>' + esc(h) + '</D:displayname><D:resourcetype><D:collection/></D:resourcetype>';
 
 /** serve this space's files as a mountable WebDAV volume on this machine only. Token in the path, like stream.mjs. */
-export async function serveFiles(space, { port = 0, host = '127.0.0.1', onFetch } = {}) {
+export async function serveFiles(space, { port = 0, host = '127.0.0.1', onFetch, readOnly = false } = {}) {
   const http = await nodeHttp();
   const secret = randomHex(16), opens = new Map(), locks = makeLocks(), dirs = new Set();
   const fileOf = (hash) => {
@@ -133,7 +133,8 @@ export async function serveFiles(space, { port = 0, host = '127.0.0.1', onFetch 
     const mtime = (f) => { const t = Date.parse(f.at || ''); return Number.isNaN(t) ? '' : '<D:getlastmodified>' + new Date(t).toUTCString() + '</D:getlastmodified>'; };
     const fileProp2 = (f, l) => fileProp(f) + mtime(f) + (l ? lockXml(f.name, l) : '');
     const dirProp2 = (h, p, l) => dirProp(h) + (l ? lockXml(p, l) : '');
-    const guest = () => { try { return space.role === 'guest'; } catch (e) { return false; } };
+    // readOnly: the maker's own server started without --write. Guests and mirrors are read-only too.
+    const guest = () => { if (readOnly) return true; try { return space.role === 'guest'; } catch (e) { return false; } };
     const lockedOut = (p) => { const l = locks.get(p); return l && ifToken(req) !== l.token; };
     try {
       if (req.method === 'OPTIONS') {

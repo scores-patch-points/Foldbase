@@ -139,7 +139,7 @@ export class Session {
   /** the space, opened the first time it is asked for */
   async get() {
     if (this.space) return this.space;
-    if (!this.hasSpace()) throw new Refused('there is no space here yet: create one (create_space) or join one with a share link (join_space, or set FOLDBASE_LINK)', 409);
+    if (!this.hasSpace()) throw new Refused(`there is no space here yet: ${this.o.noSpace || 'create one (create_space) or join one with a share link (join_space, or set FOLDBASE_LINK)'}`, 409);
     return (this.opening ||= this._open({ link: this.o.link, derive: true }).finally(() => { this.opening = null; }));
   }
   /** the relay is the person's own setting (FOLDBASE_RELAY, --relay), never something asked for: it is sent the space and the owner key of a relay */

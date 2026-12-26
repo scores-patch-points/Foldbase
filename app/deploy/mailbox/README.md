@@ -10,7 +10,7 @@ The mailbox (`app/mailbox/mailbox.mjs`) is a dumb pipe for the app's sealed segm
 
 ## Steps (as root, on the server)
 1. Node 18+ must be installed (`node -v`).
-2. Copy this repository's `app/mailbox/mailbox.mjs` and this folder to the server, then `sudo ./install.sh`. It creates the `mailbox` user, `/mnt/mailbox`, `/opt/mailbox/mailbox.mjs`, `/etc/mailbox/env`, and starts the service on `127.0.0.1:8792`.
+2. Copy this repository's `app/` folder to the server, then from `app/deploy/mailbox` run `sudo ./install.sh`. It creates the `mailbox` user, `/mnt/mailbox`, `/opt/mailbox/app/` (the files in `FILES`: `mailbox.mjs` and what it loads), `/etc/mailbox/env`, and starts the service on `127.0.0.1:8792`.
 3. Give it a public address that shields the box. For Cloudflare Tunnel:
    ```
    cloudflared tunnel login

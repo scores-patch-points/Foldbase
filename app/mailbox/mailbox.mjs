@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { failed } from '../cli-start.mjs';
 
 const MAX_OBJECT = 64 * 1024 * 1024;      // largest single object (hard cap, per request; --max-object overrides)
 const NAME_RE = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
@@ -278,7 +279,7 @@ async function main(argv) {
     const a = argv[i];
     if (a.startsWith('--')) { const k = a.slice(2); const nxt = argv[i + 1]; if (nxt === undefined || nxt.startsWith('--')) flags[k] = true; else { flags[k] = nxt; i++; } continue; }
   }
-  if (flags.help) { console.log('usage: node mailbox.mjs --datadir /mnt/mailbox [--token T] [--open] [--quota BYTES] [--winter BYTES] [--big DIR] [--guest-days N [--guest-box BYTES] [--guest-total BYTES]] [--key-file F | MAILBOX_KEY=hex] [--port N] [--private] [--cors] [--max-object BYTES]  (token may also come from MAILBOX_TOKEN)\n  default quota 1 TB; reads are open (sealed ciphertext) unless --private; --open takes puts with no token for a price in work; --winter is an open mailbox that takes pieces while this computer has room, BYTES at most; --big keeps large files for whoever has the token, in DIR, as much as the disk holds; --guest-days shreds what strangers left after N days, and --guest-box and --guest-total cap one and all of them.'); return; }
+  if (flags.help || argv.includes('-h')) { console.log('usage: node mailbox.mjs --datadir /mnt/mailbox [--token T] [--open] [--quota BYTES] [--winter BYTES] [--big DIR] [--guest-days N [--guest-box BYTES] [--guest-total BYTES]] [--key-file F | MAILBOX_KEY=hex] [--port N] [--private] [--cors] [--max-object BYTES]  (token may also come from MAILBOX_TOKEN)\n  default quota 1 TB; reads are open (sealed ciphertext) unless --private; --open takes puts with no token for a price in work; --winter is an open mailbox that takes pieces while this computer has room, BYTES at most; --big keeps large files for whoever has the token, in DIR, as much as the disk holds; --guest-days shreds what strangers left after N days, and --guest-box and --guest-total cap one and all of them.'); return; }
   const s = await serve({ datadir: flags.datadir, token: flags.token, guestDays: Number(flags['guest-days']) || 0, guestBox: Number(flags['guest-box']) || 0, guestTotal: Number(flags['guest-total']) || 0, open: !!flags.open, winter: flags.winter ? Number(flags.winter) : undefined, big: typeof flags.big === 'string' ? path.resolve(flags.big) : undefined, quota: flags.quota ? Number(flags.quota) : undefined, keyFile: flags['key-file'], private: !!flags.private, cors: !!flags.cors || !!flags.winter, allowFrom: typeof flags['allow-from'] === 'string' ? flags['allow-from'] : undefined, trustProxy: !!flags['trust-proxy'], maxObject: flags['max-object'] ? Number(flags['max-object']) : undefined, port: flags.port ? Number(flags.port) : 0 });
   process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, datadir: flags.datadir || './mailbox', note: 'expose through Cloudflare Tunnel / nginx; this server binds loopback' }) + '\n');
   const stop = async () => { await s.close(); process.exit(0); };
@@ -286,4 +287,4 @@ async function main(argv) {
   await new Promise(() => {});
 }
 // CHANGE (6): compare REAL paths. Started through a symlink (a symlinked /opt, macOS /var, a linked install folder) the original comparison was false and the process exited without a word.
-if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) main(process.argv.slice(2));
+if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) main(process.argv.slice(2)).catch(failed('mailbox'));
