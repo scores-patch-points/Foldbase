@@ -58,3 +58,53 @@ test('a folder is a page too', () => {
   a.go('home', { fold: { home: 'f1' } });
   a.swipe(); assert.equal(a.U.fold.home ?? '', ''); assert.equal(a.h.left, false);
 });
+
+// with addresses: Settings, Devices and the like have entries of their own that name their page
+function appAt() {
+  const h = { list: [null], at: 0, left: false, pending: 0, get state() { return this.list[this.at]; },
+    pushState(s) { this.list = this.list.slice(0, this.at + 1); this.list.push(s); this.at++; }, replaceState(s) { this.list[this.at] = s; }, back() { this.pending++; } };
+  const ctx = { history: h, U: { sel: 'home' }, addEventListener: () => {}, location: { hash: '', pathname: '/', search: '' }, window: {}, URLSearchParams };
+  ctx.render = () => vm.runInContext('pageTrail()', ctx);
+  vm.createContext(ctx); vm.runInContext(block, ctx);
+  const step = () => { if (h.at === 0) { h.left = true; return; } h.at--; vm.runInContext('pageBack()', ctx); };
+  const settle = () => { while (h.pending) { h.pending--; step(); } };
+  ctx.render();
+  return { h, U: ctx.U, go: (sel, more = {}) => { Object.assign(ctx.U, more, { sel }); ctx.render(); settle(); }, swipe: () => { step(); settle(); }, ctx, settle };
+}
+
+test('after Settings, a page chosen in a sheet stays open: the sheet closing is not Back', () => {
+  const a = appAt();
+  a.go('profile'); a.go('home');
+  a.h.pushState({ sheet: 1 });             // New, opened on Home
+  vm.runInContext('sheetBack()', a.ctx); a.U.sel = 'sheet:x'; a.ctx.render(); a.settle();
+  assert.equal(a.U.sel, 'sheet:x');
+  a.swipe(); assert.equal(a.U.sel, 'home');
+  a.swipe(); assert.equal(a.U.sel, 'profile');
+  a.swipe(); assert.equal(a.U.sel, 'home'); assert.equal(a.h.left, false);
+});
+
+test('after Settings, a sheet closed with nothing chosen leaves the page as it was', () => {
+  const a = appAt();
+  a.go('profile'); a.go('home');
+  a.h.pushState({ sheet: 1 });
+  vm.runInContext('sheetBack()', a.ctx); a.settle();
+  assert.equal(a.U.sel, 'home');
+  a.swipe(); assert.equal(a.U.sel, 'profile');
+});
+
+test('a feed story is a page: Back goes to the list of stories, not out of Feeds', () => {
+  const a = app();
+  a.go('mail'); a.go('feeds');
+  a.U.feed = 'story'; a.ctx.render(); a.settle();
+  a.swipe(); assert.equal(a.U.sel, 'feeds'); assert.equal(a.U.feed ?? null, null);
+  a.swipe(); assert.equal(a.U.sel, 'mail');
+});
+
+test('tapping Feeds while a story is open shows the list', () => {
+  const a = app();
+  const go = page.slice(page.indexOf('function goSection('), page.indexOf('\n', page.indexOf('function goSection(')));
+  Object.assign(a.ctx, { NAVOPEN: false, window: { scrollTo: () => {} } }); vm.runInContext(go, a.ctx);
+  a.go('feeds'); a.U.feed = 'story'; a.ctx.render(); a.settle();
+  vm.runInContext("goSection('feeds')", a.ctx);
+  assert.equal(a.U.feed ?? null, null);
+});

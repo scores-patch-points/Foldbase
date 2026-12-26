@@ -1053,8 +1053,10 @@ function markMirror(pub,on){try{ENGINE.markAlwaysOn(pub,on);}catch(e){alert(e&&e
 /* ---- the back gesture goes to the page before, not out of the app ---- */
 /* The browser's history holds ONE spare entry while there is a page to go back to; which pages those are is kept here. What opens over a page (a document
    full screen, the menu, a pop-up) keeps its own entry above the spare one and closes itself. */
-const TRAIL=[];let PLACE=null,SPARE=false,DROPPING=false;
-const placeNow=()=>JSON.stringify({sel:U.sel,view:U.view||null,project:U.project||null,pfold:U.pfold||null,fold:U.fold||{},mid:U.mid||null,...(U.sel==='profile'?{setsec:U.setsec||null}:{})});
+const TRAIL=[];let PLACE=null,SPARE=false,DROPPING=false,SHEETBACK=false;
+/* a sheet the app closes itself goes back off its entry; the page it lands on is not one the person went back to */
+function sheetBack(){SHEETBACK=true;history.back();}
+const placeNow=()=>JSON.stringify({sel:U.sel,view:U.view||null,project:U.project||null,pfold:U.pfold||null,fold:U.fold||{},mid:U.mid||null,feed:U.feed||null,...(U.sel==='profile'?{setsec:U.setsec||null}:{})});
 /* Devices, Settings and each of its sections have an address (&at=, beside the space's in the #part) and a history entry of their own, so Back, Forward, reload and a bookmark work on them.
    An entry's `pg` is the page it shows: ids only, never the open file or message. */
 const AT_SEL={devices:'net',settings:'profile',cloud:'cloud',storage:'storage',shared:'shared'},AT_SECS=['profile','conn','devices','recovery','security','look','backup','tools','more','who'];
@@ -1063,7 +1065,7 @@ const atOf=p=>p.sel==='profile'?(AT_SECS.includes(p.setsec)?'settings/'+p.setsec
 function atPlace(at){const [k,sec,more]=(AT_WAS.get(String(at||''))||String(at||'')).split('/');if(!Object.prototype.hasOwnProperty.call(AT_SEL,k)||more!==undefined||(sec!==undefined&&(k!=='settings'||!AT_SECS.includes(sec))))return null;
  return Object.assign({sel:AT_SEL[k]},k==='settings'?{setsec:sec||null}:{});}
 const hashNow=()=>new URLSearchParams(location.hash.slice(1));
-const pgOf=place=>{const {view,mid,...p}=JSON.parse(place);return JSON.stringify(p);};
+const pgOf=place=>{const {view,mid,feed,...p}=JSON.parse(place);return JSON.stringify(p);};
 /* the address of a page, or null while a link's secret is still in the address: then history is not touched */
 function atUrl(at){const h=hashNow();if(['join','beside','via','p','pjoin','file'].some(k=>h.has(k)))return null;
  const s=window.__SPACE&&window.EODB_AT&&!UNSAVED&&!FRAMED?EODB_AT.tagOf(window.__SPACE):h.get('s');
@@ -1076,7 +1078,7 @@ function pageEntry(was,now){if(typeof location==='undefined')return false;
 /* an entry used again for a page without an address no longer says which page it was */
 function pageForget(){const s=history.state;if(!s||!s.pg)return;const {pg,from,...rest}=s;history.replaceState(Object.keys(rest).length?rest:null,'');}
 function pageShow(pg){if(TRAIL.length&&pgOf(TRAIL[TRAIL.length-1])===pg)TRAIL.pop();
- Object.assign(U,{view:null,mid:null},JSON.parse(pg),{full:null,vfull:null,dpanel:null,more:false});PLACE=placeNow();render();if(U.sel==='profile'&&U.setsec==='conn')connCheckAll();}
+ Object.assign(U,{view:null,mid:null,feed:null},JSON.parse(pg),{full:null,vfull:null,dpanel:null,more:false});PLACE=placeNow();render();if(U.sel==='profile'&&U.setsec==='conn')connCheckAll();}
 /* the space has just opened: the page its address names, as the first page */
 function atOpen(){const t=atPlace(hashNow().get('at'));if(t){Object.assign(U,t);PLACE=null;}}
 function pageTrail(){const now=placeNow();if(PLACE===null){PLACE=now;SPARE=!!(history.state&&history.state.spare);}   // a reload keeps the entry it was on
@@ -1087,9 +1089,11 @@ function spare(){const s=history.state;
  if(TRAIL.length&&!SPARE&&!s){history.pushState({spare:1},'');SPARE=true;}
  else if(!TRAIL.length&&SPARE&&s&&s.spare&&!DROPPING){DROPPING=true;history.back();}}
 function pageBack(){
+ const sheet=SHEETBACK;SHEETBACK=false;
  if(DROPPING){DROPPING=false;SPARE=false;spare();return;}
  const s=history.state;
  if(s&&s.pg){SPARE=!!s.spare;if(s.pg===pgOf(PLACE))return;
+  if(sheet){pageForget();spare();return;}   // a page was chosen in the sheet: stay on it
   const ahead=s.spare&&!atOf(JSON.parse(PLACE))&&!atOf(JSON.parse(s.pg))&&!(TRAIL.length&&pgOf(TRAIL[TRAIL.length-1])===s.pg);if(ahead)TRAIL.push(PLACE);   // Forward onto the spare entry: the page left is behind it again
   pageShow(s.pg);return;}
  if(s)return;                              // something that was open over the page closed
@@ -1204,7 +1208,7 @@ const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['vi
 function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true,feeds:true},p);}   // Settings > Appearance can hide one on this device
 const shows=k=>menuPrefs()[k];
 function setShown(k,on){const p=menuPrefs();p[k]=on;localStorage.setItem('eodb-menu',JSON.stringify(p));render();}
-function goSection(k){if(k==='logins'){k='profile';U.setsec='conn';}U.view=null;U.open=null;NAVOPEN=false;U.sel=k==='tables'?'ws':k;render();window.scrollTo(0,0);}
+function goSection(k){U.feed=null;if(k==='logins'){k='profile';U.setsec='conn';}U.view=null;U.open=null;NAVOPEN=false;U.sel=k==='tables'?'ws':k;render();window.scrollTo(0,0);}
 /* the profile button always opens Settings. With nothing saved yet, signing in is the first thing there (signInCard) */
 function openProfile(){openSettings();}
 const signInCard=()=>UNSAVED?'<div class="card u-mb12"><div class="mrow">'+ic('key')+'<span><b>Already use Foldbase?</b></span><button class="b p" id="openmine" onclick="keepNow(\'mine\')">Open mine</button></div></div>':'';   // a new person needs no sign-in: what they make is kept here from the first thing they make
@@ -4911,8 +4915,8 @@ function nameControls(root){for(const e of root.querySelectorAll('button,a[href]
 // an open note's history entry is also its sheet's entry: nothing is pushed above it
 function wireBack(){const m=document.getElementById('modal');let was=false;
  new MutationObserver(()=>{const on=m.classList.contains('on');if(on)nameControls(m);if(on===was)return;was=on;const at=history.state;
-  if(!phone()){if(!on&&at&&at.note)history.back();return;}   // a laptop keeps no entry for a sheet, but a closed note leaves its address too, or a reload reopens it
-  const mine=!!(at&&(at.sheet||at.note));if(on){if(!mine)history.pushState({sheet:1},'');}else if(mine)history.back();}).observe(m,{attributes:true,attributeFilter:['class'],subtree:false});
+  if(!phone()){if(!on&&at&&at.note)sheetBack();return;}   // a laptop keeps no entry for a sheet, but a closed note leaves its address too, or a reload reopens it
+  const mine=!!(at&&(at.sheet||at.note));if(on){if(!mine)history.pushState({sheet:1},'');}else if(mine)sheetBack();}).observe(m,{attributes:true,attributeFilter:['class'],subtree:false});
  new MutationObserver(()=>{if(m.classList.contains('on'))nameControls(m);}).observe(document.getElementById('sheet'),{childList:true});
  addEventListener('popstate',()=>{const h=new URLSearchParams(location.hash.slice(1));if((h.has('doc')||h.has('note'))&&!m.classList.contains('on'))laterOpenAddress();if(m.classList.contains('on'))closeM();else if(NAVOPEN){NAVOPEN=false;render();}});}
 /* ---- Audio: every recording and sound file, playable where it is listed ---- */
