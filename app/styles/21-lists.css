@@ -66,6 +66,10 @@
   right: 8px;
   top: 8px;
 }
+.card:has(>.dmv) { padding-right: 48px; }   /* the words keep clear of the folder button */
+@media (max-width:800px) {
+  .card:has(>.dmv) { padding-right: 58px; }
+}
 .card.stlist { padding-top: 0; padding-bottom: 0; }
 .fkd { margin: 10px 0; }
 @media (max-width:800px) {

@@ -260,6 +260,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+@media (min-width:801px) {   /* a long line under it is cut short; the name keeps its room */
+  .nrt b { flex: 1 0 auto; }
+  .nrt small { flex: 0 1 auto; min-width: 0; }
+}
 .nrt em {
   font-style: normal;
   color: var(--mut);
@@ -284,6 +288,10 @@
   cursor: pointer;
 }
 .netbadge:hover { background: var(--sel2); }
+@media (max-width:800px) {   /* looks the same, answers a 44px touch */
+  .netbadge { position: relative; }
+  .netbadge::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%); }
+}
 .netbadge .dot {
   flex: none;
   padding: 0;

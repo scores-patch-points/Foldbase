@@ -1039,6 +1039,7 @@ body.immersive .content { padding: 0!important; max-width: none; }
   }
   #tabbar .t.on { color: var(--acc); }
   body.viewing #tabbar { display: none; }
+  body.kbup #tabbar,body.kbup #fab { display: none!important; }   /* the keyboard is up */
   #tabbar { background: color-mix(in srgb,var(--tint) calc(var(--ts)*100%),var(--s1)); }
   #tabbar .t.tnew svg {
     background: var(--acc);
