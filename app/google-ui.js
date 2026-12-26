@@ -105,9 +105,7 @@ async function googleWayOf(s) {
 /** open the account's Foldbase. Before the page reloads into it, what is to be brought in is written down: this device's Foldbases, and any other way in the mailbox holds (joined here first, and left as they are).
  *  A copy already on this device is opened, not joined again */
 async function googleOpenAccount(way, s) {
-  const B = window.__EODB_BOOT, root = googleRoot(way.link);
-  if (way.made) localStorage.setItem('eodb-own-root:' + root, '1');   // saved there by their own device: what own-share.mjs needs to know on a device that joined
-  const all = s.all || s.ways.open || [], from = [...new Set([currentSpace(), ...listSpaces()])];
+  const B = window.__EODB_BOOT, root = googleRoot(way.link), all = s.all || s.ways.open || [], from = [...new Set([currentSpace(), ...listSpaces()])];
   const here = window.ENGINE && !UNSAVED ? ENGINE.rootPub : null, others = all.filter((o) => o !== way && googleRoot(o.link) !== root && googleRoot(o.link) !== here);
   for (const o of others) {
     if (googleLocal(googleRoot(o.link))) continue;   // on this device already: it is in `from`
@@ -137,7 +135,7 @@ async function googleKeep({ address, pass, oauth = false, lock = '', name = '' }
   const label = name || (kept && kept.label) || (D && D.name) || 'My Foldbase', car = G.googleShelf(googleCred({ address, pass, oauth }));
   try {
     const link = await ENGINE.ownLink({ routes: DEFAULT_ROUTES, refreshable: true });
-    const way = await G.saveWay(car, { link, label, role: 'Administrator', made: googleMade(), place: id, by: ENGINE.deviceName || '' }, { lock, replaces: same && kept ? [kept.google] : [] });
+    const way = await G.saveWay(car, { link, label, role: 'Administrator', place: id, by: ENGINE.deviceName || '' }, { lock, replaces: same && kept ? [kept.google] : [] });
     await ENGINE.rememberKept({ google: way.name, lock, label, role: 'Administrator' }); googleBind(ENGINE.rootPub, address);
     await Promise.race([ENGINE.setGoogle({ id, ...googleCred({ address, pass, oauth }) }, DEFAULT_ROUTES), new Promise((r) => setTimeout(r, 15000))]);   // what is in it goes on being sent after this
     if (!oauth) localStorage.setItem('eodb-gmail-app', JSON.stringify({ address, pass })); if (typeof gmailForget === 'function') gmailForget();
@@ -155,12 +153,10 @@ async function googleSettle(s) {
     return googleOpenAccount(way, { ...s, ways, all: ways.open });
   } finally { car.close(); }
 }
-/** may this device say of the open Foldbase that it is the person's? It made it, or that was already established here. Never a joined one they merely kept */
-const googleMade = () => ENGINE.role !== 'guest' || localStorage.getItem('eodb-own-root:' + ENGINE.rootPub) === '1';
 /** after a change of key (turnCheck): the way in, written again */
 async function googleRefresh(k, link) {
   const g = ENGINE.google(); if (!g) return; const G = window.EODB_GOOGLE, car = G.googleShelf(g);
-  try { const way = await G.saveWay(car, { link, label: k.label, role: k.role, made: googleMade(), place: g.id, by: ENGINE.deviceName || '' }, { lock: k.lock, replaces: [k.google] }); await ENGINE.rememberKept({ ...k, google: way.name }); } finally { car.close(); }
+  try { const way = await G.saveWay(car, { link, label: k.label, role: k.role, place: g.id, by: ENGINE.deviceName || '' }, { lock: k.lock, replaces: [k.google] }); await ENGINE.rememberKept({ ...k, google: way.name }); } finally { car.close(); }
 }
 /* ---- Settings: Sign in ---- */
 const googleLabel = () => '\u2018' + esc(window.EODB_GOOGLE.FOLDER) + '\u2019';   // where the data is, for someone looking in Gmail (Drafts holds none of it)
