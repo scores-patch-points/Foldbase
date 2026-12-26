@@ -1,5 +1,5 @@
 // Machine traces leave memory, and nothing else (forget.mjs, core.thin): a head another head of the same writer has passed, or one under a key that is no longer the space's; the steps of a finished
-// automation run once a later run of the same trigger has finished too (never its $done, never a step that sent something out); a signature once everything it names has gone. Each leaves a stand-in
+// automation run once a later run of the same trigger has finished too (never its $done, a step that sent something out, or a model's prompt and answer, which a person may read); a signature once everything it names has gone. Each leaves a stand-in
 // { gone, id, cell, at, seen }, so the order of what stays does not move. The bytes on the device are not touched: opened again with forgetting off, everything is there.
 // What would show it wrong: something a person made is let go; the order moves; the page differs from the page with nothing let go; the disk lost anything; a device joining later lacks anything.
 import { test, after } from 'node:test';
@@ -37,6 +37,7 @@ async function made() {
   for (let r = 0; r < 3; r++) {
     await write(a, 'auto-run+', { id: `r${r}`, auto: 'x', triggerId: 't', ts: 1000 + r });
     await write(a, 'auto-node+', { run: `r${r}`, node: 'think', type: 'model', ok: true, output: { text: `answer ${r}` } });
+    await write(a, 'auto-node+', { run: `r${r}`, node: 'parse', type: 'json', ok: true, output: { data: { n: r } } });
     await write(a, 'auto-node+', { run: `r${r}`, node: 'out', type: 'send', ok: true, output: { sent: [{ place: 'usb', as: 'tax.pdf', key: `k${r}`, digest: 'd' }] } });
     await write(a, 'auto-node+', { run: `r${r}`, node: '$done', ok: true });
   }
@@ -53,7 +54,7 @@ test('traces leave stand-ins in memory; nothing a person made goes; what stays i
   for (const k of kinds) assert.ok(['ack', 'auto-node', 'signature'].includes(k), `${k} is not a trace`);
   for (const e of gone) { const w = whole.get(e.id); assert.ok(!MADE_BY_A_PERSON.has(w.kind)); assert.deepEqual(Object.keys(e).sort(), ['addr', 'at', 'basis', 'body', 'by', 'cell', 'gone', 'id', 'kind', 'of', 'seen', 'v']); assert.equal(e.at, w.at); assert.equal(e.cell, w.cell); }
   const steps = [...whole.values()].filter((e) => e.kind === 'auto-node'), goneIds = new Set(ids(gone));
-  for (const s of steps) { const r = s.body.run, kept = !goneIds.has(s.id); if (r === 'r2' || s.body.node === '$done' || s.body.type === 'send') assert.ok(kept, `${r} ${s.body.node} stays`); else assert.ok(!kept, `${r} ${s.body.node} goes`); }
+  for (const s of steps) { const r = s.body.run, kept = !goneIds.has(s.id); if (r === 'r2' || s.body.node === '$done' || s.body.type === 'send' || s.body.type === 'model') assert.ok(kept, `${r} ${s.body.node} stays`); else assert.ok(!kept, `${r} ${s.body.node} goes`); }
   const heads = [...whole.values()].filter((e) => e.kind === 'ack'), newest = new Map();
   for (const e of heads) { const k = `${e.by}|${e.body.epoch}`; if (!newest.has(k) || e.body.seq > newest.get(k).body.seq) newest.set(k, e); }
   for (const e of newest.values()) assert.ok(!goneIds.has(e.id), 'the newest head of each writer stays');

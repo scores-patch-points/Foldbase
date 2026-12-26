@@ -24,3 +24,23 @@ test('shred takes the bytes from a peer that already holds them', async () => {
     assert.ok(A.viewAll().some((e) => e.op === 'tomb+'), 'shred leaves a tombstone');
   } finally { A.close(); Bee.close(); await r.close(); }
 });
+
+// Shred must not destroy bytes someone else holds under their own item: only withdraw theirs, as main did, so their restore brings the file back.
+// What would show it wrong: the other writer's item is tombstoned, or their device no longer holds the bytes.
+test('shred leaves another writer\'s item with the same bytes withdrawn, not destroyed', async () => {
+  const r = await startRelay(), A = await open(), link = await A.share({ routes: [`relay:${r.url}`] }), Bee = await open({ join: link, holdEverything: true });
+  const rounds = async () => { for (let i = 0; i < 4; i++) for (const s of [A, Bee]) await s.syncOnce(); };
+  try {
+    await rounds();
+    const bytes = new Uint8Array(50000).map((_, i) => (i * 17 + 3) & 255), hash = sha(bytes);
+    A.blobs.put(hash, bytes, 'text/plain'); A.append('file+', { ws: 'w1', hash, name: 'mine.txt', size: bytes.length, type: 'text/plain' });
+    Bee.blobs.put(hash, bytes, 'text/plain'); const theirs = Bee.append('file+', { ws: 'w1', hash, name: 'theirs.txt', size: bytes.length, type: 'text/plain' });
+    await rounds();
+    const id = theirs && theirs.id ? theirs.id : Bee.viewAll().find((e) => e.op === 'file+' && e.body.name === 'theirs.txt').id;
+    const done = await A.shred(hash); await rounds();
+    assert.equal(done.tombstoned, 1, 'only the shredder\'s own item is deleted for good');
+    assert.ok(!A.viewAll().some((e) => e.op === 'tomb+' && e.body && e.body.of === id), 'the other writer\'s item has no tombstone');
+    assert.ok(A.viewAll().some((e) => e.op === 'retract' && e.body && e.body.of === id), 'the other writer\'s item is withdrawn');
+    assert.ok(Bee.blobs.has(hash), 'the other writer still holds the bytes, so a restore brings the file back');
+  } finally { A.close(); Bee.close(); await r.close(); }
+});
