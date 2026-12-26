@@ -1,5 +1,6 @@
 // gmail-read.mjs: reading a person's own Gmail inbox, and nothing else. Sign-in is Google's OAuth (the password is typed at Google, never here) with the one
-// permission gmail.readonly: nothing can be sent, changed or deleted with it. What is read is shown in Mail and held in memory only: it is never written into a
+// permission gmail.readonly: nothing can be sent, changed or deleted with it. (The desktop app's opt-in "Full access" sign-in holds far more: setup/own-app.mjs.
+// Even then only the reads below are ever asked.) What is read is shown in Mail and held in memory only: it is never written into a
 // space, so it is never synced or shared.
 //
 // TWO WAYS IN, by where the page runs (Google refuses a sign-in inside an app's own window):
@@ -29,11 +30,13 @@ export function endpoints(standin = '') {
 /** the id that names an app to Google (public, not a secret) */
 export const isClientId = (s) => /^[0-9]+-[a-z0-9_]+\.apps\.googleusercontent\.com$/.test(String(s || ''));   // regex-ok: Google's client id format
 
+const QUERY = new Set(['labelIds', 'maxResults', 'pageToken', 'format', 'metadataHeaders']);
 /** the only things ever asked of Gmail, all reads: whose mailbox, the list of messages, one message. Returns the path as it will be sent, or null. */
 export function readPath(path) {
   let u; try { u = new URL(String(path), 'https://gmail.invalid'); } catch { return null; }
   if (u.origin !== 'https://gmail.invalid' || !u.pathname.startsWith(`${ME}/`)) return null;
   const [kind, id, ...more] = u.pathname.slice(ME.length + 1).split('/');
+  if ([...u.searchParams.keys()].some((k) => !QUERY.has(k))) return null;   // only the words the reader below uses
   const ok = !more.length && ((kind === 'profile' && id === undefined) || (kind === 'messages' && (id === undefined || /^[A-Za-z0-9_-]+$/.test(id))));   // regex-ok: a Gmail message id
   return ok ? u.pathname + u.search : null;
 }
@@ -54,6 +57,8 @@ function hear(take) {
   if (channel) channel.onmessage = (e) => read(e.data);
   return () => { globalThis.removeEventListener('message', onMessage); if (channel) channel.close(); };
 }
+/** was the permission given? Where several are asked for, the first is the one that must be: the person may untick the others */
+const gave = (granted, asked) => granted.split(' ').includes(asked.split(' ')[0]);
 /** call from the tap itself, so the popup is not blocked. -> { done: Promise<{ token, until }>, cancel() }. A closed popup is not noticed (see hear): cancel says so.
  *  `scope` is the one permission asked for (Gmail's read-only one unless a caller names another, as gdrive.mjs does); `ask` words the two refusals for it. */
 export function signInWeb({ clientId, scope = SCOPE, ask = {}, at = GOOGLE, redirect = redirectUri(), open = (u) => globalThis.open(u, 'fb-google', 'width=520,height=700'), listen = hear, wait = SIGN_IN_MS }) {
@@ -71,10 +76,46 @@ export function signInWeb({ clientId, scope = SCOPE, ask = {}, at = GOOGLE, redi
       const q = new URLSearchParams(hash.replace('#', ''));
       if (q.get('state') !== state) return;   // not the answer to this sign-in: keep waiting
       const error = q.get('error'); if (error) return end(new Error(error === 'access_denied' ? denied : `Google would not sign in (${error}).`));
-      if (q.has('scope') && !q.get('scope').split(' ').includes(scope)) return end(new Error(missing));
+      if (q.has('scope') && !gave(q.get('scope'), scope)) return end(new Error(missing));
       const token = q.get('access_token'); if (!token) return end(new Error('Google answered but gave no token.'));
       end(null, { token, until: Date.now() + (Number(q.get('expires_in') || 3600) - 60) * 1000 });
     });
+  });
+  return { done, cancel };
+}
+/** the Android app: the sign-in happens in the phone's own browser (never in the app's window), which lands on the hosted google-callback.html; that page hands the
+ *  answer back through foldbase://link, and the shell gives it to EODB_GOOGLE_ANSWER. Any app can claim or send such a link, so the answer is a code that is worth
+ *  nothing without the PKCE verifier kept here, and one with another `state` is passed over. -> { done: Promise<{ token, until }>, cancel() } */
+export const APP_REDIRECT = 'https://foldbase.org/google-callback.html';
+function hearApp(take) { globalThis.EODB_GOOGLE_ANSWER = (fragment) => take(String(fragment || '')); return () => { delete globalThis.EODB_GOOGLE_ANSWER; }; }
+const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+export function signInApp({ clientId, clientSecret, scope = SCOPE, ask = {}, at = GOOGLE, open = (u) => globalThis.location.assign(u), listen = hearApp, wait = SIGN_IN_MS, fetcher = (...a) => fetch(...a) }) {
+  if (!isClientId(clientId)) throw new Error('That is not a Google client ID: it ends in .apps.googleusercontent.com');
+  if (!clientSecret) throw new Error('Add the client secret.');
+  const denied = ask.denied || 'Nothing was allowed.', missing = ask.missing || 'Google did not give that permission.';
+  const state = `app-${random()}`, verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  let cancel;
+  const done = new Promise((res, rej) => {
+    let stop = () => {}, timer = null, over = false;
+    const end = (err, value) => { if (over) return; over = true; clearTimeout(timer); stop(); if (err) rej(err); else res(value); };
+    cancel = () => end(Object.assign(new Error('Sign-in cancelled'), { code: 'cancelled' }));
+    timer = setTimeout(() => end(new Error('Google did not answer. Try again.')), wait);
+    stop = listen(async (fragment) => {
+      const q = new URLSearchParams(fragment);
+      if (q.get('state') !== state) return;
+      stop();   // one answer is taken
+      if (q.get('error')) return end(new Error(denied));
+      try {
+        const r = await fetcher(at.token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code: q.get('code') || '', code_verifier: verifier, redirect_uri: APP_REDIRECT, client_id: clientId, client_secret: clientSecret }).toString(), signal: AbortSignal.timeout(WAIT_MS) });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data.access_token) return end(new Error(`Google would not finish the sign-in (${String(data.error_description || data.error || `HTTP ${r.status}`).slice(0, 200)})`));
+        if (data.scope && !gave(String(data.scope), scope)) return end(new Error(missing));
+        end(null, { token: data.access_token, until: Date.now() + (Number(data.expires_in || 3600) - 60) * 1000 });   // the hour's token only: nothing long-lived is asked for
+      } catch (e) { end(e); }
+    });
+    crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)).then((hash) => {
+      if (!over) open(`${at.auth}?${new URLSearchParams({ client_id: clientId, redirect_uri: APP_REDIRECT, response_type: 'code', scope, state, code_challenge: b64url(new Uint8Array(hash)), code_challenge_method: 'S256', prompt: 'select_account' })}`);
+    }).catch(end);
   });
   return { done, cancel };
 }

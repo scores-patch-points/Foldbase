@@ -160,3 +160,72 @@ test('one item\'s change log holds only what concerns it, and the undoing of it'
   assert.ok(got.every((a) => a.entries.every((id) => id !== 'b')), 'the other document is not in it');
   assert.ok(got.some((a) => a.entries.includes('d')), 'the undo of its rename is');
 });
+
+test('versions: one save is one version, each pause another; other notes and writers are kept apart; a retraction of its entries counts', async () => {
+  const { versions, SAVE_GAP_MS } = await import('../history.mjs');
+  const at = (ts, op, body, by = 'me', id = `v${ts}`) => ({ id, op, body, ts, writer: by });
+  const L = [
+    at(1000, 'doc+', { id: 'n1', title: 'Shop', kind: 'note' }), at(1003, 'blk+', { doc: 'n1', id: 'b1', x: 'mil' }),   // the first pause: two entries, one save
+    at(1004, 'blk+', { doc: 'n2', id: 'c1', x: 'another note' }),
+    at(1700, 'blk=', { doc: 'n1', id: 'b1', x: 'milk' }),   // the next pause
+    at(1710, 'blk=', { doc: 'n1', id: 'b1', x: 'milk!' }, 'them'),   // someone else at once: their own version
+    at(9000, 'retract', { of: 'v1700' }),
+  ];
+  const v = versions(L, 'n1');
+  assert.deepEqual(v.map((x) => x.entries), [['v1000', 'v1003'], ['v1700'], ['v1710'], ['v9000']]);
+  assert.equal(v[0].seq, 2, 'a version is the fold up to its last entry');
+  assert.ok(SAVE_GAP_MS < 600, 'under the typing pause, so two pauses are never one version');
+});
+
+test('levels: all of the last hour, the last of each hour for a day, the last of each day before; the same input gives the same list', async () => {
+  const { levels, HOUR_MS, DAY_MS } = await import('../history.mjs');
+  const now = 100 * DAY_MS, v = (ts) => ({ seq: ts, ts });
+  const vs = [
+    v(now - 5 * DAY_MS + 1000), v(now - 5 * DAY_MS + 2000),   // one day, two versions: the later stays
+    v(now - 2 * DAY_MS),
+    v(now - 3 * HOUR_MS - 100), v(now - 3 * HOUR_MS + 100),   // across an hour's end: two hours, one each
+    v(now - 3 * HOUR_MS + 200),
+    v(now - 50 * 60000), v(now - 10 * 60000), v(now - 1000),   // the last hour: every one
+  ].sort((a, b) => a.ts - b.ts);
+  const l = levels(vs, now);
+  assert.deepEqual(l.hour.map((x) => x.ts), [now - 1000, now - 10 * 60000, now - 50 * 60000]);
+  assert.deepEqual(l.day.map((x) => x.ts), [now - 3 * HOUR_MS + 200, now - 3 * HOUR_MS - 100]);
+  assert.deepEqual(l.earlier.map((x) => x.ts), [now - 2 * DAY_MS, now - 5 * DAY_MS + 2000]);
+  assert.deepEqual(levels(vs, now), l);
+});
+
+test('compare: paragraphs kept, taken out and put in, in order', async () => {
+  const { compareBlocks } = await import('../history.mjs');
+  const p = (...xs) => xs.map((x) => ({ x }));
+  assert.deepEqual(compareBlocks(p('a', 'b', 'c'), p('a', 'B', 'c', 'd')), [{ was: 'a', now: 'a' }, { was: null, now: 'B' }, { was: 'b', now: null }, { was: 'c', now: 'c' }, { was: null, now: 'd' }]);
+  assert.deepEqual(compareBlocks([], p('x')), [{ was: null, now: 'x' }]);
+});
+
+test('versions: a writer\'s wrong clock neither hides the newest save nor joins two saves; a restore is one version however slowly it is written', async () => {
+  const { versions, levels, HOUR_MS, DAY_MS } = await import('../history.mjs');
+  const at = (ts, op, body, by = 'me', id = `w${ts}${by}`) => ({ id, op, body, ts, writer: by });
+  const now = 10 * DAY_MS;
+  const L = [
+    at(now - 50 * 60000, 'doc+', { id: 'n1', title: 'T' }), at(now - 40 * 60000, 'blk+', { doc: 'n1', id: 'b1', x: 'real 1' }),
+    at(now - 3 * HOUR_MS, 'blk=', { doc: 'n1', id: 'b1', x: 'from a slow clock, saved just now' }, 'slow'),
+  ];
+  const v = versions(L, 'n1');
+  assert.ok(v[2].ts >= v[1].ts, 'not earlier than the version before it in the log');
+  assert.equal(levels(v, now).hour[0].entries[0], L[2].id, 'the newest save is at the top of the last hour');
+  const back = [at(now, 'blk=', { doc: 'n1', id: 'b1', x: 'a' }), at(now - 10000, 'blk=', { doc: 'n1', id: 'b1', x: 'b' }, 'me', 'x2')];
+  assert.equal(versions(back, 'n1').length, 2, 'a clock stepped back does not join two saves');
+  const slow = [at(1000, 'blk=', { doc: 'n1', id: 'b1', x: 'a', one: 'r1' }), at(5000, 'blk+', { doc: 'n1', id: 'b2', x: 'b', one: 'r1' }), at(5100, 'blk=', { doc: 'n1', id: 'b2', x: 'c' })];
+  assert.deepEqual(versions(slow, 'n1').map((x) => x.entries.length), [2, 1], 'one restore, then the next save');
+});
+
+test('levels: a version shown for an hour or a day carries the others of it, so none is out of reach; a time ahead of now counts as now', async () => {
+  const { levels, HOUR_MS, DAY_MS } = await import('../history.mjs');
+  const now = 100 * DAY_MS, v = (ts) => ({ seq: ts, ts });
+  const vs = [v(now - 3 * DAY_MS + 1), v(now - 3 * DAY_MS + 2), v(now - 3 * DAY_MS + 3), v(now - 2 * HOUR_MS - 9), v(now - 2 * HOUR_MS - 5), v(now + 5 * DAY_MS)];
+  const l = levels(vs, now);
+  assert.equal(l.hour[0].seq, now + 5 * DAY_MS, 'a fast clock is in the last hour, not lost');
+  assert.deepEqual(l.within.get(now - 3 * DAY_MS + 3).map((x) => x.seq), [now - 3 * DAY_MS + 2, now - 3 * DAY_MS + 1]);
+  assert.deepEqual(l.within.get(now - 2 * HOUR_MS - 5).map((x) => x.seq), [now - 2 * HOUR_MS - 9]);
+  const shown = [...l.hour, ...l.day, ...l.earlier].length + [...l.within.values()].reduce((n, x) => n + x.length, 0);
+  assert.equal(shown, vs.length, 'every version can be reached');
+});

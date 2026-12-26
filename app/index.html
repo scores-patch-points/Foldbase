@@ -10,7 +10,8 @@
 navigator.serviceWorker.ready.then(function(r){setTimeout(function(){var n=navigator.connection;if(!(n&&n.saveData)&&navigator.onLine!==false&&r.active)r.active.postMessage({type:'keep-later'});},4000);}).catch(function(){});
 navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data.type==='kept')window.EODB_KEPT=e.data.missing;});}</script>
 <script src="./vendor/papaparse/papaparse.min.js"></script>
-<script src="./vendor/hyperformula/hyperformula.full.min.js"></script>
+<script src="./vendor/formula/engine.js"></script>
+<script src="./formulas.js"></script>
 <script src="./vendor/qrcode.js"></script>
 <script src="./vendor/phosphor.js"></script>
 <script src="./editing.js"></script>
@@ -67,9 +68,9 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 import {openSpace,parseJoin,sha} from './engine.mjs';window.EODB_SHA=sha;
 import './buffer-shim.mjs';   // Node's Buffer, for mime.mjs below, on pages that have no Node
 import * as MIME from './mime.mjs';window.EODB_MIME=MIME;
-import * as Feeds from './feeds.mjs';window.EODB_FEEDS=Feeds;import * as GmailImap from './gmail-imap.mjs';window.EODB_GMAIL_IMAP=GmailImap;import * as GoogleLogin from './google-login.mjs';window.EODB_GOOGLE=GoogleLogin;import * as SealedNet from './sealed-net.mjs';window.EODB_SEALED=SealedNet;
+import * as Feeds from './feeds.mjs';window.EODB_FEEDS=Feeds;import * as GmailImap from './gmail-imap.mjs';window.EODB_GMAIL_IMAP=GmailImap;import * as GoogleLogin from './google-login.mjs';window.EODB_GOOGLE=GoogleLogin;import * as GoogleOne from './google-one.mjs';window.EODB_GOOGLE_ONE=GoogleOne;import * as SealedNet from './sealed-net.mjs';window.EODB_SEALED=SealedNet;
 import * as Gmail from './gmail-read.mjs';window.EODB_GMAIL=Gmail;   // reading Gmail in Mail (gmail-ui.js)
-import * as OwnApp from './setup/own-app.mjs';window.EODB_OWNAPP=OwnApp;   // how a person makes their own Google app (gmail-ui.js)
+import * as OwnApp from './setup/own-app.mjs';window.EODB_OWNAPP=OwnApp;import * as VideoLink from './video-link.mjs';window.EODB_VIDEO=VideoLink;import * as DriveHtml from './drive-html.mjs';window.EODB_DHTML=DriveHtml;import * as GoogleKey from './google-key.mjs';window.EODB_GKEY=GoogleKey;window.EODB_GKEY_BOX=GoogleKey.deviceBox();EODB_GKEY_BOX.load().then(k=>{window.EODB_GKEY_HELD=k;});   // how a person makes their own Google app (gmail-ui.js)
 import {browserCache} from './cache.mjs';
 import * as SpaceFile from './space-file.mjs';window.EODB_FILE=SpaceFile;
 import {fetchSharedFile,httpCarrier,mailboxCarrier,parseMailboxRoute} from './net.mjs';window.EODB_HTTP=httpCarrier;window.EODB_MAILBOX={mailboxCarrier,parseMailboxRoute};
@@ -96,7 +97,7 @@ import * as Gdrive from './gdrive.mjs';window.EODB_GDRIVE=Gdrive;
 import * as Matrix from './matrix-shelf.mjs';window.EODB_MATRIX=Matrix;
 import * as Recovery from './keys/ins-figure/recovery.mjs';window.EODB_RECOVERY=Recovery;
 import * as AccountPlaces from './account-places.mjs';window.EODB_PLACES=AccountPlaces;
-import {prepare as prepareStorage,dropboxStart} from './inbox-storage.mjs';import {filenLogin} from './filen.mjs';window.EODB_SIGNIN={prepare:prepareStorage,dropboxStart,filenLogin};import * as BigPlaces from './bulk-places.mjs';import {laneFor,amount} from './bulk-lane.mjs';import {walkFolder} from './big-folder.mjs';window.EODB_BIG={...BigPlaces,laneFor,amount,walkFolder};
+import {prepare as prepareStorage,dropboxStart} from './inbox-storage.mjs';window.EODB_SIGNIN={prepare:prepareStorage,dropboxStart};import * as BigPlaces from './bulk-places.mjs';import {laneFor,amount} from './bulk-lane.mjs';import {walkFolder} from './big-folder.mjs';window.EODB_BIG={...BigPlaces,laneFor,amount,walkFolder};
 import * as Link from './keys/ins-figure/link.mjs';window.EODB_LINK=Link;import * as PimTrust from './pim-trust.mjs';window.PIM_TRUST=PimTrust;import * as PimSeal from './keys/ins-figure/pim-seal.mjs';window.PIM_SEAL=PimSeal;
 import * as Chat from './chat.mjs';window.Chat=Chat;
 import * as AskReader from './vendor/chat/reader-client.mjs';window.READER=AskReader.makeReaderAsk();
@@ -164,6 +165,8 @@ addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.sli
 const beside=nearby&&join&&(()=>{try{return parseJoin(join).routes.includes('nearby:');}catch{return false;}})();
 // a space that arrives as a file: made on this device under the given name, filled from the file, then opened like any other
 const addFromFile=async(name,link,file,passphrase)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a Foldbase from a file cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,file,autosync:false,...(passphrase?{passphrase}:{})});await e.settle();e.close();};
+// another space on this device, opened to be read from (bringPending in google-ui.js): no network, and closed by whoever asked
+const readSpace=async(name,passphrase)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);return openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,autosync:false,...(passphrase?{passphrase}:{})});};
 // a space found in an account: joined and brought down while this window still holds the sign-in, which a reload forgets (accounts.js keeps sign-ins in memory only)
 const addFromAccount=async(name,link,google)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a Foldbase cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,autosync:false,...(google?{google}:{})});await e.settle();if(e.linkMap().removed){e.close();localStorage.setItem('eodb-drop',JSON.stringify([...new Set([...JSON.parse(localStorage.getItem('eodb-drop')||'[]'),name])]));throw new Error('This saved way in is out of date. Open Foldbase on a device that has it, and save it again there.');}e.close();};
 // A short code (a scanned QR) is collected here, before the app starts, so the page goes straight on into joining instead of loading twice. One that was scanned here before opens what it led to.
@@ -171,12 +174,12 @@ let code=new URLSearchParams(location.hash.slice(1)).get('p')||undefined,codeSai
 if(code&&!join&&!file){history.replaceState(history.state,'',location.pathname+location.search);
  const had=await codeKnown(code,keymodeFor);
  if(had){if(had.done)rememberSpace(had.name,null);else sessionStorage.setItem('eodb-space',had.name);window.EODB_AT.show(had.name);}
- else try{const t=await Link.takeCode(code,relayAt(location.origin)),i=BesideCode.readInvite(t),link=i?i.link:t;
+ else try{const t=await Link.takeCode(code,relayAt(location.origin)),i=BesideCode.readInvite(t),link=i?i.link:t,with_=await Link.takeExtra(code,relayAt(location.origin));if(with_)sessionStorage.setItem('eodb-link-key',with_);   // their Google key, where one rode along
   await codeNote(code,parseJoin(link).root);
   join=link;if(i){besideText=t;besideVia=code;}
  }catch(e){codeSaid=String(e&&e.message||e);}
  code=undefined;}
-window.__EODB_BOOT={codeSaid,findPhone:beside?(space,gaveUp)=>nearby.whenReady(space,parseJoin(join).key,{timeoutMs:Infinity,cancelled:gaveUp}):null,addFromFile,addFromAccount,endsOf:link=>parseJoin(link).ends||null,rootOf:link=>parseJoin(link).root,inviteOf:link=>parseJoin(link).invite,spaceOf:link=>parseJoin(link).space,join,sealed:new URLSearchParams(location.hash.slice(1)).get('pjoin')||undefined,code,file,open,keymodeFor,joinSpace};
+window.__EODB_BOOT={codeSaid,findPhone:beside?(space,gaveUp)=>nearby.whenReady(space,parseJoin(join).key,{timeoutMs:Infinity,cancelled:gaveUp}):null,addFromFile,addFromAccount,readSpace,endsOf:link=>parseJoin(link).ends||null,rootOf:link=>parseJoin(link).root,inviteOf:link=>parseJoin(link).invite,spaceOf:link=>parseJoin(link).space,join,sealed:new URLSearchParams(location.hash.slice(1)).get('pjoin')||undefined,code,file,open,keymodeFor,joinSpace};
 </script>
 <script type="module">
 import * as Automation from './automation.mjs';
@@ -369,7 +372,7 @@ function foldDead(L){const dead=new Set();let tomb=false;   // newest first, so 
 // By-id indexes, kept BESIDE the state and never in it (nothing outside fold sees them), so that finding a table, a row, a field, a document or a block does not scan an array: a cell edit used to cost the number
 // of rows in its table. The first one added is the one a scan would have found; where block ids repeat in a document the scan is still used there. test/page-fold.test.mjs holds the old fold as the oracle.
 function foldBegin(dead,tomb,L){return {dead,tomb,ents:L,
- S:{filen:'',forms:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],feeds:[],chats:[],reads:{},maps:{},mapLog:[]},
+ S:{forms:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],feeds:[],chats:[],reads:{},maps:{},mapLog:[]},
  WSI:new Map(),TBI:new Map(),DI:new Map(),RI:new WeakMap(),FI:new WeakMap(),BI:new WeakMap(),BDUP:new WeakSet(),
  ALL:new WeakMap(),   // a document -> all its blocks in order, the dead ones too; the document's own blocks list is the visible ones (foldShow)
  SHOW:new Set()};}   // the documents whose blocks changed since foldShow last made their visible list
@@ -395,7 +398,6 @@ function foldRun(K,L,from){const {S,dead,WSI,TBI,DI,RI,FI,BI,BDUP,ALL,SHOW}=K;
    case 'row+':{const t=tb();if(t&&!(String(b.id).startsWith('rsub_')&&idx(RI,t).has(b.id))){const r={id:b.id,v:{...b.v},eid:e.id};t.r.push(r);first(idx(RI,t),b.id,r);}break;}
    case 'view+':(S.views=S.views||[]).push({id:b.id,tb:b.tb,json:String(b.json||''),eid:e.id});break;
    case 'view=':{const x=(S.views||[]).find(v=>v.id===b.id&&v.tb===b.tb);if(x)x.json=String(b.json||'');break;}
-   case 'filen=':S.filen=String(b.json||'');break;
    case 'form+':S.forms.push({id:b.id,tb:b.tb,json:String(b.json||''),eid:e.id});break;
    case 'form=':{const x=S.forms.find(f=>f.id===b.id);if(x)x.json=String(b.json||'');break;}
    case 'rows+':{const t=tb();if(t)for(const r of b.rows){const x={id:r.id,v:{...r.v},src:b.src,eid:e.id};t.r.push(x);first(idx(RI,t),r.id,x);}break;}
@@ -457,10 +459,9 @@ const head=()=>LOG.length?LOG[LOG.length-1]:null;
 /* ================= data helpers ================= */
 const colLetter=i=>{let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;};
 function computeTable(t){const F=t.f;const plain=t.r.map(r=>F.map(f=>r.v[f.id]));
- if(!window.HyperFormula||!F.some(f=>f.t==='formula')||!t.r.length)return plain;
- try{const data=t.r.map((r,ri)=>F.map(f=>{if(f.t==='formula'){return '='+(f.x||'0').replace(/\{([^}]+)\}/g,(m,n)=>{const k=F.findIndex(g=>g.n===n);return k<0?'0':colLetter(k)+(ri+1);});}const v=r.v[f.id];return v===undefined||v===''?null:v;}));
-  const hf=HyperFormula.buildFromArray(data,{licenseKey:'gpl-v3',dateFormats:['YYYY-MM-DD']});
-  const out=t.r.map((r,ri)=>F.map((f,ci)=>f.t==='formula'?hf.getCellValue({sheet:0,row:ri,col:ci}):plain[ri][ci]));hf.destroy();return out;}catch(e){return plain;}}
+ if(!window.Formulas||!F.some(f=>f.t==='formula')||!t.r.length)return plain;
+ try{const out=Formulas.table(t.r.map((r,ri)=>F.map(f=>f.t==='formula'?Formulas.formula((f.x||'0').replace(/\{([^}]+)\}/g,(m,n)=>{const k=F.findIndex(g=>g.n===n);return k<0?'0':colLetter(k)+(ri+1);})):r.v[f.id])));
+  return out?out.map((r,ri)=>F.map((f,ci)=>f.t==='formula'?r[ci]:plain[ri][ci])):plain;}catch(e){return plain;}}
 const pillc=s=>'abcd'[[...String(s)].reduce((a,c)=>a+c.charCodeAt(0),0)%4];
 function cell(f,v){
  if(f.t==='formula'){if(v==null||v==='')return '<span class="note">empty</span>';if(typeof v==='number')return String(Math.round(v*100)/100)+(/TODAY/.test(f.x||'')?' days':'');if(typeof v==='object')return '<span class="chip c-w">'+ic('warning')+' formula error</span>';return esc(v);}
@@ -1107,6 +1108,13 @@ function pageBack(){
  if(!SPARE){spare();return;}               // the same, when it sat on the very first entry
  SPARE=false;const was=TRAIL.pop();if(was===undefined)return;
  Object.assign(U,JSON.parse(was),{full:null,vfull:null,dpanel:null,more:false});PLACE=was;render();}
+/* something open over the page that the phone's Back closes first (a card on the first screen, an old version of a note): it has one history entry of its own.
+   Without it, Back on the first screen leaves the page, and the Android app closes */
+const OVER=[];let OVERSKIP=0;
+function overPush(close){history.pushState({over:1},'');OVER.push(close);}
+function overDrop(close){const i=close?OVER.lastIndexOf(close):OVER.length-1;if(i<0)return;OVER.splice(i,1);if(history.state&&history.state.over){OVERSKIP++;history.back();}}
+function overBack(){if(OVER.length&&history.state&&history.state.over)history.back();else{const f=OVER.pop();if(f)f();}}
+if(typeof addEventListener==='function')addEventListener('popstate',e=>{if(OVERSKIP){OVERSKIP--;e.stopImmediatePropagation();return;}if(OVER.length){e.stopImmediatePropagation();OVER.pop()();}});
 if(typeof addEventListener==='function')addEventListener('popstate',pageBack);
 function render(){queueMicrotask(()=>{if(typeof tvTick==='function')tvTick();if(typeof docLinksTick==='function')docLinksTick();if(typeof portalTick==='function')portalTick();fab();nameControls(document.body);branchBar();if(typeof applySpaceTint==='function')applySpaceTint();if(typeof applySide==='function')applySide();if(typeof browserSync==='function')browserSync();if(typeof exSync==='function')exSync();if(typeof presenceTick==='function'&&(PRES_BOUND!==ENGINE||presenceDoc()!==PRES.mine()))presenceTick();});const open=[...document.querySelectorAll('#main details')].map(d=>d.open),held={};for(const id of ['gid','rurl']){const e=document.getElementById(id);if(e)held[id]=e.value;}
  render0();narrowNav();markStandalone();pwaBarSync();if(typeof pageTrail==='function')pageTrail();
@@ -1162,6 +1170,8 @@ function listSpaces(){try{return JSON.parse(localStorage.getItem('eodb-spaces')|
 // the space THIS tab has open: never another tab's, or removing and renaming would act on a space the person is not looking at
 function currentSpace(){return window.__SPACE||sessionStorage.getItem('eodb-space')||localStorage.getItem('eodb-space')||listSpaces()[0]||'Work';}
 const FRAMED=new URLSearchParams(location.search).get('framed');
+// one Foldbase per Google account (the owner, 26 Dec 2026: "let's not have multiple spaces yet"): the switcher and making another are hidden; the code stays for when they come back
+const ONE_SPACE=true;
 function pickSpace(n){localStorage.setItem('eodb-space',n);if(!FRAMED)sessionStorage.setItem('eodb-space',n);}
 /* ---- accounts: switching keeps every account you have unlocked open and running (syncing, collecting answers); each is the whole app in a frame of
    its own, so one account's data never mixes with another's. The first one is this window itself. Nothing is locked by switching. ---- */
@@ -1327,18 +1337,20 @@ function topCrumb(){const segs=crumbSegs(),n=segs.length;
  return '<nav class="bcrumbs'+(n<3?' shallow':'')+'" aria-label="Breadcrumb">'+segs.map((x,i)=>'<button class="bc'+(i===n-1?' on':'')+'"'+(x.go&&i<n-1?' onclick="'+x.go+'"':'')+'>'+esc(x.label)+'</button>').join('<span class="sep">'+ic('caret-right')+'</span>')+''+cmpb+chg+'</nav>';}
 
 /* ---- sidebar head: space switcher, avatar, search, New ---- */
-function spaceMenu(){const cur=currentSpace();const l=listSpaces();if(!l.includes(cur))l.unshift(cur);
+/** the Foldbases the switcher lists: with ONE_SPACE, only the account's and the one open in this frame */
+function spacesShown(){const cur=currentSpace();if(ONE_SPACE){let home=cur;try{home=accountsHost().__SPACE||cur;}catch(e){}return [...new Set([home,cur])];}const l=listSpaces();if(!l.includes(cur))l.unshift(cur);return l;}
+function spaceMenu(){const cur=currentSpace();const l=spacesShown();
  let h='<div class="menu" id="spmenu" onclick="event.stopPropagation()"><div class="mh">Your Foldbases</div>';
  for(const x of l)h+='<div class="mi'+(x===cur?' cur':'')+'" data-space="'+esc(x)+'" onclick="switchSpace(this.dataset.space)">'+(x===cur?ic('check'):'<span class="gap"></span>')+(typeof spaceDot==='function'?spaceDot(x):'')+'<span>'+esc(spaceLabel(x))+'</span>'+(x===cur?'':'<button class="b g u-push" title="Open in a new tab" aria-label="Open in a new tab" data-space="'+esc(x)+'" onclick="event.stopPropagation();openSpaceInTab(this.dataset.space)">'+ic('arrows-out-simple')+'</button>')+'</div>';
  h+='<div class="mi" onclick="renameSpace()">'+ic('note-pencil')+'<span>Rename this one\u2026</span></div><div class="mi" onclick="openSettings()">'+ic('sliders-horizontal')+'<span>Settings</span></div>';
  if(typeof spaceLookSheet==='function')h+='<div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));spaceLookSheet()">'+ic('sliders-horizontal')+'<span>Color and look\u2026</span></div>';
- h+='<div class="mi" onclick="openNewSpace()">'+ic('plus')+'<span>New Foldbase\u2026</span></div><div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));openFromAccount(null,true)">'+ic('key')+'<span>Open from an account\u2026</span></div><div class="ms"></div>';
+ if(!ONE_SPACE)h+='<div class="mi" onclick="openNewSpace()">'+ic('plus')+'<span>New Foldbase\u2026</span></div><div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));openFromAccount(null,true)">'+ic('key')+'<span>Open from an account\u2026</span></div><div class="ms"></div>';
  if(canLock())h+='<div class="mi" onclick="lockHere()">'+ic('lock-simple')+'<span>Lock</span></div>';
  h+='<div class="mi" onclick="removeSpace()">'+ic('trash')+'<span>Remove from this device\u2026</span></div>';
  return h+'</div>';}
 function spaceTap(ev){if(!matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches)return menuToggle('spmenu',ev);ev.stopPropagation();NAVOPEN=false;render();
- const row=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="closeM();'+run+'">'+(icon?ic(icon):'<span class="gap"></span>')+'<span>'+label+'</span></button>';const cur=currentSpace(),l=listSpaces();if(!l.includes(cur))l.unshift(cur);
- openSheet('<div class="fh u-mb6"><h2>Your Foldbases</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>'+l.map((x,i)=>row(x===cur?'check':'',(typeof spaceDot==='function'?spaceDot(x):'')+esc(spaceLabel(x)),x===cur?'void 0':'switchSpace(listSpaces()['+i+'])',x===cur?' cur':'')).join('')+row('note-pencil','Rename this one','renameSpace()')+row('sliders-horizontal','Settings','openSettings()')+(typeof spaceLookSheet==='function'?row('sliders-horizontal','Color and look','spaceLookSheet()'):'')+row('plus','New Foldbase','openNewSpace()')+row('key','Open from an account','openFromAccount(null,true)')+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove from this device','removeSpace()',' danger'));
+ const row=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="closeM();'+run+'">'+(icon?ic(icon):'<span class="gap"></span>')+'<span>'+label+'</span></button>';const cur=currentSpace(),l=spacesShown();
+ openSheet('<div class="fh u-mb6"><h2>Your Foldbases</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>'+l.map((x,i)=>row(x===cur?'check':'',(typeof spaceDot==='function'?spaceDot(x):'')+esc(spaceLabel(x)),x===cur?'void 0':'switchSpace(spacesShown()['+i+'])',x===cur?' cur':'')).join('')+row('note-pencil','Rename this one','renameSpace()')+row('sliders-horizontal','Settings','openSettings()')+(typeof spaceLookSheet==='function'?row('sliders-horizontal','Color and look','spaceLookSheet()'):'')+(ONE_SPACE?'':row('plus','New Foldbase','openNewSpace()')+row('key','Open from an account','openFromAccount(null,true)'))+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove from this device','removeSpace()',' danger'));
  document.getElementById('modal').classList.add('on','bottom');}
 function spaceHead(){let init='';try{const p=ENGINE.profile();init=String(p.username||'').trim().charAt(0).toUpperCase();}catch{}
  const many=manySpaces(),name=esc(spaceLabel());   // with several, which one this is gets a row of its own, under the buttons: the whole name, in its colour. With one there is nothing to switch, so it is not shown
@@ -1359,7 +1371,7 @@ function kindHere(){const s=String(U.sel);if(s==='ws'||TB(s))return 'tables';if(
 const placeHere=k=>k==='home'?!!kindHere()||U.sel==='project':U.sel===k;
 function kindBar(){const s=U.sel==='ws'?'tables':U.sel;if(!HOME_KINDS.some(x=>x[0]===s))return '';
  return '<nav class="kindbar" aria-label="What to show">'+HOME_KINDS.filter(([k])=>k==='home'||k===s||shows(k)).map(([k,n])=>'<button'+(k===s?' class="on" aria-current="page"':'')+' onclick="goSection(\''+k+'\')">'+n+'</button>').join('')+'</nav>';}
-const manySpaces=()=>!!FRAMED||listSpaces().length>1;
+const manySpaces=()=>!!FRAMED||(!ONE_SPACE&&listSpaces().length>1);   // one opened from Settings (someone's shared Foldbase) runs in a frame: the switcher there is the way back
 /** one line on how things stand, from the engine's own report and its device-by-device map. "Up to date" is said only of devices known to have everything that is here. */
 function statusOf(r,sm,f){const say=(say,tone)=>({say,tone:tone||'warn'}),s=r.share,n=(k,one,many)=>k+' '+(k===1?one:many);
  if(f.unsaved)return say('Nothing here yet','off');
@@ -1403,7 +1415,7 @@ function vShared(){refreshInvites();const guest=ENGINE.role==='guest';let h='<h1
   h+='<div class="card rowcard"><div class="mrow">'+ic('broadcast')+'<span><b>Add my device</b><div class="note">Your own phone or computer. Nobody else gets in.</div></span><button class="b" onclick="addDeviceSheet()">'+ic('plus')+' Add my device</button></div></div>';
   h+='<div class="card"><div class="fh">'+ic('users-three')+'<b>Invite a person</b></div><p class="u-m0 sharewarn">Whoever opens your link <b>can see everything in this Foldbase</b>, '+OLDTOO+'. With the editing link they can change all of it.</p>'
    +'<div class="acts"><button class="b p" onclick="shareInvite(false)"'+noLink+'>'+ic('note-pencil')+' Link that can edit</button><button class="b" onclick="shareInvite(true)"'+noLink+'>'+ic('eye')+' Link that can only view</button></div>'+(inviteNow()?inviteBox(inviteNow()):'<div class="note u-mt8">'+(noLink?esc(NO_LINK):'A link lasts a week.')+'</div>')
-   +'<div class="note u-mt10">To keep things apart, make another Foldbase and share that one.</div><button class="b g" onclick="openNewSpace()">'+ic('plus')+' New Foldbase</button></div>';
+   +(ONE_SPACE?'':'<div class="note u-mt10">To keep things apart, make another Foldbase and share that one.</div><button class="b g" onclick="openNewSpace()">'+ic('plus')+' New Foldbase</button>')+'</div>';
   const out=linksOut(),yes=d=>d.mirror&&!d.assistant&&!d.alwaysOn?'<button class="b p" onclick="letItEdit(\''+d.pub+'\')">Let it edit</button>':'';
   h+=linksHtml(out);
   h+='<div class="gt">WHO HAS ACCESS</div><div class="card rowcard">'+(theirs.map(d=>'<div class="mrow">'+ic(d.mirror?'eye':'user')+'<span><b>'+(personName(d)===d.id?'No name given yet':esc(personName(d)))+'</b><div class="note">'+(d.mirror?'Can view':'Can edit')+(personName(d)===d.id?' &middot; '+esc(d.id):'')+deviceScopeSuffix(d)+'</div></span>'+yes(d)+'<button class="b" onclick="removeAsk(\''+d.pub+'\')">Stop sharing</button></div>').join('')||'<div class="note">'+(out.some(x=>x.door)?'Nobody else is in yet. Whoever opens a link above gets in.':'Nobody else has access.')+'</div>')
@@ -1412,7 +1424,7 @@ function vShared(){refreshInvites();const guest=ENGINE.role==='guest';let h='<h1
    +'<div class="mrow u-mt8">'+ic('broadcast')+'<span>'+(own?own+' device'+(own===1?'':'s')+' marked as yours':'Your devices')+'</span><button class="b g" onclick="U.setsec=\'devices\';goSection(\'profile\')">Open</button></div></div>';}
  h+=(ENGINE.mirror?'':'<div class="gt">SHARE ONE THING</div><div class="card stlinks"><button class="srow" onclick="shareOne(true)">'+ic('file-text')+'<span>One document<small>Anyone with its link can read it, and nothing else</small></span>'+ic('caret-right')+'</button>'+(guest?'':'<button class="srow" onclick="shareOne(false)">'+ic('archive')+'<span>One file<small>The person gets that file and nothing else</small></span>'+ic('caret-right')+'</button>')+'</div>');
  if(guest&&!ENGINE.mirror)h+=linksHtml(linksOut());
- h+='<div class="gt">OTHER WAYS</div><div class="card stlinks"><button class="srow" onclick="pasteLink()">'+ic('link')+'<span>Open a link someone sent you</span>'+ic('caret-right')+'</button>'
+ h+='<div class="gt">OTHER WAYS</div><div class="card stlinks"><button class="srow" onclick="pasteLink()">'+ic('link')+'<span>Enter a code or link</span>'+ic('caret-right')+'</button>'
   +(ENGINE.mirror?'':'<button class="srow" onclick="openPortals()">'+ic('user')+'<span>Portals<small>Give one person a page of their own records</small></span>'+ic('caret-right')+'</button>')
   +'<button class="srow" onclick="U.setsec=\'who\';goSection(\'profile\')">'+ic('eye')+'<span>Who can see what<small>Every person, device and service, in full</small></span>'+ic('caret-right')+'</button></div>';
  return h;}
@@ -1722,7 +1734,7 @@ function vHistory(src){const k=U.tt==null?null:U.tt;const ml=D.mapLog.filter(e=>
 function sumE(e){const b=e.body;const at=id=>{const i=LOG.findIndex(x=>x.id===id);return i<0?'?':'#'+(i+1);};
  switch(e.op){case 'ws+':return 'Database "'+b.name+'"';case 'tb+':return 'Table "'+b.name+'"';case 'fld+':return 'Field "'+b.n+'" ('+ft(b.t).n+')';case 'fld=':return 'Field changed: '+Object.keys(b.set).join(', ');
   case 'keep=':return 'Where "'+((D.files.find(f=>f.hash===b.hash)||{}).name||String(b.hash).slice(0,8))+'" is stored: '+(b.nodes?'only where chosen':'everywhere');
-  case 'row+':return 'Row added';case 'filen=':return 'Filen connection changed';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'view+':return 'View saved';case 'view=':return 'Saved view changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
+  case 'row+':return 'Row added';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'view+':return 'View saved';case 'view=':return 'Saved view changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
   case 'dev=':return b.alwaysOn?'A view-only device marked as an always-on server':'Always-on mark removed from a view-only device';
   case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return (b.edited?'Transcript corrected ('+(b.words||[]).length+' words)':'Transcript of a voice note ('+(b.words||[]).length+' words)');case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Foldbase named "'+b.name+'"';case 'rule=':return (RUI&&RUI.historyLine(b))||'Rule changed';case 'link=':return b.on?'Link made for a document':'Link turned off';case 'portal=':return 'Portal "'+b.name+'"';case 'seat=':return b.ended?'Portal access ended':b.sent?'Records sent to a person':b.node?'A person joined a portal':'Portal invitation made';case 'pdata=':return 'What a person wrote, kept sealed';case 'tie=':return b.on?'A record shared with a person':'A record no longer shared';case 'site=':return 'Website name or domain changed';case 'site-page=':return b.public?'Page "'+b.title+'" made public':'Page made private';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.kind==='doc'?'Note made into a document':b.views!=null?'Snap viewed ('+b.views+')':b.scribble!=null?(b.scribble?'Kept as a snap':'Snap kept as a note'):b.vanish!=null?(b.vanish?'Note disappears '+vanishWord(b.vanish):'Note kept'):b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);case 'fork+':return b.base?'Fork made':'Another document joined as a fork';case 'fork-part+':return 'Only a section was forked';case 'fork-name=':return 'Fork named "'+b.name+'"';case 'fork-flag=':return b.ready?'Fork marked ready':'Fork no longer marked ready';case 'fork-hold+':return (b.keys||[]).length+' left for later';case 'fork-judge+':return (b.kept||[]).length+' looked at and not taken';case 'fork-merge+':return (b.took||[]).length+' merged from a fork';case 'fork-rebase+':return 'Fork took '+(b.took||[]).length+' from its original';case 'node-res=':return b.off?'Stopped sharing a device':'Shared a device';default:return e.op;}}
 function vLog(){const k=U.tt==null?LOG.length:U.tt,S=fold(k);
@@ -2129,18 +2141,55 @@ function keepNew(list){const K={color:'none',pinned:false,asDoc:false};
  const addItem=after=>{const w=document.createElement('div');w.className='ned-item';const c=document.createElement('input');c.type='checkbox';c.setAttribute('aria-label','Done');c.onchange=()=>w.classList.toggle('done',c.checked);const i=document.createElement('textarea');i.rows=1;i.className='kitem';i.placeholder='List item';i.setAttribute('aria-label','List item');i.oninput=()=>nedGrow(i);i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addItem(w);}else if(e.key==='Backspace'&&!i.value&&w.previousElementSibling){e.preventDefault();const p=w.previousElementSibling;w.remove();p.querySelector('textarea').focus();}};const x=document.createElement('button');x.type='button';x.className='ned-btn ned-x';x.title='Remove';x.setAttribute('aria-label','Remove item');x.innerHTML=ic('x');x.onclick=()=>{w.remove();};w.append(c,i,x);const box=document.getElementById('kitems');if(after)after.after(w);else box.appendChild(w);i.focus();};
  if(list){addItem();document.getElementById('kadd').onclick=()=>addItem();}else focusId('ktxt');
  const ws=U.ws,kti=document.getElementById('kti'),ktxt=document.getElementById('ktxt'),kbox=document.getElementById('kitems'),klb=document.getElementById('klb'),kvan=document.getElementById('kvan');
- const W=keepWriter({append:appendQ,uid,html:nlHtml});   // written at each pause and on leaving (typed.js), so it need not be closed to be kept
+ const W=keepWriter({append:appendQ,uid,html:nlHtml,id:uid('d')});   // written at each pause and on leaving (typed.js), so it need not be closed to be kept
  const snap=()=>({ws,list,title:kti.value.trim(),text:list?'':ktxt.value.trim(),rows:list?[...kbox.querySelectorAll('.ned-item')].map(r=>({key:r,x:r.querySelector('textarea').value.trim(),done:r.querySelector('input').checked})):[],color:K.color,pinned:K.pinned,labels:kparse(klb.value),vanishMs:+kvan.value||0,asDoc:K.asDoc});
  const save=async final=>{const had=W.id,id=await W.save(snap(),final);if(id||had){D=fold();if(final||!had||!id)render();}return id;};   // an emptied note is withdrawn (typed.js), so it leaves the board too
- window.KEEP_NEW=save;
- window.KEEP_CLOSE=async()=>{if(window.KEEP_NEW===save)window.KEEP_NEW=null;const id=await save(true);if(id&&K.asDoc){await backSettled();U.sel='doc:'+id;openFull(id);}};}   // the sheet's own Back is still under way when the note was already made at a pause: opened before it lands, the document would be closed by it
+ window.KEEP_NEW=save;window.KEEP_SNAP=()=>{const n=snap();return {...n,rows:n.rows.map(r=>({x:r.x,done:r.done,b:W.blockOf(r.key)})),id:W.next,p:W.para};};   // for the slot each key writes (typedScratch): the id the note has, or will have, so a crash before or after its first save makes no second copy
+ window.KEEP_CLOSE=async()=>{if(window.KEEP_NEW===save){window.KEEP_NEW=null;window.KEEP_SNAP=null;}const id=await save(true);if(id&&K.asDoc){await backSettled();U.sel='doc:'+id;openFull(id);}};}   // the sheet's own Back is still under way when the note was already made at a pause: opened before it lands, the document would be closed by it
 /* typed.js: a pause in typing, or leaving the page, writes what is typed in a note, a list or a new record */
 const typedField=x=>!!x&&!!x.closest&&(x.tagName==='TEXTAREA'||(x.tagName==='INPUT'&&!['checkbox','radio','hidden','file','button','submit','range','color'].includes(x.type)))&&(!!(x.closest('#ned')&&window.KEEP_NEW)||(!!x.closest('.ned[data-doc]')&&!x.classList.contains('ned-labels'))||!!x.closest('[data-pin]'));
-async function saveTyped(el,leaving){
+async function saveTyped(el,leaving){const g=SCRATCH.gen;
  if(window.KEEP_NEW)await window.KEEP_NEW(leaving);
  for(const x of new Set([el,document.activeElement]))if(x&&x.isConnected&&!x.closest('#ned')&&typedField(x)&&typedUnkept(x))x.dispatchEvent(new Event('change',{bubbles:true}));   // its own change handler writes it, as leaving the field would
  if(leaving&&typeof ED!=='undefined'&&ED&&ED.dirty)await ED.save();
- if(leaving&&window.ENGINE&&ENGINE.settle)await ENGINE.settle().catch(()=>{});}   // saved now, not in a moment the page may not have
+ if(leaving&&window.ENGINE&&ENGINE.settle)await ENGINE.settle().catch(()=>{});   // saved now, not in a moment the page may not have
+ if(g&&window.ENGINE&&ENGINE.typingKeep){await new Promise(r=>setTimeout(r,0));await typingSaved(g,leaving);}}
+/* on this device's disk first, then the slot is emptied (unless more was typed since) */
+async function typingSaved(g,settled){if(!settled)await ENGINE.settle().catch(()=>{});await SCRATCH.saved(g);}
+/* every key: what the field holds, in this device's sealed slot (typed.js typedScratch), so a crash before the pause loses nothing */
+const typingOf=x=>{const at=Date.now();if(x.api&&x.id&&!x.closest)return x.api.blocks?{at,doc:x.id,ed:x.api.blocks().slice()}:null;   // a document's editor (editing.js)
+ if(x.closest('#ned')&&window.KEEP_SNAP)return {at,fresh:KEEP_SNAP()};const n=x.closest('.ned[data-doc]');if(!n)return null;const doc=n.dataset.doc;
+ if(x.classList.contains('ned-title'))return {at,doc,title:x.value};const b=x.closest('[data-b]');return b?{at,doc,b:b.dataset.b,x:x.value}:null;};
+/* one tab per Foldbase keeps the slot: a second tab of the same one neither writes it nor reads it back while the first is open (the Web Locks API; a lock ends with its tab) */
+let TYPING_MINE=false;
+const typingOwner=()=>new Promise(r=>{const L=typeof navigator!=='undefined'&&navigator.locks;if(!L)return r(true);L.request('eodb-typing:'+(ENGINE.rootPub||''),{ifAvailable:true},l=>{r(!!l);return l?new Promise(()=>{}):null;}).catch(()=>r(false));});
+const SCRATCH=typedScratch({put:v=>window.ENGINE&&!UNSAVED&&TYPING_MINE&&ENGINE.typingKeep?ENGINE.typingKeep(v):null,describe:typingOf});
+document.addEventListener('input',e=>{if(typedField(e.target))SCRATCH.key(e.target);},true);
+/* opened again after words were typed and never saved (the app was killed): they are written now, as a new version, and can be undone.
+   Words whose note or paragraph is gone, or was changed after they were typed (by another device), are not put over it: they become a note of their own.
+   The slot is emptied only once what was written is on this device's disk; if writing fails it stays, for the next open. */
+async function typingBack(){if(UNSAVED||!ENGINE.typingLeft)return;const v=await ENGINE.typingLeft();if(!v)return;const ids=[];let apart=false;
+ const put=async(op,body)=>{const e=await appendQ(op,body);if(!e||!e.id)throw new Error('it was not written');ids.push(e.id);return e;};
+ const after=(id,b)=>LOG.some(e=>e.body&&String(e.writer||'').split('.')[0]!==String(ENGINE.writer||'').split('.')[0]&&(e.ts||0)>(v.at||0)&&(b?e.body.doc===id&&e.body.id===b:(e.body.doc===id||e.body.id===id)));   // another device wrote there after the words were typed (this one's own pause may have landed before the crash: that is the same words)
+ const own=async f=>{apart=true;await keepWriter({append:put,uid,html:nlHtml}).save({ws:f.ws||U.ws,list:!!f.list,title:f.title||'',text:f.text||'',rows:(f.rows||[]).map((r,i)=>({key:i,x:r.x,done:!!r.done})),color:f.color||'none',pinned:false,labels:f.labels||[],vanishMs:0,asDoc:false},true);};
+ if(v.fresh){const f=v.fresh,d=f.id&&DOC(f.id);
+  if(!d){if(LOG.some(e=>e.op==='doc+'&&e.body&&e.body.id===f.id))await own({...f,id:null});   // made, then taken away: not made again under its own id
+   else await keepWriter({append:put,uid,html:nlHtml,id:f.id}).save({...f,pinned:!!f.pinned,labels:f.labels||[],rows:f.rows.map((r,i)=>({key:i,x:r.x,done:!!r.done}))},true);}
+  else if(after(d.id))await own(f);
+  else{if(f.title&&f.title!==d.title)await put('doc=',{id:d.id,title:f.title});
+   const p=!f.list&&(d.blocks.find(b=>b.id===f.p)||d.blocks.find(b=>b.t==='p'));if(p&&f.text!==p.x)await put('blk=',{doc:d.id,id:p.id,x:f.text,h:nlHtml(f.text)});
+   let last=d.blocks.length?d.blocks[d.blocks.length-1].id:null;
+   if(f.list)for(const r of f.rows){const b=r.b&&d.blocks.find(x=>x.id===r.b);
+    if(b){if(r.x!==b.x)await put('blk=',{doc:d.id,id:b.id,x:r.x,h:nlHtml(r.x)});if(!!r.done!==!!b.done)await put('blk=',{doc:d.id,id:b.id,done:!!r.done});continue;}
+    if(!r.x)continue;const nb=uid('b');await put('blk+',{doc:d.id,id:nb,after:last,t:'todo',x:r.x,h:null});if(r.done)await put('blk=',{doc:d.id,id:nb,done:true});last=nb;}}}
+ else if(v.ed){const d=DOC(v.doc);if(!d||after(v.doc))await own({title:d?d.title:'',text:v.ed.map(n=>toStored(n).x||'').filter(Boolean).join('\n')});else await saveDoc({id:v.doc},v.ed.slice(),put);}
+ else{const d=DOC(v.doc),b=d&&v.b?d.blocks.find(x=>x.id===v.b):null,words=v.title!==undefined?v.title:v.x;
+  if(!d||(v.b&&!b)||after(v.doc,v.b)){if(words)await own({title:d?d.title:'',text:v.b?words:''});}
+  else if(v.title!==undefined){if(v.title!==d.title)await put('doc=',{id:d.id,title:v.title});}
+  else if(b&&v.x!==undefined&&v.x!==b.x)await put('blk=',{doc:d.id,id:b.id,x:v.x,h:nlHtml(v.x)});}
+ if(ENGINE.settle)await ENGINE.settle();   // on this device's disk, and only then is the slot emptied
+ await ENGINE.typingKeep(null);
+ if(ids.length){D=fold();render();snack(apart?'Unsaved words kept as a new note':'Unsaved words kept','Undo',async()=>{for(const id of ids.reverse())await appendQ('retract',{of:id,why:'undo'});D=fold();render();});}}
 const TYPING=typedWatch({doc:document,win:window,typed:typedField,save:saveTyped});
 window.EODB_SAVE_TYPED=()=>TYPING.now(true);   // for the hosts (desktop, Android) before they close or restart the page
 const kparse=v=>[...new Set(v.split(',').map(s=>s.trim()).filter(Boolean))];
@@ -2158,6 +2207,7 @@ function keepOpen(id){D=fold();const d=DOC(id);if(!d)return;const q="'"+id+"'";
  const menu='<details class="kedmore"><summary class="ned-btn" title="More" aria-label="More">'+ic('dots')+'</summary><div class="kedmenulist">'
   +'<button class="srow" onclick="archiveNote(\''+d.id+'\','+!d.archived+');keepOpen(\''+d.id+'\')">'+ic('archive')+'<span>'+(d.archived?'Unarchive':'Archive')+'</span></button>'
   +'<button class="srow" onclick="keepCopy('+q+')">'+ic('plus')+'<span>Duplicate</span></button>'
+  +'<button class="srow" onclick="noteHist('+q+')">'+ic('clock-counter-clockwise')+'<span>Version history</span></button>'
   +'<button class="srow danger" onclick="keepTrash('+q+')">'+ic('trash')+'<span>Delete</span></button>'
   +'</div></details>';
  const bar='<div class="ned-bar">'+nedBtn('Back',ic('arrow-left'),'closeM()')+'<span class="sp"></span>'
@@ -2165,7 +2215,7 @@ function keepOpen(id){D=fold();const d=DOC(id);if(!d)return;const q="'"+id+"'";
    :nedBtn(d.pinned?'Unpin':'Pin',NPIN,'keepPin('+q+')',' aria-pressed="'+!!d.pinned+'"')+nedBtn('Make this a document',ic('file-text'),'keepToDoc('+q+')','','Make document'))
   +menu+'</div>';
  const item=b=>'<div class="ned-item'+(b.done?' done':'')+'" data-b="'+b.id+'"><input type="checkbox" aria-label="Done" '+(b.done?'checked':'')+' onchange="keepCheck('+q+',\''+b.id+'\',this.checked)"><textarea rows="1" aria-label="List item" oninput="nedGrow(this)" onkeydown="keepKey(event,'+q+',\''+b.id+'\')" onchange="act(\'blk=\',{doc:'+q+',id:\''+b.id+'\',x:this.value,h:nlHtml(this.value)})">'+esc(b.x)+'</textarea>'+nedBtn('Remove item',ic('x'),'keepDrop('+q+',\''+b.id+'\')',' data-x="1"')+'</div>';
- const para=b=>'<textarea class="ned-text" aria-label="Note" placeholder="Note" oninput="nedGrow(this)" onchange="act(\'blk=\',{doc:'+q+',id:\''+b.id+'\',x:this.value,h:nlHtml(this.value)})">'+esc(b.x)+'</textarea>';
+ const para=b=>'<textarea class="ned-text" data-b="'+b.id+'" aria-label="Note" placeholder="Note" oninput="nedGrow(this)" onchange="act(\'blk=\',{doc:'+q+',id:\''+b.id+'\',x:this.value,h:nlHtml(this.value)})">'+esc(b.x)+'</textarea>';
  const list=d.blocks.some(b=>b.t==='todo'),open=d.blocks.filter(b=>b.t==='todo'&&!b.done),done=d.blocks.filter(b=>b.t==='todo'&&b.done);
  const words=list?d.blocks.filter(b=>b.t!=='todo'&&b.x).map(para).join('')+open.map(item).join('')+'<button type="button" class="ned-add" onclick="keepAdd('+q+')">'+ic('plus')+' List item</button>'+(done.length?'<div class="ned-sub">Done · '+done.length+'</div>'+done.map(item).join(''):''):d.blocks.map(para).join('');
  const voice=d.voice.map(v=>'<div class="vsec">'+voicePlayer(v.hash,v.mime,' style="width:100%"')+'<div class="fh u-mt2"><span class="note" id="ts-'+v.hash.slice(0,16)+'">'+esc(TS[v.hash]||'Transcribed on this device (English).')+'</span>'+(ENGINE.mirror?'':'<button class="b g u-push" onclick="transcribeVoice('+q+',\''+v.hash+'\')">'+ic('text-aa')+' Transcribe</button>')+'</div>'+transcriptBox(d,v)+'</div>').join('');
@@ -2218,7 +2268,7 @@ function vDoc(id){const live=DOC(id);if(!live){U.sel='docs';return vDocs('doc');
  if(U.more)h+='<div class="more"><button onclick="U.more=false;U.dpanel=U.dpanel===\'hist\'?null:\'hist\';U.hist=null;render()">'+ic('clock-counter-clockwise')+' Version history</button><button onclick="commentHere()">'+ic('chat-text')+' Comments'+(open?' ('+open+')':'')+'</button>'+(typeof docLinkMenu==='function'?docLinkMenu(d):'')+(d.kind==='sheet'?'':'<button onclick="U.more=false;openSite(\''+d.id+'\')">'+ic('globe')+' Website</button>')+'<button onclick="U.more=false;U.dpanel=U.dpanel===\'forks\'?null:\'forks\';U.fkPick=null;render()">'+ic('git-branch')+' Forks'+(forksFrom(d.id).length?' ('+forksFrom(d.id).length+')':'')+'</button></div>';
  if(U.share)h+=sharePop(d);
  if(!ro){const ps=contestedFor(id);h+='<div id="cslot" data-sig="'+esc(contestedSig(ps))+'">'+contestedHtml(ps)+'</div>';}
- if(ro)h+='<div class="alert u-m0">'+ic('clock-counter-clockwise')+' Viewing the version as of entry #'+U.hist+'. <button class="b p" onclick="restoreVer()">Restore this version</button> <button class="b" onclick="U.hist=null;render()">Back to now</button></div>';
+ if(ro)h+='<div class="alert u-m0">'+ic('clock-counter-clockwise')+' '+esc(verWhen(U.hist))+' <button class="b p" onclick="this.disabled=true;restoreVer()">Restore</button> <button class="b" onclick="U.hcmp=!U.hcmp;render()">'+(U.hcmp?'Hide changes':'Compare')+'</button> <button class="b" onclick="U.hist=null;U.hcmp=false;render()">Back to now</button></div>'+(U.hcmp?verCompare(d.id,U.hist):'');
  h+='<div class="gbody">';
  h+='<div class="gcanvas">';
  for(const v of d.voice){const f=D.files.find(x=>x.hash===v.hash);const r=READS(v.hash).slice(-1)[0];
@@ -2334,11 +2384,52 @@ function cmtPanel(d){const tops=d.cmts.filter(c=>!c.parent),b=id=>d.blocks.find(
  return h+'</aside>';}
 async function cmtAdd(){const t=(document.getElementById('cmtx').value||'').trim();if(!t)return;await appendQ('cmt+',{doc:U.sel.slice(4),id:uid('c'),blk:U.cb,text:t,by:'You'});D=fold();U.cb=null;render();}
 async function cmtReply(id){const e=document.getElementById('rp-'+id),t=(e.value||'').trim();if(!t)return;await appendQ('cmt+',{doc:U.sel.slice(4),id:uid('c'),parent:id,text:t,by:'You'});D=fold();render();}
-function histPanel(d){const L=LOG.filter(e=>e.body&&(e.body.doc===d.id||e.body.id===d.id)&&/^(doc\+|doc=|blk\+|blk=|blkm=)$/.test(e.op)).slice().reverse();
- return '<aside class="gside"><button class="b g pclose" onclick="U.dpanel=null;U.hist=null;render()">'+ic('x')+' Close</button><div class="gt">VERSION HISTORY</div><p class="note">Every saved change. Click one to see the document as it was.</p>'+L.map(e=>'<div class="hv'+(U.hist===e.seq?' on':'')+'" onclick="U.hist='+e.seq+';render()"><b>#'+e.seq+'</b> '+esc(sumE(e))+'<div class="note">'+new Date(e.ts).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'})+' · '+(e.ok?'signed':'unsigned')+'</div></div>').join('')+'</aside>';}
-async function restoreVer(){const id=U.sel.slice(4),old=fold(U.hist).docs.find(x=>x.id===id),cur=DOC(id);if(!old)return;
- for(const b of cur.blocks)await appendQ('retract',{of:b.eid});let a=null;for(const b of old.blocks){const nid=uid('b');await appendQ('blk+',{doc:id,id:nid,after:a,t:b.t,x:b.x,h:b.h||null});if(b.done)await appendQ('blk=',{doc:id,id:nid,done:true});a=nid;}
- await appendQ('doc=',{id,title:old.title});U.hist=null;D=fold();render();}
+/* versions (history.mjs): every pause a save wrote, shown in levels: each of the last hour, one an hour for the day before, one a day before that. Any can be opened, compared and restored */
+const verAll=id=>H?H.versions(LOG,id):[];
+const verLevels=(id,vs)=>H?H.levels(vs||verAll(id),Date.now(),{offset:-new Date().getTimezoneOffset()*60000}):{hour:[],day:[],earlier:[],within:new Map()};
+function verWhen(seq){const t=(LOG.find(e=>e.seq===seq)||{}).ts;return t?new Date(t).toLocaleString([],{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',second:'2-digit'}):'';}
+/* a row says when, and the words that version wrote (read from its own entries, not by folding the log again) */
+function verSaid(v,byId){for(const eid of [...v.entries].reverse()){const e=byId.get(eid);if(!e)continue;const b=e.body||{};if(typeof b.x==='string'&&b.x.trim())return b.x.trim();if(e.op==='doc='&&b.title)return b.title;if(e.op==='retract')return 'Removed';}return '';}
+const VEROPEN=new Set();   // which hour or day rows show every version in them
+function verRows(id,cur,pick,redraw){const vs=verAll(id),l=verLevels(id,vs),byId=new Map(LOG.map(e=>[e.id,e])),last=vs.length?vs[vs.length-1].seq:null,f=(v,o)=>new Date(v.ts).toLocaleString([],o);
+ const row=(v,o,sub)=>{const more=(l.within.get(v.seq)||[]),said=verSaid(v,byId);
+  return '<div class="hv'+(cur===v.seq?' on':'')+(sub?' sub':'')+'" data-seq="'+v.seq+'" onclick="'+pick+'('+v.seq+')"><b>'+esc(f(v,o))+'</b>'+(v.seq===last?' <span class="chip">Now</span>':'')
+   +(said?'<div class="note hvsaid">'+esc(said.length>60?said.slice(0,60)+'\u2026':said)+'</div>':'')
+   +(more.length?'<button class="b g hvmore" onclick="event.stopPropagation();VEROPEN.has('+v.seq+')?VEROPEN.delete('+v.seq+'):VEROPEN.add('+v.seq+');'+redraw+'">'+(VEROPEN.has(v.seq)?'Fewer':'+'+more.length+' more')+'</button>':'')+'</div>'
+   +(more.length&&VEROPEN.has(v.seq)?more.map(m=>row(m,{hour:'numeric',minute:'2-digit',second:'2-digit',...(o.month?{day:'numeric',month:'short'}:{})},true)).join(''):'');};
+ const grp=(h,list,o)=>list.length?'<div class="gt">'+h+'</div>'+list.map(v=>row(v,o,false)).join(''):'';
+ return (grp('LAST HOUR',l.hour,{hour:'numeric',minute:'2-digit',second:'2-digit'})+grp('LAST DAY',l.day,{hour:'numeric',minute:'2-digit'})+grp('EARLIER',l.earlier,{day:'numeric',month:'short',year:'numeric'}))||'<p class="note">No versions yet.</p>';}
+/* what changed from that version to now, a paragraph at a time */
+function verCompare(id,seq){const old=fold(seq).docs.find(x=>x.id===id),cur=DOC(id);if(!H||!old||!cur)return '';
+ return '<div class="card hcmp u-mt8">'+H.compareBlocks(old.blocks,cur.blocks).map(r=>r.was===r.now?'<p>'+esc(r.now)+'</p>':r.was===null?'<p class="put">'+esc(r.now)+'</p>':'<p class="gone">'+esc(r.was)+'</p>').join('')+'</div>';}
+function histPanel(d){
+ return '<aside class="gside"><button class="b g pclose" onclick="U.dpanel=null;U.hist=null;U.hcmp=false;render()">'+ic('x')+' Close</button><div class="gt">VERSION HISTORY</div>'+verRows(d.id,U.hist,'docVer','render()')+'</aside>';}
+function docVer(seq){U.hist=seq;render();}
+/* back to an old version: written as a new one, which Undo takes back the same way. Nothing is removed from the log.
+   Paragraphs that are still there keep their ids (and so their comments); every entry carries the same `one` mark, so it shows as one version however long it takes. One at a time. */
+let RESTORING=false;
+async function restoreVer(id,seq,quiet){id=id||U.sel.slice(4);seq=seq||U.hist;if(RESTORING)return false;const old=fold(seq).docs.find(x=>x.id===id),cur=DOC(id);if(!old||!cur)return false;
+ RESTORING=true;const one=uid('r'),before=LOG.length?LOG[LOG.length-1].seq:0;
+ try{const want=new Set(old.blocks.map(b=>b.id)),have=new Map(cur.blocks.map(b=>[b.id,b])),order=cur.blocks.filter(b=>want.has(b.id)).map(b=>b.id);
+  for(const b of cur.blocks)if(!want.has(b.id))await appendQ('retract',{of:b.eid,one});
+  let a=null,at=0;
+  for(const b of old.blocks){const c=have.get(b.id);
+   if(!c){const nid=uid('b');await appendQ('blk+',{doc:id,id:nid,after:a,t:b.t,x:b.x,h:b.h||null,one});if(b.done)await appendQ('blk=',{doc:id,id:nid,done:true,one});a=nid;continue;}
+   if(order[at]!==b.id){await appendQ('blkm=',{doc:id,id:b.id,after:a,one});order.splice(order.indexOf(b.id),1);order.splice(at,0,b.id);}
+   if(c.x!==b.x||c.t!==b.t)await appendQ('blk=',{doc:id,id:b.id,t:b.t,x:b.x,h:b.h||null,one});
+   if(!!c.done!==!!b.done)await appendQ('blk=',{doc:id,id:b.id,done:!!b.done,one});
+   a=b.id;at++;}
+  if(old.title!==cur.title)await appendQ('doc=',{id,title:old.title,one});}
+ finally{RESTORING=false;}
+ U.hist=null;U.hcmp=false;D=fold();render();if(!quiet)snack('Restored','Undo',()=>restoreVer(id,before,true).then(()=>{if(document.querySelector('.ned[data-hist]'))keepOpen(id);}));return true;}
+/* a note's versions, in the note's own sheet. An open version has its own step in the history, so the phone's Back goes to the list first */
+function noteHist(id,seq,cmp){const d=DOC(id);if(!d)return;const q="'"+id+"'";
+ if(seq&&!document.querySelector('.ned[data-hist][data-seq]'))overPush(()=>noteHist(id));else if(!seq)overDrop();
+ let h='<div class="ned" data-hist="'+esc(id)+'"'+(seq?' data-seq="'+seq+'"':'')+'><div class="ned-bar">'+nedBtn('Back',ic('arrow-left'),seq?'overBack()':'keepOpen('+q+')')+'<span class="sp"></span><b>'+(seq?esc(verWhen(seq)):'Version history')+'</b><span class="sp"></span></div><div class="ned-body">';
+ if(!seq)h+=verRows(id,null,'(s=>noteHist('+q+',s))','noteHist('+q+')');
+ else{const old=fold(seq).docs.find(x=>x.id===id);h+=(old?'<div class="ned-title">'+esc(old.title)+'</div>'+old.blocks.map(b=>'<p>'+(b.t==='todo'?(b.done?'\u2611 ':'\u2610 '):'')+esc(b.x)+'</p>').join(''):'<p class="note">It was not made yet.</p>')
+  +'<div class="fh u-mt10"><button class="b p" onclick="this.disabled=true;overDrop();restoreVer('+q+','+seq+').then(()=>keepOpen('+q+'))">Restore</button><button class="b" onclick="noteHist('+q+','+seq+','+!cmp+')">'+(cmp?'Hide changes':'Compare')+'</button></div>'+(cmp?verCompare(id,seq):'');}
+ openSheet(h+'</div></div>');document.getElementById('modal').classList.add('on','ful');}
 function sharePop(d){return '<div class="pop"><b>Share “'+esc(d.title)+'”</b><div class="note" style="margin:4px 0 8px">Everyone with access to this Foldbase can open it. To share just this one, copy its link: anyone with the link can read it.</div>'+
  (d.shares.length?'<div class="note u-mb8">Names added here before were only written down. They gave nobody access: '+d.shares.map(s=>esc(s.who)).join(', ')+'.</div>':'')+
  '<button class="b p" onclick="U.share=false;goSection(\'shared\')">'+ic('users-three')+' Who has access</button> <button class="b" onclick="U.share=false;render()">Done</button></div>';}
@@ -2450,7 +2541,7 @@ function askPassphrase(kind,premsg,spare,leave,mine){return new Promise(done=>{
  if(!isSet&&window.EODB_KEYLOGIN&&!noRelayHere()){const k=document.createElement('button');k.className='b g';k.id='brec';k.type='button';k.style.marginTop='10px';k.textContent=keyOnly?'Use your account\u2019s recovery key':'Use a recovery key';document.querySelector('.bootcard').appendChild(k);
   k.onclick=async()=>{const text=await askKey();if(!text)return;const s=await EODB_KEYLOGIN.secretFromKey(text);if(!s)return err('That does not look like a recovery key.');
    try{const k=await klOpen(s,true);if(k==='none')err('Nothing was found for that key.');if(k==='locked')err(KL_LOCKED);}catch(e){err('The key did not work: '+(e&&e.message||e));}};}
- if(isSet){const p=document.createElement('button');p.className='b g';p.style.marginTop='10px';p.textContent='I have a link from another device';p.onclick=pasteLink;document.querySelector('.bootcard').appendChild(p);
+ if(isSet){const p=document.createElement('button');p.className='b g';p.style.marginTop='10px';p.textContent='Enter a code';p.onclick=pasteLink;document.querySelector('.bootcard').appendChild(p);
   const q=document.createElement('label');q.className='b g';q.style.cssText='margin-top:4px;cursor:pointer';q.textContent='I have a file from another device';const fi=document.createElement('input');fi.type='file';fi.id='bootfile';fi.hidden=true;fi.onchange=()=>{const f=fi.files[0];fi.value='';if(f)bootFromFile(f);};q.appendChild(fi);document.querySelector('.bootcard').appendChild(q);
   const sg=document.createElement('div');sg.style.cssText='margin-top:14px;padding-top:12px;border-top:1px solid var(--line);text-align:center';sg.innerHTML='<div class="note u-mb6">Other ways to sign in</div>';
   for(const [k,l] of [['outlook','Continue with Microsoft'],['jmap','Continue with Fastmail'],['matrix','Continue with your Matrix server']]){const b=document.createElement('button');b.className='b';b.style.cssText='width:100%;margin-top:6px;min-height:44px;justify-content:center';b.innerHTML=ic(k==='matrix'?'broadcast':'envelope')+' '+l;b.onclick=()=>openFromAccount(k);sg.appendChild(b);}
@@ -2459,10 +2550,14 @@ function askPassphrase(kind,premsg,spare,leave,mine){return new Promise(done=>{
   const KL=window.EODB_KEYLOGIN,card=document.querySelector('.bootcard'),subEl=card.querySelector('.sub'),canPk=!!(KL&&KL.supported());
   const h2=card.querySelector('h2'),way=(id,icon,label)=>{const b=document.createElement('button');b.className='b';b.id=id;b.type='button';b.style.cssText='width:100%;margin-top:8px;min-height:46px;justify-content:center;font-size:15px';b.innerHTML=ic(icon)+' '+label;return b;};
   h2.textContent='Foldbase';subEl.textContent=window.EODB_CANT_SAVE?setScreenNote():'No account needed. What you make is saved on this device.';
-  const pb=way('bpasskey','fingerprint','Passkey'),rb=way('bkey','key','Recovery key'),lb=way('blink','link','Link from another device'),have=way('bhave','key','I already use Foldbase'),ways=document.createElement('div');ways.id='bways';ways.hidden=true;lb.onclick=pasteLink;
+  const pb=way('bpasskey','fingerprint','Passkey'),rb=way('bkey','key','Recovery key'),lb=way('blink','link','Enter a code'),have=way('bhave','key','I already use Foldbase'),ways=document.createElement('div');ways.id='bways';ways.hidden=true;lb.onclick=pasteLink;
+  // Sign in with Google: the same account, and the same one Foldbase, as the app password below. In a browser with no key yet, a code from their other device is how it gets one
+  if(typeof googleCanOAuth==='function'&&googleCanOAuth()&&(window.foldbaseHost||window.EODB_GMAIL.isClientId(gmailClientId()))){const ob=way('bgoauth','key','Sign in with Google');
+   ob.onclick=async()=>{ob.disabled=true;try{if(window.foldbaseHost){named();resolve({skip:true});setTimeout(gmailOwnStart,500);return;}const cred=await googleWebSignIn(),g=cred&&await googleStart(cred);if(g==='opened')return;if(g){named();resolve({skip:true,google:g});return;}}catch(e){err(String(e&&e.message||e));}ob.disabled=false;};ways.append(ob);}
   if(window.EODB_GOOGLE&&window.EODB_PIPE_WIDE){const gb=way('bgoogle','envelope','Google');
    gb.onclick=async()=>{gb.disabled=true;try{const g=await googleStart();if(g==='opened')return;if(g){named();if(g.name)window.NEW_NAME=g.name;resolve({skip:true,google:g});}}catch(e){err(String(e&&e.message||e));}gb.disabled=false;};ways.append(gb);}
-  ways.append(lb);if(!noRelayHere())ways.append(rb);if(canPk)ways.append(pb);
+  const SHELL=!!window.EODB_SHELL;   // the Android app: only ways that work from inside it. A passkey (none on GrapheneOS) and the other accounts fail there; Google's sign-in comes back from the phone's browser
+  ways.append(lb);if(!noRelayHere())ways.append(rb);if(canPk&&!SHELL)ways.append(pb);
   // what a key opens: the person's list of spaces on the relay. One space opens at once; several are chosen from.
   const finish=async(secret,how)=>{const k=await klOpen(secret);if(k==='opened'||k==='cancelled')return;   // opened: the space took over the screen
     if(k==='locked')return err(KL_LOCKED);
@@ -2475,19 +2570,44 @@ function askPassphrase(kind,premsg,spare,leave,mine){return new Promise(done=>{
    pb.disabled=false;};
   rb.onclick=async()=>{const text=await askKey();if(!text)return;const secret=await KL.secretFromKey(text);if(!secret)return err('That does not look like a recovery key. It starts with FBRK and has 32 more letters and numbers.');
    try{await finish(secret,'key');}catch(e){err('The key did not work: '+(e&&e.message||e));}};
-  const berr=document.getElementById('berr'),skipBtn=document.getElementById('bskip'),acts=card.querySelector('.acts'),nameEl=document.getElementById('bname'),pw1=document.getElementById('bpw'),pw2=document.getElementById('bpw2');
+  const bgo=document.getElementById('bgo'),berr=document.getElementById('berr'),skipBtn=document.getElementById('bskip'),acts=card.querySelector('.acts'),nameEl=document.getElementById('bname'),pw1=document.getElementById('bpw'),pw2=document.getElementById('bpw2');
   skipBtn.className='b p';skipBtn.style.cssText='width:100%;min-height:50px;justify-content:center;font-size:16px';skipBtn.textContent='Start';
   subEl.after(skipBtn,have,ways,berr);
   const det=document.createElement('details');det.id='bmore';det.style.cssText='margin-top:14px';
   const sum=document.createElement('summary');sum.className='note';sum.style.cssText='cursor:pointer;display:block;text-align:center';sum.textContent='More ways';
   const note=document.createElement('div');note.className='note';note.style.cssText='margin:10px 0 8px';note.textContent=setScreenNote();
-  det.append(sum,note,nameEl,pw1,pw2,...(asks?[asks]:[]),acts,q,sg);p.remove();ways.append(det);
+  det.append(sum,note,nameEl,pw1,pw2,...(asks?[asks]:[]),acts,q,sg);p.remove();if(!SHELL)ways.append(det);
   const showWays=()=>{h2.textContent='Open your Foldbase';subEl.textContent='How do you want to open it?';skipBtn.hidden=have.hidden=true;skipBtn.style.display=have.style.display='none';ways.hidden=false;};have.onclick=showWays;if(mine)showWays();
-  document.getElementById('bgo').textContent='Create my Foldbase with a password';}
+  bgo.textContent='Create my Foldbase with a password';}
  const sk=document.getElementById('bskip');if(sk)sk.onclick=()=>{named();resolve({skip:true});};
  if(isSet&&UNSAVED){const n=document.createElement('button');n.className='b g';n.id='bnot';n.style.marginTop='4px';n.textContent='Back';n.onclick=()=>resolve({cancel:true});document.querySelector('.bootcard').appendChild(n);}
 });}
 /* ---- linking devices: a join link opened directly, sealed under a password (for email), or pasted into an installed app ---- */
+/* "Open with Foldbase" in Drive (drive-html.mjs): sign in for that one file, then its code. `gapp` in the Open URL is the person's own client ID, for a browser that has none */
+function openFromDrive(id){
+  const given=new URLSearchParams(location.search).get('gapp'),mine=gmailClientId(),named=window.EODB_GMAIL.isClientId(given)?given:'',client=mine||named,app=c=>'Google app '+c.split('-')[0];
+  bootScreen('<div class="bootwrap"><div class="bootcard"><h2>Foldbase.html</h2><p class="sub" id="dsays" role="status"></p><button class="b p" id="dgo" type="button">Sign in with Google</button><div id="dcode" hidden><input id="dkey" class="txt" placeholder="Code" aria-label="Code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="b p u-mt10" id="dopen" type="button">Open</button></div><button class="b u-mt10" type="button" id="dno">Cancel</button></div></div>');
+  const el=i=>document.getElementById(i),says=t=>{el('dsays').textContent=t;};el('dno').onclick=()=>location.replace(location.pathname);
+  if(!window.EODB_GMAIL.isClientId(client)){el('dgo').hidden=true;says('This browser has no Google app yet. Add your client ID to the Open URL, after ?gapp=');return;}
+  if(mine&&named&&named!==mine){el('dgo').hidden=true;says('This link is for another Google app ('+app(named)+'). Not opened.');return;}
+  if(!mine){el('dgo').textContent='Yes, use '+app(client);says(app(client)+'. Only if you made this link yourself on your own device.');}
+  let phr=null;
+  el('dgo').onclick=async()=>{says('');try{
+    const go=window.EODB_GMAIL.signInWeb({clientId:client,scope:EODB_DHTML.FILE_SCOPE+' https://www.googleapis.com/auth/drive.install',at:gmailAt()});const got=await go.done;says('Fetching\u2026');
+    phr=EODB_DHTML.dataIn(await EODB_DHTML.driveFile({token:()=>got.token,...(gmailAt().drive?{api:gmailAt().drive}:{})}).read(id));if(!phr)throw new Error('That file holds no Foldbase.');
+    el('dgo').hidden=true;el('dcode').hidden=false;says('Enter your code.');el('dkey').focus();
+  }catch(e){says(e&&e.message||String(e));}};
+  el('dopen').onclick=async()=>{says('Opening\u2026');try{
+    const {link,sealed}=await (await import('./portable/open.mjs')).readPhr(phr,el('dkey').value),B=await waitBoot();
+    const name=(B.spaceOf(link)||'Foldbase')+' ('+(await printOf(B.rootOf(link))).slice(0,8)+')';
+    if((await B.keymodeFor(name))==null)await B.addFromFile(name,link,sealed);rememberSpace(name,null);sessionStorage.setItem('eodb-space',name);location.replace(location.pathname);
+  }catch(e){says('That code did not open it.');console.warn(e);}};
+}
+/* a join link opened in a phone's or a Mac's browser: the installed app can take it instead. The page carries on as before.
+   The link holds the key, and any app may claim foldbase:, so it goes only to Android's intent naming this app's package; elsewhere the app is only opened, and the code is pasted or scanned there */
+const appHref=link=>/Android/.test(navigator.userAgent)?'intent://link#join='+link+'#Intent;scheme=foldbase;package=app.foldbase;end':'foldbase://link';   // regex-ok: which system this browser is on
+function openInApp(link){if(window.EODB_SHELL||window.foldbaseHost||!/Android|Macintosh/.test(navigator.userAgent))return;   // regex-ok: which system this browser is on
+ const a=document.createElement('a');a.id='openinapp';a.className='b';a.textContent='Open in app';a.href=appHref(link);a.style.cssText='position:fixed;right:10px;bottom:10px;z-index:2147482000';a.onclick=()=>setTimeout(()=>a.remove(),500);document.documentElement.appendChild(a);setTimeout(()=>a.remove(),20000);}
 function goJoin(link){history.replaceState(null,'',location.pathname+location.search+'#join='+link);location.reload();}
 function openSealedLink(token){
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Link this device</h2><p class="sub">Enter the password you chose when you made this link.</p><input id="lpw" type="password" placeholder="Link password" autocomplete="off"><div class="berr" id="lerr" style="display:none"></div><button class="b p u-mt10" id="lgo">Link this device</button></div></div>');
@@ -2497,9 +2617,9 @@ function openSealedLink(token){
 async function openCodeLink(code,from){history.replaceState(null,'',location.pathname+location.search);
  const had=await codeKnown(code);if(had){if(had.done)rememberSpace(had.name,null);if(window.EODB_AT)EODB_AT.show(had.name);location.reload();return;}
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Linking this device</h2><p class="sub" id="cmsg">Collecting your link…</p></div></div>');
- try{const t=await EODB_LINK.takeCode(code,relayAt(from||location.origin));const i=EODB_BESIDE.readInvite(t);try{await codeNote(code,window.__EODB_BOOT.rootOf(i?i.link:t));}catch(x){/* not a link: the open says so */}if(!besideGo(t,code))goJoin(t);}catch(x){document.getElementById('cmsg').textContent=x.message;}}
+ try{const t=await EODB_LINK.takeCode(code,relayAt(from||location.origin));const i=EODB_BESIDE.readInvite(t),with_=await EODB_LINK.takeExtra(code,relayAt(from||location.origin));if(with_)sessionStorage.setItem('eodb-link-key',with_);try{await codeNote(code,window.__EODB_BOOT.rootOf(i?i.link:t));}catch(x){/* not a link: the open says so */}if(!besideGo(t,code))goJoin(t);}catch(x){document.getElementById('cmsg').textContent=x.message;}}
 function besideGo(text,via){const i=EODB_BESIDE.readInvite(text);if(!i)return false;history.replaceState(null,'',location.pathname+location.search+'#join='+i.link+'&beside='+String(text).replace(/\s+/g,'')+(via?'&via='+via:''));location.reload();return true;}   // regex-ok: whitespace in a pasted code
-function usePasted(text){if(/^\s*FBQ1\./.test(String(text||'')))return besideGo(text);const p=EODB_LINK.readPasted(text);if(!p)return false;if(p.join)goJoin(p.join);else if(p.code){let from;if(window.EODB_SHELL||onThisComputer())try{from=new URL(text.trim()).origin;}catch{}openCodeLink(p.code,from);}else openSealedLink(p.sealed);return true;}
+function usePasted(text){if(/^\s*FBQ1\./.test(String(text||'')))return besideGo(text);const v=globalThis.EODB_VIDEO&&EODB_VIDEO.readVideoLink(text);if(v){goVideo(v);return true;}const p=EODB_LINK.readPasted(text);if(!p)return false;if(p.join)goJoin(p.join);else if(p.code){let from;if(window.EODB_SHELL||onThisComputer())try{from=new URL(text.trim()).origin;}catch{}openCodeLink(p.code,from);}else openSealedLink(p.sealed);return true;}
 function pasteLink(){joinOpen();}
 function emailSheet(){openSheet('<div class="fh u-mb10"><h2>Email a link to your phone</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div><div class="note u-mb10">The email carries the link locked with this password. You type the password on the phone. Anyone who has both within a week can open your Foldbase, and keeps what they receive.</div><div class="field"><input id="epw" type="password" placeholder="Link password (8 or more characters)" autocomplete="new-password"><input id="epw2" type="password" placeholder="Type it again" autocomplete="new-password" class="u-mt8"></div><div class="fh u-mt10"><button class="b p" onclick="makeEmailLink()">Make locked link</button></div><div id="eout"></div>');}
 async function makeEmailLink(){const a=document.getElementById('epw').value,b=document.getElementById('epw2').value,out=document.getElementById('eout');
@@ -2587,8 +2707,8 @@ const unwrapped=async f=>/\.phr$/i.test(f.name||'')?(await (await import('./port
 function bootFromFile(f){unwrapped(f).then(async g=>{const x=await EODB_FILE.readSpaceFile(g);f=g;return x;}).then(x=>x.locked?newSpaceFromFile(f):alert('This file only opens on a device already linked to its Foldbase. Save it again with a password.')).catch(e=>alert(e&&e.message||e));}
 function newSpaceFromFile(f){HANDED={open:f};
  openSheet(sheetHead('Add the Foldbase in this file')+'<p class="note">Enter the password the file was saved with, or the recovery key of a backup. It is added beside what is already on this device.</p><input id="npw" type="password" class="txt" aria-label="Password of the file" autocomplete="off" onkeydown="if(event.key===\'Enter\')addSpaceFromFile()"><button class="b p wide u-mt10" onclick="addSpaceFromFile()">Add it to this device</button><div class="note" id="fout" role="status"></div>');focusId('npw');}
-async function addSpaceFromFile(){const out=document.getElementById('fout'),say=t=>{out.textContent=t;};
- try{say('Opening\u2026');const typed=document.getElementById('npw').value,link=await EODB_FILE.openFileLink(HANDED.open,EODB_RECOVERY.normalizeRecoveryKey(typed)||typed),B=await waitBoot();
+async function addSpaceFromFile(given,told){const out=document.getElementById('fout'),say=told||(t=>{out.textContent=t;});
+ try{say('Opening\u2026');const typed=given||document.getElementById('npw').value,link=await EODB_FILE.openFileLink(HANDED.open,EODB_RECOVERY.normalizeRecoveryKey(typed)||typed),B=await waitBoot();
   const base=B.spaceOf(link)||'Shared';let n=base,i=1;while(listSpaces().includes(n)||(await B.keymodeFor(n))!=null)n=base+(i++===1?' (shared)':' (shared '+i+')');
   const prev=currentSpace(),hadPrev=(await B.keymodeFor(prev))!=null;
   await B.addFromFile(n,link,HANDED.open);rememberSpace(n,hadPrev?prev:null);
@@ -2629,11 +2749,13 @@ async function boot(){
  let PHR=null,PHRM=null;if(window.EODB_PORTABLE){PHRM=await import('./portable/open.mjs');PHR=await PHRM.start(waitBoot(),{listSpaces,rememberSpace});}
  const B=await waitBoot();
  if(B.file||B.sealed||B.codeSaid||B.code||B.join)opened();   // someone else's device decides how long these take
+ const screenKey=window.EODB_VIDEO&&EODB_VIDEO.readVideoLink(location.hash);if(screenKey)return videoReceive(screenKey);
+ const fromDrive=window.EODB_DHTML&&!window.EODB_PORTABLE&&EODB_DHTML.driveState(location.search);if(fromDrive)return openFromDrive(fromDrive.id);
  if(B.file){return openSharedFile(B.file);}
  if(B.sealed){return openSealedLink(B.sealed);}
  if(B.codeSaid){bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Linking this device</h2><p class="sub">'+esc(B.codeSaid)+'</p><button class="b" onclick="leaveOpening()">Back to Foldbase</button></div></div>');return;}
  if(B.code){return openCodeLink(B.code);}
- if(B.join){const known=await joinKnown(B);
+ if(B.join){openInApp(B.join);const known=await joinKnown(B);
   if(known&&known.done){rememberSpace(known.name,null);if(window.EODB_AT)EODB_AT.show(known.name);location.reload();return new Promise(()=>{});}   // already in: it opens from what is here, and nothing connects
   bootAnim('join');const prev=currentSpace(),hadPrev=(await B.keymodeFor(prev))!=null;const sp=(known&&known.name)||await joinTarget(B);
   if(sp){if(known)joinedNote(known.k,{name:sp,invite:known.invite,done:false});if(window.EODB_AT)EODB_AT.show(sp);}   // a reload from here on carries on with this join; it does not start another
@@ -2678,6 +2800,8 @@ async function afterOpen(){
  const ids=[...JSON.stringify(LOG.map(e=>e.body)).matchAll(/"[a-z]{1,3}(\d+)"/g)].map(m=>+m[1]).filter(n=>n>=100);CNT=Math.max(100,CNT);for(const n of ids)if(n>CNT&&n<1e12)CNT=n;   // counted one by one: a list this long cannot be passed as arguments. A number past 1e12 is somebody's part number, not one of ours, and counting on from there would run out of whole numbers
     // never restart below 100: a space with no ids that high would hand out d1, w1... again and merge a new item into an old one
  if(!LOG.length&&ENGINE.role==='solo'){await seedStart();if(typeof rulesStart==='function')await rulesStart();if(window.NEW_NAME){await appendQ('space=',{name:window.NEW_NAME});D=fold();}U.sel='home';}else{D=fold();U.sel='home';}
+ if(typeof googleLinkKey==='function')setTimeout(googleLinkKey,0);
+ if(typeof bringPending==='function')await bringPending();   // one Foldbase per Google account: what this device had before is brought into it
   atOpen();
  if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share({...(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}),quiet:true,edit:true}).then(l=>{U.shareLink=l&&!guard('ask')?joinUrl(l,null,true):null;}).catch(()=>{}).then(forageRoutes);   // talks to the relay: never holds up opening
  else forageRoutes();
@@ -2686,7 +2810,7 @@ async function afterOpen(){
  setTimeout(()=>{if(localStorage.getItem('eodb-speech-used'))warmSpeech();},2500);   // the speech library and model come from outside: not fetched for someone who has never used speech here
    if(typeof presenceTick==='function')presenceTick();if(typeof rmDriveKick==='function')rmDriveKick();if(typeof engineCheckStart==='function')engineCheckStart();if(typeof prWarm==='function')prWarm();ENGINE.onChange(()=>{refreshLog();D=fold();render();storebar();});if(ENGINE.onLocked)ENGINE.onLocked(()=>{LOCKING=true;location.reload();});ENGINE.onStatus(()=>{refreshLog();storebar();stuckChanged();fileArrived();});if(ENGINE.onPlaceChecked)ENGINE.onPlaceChecked(x=>{NETC={};render();if(x.words)alert(x.words);});storebar();warnCantSave();
  storageIsTemporary().then(t=>{window.EODB_TEMPORARY=t&&!window.EODB_CANT_SAVE;if(window.EODB_TEMPORARY){warnCantSave();storebar();render();}keepingCheck();});
- if(UNSAVED){guardUnsaved();render();}
+ if(UNSAVED){guardUnsaved();render();}else if(typeof typingBack==='function')typingOwner().then(m=>{TYPING_MINE=m;return m&&typingBack();}).catch(e=>snack('Unsaved words were not written yet: '+(e&&e.message||e)));
  opened();}
 /* A browser with nowhere to save still lets a password be set and everything "save", and all of it goes with the page. Said for as long as that is so. */
 /* A private window in Firefox, which is what every Tor Browser window is, saves until the browser closes and then erases it all. It also refuses private files, which gives it away. */
@@ -2729,7 +2853,7 @@ function keepNow(ask){if(!UNSAVED)return Promise.resolve(true);
 
   for(const [op,body,of,opts] of todo)ENGINE.append(op,body,of,opts);
   if(r.keylogin){try{await attachKeyLogin(r.keylogin);}catch(e){alert('Your Foldbase is made, but keeping it under your key did not finish: '+(e&&e.message||e)+' You can finish from Settings.');}}
-  if(r.google){try{await googleKeep(r.google);}catch(e){alert('Your Foldbase is made on this device, but it is not in Google yet: '+(e&&e.message||e)+' You can finish in Settings, Sign in.');}}
+  if(r.google){try{await googleKeep(r.google);await googleSettle(r.google);}catch(e){alert('Your Foldbase is made on this device, but it is not in Google yet: '+(e&&e.message||e)+' You can finish in Settings, Sign in.');}}
   refreshLog();D=fold();render();SAVING=null;return true;
  })());}
 // Another device cannot open an address that only works on this computer. A copy running here never routes devices through itself: its links open at
@@ -3186,7 +3310,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  if(role!=='guest')h+='<div class="u-mt10"><button class="b" onclick="showSignIn(true)">'+ic('eye')+' Link a view-only device</button></div><div class="note">It sees everything here, and can change nothing.</div>';
  if(role!=='guest'&&!guard('ask'))h+='<div class="u-mt10"><button class="b" onclick="emailSheet()">'+ic('envelope')+' Email a password-locked link</button></div>';
  if(onThisComputer())h+='<div class="note u-mt8">'+(linkBase()?'Links made here open the hosted app, because another device cannot open an address on this computer.':esc(NO_LINK))+'</div>';
- h+='<div class="u-mt10"><button class="b g" onclick="pasteLink()">Open a link from another device</button></div>';
+ h+='<div class="u-mt10"><button class="b g" onclick="pasteLink()">Enter a code</button></div>';
  h+='</details>';
   h+='</div>';
  P.link=h;h='';
@@ -3223,13 +3347,21 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  const nav='<nav class="setlist" aria-label="Settings sections">'+SECS.filter(([k])=>k!=='who').map(([k,l,i])=>'<button class="'+(sec===k?'on':'')+'"'+(sec===k&&U.setsec?' aria-current="page"':'')+' onclick="setSec(\''+k+'\')">'+ic(i)+'<span>'+l+'<small'+(k==='devices'?' class="mestat '+st.tone+'"':'')+'>'+esc(SHORT[k])+'</small></span><i>'+ic('caret-right')+'</i></button>').join('')+'</nav>';
  const conn=P.nearby+P.direct+P.video;   // the other ways devices reach each other: not what most people look for first
  P.state='<div class="card"><div class="mrow">'+ic('broadcast')+'<span><b class="mestat '+st.tone+'">'+esc(st.say)+'</b></span><button class="b" onclick="goSection(\'net\')">Connection details</button></div></div>';
-const body={profile:P.you+P.access+P.passkey+P.name+spacesCard(),conn:vLogins()+'<div class="gt">SERVICES</div>'+vConnections(),devices:P.state+P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.journal+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),recovery:vRecoveryKey()+recoveryCard(),security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,backup:keepingCard()+(typeof outliveCard==='function'?outliveCard():'')+P.routes+bigCard()+vBridge()+vRadio()+vSharing()+P.byfile,tools:toolsHtml(),more:P.assistant+P.voice+P.cover+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():''),who:vWhoSees()}[sec]||'';
+const body={profile:P.you+P.access+P.passkey+P.name+spacesCard(),conn:vLogins()+(window.EODB_SHELL?'':'<div class="gt">SERVICES</div>'+vConnections()),devices:P.state+P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.journal+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),recovery:vRecoveryKey()+recoveryCard(),security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,backup:keepingCard()+(typeof outliveCard==='function'?outliveCard():'')+P.routes+bigCard()+vBridge()+vRadio()+vSharing()+P.byfile,tools:toolsHtml(),more:P.assistant+P.voice+P.cover+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():''),who:vWhoSees()}[sec]||'';
   const LEAD={profile:'Who you are here, and how you sign in.',conn:'Where you are signed in on this device. A sign-in here stays on this device.',devices:'Your devices, how to add one, and how to remove one.',recovery:'It opens your Foldbase when nothing else can. Keep it somewhere private.',security:'What protects this Foldbase, and what this browser can do.',look:'How Foldbase looks, and what the menus show.',backup:'Where copies are kept, and how to save or open one as a file.',tools:'Everything that is not a place of its own.',more:'Assistants, voice notes, the app version and the extension.',who:'Who can read, change or keep what is here, in plain words.'}[sec];
   return '<h1>Settings</h1>'+signInCard()+'<div class="setwrap'+(U.setsec?' open':'')+'">'+nav+'<section class="setpane"><button class="setback" onclick="setBack()">'+ic('arrow-left')+' Settings</button><h2 class="settitle">'+SECS.find(x=>x[0]===sec)[1]+'</h2>'+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body+'</section></div>';}
 /* this Foldbase among the others on this device. With several, the switcher at the top of the sidebar does the same; with one, this is where another is made or opened. */
 function spacesCard(){const l=listSpaces(),cur=currentSpace(),row=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="'+run+'">'+ic(icon)+'<span>'+label+'</span></button>';
+ if(ONE_SPACE)return oneSpaceCard(row);
  return '<div class="gt">'+(l.length>1?'YOUR FOLDBASES':'ANOTHER FOLDBASE')+'</div><div class="card stlinks">'+(l.length>1?l.map((x,i)=>'<button class="srow'+(x===cur?' cur':'')+'" onclick="'+(x===cur?'void 0':'switchSpace(listSpaces()['+i+'])')+'">'+ic(x===cur?'check':'archive')+'<span>'+esc(spaceLabel(x))+'</span></button>').join(''):'')
   +row('plus','New Foldbase, kept apart from this one','openNewSpace()')+row('key','Open one you already have','openFromAccount(null,true)')+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove this one from this device','removeSpace()',' danger')+'</div>';}
+/* with ONE_SPACE: no making another. What someone else shared with this device, and anything from before not yet brought in, can still be opened (google-ui.js bringPending says which is which) */
+function oneSpaceCard(row){const cur=currentSpace(),list=k=>{try{return JSON.parse(localStorage.getItem(k)||'[]');}catch(e){return [];}},theirs=list('eodb-theirs'),brought=list('eodb-brought'),l=listSpaces();
+ const open=n=>row(n===cur?'check':theirs.includes(n)?'users-three':'archive',esc(spaceLabel(n)),n===cur?'void 0':'switchSpace(listSpaces()['+l.indexOf(n)+'])',n===cur?' cur':''),others=l.filter(n=>n!==cur&&!brought.includes(n));
+ const shared=others.filter(n=>theirs.includes(n)),before=others.filter(n=>!theirs.includes(n));
+ const bring=n=>typeof googleCanBring==='function'&&googleCanBring(n)?row('download-simple','Bring into this one','googleBringOne(listSpaces()['+l.indexOf(n)+'])'):'';
+ return (shared.length?'<div class="gt">SHARED WITH YOU</div><div class="card stlinks">'+shared.map(open).join('')+'</div>':'')+(before.length?'<div class="gt">ALSO ON THIS DEVICE</div><div class="card stlinks">'+before.map(n=>open(n)+bring(n)).join('')+'</div>':'')
+  +'<div class="card stlinks u-mt10">'+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove from this device','removeSpace()',' danger')+'</div>';}
 /* ---- who can see what (exposure.mjs): the one screen that says, in plain words, what this space exposes and to whom ---- */
 /* Top strip: in/out traffic that touches Foldbase data (sealed bytes only) + the pipe it travels on (firewall/VPN/proxy). Desktop app only: elsewhere there is no host to ask. */
 function netStripHtml(){
@@ -3558,7 +3690,7 @@ function setVpn(on){const u=((document.getElementById('vpnurl')||{}).value||vpnU
 /* YOUR ACCOUNT: nothing here is an account anywhere. The list of this person's spaces is kept on the relay under a passkey and/or a recovery key (keylogin.mjs). */
 function vAccess(){const KL=window.EODB_KEYLOGIN;if(!KL)return '';
  return '<div class="gt">SIGN IN</div><div class="card"><div class="note u-mb8">On a new device, sign in with any of these.</div>'
-  +(typeof vGoogle==='function'?vGoogle():'')
+  +(typeof vGoogle==='function'?vGoogle():'')+(typeof vGoogleKey==='function'?vGoogleKey():'')
   +(KL.supported()?'<div class="mrow">'+ic('fingerprint')+'<span><b>Passkey</b><div class="note">Your fingerprint, face or screen lock, instead of typing anything.</div></span><button class="b" onclick="addAccountPasskey()">Set up</button></div>':'<div class="note u-mt6">'+esc(feat().passkey.why+' '+feat().passkey.instead)+'</div>')
   +'<div class="mrow">'+ic('key')+'<span><b>Recovery key</b><div class="note">The way back in if you lose your passkey.</div></span><button class="b" onclick="setSec(\'recovery\')">Open</button></div></div>';}
 function vRecoveryKey(){if(!window.EODB_KEYLOGIN)return '';
@@ -3572,7 +3704,7 @@ async function addAccountPasskey(){try{const secret=await EODB_KEYLOGIN.passkeyC
 function keysAtRest(){const pk=window.EODB_PASSKEY,space=openingSpace();if(!pk||window.EODB_CANT_SAVE)return '';
  if(pk.locks&&pk.locks(space)&&canLock())return 'Locked with your passkey. Foldbase keeps no copy of the key to this Foldbase on this device.';
  const hw=pk.supported()&&localStorage.getItem('eodb-nopasskey')!=='1';
- return (canLock()?'This device may keep a copy of your password, and someone who copies the browser\u2019s files can use it.':'This Foldbase\u2019s keys are locked only by a key kept in the browser\u2019s own files, so a copy of those files opens them.')+(hw?' Add a passkey to lock them with this device\u2019s secure hardware.':' This browser cannot lock them with secure hardware.'+(canLock()?' Turn on \u201cAsk for my password every time\u201d.':' Add a password.'));}
+ return (canLock()?'This device may keep a copy of your password, and someone who copies the browser\u2019s files can use it.':'This Foldbase\u2019s keys are locked only by a key kept in the browser\u2019s own files, so a copy of those files opens them.')+(hw&&!window.EODB_SHELL?' Add a passkey to lock them with this device\u2019s secure hardware.':window.EODB_SHELL?'':' This browser cannot lock them with secure hardware.'+(canLock()?' Turn on \u201cAsk for my password every time\u201d.':' Add a password.'));}
 /* no lock sheet opens by itself: the Home card and Settings offer a password or a passkey. Signing in with a passkey must not lead straight into making a second one. */
 /* ---- the key changes by itself (keys/sig-pattern/auto-rotate.mjs): what holds it, and writing saved ways back in again afterwards ---- */
 async function turnCheck(){if(!window.ENGINE||ENGINE.role==='solo'||!ENGINE.rotationState)return;
@@ -3750,7 +3882,7 @@ const KEEP_MIN=10;   // typed gap: the shortest passphrase for the copy kept in 
 /* a mailbox route needs the person to sign in again (its token ran out and cannot be renewed on its own) */
 function mailNeed(u){if(u.startsWith('outlook:')){const r=EODB_OUTLOOK.parseRoute(u.slice(8));return !r||!EODB_OUTLOOK.canResume(r.clientId);}if(u.startsWith('jmap:'))return !EODB_JMAP.savedToken(u.slice(5));return false;}
 function mailCarrierOf(u){if(u.startsWith('outlook:'))return EODB_OUTLOOK.outlookCarrier(u.slice(8));if(u.startsWith('jmap:'))return EODB_JMAP.jmapCarrier(u.slice(5));throw new Error('not a route that can keep an account list');}
-function routeName(u){if(u.startsWith('nostrbox:'))return 'Public relay ('+u.slice(9).split('#')[0].replace('wss://','')+')';if(u.startsWith('nostr:'))return 'Introduction relay ('+u.slice(6).replace('wss://','').replace('ws://','')+')';if(u.startsWith('webrtc:'))return 'Straight between devices';if(u.startsWith('nearby:'))return 'Phones nearby';if(u.startsWith('filen:'))return 'Your Filen';if(u.startsWith('outlook:'))return 'Your Microsoft 365 mail';if(u.startsWith('jmap:'))return 'Your Fastmail';if(u.startsWith('gmail:'))return 'Your Google account';if(u.startsWith('gdrive:'))return 'Your Google Drive';if(u.startsWith('matrix:'))return 'Your Matrix server ('+u.slice(7)+')';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
+function routeName(u){if(u.startsWith('nostrbox:'))return 'Public relay ('+u.slice(9).split('#')[0].replace('wss://','')+')';if(u.startsWith('nostr:'))return 'Introduction relay ('+u.slice(6).replace('wss://','').replace('ws://','')+')';if(u.startsWith('webrtc:'))return 'Straight between devices';if(u.startsWith('nearby:'))return 'Phones nearby';if(u.startsWith('outlook:'))return 'Your Microsoft 365 mail';if(u.startsWith('jmap:'))return 'Your Fastmail';if(u.startsWith('gmail:'))return 'Your Google account';if(u.startsWith('gdrive:'))return 'Your Google Drive';if(u.startsWith('matrix:'))return 'Your Matrix server ('+u.slice(7)+')';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
 /* networks: which network and which device this is (a small badge), its details and how to add someone, and the setup wizard (network-ui.mjs, network-plan.mjs). The engine says what is true; this only shows it and asks. */
 let NETC={};
 function netSummary(){const now=Date.now();if(NETC.v&&NETC.d===D&&now-NETC.t<4000)return NETC.v;try{NETC={v:ENGINE.networkSummary(),t:now,d:D};}catch(e){NETC={v:NETC.v||null,t:now,d:D};}return NETC.v;}
@@ -3970,8 +4102,9 @@ function besideClose(){besideStop();closeM();}
 /* the code on the screen is a short address a phone's own camera opens. What it stands for (the invite, and later the other device's answer) waits on the relay, locked under the part after the #, once each and for ten
    minutes (link.mjs). Null when that cannot be done (no internet, no relay, no address another device can open): the sheet then shows the long code, which needs none of them. */
 async function besideShort(code){
-  try{if(window.EODB_SHELL)return null;const base=linkBase();if(!base)return null;const relay=relayAt(new URL(base).origin);
-    const made=(async()=>EODB_LINK.offerCode(code,relay,await ENGINE.relayHeaders(relay)))();made.catch(()=>{});let t=null;
+  try{if(window.EODB_SHELL)return null;const base=phoneBase();if(!base)return null;const relay=relayAt(new URL(base).origin);
+    const made=(async()=>{const c=await EODB_LINK.offerCode(code,relay,await ENGINE.relayHeaders(relay));if(typeof googleKeyRide==='function')await googleKeyRide(c,relay);return c;})();   // one code for both: their Google key, if there is one, waits beside the link
+    made.catch(()=>{});let t=null;
     const c=await Promise.race([made,new Promise(r=>{t=setTimeout(()=>r(null),6000);})]);clearTimeout(t);   // typed gap: how long a person waits for the short code before the long one is shown
     return c?{code:c,relay,url:base+'#p='+c}:null;
   }catch(e){return null;}
@@ -3991,16 +4124,48 @@ async function besideOpen(){
   const name=await askFor('Name the new device, for example \u201cMy phone\u201d.','');if(name===null)return;
   try{
     besideStop();openSheet('<div class="note">'+esc(C.making)+'</div>');window.KEEP_CLOSE=besideStop;
-    const run=++BESIDE_RUN;await codeReady(()=>ENGINE.besideReady({routes:DEFAULT_ROUTES}));if(run!==BESIDE_RUN)return;const h=await ENGINE.besideStart({routes:DEFAULT_ROUTES,name});if(run!==BESIDE_RUN){h.cancel();return;}BESIDE=h;   // the relay is where the two meet if they cannot connect straight
+    const run=++BESIDE_RUN;await codeReady(()=>ENGINE.besideReady({routes:phoneWays()}));if(run!==BESIDE_RUN)return;const h=await ENGINE.besideStart({routes:phoneWays(),name});if(run!==BESIDE_RUN){h.cancel();return;}BESIDE=h;   // the relay is where the two meet if they cannot connect straight
     h.short=await besideShort(h.code);if(BESIDE!==h)return;
-    openSheet(EODB_NETUI.besideHtml({short:!!h.short,canScan:EODB_SCAN.canScan(),canNfc:('NDEFReader' in window),canChirp:!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=besideStop;
+    const video=!h.short&&!!window.EODB_VIDEO&&!window.EODB_SHELL;   // no relay, no network: the screen carries the Foldbase itself
+    openSheet(EODB_NETUI.besideHtml({video,short:!!h.short,canScan:EODB_SCAN.canScan(),canNfc:('NDEFReader' in window),canChirp:!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=besideStop;
     try{const q=document.getElementById('besidesas');if(q&&window.EODB_BESIDE)q.textContent=await window.EODB_BESIDE.sasOf(h.code);}catch{}
     if(h.short){document.getElementById('besideshort').src=await qrFor(h.short.url);besideWait(h);}
-    else try{besideChirp();}catch{}
-    document.getElementById('besideqr').src=await qrFor(h.code);
+    else if(video)videoBeside(run);else try{besideChirp();}catch{}
+    try{document.getElementById('besideqr').src=await qrFor(h.code);}catch(e){if(!video&&!h.short)throw e;}   // too long for one code: the moving one carries it
     h.done.then(()=>{if(BESIDE!==h)return;besideSay(C.connected);NETC={};setTimeout(()=>{if(BESIDE===h){BESIDE=null;window.KEEP_CLOSE=null;openNetwork();}},1800);},e=>{if(BESIDE===h)besideSay(C.failed+': '+(e&&e.message||e)+'. '+C.stuck,true);});
   }catch(e){besideStop();closeM();alert(C.failed+': '+(e&&e.message||e));}
 }
+async function videoBeside(run){
+  const says=t=>{const e=document.getElementById('videosays');if(e)e.textContent=t;};says('Preparing\u2026');
+  try{const v=await EODB_VIDEO.makeVideo(ENGINE,{base:phoneBase()||'https://foldbase.org/',routes:phoneWays()});const c=document.getElementById('videoqr');if(run!==BESIDE_RUN||!c)return;
+    says((v.leftOut.length?'Too big for a screen, not sent: '+v.leftOut.slice(0,8).join(', ')+(v.leftOut.length>8?' and '+(v.leftOut.length-8)+' more':'')+'. ':'')+'Keep this up until the phone says done.');
+    window.EODB_VIDEO_SENT={bytes:v.bytes,frames:v.K};EODB_VIDEO.play(c,v,()=>run===BESIDE_RUN&&c.isConnected);}
+  catch(e){says(e&&e.message||String(e));}
+}
+/* the phone's side of the moving code (video-link.mjs): the camera only after a press */
+let VIDEO_STOP=null;
+function goVideo(key){history.replaceState(null,'',location.pathname+location.search+'#v='+key);location.reload();}
+function videoReceive(key){
+  bootScreen('<div class="bootwrap"><div class="bootcard"><h2>Point at the other screen</h2><video id="vvideo" playsinline muted hidden style="width:100%;border-radius:8px;background:#000"></video><p class="sub" id="vsays" role="status"></p><button class="b p" id="vgo" type="button">Start camera</button><button class="b u-mt10" type="button" onclick="leaveOpening()">Cancel</button></div></div>');
+  const says=t=>{document.getElementById('vsays').textContent=t;},btn=document.getElementById('vgo');
+  btn.onclick=async()=>{btn.hidden=true;const video=document.getElementById('vvideo');let stream=null,done=false;
+    const stop=()=>{done=true;if(stream)stream.getTracks().forEach(t=>t.stop());};if(VIDEO_STOP)VIDEO_STOP();VIDEO_STOP=stop;addEventListener('pagehide',stop);
+    try{
+      const Q=await import('./offline/qr.mjs');
+      if(typeof BarcodeDetector!=='function'&&!window.jsQR)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='./vendor/jsqr/jsQR.js';s.onload=ok;s.onerror=()=>no(new Error('The code reader did not load.'));document.head.appendChild(s);});
+      stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment'}});video.hidden=false;video.srcObject=stream;await video.play();
+      const read=Q.reader(),got=EODB_VIDEO.collector(key),t0=Date.now();
+      while(!done&&!got.done){let b=null;try{b=await read.read(video);}catch{}const p=got.add(b);if(p.need)says(Math.floor(100*p.have/p.need)+'%');await new Promise(r=>setTimeout(r,30));}
+      if(!got.done)return;stop();
+      const bytes=await got.file();window.EODB_VIDEO_SECONDS=(Date.now()-t0)/1000;says('Opening\u2026');
+      history.replaceState(null,'',location.pathname+location.search);HANDED={open:new File([bytes],'screen.foldbase')};await addSpaceFromFile(key,says);
+    }catch(e){stop();btn.hidden=false;says(e&&e.name==='NotAllowedError'?'The camera was refused.':e&&e.message||String(e));}};
+}
+/* THE DESKTOP APP HAS NO WEB ADDRESS OF ITS OWN, and syncs nowhere until asked. Showing a code for a phone is being asked: the two then meet at the hosted relays and mailbox,
+   which hold sealed bytes only, and the phone's camera opens foldbase.org. Not with "Use no outside services" */
+const desktopOut=()=>!!window.foldbaseHost&&!guard('private');
+function phoneBase(){return window.EODB_PHONE_BASE||linkBase()||(desktopOut()?'https://foldbase.org/':null);}
+function phoneWays(){return DEFAULT_ROUTES.length||!desktopOut()?DEFAULT_ROUTES:['relay:'+FILES_ONLY['https://foldbase.org'],...MORE_RELAYS];}
 /* every way to get this space onto another device, in one chooser: beside you (no internet), a sign-in link (needs an https relay this copy can be reached at), or a sealed file */
 function addDeviceSheet(){
  reachWarm();
@@ -4175,10 +4340,11 @@ function vRoutes(){const L=ENGINE.routeList(),founder=ENGINE.role!=='guest',hasO
  if(founder){
   h+='<div class="u-mt10"><button class="b" onclick="keepWithAccount()">'+ic('key')+' Keep with an account</button></div>';
   h+='<details class="u-mt14"><summary class="note" style="cursor:pointer">More places to keep a copy</summary>';
-  if(!hasOutlook&&!guard('private'))h+='<details class="u-mt10"><summary class="b" style="display:inline-flex;cursor:pointer">'+ic('envelope')+' Keep encrypted copies in your Microsoft 365 / Outlook mail</summary>'+outlookSteps()+'</details>';
+  if(window.EODB_SHELL){}   // the Android app: Gmail (Keep with an account) and a relay; of the rest only Google Drive comes back from its sign-in
+  else{if(!hasOutlook&&!guard('private'))h+='<details class="u-mt10"><summary class="b" style="display:inline-flex;cursor:pointer">'+ic('envelope')+' Keep encrypted copies in your Microsoft 365 / Outlook mail</summary>'+outlookSteps()+'</details>';
   if(!hasJmap)h+='<details class="u-mt10"><summary class="b" style="display:inline-flex;cursor:pointer">'+ic('envelope')+' Keep encrypted copies in your Fastmail</summary>'+jmapSteps()+'</details>';
-  h+=gdriveAddHtml();
-  if(!hasMatrix)h+='<details class="u-mt10"><summary class="b" style="display:inline-flex;cursor:pointer">'+ic('broadcast')+' Keep a locked copy on your Matrix server</summary>'+matrixSteps()+'</details>';
+  if(!hasMatrix)h+='<details class="u-mt10"><summary class="b" style="display:inline-flex;cursor:pointer">'+ic('broadcast')+' Keep a locked copy on your Matrix server</summary>'+matrixSteps()+'</details>';}
+  h+=gdriveAddHtml();   // Drive signs in at Google and comes back, in the Android app too (gdriveHere says where it can)
   h+='<details class="u-mt10"><summary class="b g" style="cursor:pointer">Add another relay'+sbadge('relay')+'</summary><div class="note u-my8">The address of another Foldbase relay you or someone you trust runs. One that answers only on your own VPN is stronger: run it with EODB_ALLOW_FROM set to your VPN\u2019s range.</div><div style="display:flex;gap:8px"><input id="rurl" class="txt" placeholder="https://…"><button class="b p" onclick="addRelay()">Add</button></div></details>';h+=vReserve(L)+'</details>';}
  return h+'</div>';}
 /* a place held in reserve is used only when another place is taken off and a file would be left with one copy (redundancy.mjs) */
@@ -4226,7 +4392,8 @@ const NO_KEEP='Add a backup place first: a relay, in Settings, Devices.';
 const keptBox=k=>{const at=keepRelay();if(!at)throw new Error(NO_KEEP);return EODB_HTTP(at,{spaceKey:k.seed});};
 /** is this Foldbase still in that box? Throws where it cannot be told */
 const keptThere=async k=>{const r=await EODB_KEYLOGIN.openSpaces(keptBox(k),k.lock);if(r.entries.some(e=>spaceIdOf(e.link)===ENGINE.rootPub))return true;if(r.failed)throw new Error('it could not be read');return false;};
-const klBox=async secret=>{const at=keepRelay()||relayOfPage();if(!at)throw new Error(NO_RELAY);const a=await EODB_KEYLOGIN.accountOf(secret);return {seed:a.seedHex,car:EODB_HTTP(at,{spaceKey:a.seedHex}),lock:a.lock};};
+const klRelay=()=>keepRelay()||relayOfPage();
+const klBox=async secret=>{const at=klRelay();if(!at)throw new Error(NO_RELAY);const a=await EODB_KEYLOGIN.accountOf(secret);return {seed:a.seedHex,car:EODB_HTTP(at,{spaceKey:a.seedHex}),lock:a.lock};};
 /* the Android app cannot save a file: the text is shown, to be copied */
 function downloadText(name,text){if(window.EODB_SHELL){handSheet(esc(name),handBox('madetext',text,true)+'<div class="u-mt6">'+handCopy('madetext')+'</div><div class="note u-mt6">Copy it somewhere private. It is not shown again.</div>');return;}
  const url=URL.createObjectURL(new Blob([text],{type:'text/plain'})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);}
@@ -4259,8 +4426,8 @@ const accountPasskeySpace=async car=>'vault:'+(car.account?await car.account():'
 /* a passkey for this account, if one was made (the record is kept in the account, so a new device learns of it): a function that asks for it and gives the passphrase back */
 async function accountPasskeyOffer(car){const pk=window.EODB_PASSKEY;if(!pk||!pk.supported())return null;try{const space=await accountPasskeySpace(car);await pk.loadFromAccount(car,space);return pk.record(space)?()=>pk.open({space}):null;}catch(e){return null;}}
 /* ---- spaces kept with an account (recovery.mjs, account-places.mjs): one sign-in looks in every place that account reaches, and only the password opens what is found ---- */
-const ACCOUNT_KINDS=[['outlook','Microsoft (mail and OneDrive)'],['jmap','Fastmail'],['matrix','Your Matrix server'],['dropbox','Dropbox'],['s3','An S3 bucket'],['filen','Filen']];
-/* Filen, a bucket or Dropbox: the same boxes the inbox's extra storage uses (forms-ui.js). Gives what was typed, or null if the person stopped */
+const ACCOUNT_KINDS=[['outlook','Microsoft (mail and OneDrive)'],['jmap','Fastmail'],['matrix','Your Matrix server'],['dropbox','Dropbox'],['s3','An S3 bucket']];
+/* a bucket or Dropbox: the same boxes the inbox's extra storage uses (forms-ui.js). Gives what was typed, or null if the person stopped */
 function askStorage(kind,title){return new Promise(resolve=>{const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:2500;background:rgba(0,0,0,.5);display:flex;padding:18px;overflow:auto';
  o.innerHTML='<form class="card" style="margin:auto;width:min(440px,100%);padding:16px" autocomplete="off"><div class="note u-mb10">'+esc(title)+'</div>'+EODB_STORAGE.fields(kind)+'<div style="display:flex;gap:8px;margin-top:8px"><button class="b p" type="submit">Continue</button><button class="b g" type="button" data-x>Cancel</button></div></form>';
  document.body.appendChild(o);const f=o.querySelector('form'),done=v=>{o.remove();resolve(v);},typed=()=>Object.fromEntries([...f.querySelectorAll('[data-s]')].map(i=>[i.dataset.s,i.dataset.s==='password'?i.value:i.value.trim()]));
@@ -4275,7 +4442,6 @@ async function signInAccount(kind){
  if(kind==='jmap'){const t=await askSecret('Paste the API token from your Fastmail settings. It is kept in this tab only and sent only to Fastmail.',false);if(!t)return null;EODB_JMAP.signIn('api.fastmail.com',t);return EODB_PLACES.fastmailPlaces();}
  if(kind==='matrix'){const s=await matrixSignInAccount();return s&&EODB_PLACES.matrixPlaces(s);}
  if(kind==='dropbox'||kind==='s3'){const c=await askStorage(kind,kind==='s3'?'Your bucket (it must allow this page to read it: CORS)':'Your Dropbox');return c&&EODB_PLACES.storagePlaces(await EODB_SIGNIN.prepare({kind,...c}));}
- if(kind==='filen'){const c=await askStorage('filen','Your Filen');return c&&EODB_PLACES.filenPlaces(await EODB_SIGNIN.filenLogin(c));}
  return null;}
 /* open a space found in an account: joined while the sign-in is still held, then switched to */
 async function openKeptSpace(link,google){
@@ -4298,8 +4464,10 @@ async function offerKept(places){
  const pick=entries.length===1?entries[0]:entries[+(await askPick('Which Foldbase do you want to open?',spaceChoice(entries),'database')||-1)];
  return pick?openKeptSpace(pick.link):false;}
 async function openFromAccount(kind,andKeys){
- closeM();kind=kind||await askPick('Where is it kept?',andKeys?[['passkey','Passkey'],['key','Recovery key'],...ACCOUNT_KINDS]:ACCOUNT_KINDS,'database');if(!kind)return;
+ const shell=!!window.EODB_SHELL&&window.EODB_GOOGLE&&window.EODB_PIPE_WIDE;   // the Android app: Gmail (an app password), and a recovery key only where a relay was added to look it up in
+ closeM();kind=kind||await askPick('Where is it kept?',shell?[['google','Google'],...(klRelay()?[['key','Recovery key']]:[])]:andKeys?[['passkey','Passkey'],['key','Recovery key'],...ACCOUNT_KINDS]:ACCOUNT_KINDS,'database');if(!kind)return;
  try{
+  if(kind==='google'){await googleOpenOne();return;}
   if(kind==='passkey'){const k=await klOpen(await EODB_KEYLOGIN.passkeyGet());if(k==='none')alert('Nothing is kept under that passkey.');if(k==='locked')alert(KL_LOCKED);return;}
   if(kind==='key'){const t=await askKey();if(!t)return;const s=await EODB_KEYLOGIN.secretFromKey(t);if(!s)return alert('That does not look like a recovery key.');const k=await klOpen(s);if(k==='none')alert('Nothing is kept under that key.');if(k==='locked')alert(KL_LOCKED);return;}
   const places=await signInAccount(kind);if(places)await offerKept(places);}
@@ -4318,6 +4486,7 @@ async function keepSpaceIn(places,where,uri){   // `uri`: a place of this Foldba
  if(others.length){const k=await askPick('This account also keeps other Foldbases. Open one?',spaceChoice(others),'database');if(k!==null)await openKeptSpace(others[+k].link);}
  return true;}
 async function keepWithAccount(){
+ if(window.EODB_SHELL)return window.EODB_GOOGLE&&window.EODB_PIPE_WIDE?googleSet():alert('This app cannot reach Google yet.');   // the Android app: Gmail, with an app password, is the one account
  const kind=await askPick('Keep this Foldbase with which account?',ACCOUNT_KINDS,'database');if(!kind)return;
  try{const places=await signInAccount(kind);if(places){ENGINE.placeSignedIn({places});await keepSpaceIn(places,'that account');}}
  catch(e){alert('It was not kept: '+(e&&e.message||e));}}

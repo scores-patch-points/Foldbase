@@ -16,8 +16,8 @@ function refusedLogin(said) {
   return Object.assign(new Error(`Google said: ${said.replace(/^(NO|BAD) (\[[^\]]*\] )?/, '').slice(0, 160)}`), { code: 'busy' });   // regex-ok: IMAP status word
 }
 /** a signed-in line to Gmail, one thing at a time: ask(work) where work gets { run(command, literal) }. `opened(line)` is run on each new line. `dial(take, over)` -> { send, close }. `again`: how many times a line that was cut is made anew for one question. `idle`: hung up after this long with nothing asked (0: never) */
-export function imapLine({ address, pass, dial, wait = WAIT_MS, opened = async () => {}, idle = 0, again: more = 1 }) {
-  if (!mailAddress(address) || !appPassword(pass)) throw new Error('An address and an app password.');
+export function imapLine({ address, pass, token = null, dial, wait = WAIT_MS, opened = async () => {}, idle = 0, again: more = 1 }) {
+  if (!mailAddress(address) || !(token || appPassword(pass))) throw new Error('An address and an app password.');
   let line = null, tag = 0, queue = Promise.resolve();
   const closed = () => Object.assign(new Error('The connection closed. Try again.'), { code: 'closed' });
   async function connect() {
@@ -32,6 +32,7 @@ export function imapLine({ address, pass, dial, wait = WAIT_MS, opened = async (
       for (;;) {
         let text = await readLine(); const bytes = []; let m;
         while ((m = /\{(\d+)\}$/.exec(text))) { bytes.push(await readBytes(Number(m[1]))); text = text.slice(0, m.index) + '\u0000' + await readLine(); }   // regex-ok: IMAP literal
+        if (token && !owed && text.startsWith('+')) { sock.send(enc.encode('\r\n')); continue; }   // XOAUTH2 says why it refuses this way, and waits for an empty line
         if (owed && text.startsWith('+')) { sock.send(owed); sock.send(enc.encode('\r\n')); owed = null; continue; }
         if (text.startsWith(`${t} `)) { if (text.startsWith(`${t} OK`)) { parts.said = text; return parts; } throw Object.assign(new Error(text.slice(t.length + 1)), { code: 'refused' }); }
         parts.push({ text, bytes });
@@ -40,7 +41,9 @@ export function imapLine({ address, pass, dial, wait = WAIT_MS, opened = async (
     const l = { run, close: () => { over = true; stir(); sock.close(); }, dead: () => over };
     try {
       const hello = await readLine(); if (!hello.startsWith('* OK')) throw new Error('Gmail would not answer.');
-      try { await run(`LOGIN "${address}" "${appPassword(pass)}"`); }
+      let way = null;   // by app password, or by the short-lived token of a sign-in at Google (XOAUTH2): the same mailbox either way
+      if (token) { const t = await token(); if (!t) throw Object.assign(new Error('Sign in to Google again.'), { code: 'signed-out' }); way = `AUTHENTICATE XOAUTH2 ${btoa(`user=${address}\u0001auth=Bearer ${t}\u0001\u0001`)}`; }
+      try { await run(way || `LOGIN "${address}" "${appPassword(pass)}"`); }
       catch (e) { if (e.code !== 'refused') throw e; throw refusedLogin(e.message); }
       await opened(l); return l;
     } catch (e) { l.close(); throw e; }

@@ -17,8 +17,6 @@ The app as a browser extension: a sealed, signed, local database that runs in a 
 - `content.js` — injected into every page; reads the page *only when asked* and hands its text/title/url back (the popup's "Read this page").
 - `popup.html` — status, open the panel, read this page.
 - The engine and everything it imports are copied in at package time (found by following the imports), so the extension is self-contained.
-- Licences: the package includes the Filen client (`filen.mjs`), which is AGPL-3.0, with its licence and notice in `vendor/filen/`. Whoever hands the
-  package to someone else has to offer the matching source under that licence.
 
 ## Sharing your space
 

@@ -32,7 +32,7 @@ export function randomOp(R, L) {
   if (r < 0.88) return ['file+', { ws: 'w1', hash: 'h' + int(9), name: 'f', size: 1 }];
   if (r < 0.89) return ['media+', { id: 'v' + int(3), title: 'V' }];
   if (r < 0.90) return ['project+', { id: 'p' + int(2), name: 'P' }];
-  if (r < 0.91) return [pick(['space=', 'filen=']), { name: 'N', json: '{}' }];
+  if (r < 0.91) return ['space=', { name: 'N', json: '{}' }];
   if (r < 0.92) return ['ice=', { urls: ['stun:x'], username: 'u', credential: 'c' }];
   if (r < 0.93) return ['read', { hash: 'h' + int(3), textHash: 'x' }];
   if (r < 0.94) return ['map', { src: 's' + int(2), col: 'c' + int(2) }];

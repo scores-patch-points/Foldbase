@@ -3,15 +3,24 @@
 <meta name="referrer" content="no-referrer">
 <title>Signing in…</title>
 <!-- The page Google sends a web copy of Foldbase back to after "Sign in with Gmail" (register <your address>/google-callback.html as the client's redirect URI).
-     It hands what is after the # in its address to the app that opened it, takes it out of its own address, and closes. It loads nothing and sends nothing anywhere else. -->
+     It hands what is after the # in its address to the app that opened it, takes it out of its own address, and closes. It loads nothing and sends nothing anywhere else.
+     A sign-in the Android app began (its state starts app-) comes back with a code after the ?, which goes to the app through foldbase://link: the code is worth nothing
+     without the verifier that never left the app. -->
 <p style="font:16px system-ui;margin:24px">Signing you in. You can close this window.</p>
 <script>
-  const hash = location.hash;
+  const hash = location.hash, app = /[?&]state=app-/.test(location.search || '');   // the Android app's
   history.replaceState(null, '', location.pathname);
-  if (hash) {
+  if (app) {
+    const q = new URLSearchParams(location.search), back = new URLSearchParams({ google: '1' });
+    for (const k of ['state', 'code', 'error']) if (q.has(k)) back.set(k, q.get(k));
+    const to = 'foldbase://link#' + back;
+    const a = document.createElement('a'); a.href = to; a.textContent = 'Open Foldbase'; a.style.cssText = 'font:600 18px system-ui;margin:24px;display:block';
+    document.body.append(a);   // a browser may not follow a link like this by itself
+    location.href = to;
+  } else if (hash) {
     const answer = { fbGoogleAuth: true, hash };
     if (window.opener) window.opener.postMessage(answer, location.origin);
     if (window.BroadcastChannel) { const c = new BroadcastChannel('fb-google-auth'); c.postMessage(answer); c.close(); }
   }
-  window.close();
+  if (!app) window.close();
 </script>

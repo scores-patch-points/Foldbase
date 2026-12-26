@@ -89,7 +89,7 @@ export function jmap({ previewLen = 256, evil = false } = {}) {
 
 // ---- Gmail, over IMAP (gmail-store.mjs): folders, numbers that only grow, a trash that is found by its mark and not by its name, and a delete that only takes the label off ----
 import net from 'node:net';
-export function gmailImap({ trash = 'Papierkorb', pass = 'abcdefghijklmnop', quota = [1000, 15 * 1024 * 1024], login = null } = {}) {
+export function gmailImap({ trash = 'Papierkorb', pass = 'abcdefghijklmnop', quota = [1000, 15 * 1024 * 1024], login = null, tokens = null } = {}) {
   const boxes = new Map([['INBOX', []], [`[Gmail]/${trash}`, []]]), stats = { pages: 0, reads: 0, logins: 0, said: [] }, flaky = { failShard0: 0, fail429: 0, cutAfterAppend: 0 }; let uid = 0;
   const TRASH = `[Gmail]/${trash}`, inFolders = () => [...boxes].filter(([n]) => n.startsWith('Foldbase')).flatMap(([, m]) => m), head = (raw) => raw.slice(0, raw.indexOf('\r\n\r\n'));
   const g = { boxes, stats, flaky, quota, login, TRASH, get messages() { return inFolders().map((m) => ({ ...m, text: (/fb:[^\r]*/.exec(m.raw) || [''])[0] })); }, trash: () => boxes.get(TRASH),   // regex-ok: a test stand-in reading our own mark
@@ -103,6 +103,7 @@ export function gmailImap({ trash = 'Papierkorb', pass = 'abcdefghijklmnop', quo
     const act = (line, body) => {
       const [t, ...rest] = line.split(' '), cmd = rest.join(' '); stats.said.push(cmd); let m;
       const ok = (more = '') => say(`${t} OK ${more}\r\n`), no = (w) => say(`${t} NO ${w}\r\n`);
+      if ((m = /^AUTHENTICATE XOAUTH2 (\S+)$/.exec(cmd))) { stats.logins++; const got = /auth=Bearer ([^\u0001]+)/.exec(Buffer.from(m[1], 'base64').toString()); if (!tokens || !got || !tokens.has(got[1])) return no('[AUTHENTICATIONFAILED] Invalid credentials'); signed = true; return ok(); }   // regex-ok: a test stand-in
       if ((m = /^LOGIN "([^"]*)" "([^"]*)"/.exec(cmd))) { stats.logins++; if (g.login) return no(g.login); if (m[2] !== pass) return no('[AUTHENTICATIONFAILED] Invalid credentials (Failure)'); signed = true; return ok(); }
       if (!signed) return no('not signed in');
       if (flaky.fail429 > 0) { flaky.fail429--; return c.destroy(); }

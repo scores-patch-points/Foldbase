@@ -254,6 +254,8 @@ async function ttsRoute(req, res, u) {
 
 // EODB_ALLOW_FROM="100.64.0.0/10" (your own VPN's range): anything from elsewhere is refused before it is looked at. A typo is an error here, never a quiet hole. See gate.mjs.
 const GATE = parseAllow(process.env.EODB_ALLOW_FROM || ''), TRUST_PROXY = process.env.EODB_TRUST_PROXY === '1';
+// the desktop app's Google sign-in comes back to this server (desktop/gmail-signin.cjs): while one is waited for, `take` answers it
+export const signInBack = { take: null };
 const server = http.createServer((req, res) => {
   if (!allows(GATE, clientAddress(req, { trustProxy: TRUST_PROXY }))) return send(res, 403, 'This copy answers only on its own network.');
   let u; try { u = new URL(req.url, 'http://x'); decodeURIComponent(u.pathname); } catch { return send(res, 400, 'bad address'); }
@@ -261,6 +263,7 @@ const server = http.createServer((req, res) => {
   if (u.pathname.startsWith('/w/')) return watchPublic().then((handle) => handle(req, res, u)).then((done) => { if (!done) send(res, 404, 'not found'); }, () => send(res, 404, 'not found'));
   if (req.method === 'OPTIONS') return send(res, 204, '');
   if (u.pathname === '/health') return send(res, 200, 'ok');
+  if (u.pathname === '/google-callback.html' && signInBack.take?.(req, res, u)) return;
   if (u.pathname === '/version.json') return versionStamp().then((v) => (v ? send(res, 200, JSON.stringify(v), 'application/json') : send(res, 404, 'no version stamped')));
   const publicOrigin = () => process.env.EODB_PUBLIC_ORIGIN || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
   if (u.pathname === '/extension.zip' || u.pathname === '/extension-firefox.zip') {   // build + serve the downloadable extension, once per browser and address it is asked at

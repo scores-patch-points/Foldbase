@@ -321,6 +321,11 @@ public final class ShellTests {
             is(Site.linkPage("join=eodb-join:2:abc_-DEF"), Site.HOME + "#join=eodb-join:2:abc_-DEF", "a join link");
             is(Site.linkPage("pjoin=abcDEF"), Site.HOME + "#pjoin=abcDEF", "a locked one");
             for (String bad : new String[] { null, "", "framed=x", "join=", "join=eodb-join:2:a&framed=x", "join=eodb-join:2:a\"><script>", "file=x" }) is(Site.linkPage(bad), null, "refused: " + bad);
+            is(Site.isLink("foldbase", "link", ""), true, "the app's own scheme");
+            is(Site.isLink("https", "foldbase.org", "/link.html"), true, "the address only our app is given");
+            for (String[] no : new String[][] { { "https", "foldbase.org", "/" }, { "https", "evil.example", "/link.html" }, { "http", "foldbase.org", "/link.html" }, { "foldbase", "other", "" } }) is(Site.isLink(no[0], no[1], no[2]), false, "not a link: " + no[0] + "://" + no[1] + no[2]);
+            is(Site.googleAnswer("google=1&state=app-abc&code=4%2F0A"), "google=1&state=app-abc&code=4%2F0A", "a Google sign-in coming back");
+            for (String bad : new String[] { null, "", "google=1", "google=1&code=a');alert(1)//", "google=1&key=x", "join=eodb-join:2:abc" }) is(Site.googleAnswer(bad), null, "refused: " + bad);
         });
 
         UpdateTests.all();

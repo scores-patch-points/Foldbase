@@ -287,16 +287,20 @@ export function mailCarrier(adapter, { shard = adapter.shard || SHARD, fresh = 1
 
   // ---- compaction ----
   /** What a tidy would take: the loose objects, and the packs that are not much bigger than what is being added to them. A pack joins only if the rest of the merge is at least as big
-   *  as it, so a large old pack is left alone and each byte is rewritten about log(n) times, not n (anything up to one block joins freely: a block is the least a mailbox can hold). A tidy is worth it only if it saves more messages than it writes (so a pile of
+   *  as it, so a large old pack is left alone and each byte is rewritten about log(n) times, not n (a loose object up to one block joins freely: a block is the least a mailbox can hold; a pack never does). A tidy is worth it only if it saves more messages than it writes (so a pile of
    *  tiny objects is packed, three nearly full messages are not). No threshold is typed in: both come from the objects' sizes and the block size. An object whose size is not known
    *  counts as a full block, so it is never packed on a guess. */
-  function plan() {
+  function plan(force = false) {   // force: the person asked for a tidy, so every pack up to a block joins as well
     const items = [];
     for (const n of looseNames().filter((x) => !where.has(x))) { const count = at.get(keyOf(n, 0)).count; items.push({ n, pack: false, msgs: count, bytes: sizes.get(n) ?? shard * count }); }
-    for (const n of packNames()) { const count = at.get(keyOf(n, 0)).count, m = meta.get(n); if (heads.has(n) && m) items.push({ n, pack: true, msgs: count, bytes: m.total }); }
+    for (const n of packNames()) { const count = at.get(keyOf(n, 0)).count, m = meta.get(n), h = heads.get(n); if (h && m) { let held = 0; for (const x of h.objects.values()) held += x.l; items.push({ n, pack: true, msgs: count, bytes: held }); } }   // what it holds, its own index left out: the index is written again whatever joins
     items.sort((x, y) => x.bytes - y.bytes || (x.n < y.n ? -1 : 1));
     const take = []; let sum = 0;
-    for (const it of items) { if (take.length && it.bytes > Math.max(sum, shard)) break; take.push(it); sum += it.bytes; }   // up to a block always joins: it is the least a mailbox can hold
+    for (const it of items) {
+      if (it.pack && !force && take.length && it.bytes > sum) continue;   // a pack joins only what is at least its size, however small: Gmail's block is 3 MB, and a pack under it written again at every tidy was hundreds of MB a day
+      if (take.length && it.bytes > Math.max(sum, shard)) break;   // a loose object up to a block always joins: it is the least a mailbox can hold
+      take.push(it); sum += it.bytes;
+    }
     const now = take.reduce((n, x) => n + x.msgs, 0), after = Math.ceil((sum + 1024) / shard);   // the objects, and a header of about a kilobyte
     return { take, loose: take.filter((x) => !x.pack).map((x) => x.n), packs: take.filter((x) => x.pack).map((x) => x.n), now, after, worth: take.length >= 2 && now - after > after };
   }
@@ -312,7 +316,7 @@ export function mailCarrier(adapter, { shard = adapter.shard || SHARD, fresh = 1
   /** write what the plan takes as one pack, read it back whole, and only then trash the messages it replaces (they go to the provider's trash, which keeps them for a while) */
   async function compact({ force = false, trash = true } = {}) {
     await refresh(); await syncPacks();
-    const { take, loose, packs, worth } = plan(); if (take.length < 2 || (!worth && !force)) return { packed: 0, trashed: 0, pack: null, blocks: 0 };
+    const { take, loose, packs, worth } = plan(force); if (take.length < 2 || (!worth && !force)) return { packed: 0, trashed: 0, pack: null, blocks: 0 };
     const objs = [];
     await pool(loose, concurrency, async (n) => { const bytes = await get(n); if (!bytes) throw new Error(`${n} could not be read: not packing`); objs.push({ n, bytes }); });
     for (const pk of packs) { const h = heads.get(pk); for (const [n, x] of h.objects) { const bytes = await getRange(pk, x.o, x.o + x.l); if (!bytes || await sha(bytes) !== x.h) throw new Error(`${n} could not be read out of ${pk}: not packing`); const had = objs.find((y) => y.n === n); if (!had) objs.push({ n, bytes }); else if (await sha(had.bytes) !== x.h) throw new Error(`there are two different copies of ${n}: not packing, so that neither is lost`); } }

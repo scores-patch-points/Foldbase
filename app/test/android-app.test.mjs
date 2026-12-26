@@ -22,7 +22,7 @@ test('Android asks for Bluetooth only once the person has chosen to reach a phon
   const radioIs = (r) => { st = { ...st, radio: r }; watch(); };
   radioIs('unasked'); assert.deepEqual(asks, [], 'a space that is shared, and no phone chosen: nothing asked');
   const [why, button] = vm.runInContext("nearbySays({ wanted: true, radio: 'unasked' })", ctx); assert.match(why, /Bluetooth/); assert.equal(button, 'Allow');
-  assert.equal(vm.runInContext("joinUrl('eodb-join:1:abc')", ctx), 'foldbase://link#join=eodb-join:1:abc'); assert.deepEqual(asks, ['unasked'], 'a link made for a phone: asked once');
+  assert.equal(vm.runInContext("joinUrl('eodb-join:1:abc')", ctx), 'https://foldbase.org/link.html#join=eodb-join:1:abc'); assert.deepEqual(asks, ['unasked'], 'a link made for a phone: asked once');
   radioIs('unasked'); assert.deepEqual(asks, ['unasked'], 'not again by itself');
   radioIs('denied'); vm.runInContext("joinUrl('eodb-join:1:abc')", ctx); assert.deepEqual(asks, ['unasked'], 'refused: the person presses Allow, which leads to the settings');
 });
@@ -80,4 +80,13 @@ test('the app does not say the recovery key is downloaded: it is shown, to be co
     assert.match(h, words); if (shell) assert.ok(!h.split('<').map((x) => x.slice(x.indexOf('>') + 1)).join('').includes('ownload'), h);
   }
   assert.ok(between(page, 'async function attachKeyLogin(', '\n/* a small box').split('alert(').length - 1 === between(page, 'async function attachKeyLogin(', '\n/* a small box').split('if(!window.EODB_SHELL)alert(').length - 1, 'no "downloaded" alert in the app');
+});
+
+test('a code from a phone is an address Android hands only to the app signed with our key', () => {
+  const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
+  const [{ target }] = JSON.parse(read('../.well-known/assetlinks.json')), manifest = read('../../android/AndroidManifest.xml');
+  assert.equal(target.package_name, /package="([^"]+)"/.exec(manifest)[1]);
+  assert.match(target.sha256_cert_fingerprints[0], /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+  assert.match(manifest, /autoVerify="true"[\s\S]*?android:scheme="https" android:host="foldbase\.org" android:path="\/link\.html"/);
+  assert.match(read('../link.html'), /location\.replace\('\.\/' \+ location\.hash\)/);
 });

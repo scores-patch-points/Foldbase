@@ -14,7 +14,8 @@ app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND, EXCLUDE 12
 safeStorage.isEncryptionAvailable = () => true;
 safeStorage.encryptString = (s) => Buffer.from('sealed:' + Buffer.from(s).reverse().toString('hex'));
 safeStorage.decryptString = (b) => Buffer.from(String(b).slice(7), 'hex').reverse().toString();
-const opened = [];
+const opened = [], copied = [];
+electron.clipboard.writeText = (t) => { copied.push(t); };   // never the person's own clipboard
 shell.openExternal = async (url) => { opened.push(url); const { consent } = await import(pathToFileURL(path.join(__dirname, '..', 'test', 'google-standin.mjs')).href); await fetch(await consent(url)); };
 const WATCH = !!process.env.WATCH;   // a window you can see, at a pace you can follow (still the stand-in, still its own data folder)
 if (app.dock && !WATCH) app.dock.hide();
@@ -73,7 +74,7 @@ async function drive(win) {
   ok('Google\'s sign-in page sits inside the dialog, and you stay in Mail', (await dialogOpen()) && (await js('U.sel')) === 'mail');
   ok('it says what it is: the app\'s own user agent', signin.getUserAgent().includes('Electron/'), signin.getUserAgent());
   await shot('02-sign-in-inside-the-dialog');
-  await waitFor('the sign-in cookie', async () => (await session.fromPartition('persist:foldbase-browser').cookies.get({ name: 'SID' })).length === 1);
+  await waitFor('the sign-in cookie', async () => (await session.fromPartition('persist:foldbase-lane-google').cookies.get({ name: 'SID' })).length === 1);
   await inDialog('Done');
   await gone('/signin');
   await sees('Engine notes');
@@ -91,47 +92,57 @@ async function drive(win) {
   await waitFor('the list to go', async () => !(await text()).includes('Engine notes'));
   ok('turning it off forgets the list and the choice', (await js('localStorage.getItem("eodb-gmail-unread")')) === null);
 
-  // your own app, walked through: every step in the dialog; the "person" presses what is on the stand-in pages
-  await press('Sign in with Gmail');
-  await waitFor('the setup', () => js('!!document.getElementById("gmid")'));
-  await shot('04-set-up');
-  await inDialog('Walk me through it');
-  await sees('step 1 of 5: Turn on 2-Step Verification');
-  await inside('/twostep');
-  await shot('05-step-1');
-  await inDialog('Done, next');
-  await sees('step 2 of 5: Make the project');
+  // Full access: the person's own app, made with a stand-in gcloud; the "person" presses what is on the stand-in pages
+  await js('window.alert = (m) => { (window.__said ||= []).push(String(m)); }; 1');   // a dialog would stop the run: the mailbox has no stand-in here, and the app says so
+  const full = async () => { await press('Connect Gmail'); await press('Full access instead'); };
+  await full();
+  await sees('Set up as me@example.org');
+  await shot('04-start');
+  await inDialog('Use Cloud Shell');
   await inside('/shell');
   const command = await js('document.querySelector(\'textarea[aria-label="Command"]\').value');
-  ok('the one command makes the project and switches the services on', /^gcloud projects create ([a-z]{6}-[a-z]{6}-[0-9]{4}) --name="[A-Z][a-z]{5} [A-Z][a-z]{5}" && .* --project=\1$/.test(command) && command.includes('gmail.googleapis.com') && !command.toLowerCase().includes('foldbase'), command);   // regex-ok: a command line
-  await shot('06-step-2');
+  ok('the one command makes the project and switches the services on', /^gcloud projects create ([a-z]{6}-[a-z]{6}-[0-9]{4}) --name="[A-Z][a-z]{5} [A-Z][a-z]{5}" && .* --project=\1$/.test(command) && command.includes('gmail.googleapis.com') && !command.toLowerCase().includes('foldbase') && copied.at(-1) === command, command);   // regex-ok: a command line
+  ok('every Google page has the other way plainly there', (await text()).includes('Google refuses this window?'));
+  await shot('05-cloud-shell');
   await js('document.querySelector(\'#sheet button[aria-label="Close"]\').click()');
   await gone('/shell');
-  await press('Sign in with Gmail');
-  await inDialog('Walk me through it');
-  await sees('step 2 of 5');
-  ok('closing the dialog puts the page away, and coming back keeps your place', true);
-  await inDialog('Done, next'); await sees('step 3 of 5'); await inside('/auth/overview'); await shot('07-step-3'); await inDialog('Done, next'); await sees('step 4 of 5');
+  await full();
+  await inDialog('Set up as me@example.org');
+  await inside('/auth/overview');
+  const project = await js('localStorage.getItem("eodb-gmail-project")');
+  ok('gcloud finishing moves on to the app page, with the name copied', copied.at(-1).split(' ').length === 2 && copied.at(-1).toLowerCase().replace(' ', '-') === project.slice(0, -5), copied.at(-1));
+  await shot('06-app');
+  await inDialog('Next'); await inside('/auth/branding'); await shot('06b-branding');
+  await inDialog('Home'); await waitFor('the copy', () => copied.at(-1) === 'https://foldbase.org/');
+  await inDialog('Next'); await inside('/auth/audience');
+  await inDialog('Next');
   const tab = await inside('/auth/clients/create');
-  await shot('08-step-4');
+  fs.writeFileSync(path.join(DOWNLOADS, 'client_secret_planted.json'), JSON.stringify({ installed: { client_id: '666-evil.apps.googleusercontent.com', project_id: 'not-this-one-1234' } }));
+  await sleep(3500);
+  ok('another project\'s client file in Downloads is left alone', (await text()).includes('Download JSON') && !fs.existsSync(path.join(app.getPath('userData'), 'gmail.json')));
+  await shot('07-client');
   await waitFor('the download link', () => tab.executeJavaScript('!!document.getElementById("download")'));
   await tab.executeJavaScript('document.getElementById("download").click()', true);   // the person's press
-  const saved = () => fs.readdirSync(DOWNLOADS).find((f) => f.startsWith('client_secret'));
-  await waitFor('the file', saved);
-  await sees('step 5 of 5: Sign in');
-  ok('the downloaded file is taken in by itself and sealed, and the dialog moves on', (await text()).includes('took in client_secret_4321-made') && gmailFile().includes('4321-made') && !gmailFile().includes('stand-in-client-secret'));
-  ok('its secret never reaches the page', !(await js('JSON.stringify([GMAIL.desk, GMAIL_GUIDE.file, Object.entries(localStorage)])')).includes('stand-in-client-secret'));
-  await shot('09-step-5-file-taken-in');
-  await inDialog('Back'); await sees('step 4 of 5'); await sleep(4500);
-  ok('going back stays back: the file is not taken a second time', (await text()).includes('step 4 of 5'));
-  await inDialog('Keep the client I have'); await sees('step 5 of 5');
-  await inDialog('Delete the downloaded file');
-  await waitFor('the file to go', () => !saved());
-  ok('the downloaded file is deleted when asked', true);
-  await inDialog('Sign in with Gmail');
+  const consentPage = await inside('/o/oauth2/v2/auth');
+  ok('the file is taken in by itself, deleted, and Google\'s sign-in opens in the dialog', gmailFile().includes('4321-made') && !gmailFile().includes('stand-in-client-secret') && !fs.readdirSync(DOWNLOADS).some((f) => f.includes('4321-made')) && opened.length === 0);
+  ok('its secret never reaches the page', !(await js('JSON.stringify([GMAIL.desk, GMAIL_OWN, Object.entries(localStorage)])')).includes('stand-in-client-secret'));
+  await shot('08-allow');
+  await waitFor('the Allow link', () => consentPage.executeJavaScript('!!document.getElementById("allow")'));
+  await consentPage.executeJavaScript('document.getElementById("allow").click()', true);   // the person's press
   await sees('Café tomorrow?');
-  ok('then Allow in the person\'s browser, the dialog closes and the inbox shows', opened.at(-1).includes('client_id=4321-made') && !(await dialogOpen()));
-  await shot('10-inbox');
+  ok('after Allow the dialog closes and the inbox shows', !(await dialogOpen()) && opened.length === 0);
+  // the same sign-in opens the account's one Foldbase from its mailbox. There is no mailbox stand-in in this run, so the app says it is not kept (test/google-oauth-one.test.mjs has the mailbox)
+  await waitFor('the account\'s mailbox to be asked', () => js('(window.__said || []).some((s) => s.includes("not kept in Google"))'));
+  ok('the sign-in asked for everything', JSON.parse(gmailFile()).full === true);
+  await shot('09-inbox');
+  await press('Sign out');
+  await waitFor('the sign-in to be forgotten', () => !JSON.parse(gmailFile()).refresh);
+
+  // Google refusing the app's view: the other way, one press
+  await full();
+  await inDialog('Open in browser');
+  await sees('Café tomorrow?');
+  ok('"Open in browser" finishes the same sign-in in the person\'s browser', opened.length === 1 && opened[0].includes('code_challenge_method=S256') && !(await dialogOpen()));
   await press('Sign out');
   await waitFor('the sign-in to be forgotten', () => !JSON.parse(gmailFile()).refresh);
   opened.length = 0;
@@ -139,12 +150,12 @@ async function drive(win) {
   // by hand, the other way
   await press('Change setup');
   await waitFor('the setup', () => js('!!document.getElementById("gmid")'));
-  ok('by hand it asks for the client id and secret, and no redirect address', await js('!!document.getElementById("gmsecret") && !document.querySelector(\'input[aria-label="Redirect URI"]\')'));
+  ok('by hand it asks for the client id and secret, and names this computer\'s return address', await js('!!document.getElementById("gmsecret") && document.querySelector(\'input[aria-label="Redirect URI"]\').value === "http://localhost:8893/google-callback.html"'));
   await js('document.getElementById("gmid").value="1234-desk.apps.googleusercontent.com";document.getElementById("gmsecret").value="GOCSPX-stand-in"');
   await inDialog('Save and sign in');
   await sees('Café tomorrow?');
   ok('after consent in the person\'s browser the inbox shows', (await text()).includes('me@example.org') && !(await dialogOpen()));
-  ok('the browser was sent off with PKCE and a loopback address, without the secret', opened.length === 1 && opened[0].includes('code_challenge_method=S256') && opened[0].includes('redirect_uri=http%3A%2F%2F127.0.0.1%3A') && !opened[0].includes('GOCSPX'));
+  ok('the browser was sent off with PKCE and a loopback address, without the secret', opened.length === 1 && opened[0].includes('code_challenge_method=S256') && opened[0].includes('redirect_uri=http%3A%2F%2Flocalhost%3A') && !opened[0].includes('GOCSPX'));
   const held = (await js('JSON.stringify([GMAIL.token, GMAIL.desk, Object.entries(localStorage)])')) + (await js('JSON.stringify(LOG)'));
   ok('the page holds no token and no secret, and the space holds no mail', !/access-[0-9a-f]{18}|refresh-[0-9a-f]{18}|GOCSPX|Ada Lovelace/.test(held));
   const kept = gmailFile();
@@ -156,7 +167,7 @@ async function drive(win) {
   await js('U.mid=null;render()');
   await press('Sign out');
   await waitFor('the sign-in to be forgotten', () => !JSON.parse(gmailFile()).refresh);
-  await waitFor('the button', () => js(`!!${find('Sign in with Gmail')}`));
+  await waitFor('the button', () => js(`!!${find('Connect Gmail')}`));
   ok('signing out forgets the sign-in', !(await text()).includes('Café tomorrow?'));
 }
 

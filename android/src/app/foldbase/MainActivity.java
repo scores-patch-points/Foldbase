@@ -182,8 +182,13 @@ public final class MainActivity extends Activity {
     /** a foldbase://link#join=... address, from a camera or another app: nothing is joined until the person says so */
     private void offer(Intent intent) {
         Uri u = intent == null ? null : intent.getData();
-        if (u == null || !"foldbase".equals(u.getScheme()) || !"link".equals(u.getHost())) return;
+        if (u == null || !Site.isLink(u.getScheme(), u.getHost(), u.getPath())) return;
         intent.setData(null);
+        String google = "foldbase".equals(u.getScheme()) ? Site.googleAnswer(u.getEncodedFragment()) : null;
+        if (google != null) {   // the page that began the sign-in is still there: loading another would lose what it kept for this answer
+            web.evaluateJavascript("window.EODB_GOOGLE_ANSWER && window.EODB_GOOGLE_ANSWER('" + google + "')", null);
+            return;
+        }
         String page = Site.linkPage(u.getEncodedFragment());
         if (page == null) {
             Toast.makeText(this, "That is not a Foldbase link.", Toast.LENGTH_LONG).show();
@@ -258,6 +263,7 @@ public final class MainActivity extends Activity {
         public void onPageFinished(WebView view, String url) {
             if (!loading || !url.startsWith(Site.ORIGIN + "/")) return;
             loading = false;
+            view.evaluateJavascript("window.EODB_GOOGLE_BACK=true", null);   // this shell hands a Google sign-in back: the pages offer one only then
             handOver();
         }
     }

@@ -1,6 +1,6 @@
 // big-ui.js: what a person sees of large files. One question, once: "This is big. Where should it live?", with the storage they already have; the answer is remembered for this space on this device. Then, on the file
 // itself, where it is, whether that is the only copy, and one button to add a second. How the pieces travel is bulk-lane.mjs; what counts as large is LANES in limits.mjs.
-// WHAT IS OFFERED FIRST NEEDS NO REGISTRATION: a folder or a drive (one that a cloud's own program keeps in step counts), a computer of one's own, a network folder, a bucket or Filen with one's own keys, this device.
+// WHAT IS OFFERED FIRST NEEDS NO REGISTRATION: a folder or a drive (one that a cloud's own program keeps in step counts), a computer of one's own, a network folder, a bucket with one's own keys, this device.
 // Dropbox through an app the person made themselves is in Settings only. NOTHING HERE FALLS BACK: with no answer, or a place that stops answering, a large file waits and says so.
 // A classic script like drive.js: it uses the page's own helpers (esc, ic, act, render, D, U, ENGINE).
 
@@ -13,7 +13,6 @@ const bigWays = () => [
   ['server', 'My own computer or server that stays on', 'It needs its address and its password'],
   ['webdav', 'A network folder', 'Such as a home storage box (NAS) or Nextcloud'],
   ['s3', 'A bucket of my own', 'With its key'],
-  ['filen', 'Filen', 'With your Filen sign-in'],
 ];
 
 /** a small form over whatever is on screen: fields are [name, words, type]. Gives what was typed, or null */
@@ -36,7 +35,6 @@ async function bigConnect(kind, as) {
     if (kind === 'folder') made = await EODB_BIG.pickFolder();
     else if (kind === 'server') { const c = await bigForm('Your own computer or server', 'It has to run Foldbase\u2019s mailbox with a folder for large files.', [['url', 'Address', 'url'], ['token', 'Password (its token)', 'password']]); made = c && { kind, label: 'your server (' + new URL(c.url).hostname + ')', config: c }; }
     else if (kind === 'webdav') { const c = await bigForm('A network folder', 'What you type stays on this device.', [['url', 'Address of the folder', 'url'], ['user', 'User name'], ['password', 'Password', 'password']]); made = c && { kind, label: 'your network folder (' + new URL(c.url).hostname + ')', config: c }; }
-    else if (kind === 'filen') { const c = await askStorage(kind, 'Your Filen'); made = c && { kind, label: 'Filen', config: await EODB_SIGNIN.filenLogin(c) }; }
     else if (kind === 's3' || kind === 'dropbox') { const c = await askStorage(kind, kind === 's3' ? 'Your bucket (it must allow this page to read it: CORS)' : 'Your Dropbox, through an app you made there'); made = c && { kind, label: kind === 's3' ? 'your bucket' : 'Dropbox', config: await EODB_SIGNIN.prepare({ kind, ...c }) }; }
     return made && await ENGINE.big.addPlace({ ...made, ...(as ? { as } : {}) });
   } catch (e) { if (!e || e.name !== 'AbortError') alert('That did not work: ' + (e && e.message || e)); return null; }   // AbortError: the folder window was closed

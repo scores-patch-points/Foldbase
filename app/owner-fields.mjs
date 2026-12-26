@@ -69,12 +69,5 @@ export function ownerFields(table) {
       }
       return any ? out : null;
     },
-    /** what is shown of an entry written in the clear before there were seals: a kind may say such a value is not to be used again (`dropExposed`) */
-    shown(op, body) {
-      const o = of(op); if (!o || !o.dropExposed) return body;
-      let out = body;
-      for (const path of o.paths) { const v = read(out, path); if (!empty(v) && !isSealed(v)) out = write(out, path, ''); }
-      return out;
-    },
   };
 }
