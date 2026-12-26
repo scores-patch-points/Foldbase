@@ -4404,7 +4404,8 @@ function vBranches(){
 let H=null;import('./history.mjs').then(m=>{H=m;if(U.sel==='bin'||U.sel==='actions'||U.sel==='home')render();else side();}).catch(()=>{});
 const binItems=()=>H?H.bin(LOG,{isSuperseded:id=>superseded().has(id)}):[];
 const KIND_ICON={note:'note-pencil',document:'file-text',spreadsheet:'grid-nine',file:'archive',video:'film-slate',table:'table',database:'database',field:'rows',folder:'folder',event:'calendar-blank',contact:'users-three',calendar:'calendar-blank',automation:'git-branch',row:'rows'};
-const whoIs=w=>w===ENGINE.writer?'You':'Another device';
+const devOf=w=>{const p=String(w||'').split('.');return p.length>1?p.slice(0,-1).join('.'):p[0];};   // a writer is the device and the tab; each open is a new tab
+const whoIs=w=>devOf(w)===devOf(ENGINE.writer)?'You':'Another device';
 function vBin(){
  if(!H)return '<h1>Recycle bin</h1>';
  const L=binItems();
