@@ -40,8 +40,8 @@ export function holds() {
 export function startOf(command, { env = process.env, dir, home = os.homedir(), more = [], login = !!aiDoor() } = {}) {
   const clean = Object.fromEntries(Object.entries(env).filter(([k]) => !(k.startsWith('FOLDBASE_') || k.startsWith('EODB_')) || k === 'FOLDBASE_LEASE_TOKEN'));
   if (login) return { file: '/usr/bin/sudo', args: ['-n', '-u', LOGIN, '-g', LOGIN, STARTER, ...command], env: clean, as: LOGIN };
-  const door = doorOf(dir);
-  return { file: BOX, args: ['-p', profile({ home, shut: shutFor({ home, dir, more }), doors: [door] }), ...command], env: { ...clean, FOLDBASE_DOOR: door }, as: 'you' };
+  const door = doorOf(dir);   // it may speak to the door and not put one of its own there: the person's words are typed to whoever answers
+  return { file: BOX, args: ['-p', profile({ home, shut: shutFor({ home, dir, more: [...more, path.dirname(door)] }), doors: [door] }), ...command], env: { ...clean, FOLDBASE_DOOR: door }, as: 'you' };
 }
 
 export async function aiCommand([what], command, flags, { env, out }) {
