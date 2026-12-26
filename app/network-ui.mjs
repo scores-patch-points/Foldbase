@@ -73,7 +73,7 @@ export const COPY = {
   // adding a device that is beside this one, with two codes and nothing in between. Plain words: "a code", "straight to each other"; never a link, a server or a key.
   beside: {
     button: 'Add a device beside you', buttonLine: 'Show a code on this screen and point the other device\u2019s camera at it.', title: 'Add a device beside you',
-    steps: ['On the other device, open Foldbase and choose \u201cI have a link from another device\u201d.', 'Scan the code below with it, or paste it there.', 'It will show a code of its own. Scan that one here.'],
+    steps: ['On the other device, open Foldbase and choose \u201cEnter a code\u201d.', 'Scan the code below with it, or paste it there.', 'It will show a code of its own. Scan that one here.'],
     fine: 'The two devices connect straight to each other, so they need to be near each other, on the same Wi-Fi. Nothing goes through anyone else. While they are connected they can see each other\u2019s network address.',
     stuck: 'Check that both devices are online, or on the same Wi-Fi, and try again.',
     theirs: 'Its code', scan: 'Scan its code', stopScan: 'Stop scanning', paste: 'Or paste its code here', pastePlaceholder: 'The code it shows', connect: 'Connect', cancel: 'Cancel',
@@ -93,7 +93,7 @@ export const COPY = {
   },
   // the new device's side: it has scanned or pasted the first code, and shows its own
   join: {
-    title: 'I have a link from another device', line: 'Paste a link or a code from your other device, or scan its code with the camera.', scan: 'Scan a code', stopScan: 'Stop scanning', placeholder: 'Paste the link or code', go: 'Continue', cancel: 'Cancel',
+    title: 'Enter a code', line: 'Paste a link or a code from your other device, or scan its code with the camera.', scan: 'Scan a code', stopScan: 'Stop scanning', placeholder: 'Paste the link or code', go: 'Continue', cancel: 'Cancel',
     notOurs: 'That is not a link or a code from this app.', noCamera: 'This browser cannot read a code with the camera. Paste it instead.', cameraRefused: 'The camera was not allowed. Paste it instead.',
     showTitle: 'Show this to the other device', showLine: 'On the device that showed you the first code, press \u201cScan its code\u201d and scan this one.', showCopy: 'Copy the code', showWaiting: 'Waiting for the other device\u2026',
     listen: 'Listen for it', stopListen: 'Stop listening', heardMatch: 'Heard, and they match. No need to read anything aloud.',
