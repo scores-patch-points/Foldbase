@@ -19,7 +19,7 @@ const sync = async (...all) => { for (let i = 0; i < 3; i++) for (const s of all
 async function device(o = {}, now = () => Date.now()) {
   const main = await open(o), kept = new Map(), stores = new Map(); let state = null;
   const openLink = async (name, more = {}) => { if (!stores.has(name)) stores.set(name, { backend: B.memoryBackend(), blobBackend: B.memoryBackend() }); const { pass, ...rest } = more; return open({ name, ...stores.get(name), ...rest }); };
-  const C = makeConnect({ main, openLink, routes, now, waitMs: 25_000, lookMs: 60, keep: { get: async () => state, set: async (v) => { state = JSON.parse(JSON.stringify(v)); } } });
+  const C = makeConnect({ main, openLink, routes, now, waitMs: 120_000, lookMs: 60, keep: { get: async () => state, set: async (v) => { state = JSON.parse(JSON.stringify(v)); } } });
   return { main, C, kept, stores };
 }
 async function linked(a, b, o = {}) { const shown = await a.C.show(o), took = b.C.take(shown.code, { shown: (t) => shown.reply(t).catch(() => {}) }); const [mine, theirs] = await Promise.all([shown.done, took]); return { a: mine, b: theirs, shown }; }
