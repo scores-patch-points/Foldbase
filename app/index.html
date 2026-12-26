@@ -2524,13 +2524,16 @@ async function backupNow(){if(window.EODB_SHELL){alert(NO_FILES);return;}if(UNSA
  }catch(e){sheet('<div class="note" id="backupsaid">No backup was made: '+esc(e&&e.message||String(e))+'</div>');}}
 async function savePhr(){if(window.EODB_SHELL){fileSays(NO_FILES);return;}if(UNSAVED&&!await keepNow())return;fileSays('Sealing\u2026');try{const r=await (await import('./portable/open.mjs')).save(ENGINE);refreshLog();D=fold();fileSays('Saved '+r.name+'.'+(r.fresh?' Its recovery key, shown once, keep it apart from the file: '+r.key:''));}catch(e){fileSays(e&&e.message||String(e));}}
 async function saveApp(){fileSays('Putting the app together\u2026');try{const r=await (await import('./portable/open.mjs')).downloadApp();fileSays('Saved foldbase.html, version '+r.version.slice(0,12)+'.');}catch(e){fileSays(e&&e.message||String(e));}}
+/* what a device that opens the file with its password may do: what a link gives under this space's rules (hyphae/rules.mjs arrivalOf), never more */
+function fileGives(){let a=null;try{if(RS&&ENGINE)a=RS.viewOf(ENGINE).arrival;}catch(e){}
+ return 'Anyone with the file and the password can read everything here'+(a==='writes'?' and add to it.':a==='waits'?', and add to it once you let them in.':a==='reads'?', but not change it.':'.');}
 function saveFileSheet(){
  if(UNSAVED){keepNow().then(ok=>{if(ok)saveFileSheet();});return;}
  const only=!ENGINE.report().share,may=canLetNew();
  if(only&&!may)return fileSays('This Foldbase is only on this device. A file that opens elsewhere needs a password: turn off \u201cDouble-check before giving full access\u201d below to make one.');
  openSheet(sheetHead('Save a sealed file')+'<p class="note">'+(only?'This Foldbase is only on this device, so the file needs a password to open anywhere else.':'Your linked devices can open it as it is.')+'</p>'+
   (may&&!only?'<label class="mrow">'+ic('key')+'<span>Also let a device that is not linked open it<div class="note">With a password you choose</div></span><input type="checkbox" id="fnew" onchange="document.getElementById(\'fpwbox\').hidden=!this.checked"></label>':'')+
-  (may?'<div id="fpwbox"'+(only?'':' hidden')+'><input id="fpw" type="password" class="txt" placeholder="Password (8 or more characters)" aria-label="Password for the file" autocomplete="new-password"><input id="fpw2" type="password" class="txt u-mt8" placeholder="Type it again" aria-label="Password again" autocomplete="new-password"><div class="note u-mt6">Anyone with the file and the password can read everything here and add to it.</div></div>':'')+
+  (may?'<div id="fpwbox"'+(only?'':' hidden')+'><input id="fpw" type="password" class="txt" placeholder="Password (8 or more characters)" aria-label="Password for the file" autocomplete="new-password"><input id="fpw2" type="password" class="txt u-mt8" placeholder="Type it again" aria-label="Password again" autocomplete="new-password"><div class="note u-mt6">'+fileGives()+'</div></div>':'')+
   '<button class="b p wide u-mt10" onclick="makeFile()">Make the file</button><div class="note" id="fout" role="status"></div>');}
 async function makeFile(){
  const out=document.getElementById('fout'),box=document.getElementById('fpwbox'),say=t=>{out.textContent=t;};let password;
