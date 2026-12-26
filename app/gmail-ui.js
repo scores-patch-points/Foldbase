@@ -358,6 +358,7 @@ function gmailOwnDialog() {
   } else {
     foot = gmailButton('Start over', 'gmailOwnOver()') + gmailButton('In my browser', 'gmailOwnSignIn(false)') + gmailButton('Try again', 'gmailOwnSignIn()', true);
   }
+  if (o.step === 'start' || o.step === 'shell') body += '<label class="note">Have your key file? <input type="file" accept=".json,application/json" onchange="gmailOwnFile(this)"></label>';
   return gmailFrame({ title: 'Full access', body, foot, url });
 }
 
