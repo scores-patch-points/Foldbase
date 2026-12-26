@@ -71,15 +71,17 @@ export async function makeCourier({ session, dir }) {
       } else desk.say('space.message', b.id, { id: b.id, chat: b.chat, text: String(b.text || '') });
     }
     const marked = new Set(desk.mine().filter((e) => e.kind === 'space.mark').map((e) => e.body.of));
-    for (const e of view) if (e.op === 'mark+' && !dead.has(e.id) && e.body && !marked.has(e.body.of)) desk.say('space.mark', e.body.of, { of: e.body.of, re: e.body.re || null, why: e.body.why || '' });
+    for (const e of view) if (e.op === 'mark+' && !dead.has(e.id) && e.body && !marked.has(e.body.of)) desk.say('space.mark', e.body.of, { of: e.body.of, re: e.body.re || null, why: e.body.why || '', ...(e.body.right ? { right: String(e.body.right) } : {}) });
     // 4. what she says
     const posted = new Set(msgs().map((e) => e.body.re).filter(Boolean)), asked = new Map(all.map((e) => [e.body.id, e.body]));
+    const taken = new Set();   // removed only after every reply was looked at: two replies may name one file
     for (const r of desk.theirs()) {
       const b = r.body, text = desk.blob(b.blob); if (text === null) continue;
       if (!posted.has(b.re) && asked.has(b.re)) { space.append('chatmsg+', { chat: b.chat, id: id(), role: 'sys', re: b.re, ms: b.ms, att: [], checks: [], facts: [], tools: [], ...composed(JSON.parse(text)) }); wrote = true; }
-      desk.took(b.blob);
+      taken.add(b.blob);
     }
     if (wrote) await session.saved();
+    for (const k of taken) desk.took(k);
     return { items: items.length, skipped };
   }
   return { once, desk };

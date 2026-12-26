@@ -5411,7 +5411,7 @@ async function fileCards(q,view,said,onChunk){
 /* ---- Elinor (app/elinor/): a member of this space that runs on a computer of yours. A message marked for her waits in the log until she answers. ---- */
 function elinorFold(S,b,e){const c=(S.chats||[]).find(x=>x.id===b.chat),m=c&&c.msgs.find(x=>x.id===b.id);if(!m)return;
  if(b.to==='elinor')m.to='elinor';if(typeof b.re==='string'){m.re=b.re;if(b.offer&&typeof b.offer.sends==='string')m.offer=b.offer.sends.slice(0,400);if(b.mouth){m.mouth=true;m.plain=String(b.plain||'');}}}
-async function elinorWrong(eid,re){await appendQ('mark+',{of:eid,re});D=fold();render();}
+async function elinorWrong(eid,re){const right=await window.askFor('What was right? (optional)','');if(right===null)return;await appendQ('mark+',{of:eid,re,...(right.trim()?{right:right.trim().slice(0,2000)}:{})});D=fold();render();}
 async function elinorLook(chat,re){const x=Chat.msgEntry(chat,uid('m'),{role:'user',text:'Look on the web'});x.body.to='elinor';x.body.look={re};await putEntry(x);D=fold();render();}
 function elinorDecorate(){const c=curChat(),box=document.getElementById('cmsgs');if(!c||!box)return;const shown=Chat.windowed(c.msgs,U.showAll).shown,els=box.querySelectorAll(':scope > .cmsg');if(els.length!==shown.length)return;
  const marked=new Set(),looked=new Set();for(const e of LOG){if(e.op==='mark+')marked.add(e.body.of);else if(e.op==='chatmsg+'&&e.body.look)looked.add(e.body.look.re);}
