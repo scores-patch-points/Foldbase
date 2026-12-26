@@ -17,7 +17,7 @@ test('the Browser has a Home button, a home page row in its Settings with Save a
 });
 
 test('the start page says what it searches with and what its home page is, with one way to change both; the exit button has its own sign, so the Home button is the house', () => {
-  assert.ok(ui.includes("`Search with ${settings().search[0].toUpperCase() + settings().search.slice(1)} \\u00b7 Home page: ${settings().home ? host_of(settings().home) : 'this page'} \\u00b7 `") && ui.includes("btn('Change the search engine or the home page', 'Change', () => command('panel', 'settings'))"));
+  assert.ok(ui.includes("`Search with ${engine()[0].toUpperCase() + engine().slice(1)} \\u00b7 Home page: ${settings().home ? host_of(settings().home) : 'this page'} \\u00b7 `") && ui.includes("btn('Change the search engine or the home page', 'Change', () => command('panel', 'settings'))"));
   assert.ok(ui.includes("btn('Back to Foldbase', '←', onExit)") && !ui.includes("btn('Back to Foldbase', '⌂', onExit)"));
   assert.ok(!page.includes('onExit:closeBrowser'), 'Browse is a place in the sidebar: the page gives the Browser no exit button of its own');
 });

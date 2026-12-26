@@ -72,9 +72,9 @@ test('default routes: every path on the hosted copies, its own only elsewhere, n
   const page = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
   const from = page.indexOf('const FILES_ONLY='), to = page.indexOf('\n', page.indexOf('const DEFAULT_ROUTES='));
   const routes = (origin, { local = false, priv = false } = {}) => new Function('window', 'location', 'onThisComputer', 'localStorage', `${page.slice(from, to)}\nreturn DEFAULT_ROUTES;`)({}, { origin }, () => local, { getItem: (k) => (k === 'eodb-private' && priv ? 'on' : null) });
-  const relays = ['relay:https://foldbase.prometheoid.workers.dev', 'relay:https://hyphae.social/relay', 'relay:https://eodb.prometheoid.workers.dev'];
+  const relays = ['relay:https://foldbase.prometheoid.workers.dev', 'relay:https://hyphae.social/relay', 'relay:https://eodb.prometheoid.workers.dev', 'mailbox:https://matrix.foldbase.org'];
   const all = routes('https://foldbase.org');
-  assert.deepEqual(all.slice(0, 3), relays);
+  assert.deepEqual(all.slice(0, relays.length), relays);
   assert.equal(all.filter((r) => r.startsWith('nostr:wss://')).length, 5);
   assert.deepEqual(routes('https://foldbase.org', { priv: true }), relays);
   assert.equal(new Set(routes('https://eodb.prometheoid.workers.dev')).size, routes('https://eodb.prometheoid.workers.dev').length);

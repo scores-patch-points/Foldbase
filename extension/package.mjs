@@ -12,8 +12,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(here, '..', 'app');
 
 const EXTENSION_FILES = ['manifest.json', 'background.js', 'boot.js', 'mount.js', 'content.js', 'popup.html', 'popup.js', 'sidepanel.html', 'sidepanel.js', 'frames.js', 'app-bridge.js', 'README.md', 'icons/icon-16.png', 'icons/icon-32.png', 'icons/icon-48.png', 'icons/icon-128.png'];
-// licences travel with the code they cover. app/filen.mjs is AGPL-3.0, and the engine imports it.
-const BESIDE = { 'filen.mjs': ['vendor/filen/LICENSE', 'vendor/filen/NOTICE.md'], 'vendor/dafthunk/anywhere.mjs': ['vendor/dafthunk/LICENSE', 'vendor/dafthunk/README.txt'] };
+// licences travel with the code they cover
+const BESIDE = { 'vendor/dafthunk/anywhere.mjs': ['vendor/dafthunk/LICENSE', 'vendor/dafthunk/README.txt'] };
 const IMPORT = /(?:^|[\n;}])\s*(?:import|export)\b[^;'"()=]*?\bfrom\s*['"]([^'"]+)['"]|(?:^|[\n;}])\s*import\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]/g;   // regex-ok: import paths in source
 /** the module names a script asks a browser for. A lazy `import('node:…')` is not one: it is a door only Node goes through (file-gateway.mjs),
  *  and no page calls it, so there is nothing to put in the package for it. */
@@ -139,7 +139,7 @@ export function publish(dir, { origin } = {}) {
   } finally { fs.rmSync(made, { recursive: true, force: true }); }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {   // real paths: started through a link it still runs
   const value = (f) => { const i = process.argv.indexOf(f); return i > 0 ? process.argv[i + 1] : undefined; };
   const into = value('--publish'), safari = value('--safari');
   if (safari) {

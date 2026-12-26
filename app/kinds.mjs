@@ -9,7 +9,7 @@
 const jsonOf = (b) => { try { return JSON.parse(b.json) || {}; } catch { return {}; } };
 const INBOX_OWNERS = { again: 'inbox=', paths: [['json', 'secret'], ['json', 'priv']], bind: (b) => `inbox|${b.id}|${jsonOf(b).server || ''}` };   // what collects from the inbox, and what opens its post
 const FORM_OWNERS = { again: 'form=', paths: [['json', 'key', 'priv']], bind: (b) => `form|${b.id}|${jsonOf(b).server || ''}` };   // what opens the answers people send
-const FILEN_OWNERS = { paths: [['json']], bind: () => 'filen', dropExposed: true };   // a sign-in that was once readable by everyone is not used again
+import { finishedSteps } from './forget.mjs';   // `trace`: when an entry of this kind is only a trace and may be let go from memory (forget.mjs)
 export const APP_KINDS = [
   // `scope` (read by the engine's scoped sharing, expandScope and normScope): which entries a link for chosen databases covers. `database` says an entry IS a database; `within(body, dbs)` lists the address prefixes this entry puts in the link when its database is among `dbs`.
   { op: 'ws+', kind: 'ws', cell: 'INS·Figure', addr: (b) => `ws:${b.id}`, scope: { database: (b) => (b && b.id ? { id: b.id, name: b.name || b.id } : null), within: (b, dbs) => (b && b.id && dbs.includes(b.id) ? [`ws:${b.id}`] : []) } },
@@ -38,8 +38,6 @@ export const APP_KINDS = [
   // a saved view of a table: which view, what it filters, sorts and groups by (app/tableviews.js). Presentation only
   { op: 'view+', kind: 'view', cell: 'INS·Figure', addr: (b) => `view:${b.tb}:${b.id}` },
   { op: 'view=', kind: 'view-set', cell: 'DEF·Figure', addr: (b) => `view:${b.tb}:${b.id}` },
-  // the space's sign-in to the owner's Filen, for every device of the space
-  { op: 'filen=', kind: 'filen-set', cell: 'DEF·Figure', addr: (b) => 'filen:space', owners: FILEN_OWNERS },
   // a private inbox of this space: where it is, its keys and its addresses
   { op: 'inbox+', kind: 'inbox', cell: 'INS·Figure', addr: (b) => `inbox:${b.id}`, owners: INBOX_OWNERS },
   { op: 'inbox=', kind: 'inbox-set', cell: 'DEF·Figure', addr: (b) => `inbox:${b.id}`, owners: INBOX_OWNERS },
@@ -47,7 +45,7 @@ export const APP_KINDS = [
   { op: 'auto+', kind: 'auto', cell: 'INS·Figure', addr: (b, n) => `auto:${n()}` },
   { op: 'place+', kind: 'place', cell: 'INS·Figure', addr: (b) => `place:${b.id}` },
   { op: 'auto-run+', kind: 'auto-run', cell: 'INS·Figure', addr: (b) => `auto-run:${b.id}` },
-  { op: 'auto-node+', kind: 'auto-node', cell: 'INS·Figure', addr: (b, n) => `auto-node:${n()}` },
+  { op: 'auto-node+', kind: 'auto-node', cell: 'INS·Figure', addr: (b, n) => `auto-node:${n()}`, trace: { finished: finishedSteps } },
   { op: 'auto-trigger+', kind: 'auto-trigger', cell: 'INS·Figure', addr: (b) => `auto-trigger:${b.id}` },
   { op: 'auto-event+', kind: 'auto-event', cell: 'INS·Figure', addr: (b, n) => `auto-event:${n()}` },
   { op: 'auto-claim+', kind: 'auto-claim', cell: 'INS·Figure', addr: (b) => b.event ? `auto-claim:${b.trigger}:${b.event}` : `auto-claim:${b.trigger}` },
@@ -108,12 +106,20 @@ export const APP_KINDS = [
   { op: 'pgp+', kind: 'pgp-key', cell: 'INS·Figure', addr: (b) => `pgp:${b.fp}` },
   { op: 'pgp-me=', kind: 'pgp-mine', cell: 'DEF·Figure', addr: (b) => 'pgp:mine' },
   { op: 'mail-st+', kind: 'mail-state', cell: 'INS·Figure', addr: (b, n) => `mail-st:${b.of}:${n()}` },
+  // messages: in a conversation's own space (msg+); over radio (LoRa), in the person's own space: what came in, what to send, and what a radio did with it
+  { op: 'msg+', kind: 'msg', cell: 'INS·Figure', addr: (b) => `msg:${b.id}` },
+  { op: 'radio+', kind: 'radio', cell: 'INS·Figure', addr: (b) => `radio:${b.id}` },
+  { op: 'radio-out+', kind: 'radio-out', cell: 'INS·Figure', addr: (b) => `radio-out:${b.id}` },
+  { op: 'radio-done+', kind: 'radio-done', cell: 'INS·Figure', addr: (b) => `radio-done:${b.of}` },
   { op: 'rule+', kind: 'mail-rule', cell: 'INS·Figure', addr: (b) => `rule:${b.id}` },
   // a calendar: one kept here, or one followed by its web address
   { op: 'calsrc+', kind: 'calendar-source', cell: 'INS·Figure', addr: (b) => `calsrc:${b.id}` },
   // a feed followed (feeds-ui.js), and its folder or that it was unfollowed. What it says is read again on each device, never kept in the log
-  { op: 'feed+', kind: 'feed', cell: 'INS·Figure', addr: (b) => `feed:${b.id}` },
+  // `own`: a feed whose address is a secret (a paid podcast), followed in a space other people are in: { url, title } as JSON, for the owner's devices only
+  { op: 'feed+', kind: 'feed', cell: 'INS·Figure', addr: (b) => `feed:${b.id}`, owners: { paths: [['own']], bind: (b) => `feed|${b.id}` } },
   { op: 'feed=', kind: 'feed-set', cell: 'DEF·Figure', addr: (b) => `feed:${b.id}:set` },
+  // where a device is in a podcast episode, or its list of what is next (podcast.mjs `said`): for the owner's devices only. `slot` is made up on the device, one for each thing said, so the newest word is all that is kept
+  { op: 'play=', kind: 'podcast-place', cell: 'DEF·Figure', addr: (b) => `play:${b.slot}`, owners: { paths: [['s']], bind: (b) => `play|${b.slot}` }, trace: { newest: (b) => b.n } },
   // a folder in a Drive section; its new name; where an item sits; a link a helper is asked to fetch
   // a big folder (big-folder.mjs): one entry however many files it holds; the list of them is with the data. `bigfolder=`: its name, how much is in it (said now and then), its places, the devices that write in it
   { op: 'bigfolder+', kind: 'bigfolder', cell: 'INS·Figure', addr: (b) => `bigfolder:${b.id}`, bulk: { keyed: (b) => (typeof b.k === 'string' ? b.k : null), apart: () => true }, scope: { within: (b, dbs) => (b && b.id && dbs.includes(b.ws) ? [`bigfolder:${b.id}`] : []) } },

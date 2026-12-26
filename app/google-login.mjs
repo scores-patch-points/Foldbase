@@ -47,4 +47,4 @@ export async function saveWay(car, entry, { lock = '', replaces = [] } = {}) {
   let left = ''; for (const old of replaces) if (old && old !== name) { try { await car.del(old, { forever: true }); } catch (e) { left = e.message; } }
   return { name, left };
 }
-export { newGmailId, sameAddress } from './gmail-store.mjs';
+export { FOLDER, newGmailId, sameAddress } from './gmail-store.mjs';

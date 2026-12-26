@@ -1,5 +1,6 @@
 // extension-gate.js: in a browser tab, Foldbase can only show a site in a frame, and most sites refuse that. Searching and browsing the web there
-// takes the Foldbase extension (extension/frames.js), which lets sites show inside Foldbase's own Browser. Without it, in a browser that could have
+// takes a sealed line (sealed-net.mjs), over which a site that refuses is shown as a reading page, or the Foldbase extension (extension/frames.js), which lets
+// sites show whole inside Foldbase's own Browser. With neither, in a browser that could have
 // it (a Chromium one or Firefox, on a computer), the Browser says what to install. The desktop app has a browser of its own; a phone cannot take the
 // extension, and Safari's build is not one to ask for until it has been tried there: both are left as they were.
 
@@ -23,7 +24,7 @@ function extensionsPage(nav) {
 }
 
 function needsExtension(win = window) {
-  return !(win.foldbaseHost && win.foldbaseHost.browser) && !win.EODB_SHELL && !extensionHere() && !!extensionKind(win.navigator);
+  return !win.EODB_PIPE_WIDE && !(win.foldbaseHost && win.foldbaseHost.browser) && !win.EODB_SHELL && !extensionHere() && !!extensionKind(win.navigator);
 }
 
 /** drawn where the Browser would be */

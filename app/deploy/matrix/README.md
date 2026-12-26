@@ -20,8 +20,8 @@ TCP 22 (key login for `admin` only), 80 and 443 (Caddy), 3478 TCP and UDP (TURN)
 | Uploads (sealed replies, form definitions, files in transit) | until delivered, else 7 days since last use; at most 1 GB held per account | `foldbase_transit.py`, `media_retention` |
 | Throwaway accounts named `form-…` | 7 days, then deactivated with erase; their rooms purged; their uploads deleted | nightly `sweep.py` (03:17 UTC); never admins, never an account that owns a form (an inbox), never a room named `Form` |
 | Devices not used | 2 days | `delete_stale_devices_after` |
-| Address records | 1 day | `user_ips_max_age` |
-| Logs | web server: none; Synapse and system: warnings only, in memory, 1 day | |
+| Address records | 10 minutes (1 day until deployed); each device's last address stays with it until it is unused for 2 days | `user_ips_max_age` |
+| Logs | web server: no requests (until deployed, a request it could not pass on is in its error log, with the address); Synapse and system: warnings only, in memory, 1 day | |
 | TURN credentials | 1 hour each | made by Synapse from a shared secret |
 
 What stays after a sweep: a deactivated-account row with its creation time, and the form rooms of live inboxes. Nothing on this server is a backup; it can be rebuilt from this folder.

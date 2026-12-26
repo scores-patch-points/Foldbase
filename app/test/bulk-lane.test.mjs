@@ -23,8 +23,8 @@ test('a file over the size, or past the room files have at the shared places, is
 });
 
 test('no shared place is a place for a large file, and the person\'s own storage is', () => {
-  for (const uri of ['relay:https://a.example', 'http:https://a.example', 'mailbox:https://a.example#tok', 'nostr:wss://a.example', 'matrix:a.example', 'reticulum:x', 'lora:http://x', 'ap:x', 'atproto:x']) { assert.ok(isShared(uri), uri); assert.equal(ownStorage(uri, { filen: {}, dav: {} }), null, uri); assert.ok(!isKind(uri.split(':')[0])); }
-  assert.equal(ownStorage('gdrive:1-a.apps.googleusercontent.com').kind, 'gdrive'); assert.equal(ownStorage('filen:', { filen: { apiKey: 'x' } }).kind, 'filen');
+  for (const uri of ['relay:https://a.example', 'http:https://a.example', 'mailbox:https://a.example#tok', 'nostr:wss://a.example', 'matrix:a.example', 'reticulum:x', 'lora:http://x', 'ap:x', 'atproto:x']) { assert.ok(isShared(uri), uri); assert.equal(ownStorage(uri, { dav: {} }), null, uri); assert.ok(!isKind(uri.split(':')[0])); }
+  assert.equal(ownStorage('gdrive:1-a.apps.googleusercontent.com').kind, 'gdrive');
   assert.ok(!isShared('mailbox:http://127.0.0.1:9#t'), 'a bridge on this computer to the person\'s own cloud');
 });
 

@@ -9,13 +9,13 @@ const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const cut = (a, b) => { const i = page.indexOf(a), j = page.indexOf(b, i); assert.ok(i > 0 && j > i, `markers: ${a}`); return page.slice(i, j); };
 const code = cut('function vDevices(){', 'function copyLink(){') + cut('function removeAsk(pub){', '/* who was given access, and when') + cut('async function removeNow(pub){', 'function removeAsk(pub){');
 
-function app({ role = 'founder', yes = true } = {}) {
+function app({ role = 'founder', yes = true, same = [] } = {}) {
   const asked = [], removed = [];
   const devices = [{ id: 'aa', pub: 'pub-phone', name: 'Phone', mirror: true, ready: true }, { id: 'bb', pub: 'pub-laptop', name: 'Laptop', mirror: false, ready: true }];
   const ctx = vm.createContext({
-    U: {}, D: {}, ENGINE: { role, sharing: true, devices: () => devices, letInBy: () => [], removeDevices: async (p) => { removed.push(...p); }, stopSharing: async () => {} },
+    U: {}, D: {}, ENGINE: { role, sharing: true, devices: () => devices, letInBy: () => [], sameLink: () => devices.filter((d) => same.includes(d.pub)), removeDevices: async (p) => { removed.push(...p); }, stopSharing: async () => {} },
     esc: (x) => String(x), ic: () => '', personName: (d) => d.name, deviceScopeSuffix: () => '', nearbyRemovalNote: () => '',
-    confirm: (m) => { asked.push(m); return yes; }, alert() {}, render() {}, refreshLog() {}, fold: () => ({}),
+    confirm: (m) => { asked.push(m); return typeof yes === 'function' ? yes(m) : yes; }, alert() {}, render() {}, refreshLog() {}, fold: () => ({}),
   });
   vm.runInContext(code, ctx);
   return { asked, removed, run: (s) => vm.runInContext(s, ctx) };
@@ -34,6 +34,13 @@ test('it asks first, naming the device; yes unlinks that one and no other, and n
   assert.deepEqual(a.removed, ['pub-phone']);
   const b = app({ yes: false }); b.run("removeAsk('pub-phone')"); await settle();
   assert.deepEqual(b.removed, []);
+});
+
+test('another device that came in by the same link is named, and removed too only on a yes of its own', async () => {
+  const same = ['pub-laptop'], a = app({ same }); a.run("removeAsk('pub-phone')"); await settle();
+  assert.equal(a.asked.length, 2); assert.ok(a.asked[1].includes('Laptop')); assert.deepEqual(a.removed, ['pub-phone', 'pub-laptop']);
+  const b = app({ same, yes: (m) => m.startsWith('Remove "') }); b.run("removeAsk('pub-phone')"); await settle();
+  assert.deepEqual(b.removed, ['pub-phone']);
 });
 
 test('on the Devices page each device’s card has it, for the device that made the network and for no other', () => {

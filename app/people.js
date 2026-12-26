@@ -107,7 +107,7 @@ function vMail() {
   const seen = ENGINE.people().map((p) => p.name || p.device || 'a device'), S = window.PIM_SEAL, g = S && S.generation(ENGINE);
   if (g && !S.holdsKey(ENGINE)) h += '<div class="alert">' + ic('lock-simple') + ' This device does not have the key to your mail, so it cannot read or send it. On the device that made this Foldbase, open the network window, check this device\u2019s code, and choose \u201cThis is mine\u201d.</div>';
   else if (g) h += '<div class="note vis">' + ic('lock-simple') + ' Your mail is sealed: only your own devices that were marked as yours, and the helpers you approved, can read it. Mail from before it was sealed stays readable to anyone this Foldbase is shared with.</div>';
-  if (!g && P.mail.length && seen.length) h += '<div class="note vis">' + ic('eye') + ' Everything in this Foldbase is readable by ' + esc(seen.slice(0, 3).join(', ')) + (seen.length > 3 ? ' and ' + (seen.length - 3) + ' more' : '') + '. <button class="b" onclick="if(confirm(\'Open a new, empty space for mail? Your mail here stays where it is; set up the helper for the new Foldbase.\'))switchSpace(createSpace(\'Mail\'))">Use a Foldbase of its own</button></div>';
+  if (!g && P.mail.length && seen.length) h += '<div class="note vis">' + ic('eye') + ' Everything in this Foldbase is readable by ' + esc(seen.slice(0, 3).join(', ')) + (seen.length > 3 ? ' and ' + (seen.length - 3) + ' more' : '') + '.' + (typeof ONE_SPACE !== 'undefined' && ONE_SPACE ? '' : ' <button class="b" onclick="if(confirm(\'Open a new, empty space for mail? Your mail here stays where it is; set up the helper for the new Foldbase.\'))switchSpace(createSpace(\'Mail\'))">Use a Foldbase of its own</button>') + '</div>';
   if (waiting.length) h += '<div class="note vis">' + ic('hourglass') + ' ' + waiting.length + ' waiting for your mail helper to send ' + (waiting.length === 1 ? 'it' : 'them') + '. It must be running.</div>';
   for (const o of failed) h += '<div class="alert">' + ic('warning') + ' “' + esc(o.subj || '(no subject)') + '” was not sent: ' + esc(P.done[o.id].err || 'unknown') + '</div>';
   if (box === 'out') h += waiting.map((o) => '<div class="lrow"><div class="lmain mrow">' + avatar(strs(o.to)[0] || '?', o.enc ? 'lock-simple' : '') + '<span class="mt"><span class="l1"><b>To ' + esc(strs(o.to).map(nameOf).join(', ')) + '</b><time>sending…</time></span><em>' + esc(o.subj || '(no subject)') + '</em><small>' + esc(o.enc ? 'Encrypted' : String(o.text || '').replace(/\s+/g, ' ').slice(0, 90)) + '</small></span></div></div>').join('');   // regex-ok: tidy whitespace for display
@@ -279,7 +279,7 @@ function compose(replyTo, toList, files) {
     '<label class="note" style="display:block;margin-top:8px">Protection <select id="cenc" class="txt" style="width:auto" onchange="encHint()"><option value="">None: readable by the mail provider</option><option value="key">Encrypt to their key</option><option value="pw">Encrypt with a password you tell them separately</option></select></label>' +
     '<div id="chint" class="note"></div><div id="cerr" class="note" style="color:var(--bad)"></div>' +
     '<button class="b p wide u-mt8" id="csend" onclick="sendMailNow()">' + ic('arrow-right') + ' Send</button>');
-  document.getElementById('modal').classList.add('on'); if (matchMedia('(max-width:800px)').matches) document.getElementById('modal').classList.add('bottom');
+  document.getElementById('modal').classList.add('on'); if (matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches) document.getElementById('modal').classList.add('bottom');
   drawAtts(); focusId(DRAFT.to ? 'ctxt' : 'cto');
 }
 function drawAtts() { const e = document.getElementById('catts'); if (e) e.innerHTML = DRAFT.att.map((a, i) => '<span class="chipb on">' + ic('paperclip') + ' ' + esc(a.name) + ' <button class="b g" aria-label="Remove ' + esc(a.name) + '" onclick="DRAFT.att.splice(' + i + ',1);drawAtts()">' + ic('x') + '</button></span>').join(''); }
@@ -350,15 +350,18 @@ function copyMyKey() { const k = PIM().mine; if (k) navigator.clipboard.writeTex
 /* ---- Calendar: a real calendar (month, week, day, list) over every calendar you add: kept here, followed by a link, imported from a file, or on a CalDAV server ---- */
 const hiddenCals = () => { try { return new Set(JSON.parse(localStorage.getItem('eodb-cal-hidden') || '[]')); } catch (e) { return new Set(); } };
 const icsDate = (iso, allDay) => (allDay ? String(iso).slice(0, 10).split('-').join('') : String(iso).replace(/[-:]/g, '').replace(/\.\d+/, ''));   // regex-ok: iCalendar date
+/** the rule the grid may draw: daily at the most. One that comes round every second, or never moves on, would hold the page for ever; its event is shown once */
+const gridRule = (r) => { const s = String(r || '').split('\n')[0].split('\r')[0].slice(0, 500); return /FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)/i.test(s) && !/BY(HOUR|MINUTE|SECOND)=|INTERVAL=0*(;|$)/i.test(s) ? s : ''; };   // regex-ok: iCalendar rule
 /** the events as the calendar grid takes them: repeating ones as a rule, the person's own calendars draggable */
 function gridEvents() {
   const P = PIM(), hide = hiddenCals(), out = [];
   for (const e of P.events) {
     const src = P.sources.get(e.sid) || { color: CAL_COLORS[0], kind: 'caldav' }; if (hide.has(e.sid)) continue;
     const base = { id: e.id, title: e.title || '(no title)', allDay: !!e.allDay, color: src.color, editable: src.kind === 'local', extendedProps: { sid: e.sid } };
-    if (e.repeats && !e.pending) {
+    const rule = gridRule(e.repeats);
+    if (rule && !e.pending) {
       const dur = e.end && !e.allDay ? Math.max(0, new Date(e.end) - new Date(e.start)) : 0;
-      out.push({ ...base, rrule: (e.allDay ? 'DTSTART;VALUE=DATE:' : 'DTSTART:') + icsDate(e.start, e.allDay) + '\nRRULE:' + e.repeats, ...(dur ? { duration: dur } : {}), editable: false });
+      out.push({ ...base, rrule: (e.allDay ? 'DTSTART;VALUE=DATE:' : 'DTSTART:') + icsDate(e.start, e.allDay) + '\nRRULE:' + rule, ...(dur ? { duration: dur } : {}), editable: false });
     } else out.push({ ...base, start: e.start, ...(e.end ? { end: e.end } : {}) });
   }
   return out;
@@ -375,7 +378,7 @@ async function mountCalendar() {
   const me = CAL = { el, api: null, sig: '' };
   try {
     const lib = await editorLib('calendar'); if (CAL !== me) return;
-    me.api = lib.mount(el, { events: gridEvents(), phone: matchMedia('(max-width:800px)').matches, onSelect: (r) => { if (!ENGINE.mirror) eventForm(null, r); }, onClick: (id) => eventSheet(id),
+    me.api = lib.mount(el, { events: gridEvents(), phone: matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches, onSelect: (r) => { if (!ENGINE.mirror) eventForm(null, r); }, onClick: (id) => eventSheet(id),
       onMove: (id, start, end, allDay, revert) => moveEvent(id, start, end, allDay, revert) });
     me.sig = calSig(); me.key = calKey(); me.refresh = () => { const sig = calSig(); if (sig !== me.sig) { me.sig = sig; me.api.setEvents(gridEvents()); } };
   } catch (e) { el.textContent = 'The calendar could not be loaded: ' + (e && e.message || e); if (CAL === me) CAL = null; }
@@ -402,7 +405,7 @@ function eventForm(id, range) {
   const end = ex && ex.end ? new Date(ex.end) : range && range.end && !range.allDay ? new Date(range.end) : new Date(start.getTime() + 36e5);
   bottomSheet(ex ? 'Edit event' : 'New event', '<input id="etitle" class="txt" placeholder="Title" aria-label="Title" value="' + esc(ex ? ex.title : '') + '">' +
     '<select id="esrc" class="txt u-mt8" aria-label="Calendar">' + w.map((x) => '<option value="' + esc(x.id) + '"' + ((ex ? ex.sid : U.calnew) === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' +
-    '<div style="display:flex;gap:8px;margin-top:8px"><input id="eday" class="txt" type="date" value="' + day(start) + '" aria-label="Day"><input id="etime" class="txt" type="time" value="' + tm(start) + '" aria-label="From"><input id="eend" class="txt" type="time" value="' + tm(end) + '" aria-label="To"></div>' +
+    '<div class="ewhen"><input id="eday" class="txt" type="date" value="' + day(start) + '" aria-label="Day"><input id="etime" class="txt" type="time" value="' + tm(start) + '" aria-label="From"><input id="eend" class="txt" type="time" value="' + tm(end) + '" aria-label="To"></div>' +
     '<label class="note" style="display:block;margin-top:6px"><input id="eall" type="checkbox"' + (all ? ' checked' : '') + '> All day</label><input id="eplace" class="txt u-mt6" placeholder="Place" aria-label="Place" value="' + esc(ex ? ex.place : '') + '"><textarea id="enotes" class="txt u-mt6 u-wide" rows="2" placeholder="Notes" aria-label="Notes">' + esc(ex ? ex.notes : '') + '</textarea><div id="eerr" class="note" style="color:var(--bad)"></div><button class="b p wide u-mt8" onclick="saveEvent(' + (ex ? "'" + ex.id + "'" : 'null') + ')">' + (ex ? 'Save' : 'Add') + '</button>');
   // Tor Browser reports UTC wherever the person is, so a time typed as local would be saved hours out
   if (['Atlantic/Reykjavik', 'UTC', 'Etc/UTC'].includes(Intl.DateTimeFormat().resolvedOptions().timeZone)) document.getElementById('etime').parentNode.insertAdjacentHTML('afterend', '<div class="note u-mt6">This browser says its time zone is UTC, so enter times in UTC.</div>');
@@ -428,7 +431,7 @@ async function deleteEvent(id) { const e = PIM().events.find((x) => x.id === id)
 /* ---- the calendars themselves ---- */
 function calendarsSheet() {
   const P = PIM(), hide = hiddenCals(), list = [...P.sources.values()];
-  bottomSheet('Calendars', (list.length ? list.map((x) => { const st = P.subStatus.get(x.id); return '<div class="ver"><label class="calrow"><input type="checkbox" ' + (hide.has(x.id) ? '' : 'checked') + ' onchange="toggleCal(this.dataset.id)" data-id="' + esc(x.id) + '"><i class="cdot" style="background:' + esc(x.color) + '"></i><span><b>' + esc(x.name) + '</b><small>' + (x.kind === 'local' ? 'Kept here' : x.kind === 'ics' ? (st ? (st.ok ? 'Followed · ' + (st.count ?? '') + ' events' : '<span style="color:var(--bad)">' + esc(st.err) + '</span>') : (hostFetch() ? 'Followed · waiting to be read' : 'Followed · waiting for your helper')) : 'From your login') + '</small></span></label>' + (x.kind === 'ics' && !ENGINE.mirror && hostFetch() ? '<button class="b g" aria-label="Refresh ' + esc(x.name) + '" onclick="refreshOne(this.dataset.id)" data-id="' + esc(x.id) + '">' + ic('arrow-clockwise') + '</button>' : '') + (ENGINE.mirror || x.kind === 'caldav' ? '' : '<button class="b g" aria-label="Remove ' + esc(x.name) + '" onclick="removeCalendar(this.dataset.id)" data-id="' + esc(x.id) + '">' + ic('trash') + '</button>') + '</div>'; }).join('') : '<p class="note">No calendars yet.</p>') + (ENGINE.mirror ? '' : '<button class="b p wide u-mt10" onclick="addCalendarSheet()">' + ic('plus') + ' Add a calendar</button>'));
+  bottomSheet('Calendars', (list.length ? list.map((x) => { const st = P.subStatus.get(x.id); return '<div class="ver"><label class="calrow"><input type="checkbox" ' + (hide.has(x.id) ? '' : 'checked') + ' onchange="toggleCal(this.dataset.id)" data-id="' + esc(x.id) + '"><i class="cdot" style="background:' + esc(x.color) + '"></i><span><b>' + esc(x.name) + '</b><small>' + (x.kind === 'local' ? 'Kept here' : x.kind === 'ics' ? (st ? (st.ok ? 'Followed · ' + (st.found > st.count ? 'the newest ' + st.count + ' of ' + st.found : (st.count ?? '')) + ' events' : '<span style="color:var(--bad)">' + esc(st.err) + '</span>') : (hostFetch() ? 'Followed · waiting to be read' : 'Followed · waiting for your helper')) : 'From your login') + '</small></span></label>' + (x.kind === 'ics' && !ENGINE.mirror && hostFetch() ? '<button class="b g" aria-label="Refresh ' + esc(x.name) + '" onclick="refreshOne(this.dataset.id)" data-id="' + esc(x.id) + '">' + ic('arrow-clockwise') + '</button>' : '') + (ENGINE.mirror || x.kind === 'caldav' ? '' : '<button class="b g" aria-label="Remove ' + esc(x.name) + '" onclick="removeCalendar(this.dataset.id)" data-id="' + esc(x.id) + '">' + ic('trash') + '</button>') + '</div>'; }).join('') : '<p class="note">No calendars yet.</p>') + (ENGINE.mirror ? '' : '<button class="b p wide u-mt10" onclick="addCalendarSheet()">' + ic('plus') + ' Add a calendar</button>'));
 }
 function toggleCal(id) { const h = hiddenCals(); if (h.has(id)) h.delete(id); else h.add(id); localStorage.setItem('eodb-cal-hidden', JSON.stringify([...h])); render(); }
 async function removeCalendar(id) { const x = PIM().sources.get(id); if (!x || !confirm('Remove “' + x.name + '” and its events from this Foldbase?')) return; await act('retract', { of: x.eid }); for (const e of PIM().events.filter((v) => v.sid === id)) await appendQ('retract', { of: e.eid, why: 'cascade' }); D = fold(); closeM(); render(); }
@@ -474,7 +477,7 @@ async function syncSource(src, text) {
   const held = PIM().events.filter((e) => e.sid === src.id), plan = planFeed({ text: text ?? await feedText(src.url), source: src, held, idOf: (t) => 'e' + sha(te.encode(t)).slice(0, 14) });
   for (const body of plan.add) await pimPut('cal+', body);
   for (const of of plan.retract) await appendQ('retract', { of, why: 'feed' });
-  await pimPut('pim-acct=', { id: src.id, label: src.name, address: new URL(String(src.url).replace(/^webcal/i, 'http')).host, ok: true, err: '', at: Date.now(), sub: true, count: plan.count });   // regex-ok: a web address scheme
+  await pimPut('pim-acct=', { id: src.id, label: src.name, address: new URL(String(src.url).replace(/^webcal/i, 'http')).host, ok: true, err: '', at: Date.now(), sub: true, count: plan.count, found: plan.found });   // regex-ok: a web address scheme
   const m = synced(); m[src.id] = Date.now(); localStorage.setItem('eodb-cal-synced', JSON.stringify(m));
   D = fold(); return plan;
 }
@@ -497,17 +500,17 @@ function importIcs() {
   i.click();
 }
 async function importIcsFiles(files) {
-  let events = 0, made = 0;
+  let events = 0, all = 0, made = 0;
   for (const f of files) {
     try {
-      const { parseEvents } = await import('./dav.mjs'), evs = parseEvents(await f.text()).slice(0, 2000); if (!evs.length) { snack('No events in ' + f.name); continue; }
+      const { parseEvents, keepNewest } = await import('./dav.mjs'), { kept: evs, found } = keepNewest(parseEvents(await f.text()), 2000); if (!evs.length) { snack('No events in ' + f.name); continue; }
       const sid = uid('c') + Date.now().toString(36), name = f.name.replace(/\.[^.]+$/, '') || 'Imported';
       await pimPut('calsrc+', { id: sid, kind: 'local', name, color: CAL_COLORS[Math.floor(Math.random() * CAL_COLORS.length)] });
       for (const e of evs) await pimPut('cal+', { id: uid('ev') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), uid: e.uid, src: sid, cal: name, title: e.title, start: e.start, end: e.end, allDay: e.allDay, place: e.place, notes: e.notes, repeats: e.repeats, cancelled: e.cancelled });
-      events += evs.length; made++;
+      events += evs.length; all += found; made++;
     } catch (e) { snack('That file could not be read: ' + (e && e.message || e)); }
   }
-  if (made) { D = fold(); closeM(); render(); snack('Added ' + events + ' events' + (made > 1 ? ' in ' + made + ' calendars' : '')); }
+  if (made) { D = fold(); closeM(); render(); snack('Added ' + (all > events ? 'the newest ' + events + ' of ' + all : events) + ' events' + (made > 1 ? ' in ' + made + ' calendars' : '')); }
 }
 // dropping .ics files onto the Calendar page imports them
 addEventListener('dragover', (e) => { if (U.sel === 'calendar' && !ENGINE.mirror && [...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
@@ -560,7 +563,7 @@ function vPerson(c) {
   let elsewhere = []; try { elsewhere = retrieve(c.name || emails[0] || '', []).filter((f) => !/^\[(mail|ct):/.test(f)).slice(0, 6); } catch (e) { elsewhere = []; }
   let h = '<div class="vhead"><button class="b g back" onclick="U.pid=null;render()" aria-label="Back">&#8249;</button><span class="nm">' + esc(c.name || emails[0] || 'Contact') + '</span></div>';
   h += '<div class="pcard">' + avatar(c.name || emails[0] || '?') + '<div><b>' + esc(c.name || '') + '</b><small>' + esc([c.org, ...strs(c.phones)].filter(Boolean).join(' · ')) + '</small></div></div>';
-  h += '<div class="pbtns">' + emails.map((e) => '<button class="b" onclick="compose(null,[this.dataset.to])" data-to="' + esc(e) + '">' + ic('envelope') + ' ' + esc(e) + '</button>').join('') + '<span class="note">' + (key ? ic('seal-check') + ' You hold their key.' : emails.length ? 'No key yet: ' + 'add one in Mail → Keys to write encrypted.' : '') + '</span></div>';
+  h += '<div class="pbtns">' + (typeof msgTo === 'function' ? '<button class="b p" onclick="msgTo(this.dataset.n)" data-n="' + esc(c.name || emails[0] || 'Contact') + '">' + ic('chat-text') + ' Message</button>' : '') + emails.map((e) => '<button class="b" onclick="compose(null,[this.dataset.to])" data-to="' + esc(e) + '">' + ic('envelope') + ' ' + esc(e) + '</button>').join('') + '<span class="note">' + (key ? ic('seal-check') + ' You hold their key.' : emails.length ? 'No key yet: ' + 'add one in Mail → Keys to write encrypted.' : '') + '</span></div>';
   h += '<div class="gt">MAIL</div>' + (threads.length ? threads.map(threadRow).join('') : '<p class="note" style="padding:0 2px">No mail with them yet.</p>');
   if (elsewhere.length) h += '<div class="gt">ELSEWHERE IN YOUR SPACE</div>' + elsewhere.map((f) => { const m = /^\[([^\]]+)\]\s*(.*)$/s.exec(f) || [0, '', f]; return '<div class="lrow"><button class="lmain"' + (m[1] ? ' onclick="goSrc(\'' + esc(m[1]) + '\')"' : '') + '><span class="note" style="white-space:normal">' + esc(m[2].split('\n')[0]) + '</span></button></div>'; }).join('');
   return '<div class="vfile mail">' + h + '</div>';
@@ -674,10 +677,11 @@ function vLogins() {
   const P = PIM(), kept = loginsKept();
   const row = (name, under, go, side, mark) => '<div class="lgrow"><button class="lgopen"' + (go ? ' onclick="' + go + '"' : ' disabled') + '>' + (mark || ic('globe')) + '<span><b>' + esc(name) + '</b><small>' + under + '</small></span></button>' + side + '</div>';
   const mine = [...P.accts.values()].map((a) => row(a.label || a.address, esc(a.address) + ' · ' + (a.ok ? 'mail is copied into Foldbase' : '<span style="color:var(--bad)">' + esc(a.err || 'not connected') + '</span>'), '', ENGINE.mirror ? '' : '<button class="b g" aria-label="Remove ' + esc(a.address) + '" onclick="removeAccount(\'' + a.id + '\')">' + ic('trash') + '</button>'))
-    .concat(kept.map((x, i) => row(x.name, esc(siteHost(x.url)), 'loginOpen(' + i + ')', '<button class="b g" aria-label="Remove ' + esc(x.name) + ' from this list" title="Remove from this list" onclick="loginForget(' + i + ')">' + ic('x') + '</button>', loginLogo(x.url))));
-  let h = '<p class="note">Sign in on the service\u2019s own page, as you would in any browser. There is nothing else to set up.</p>';
+    .concat((window.EODB_SHELL ? [] : kept).map((x, i) => row(x.name, esc(siteHost(x.url)), 'loginOpen(' + i + ')', '<button class="b g" aria-label="Remove ' + esc(x.name) + ' from this list" title="Remove from this list" onclick="loginForget(' + i + ')">' + ic('x') + '</button>', loginLogo(x.url))));
+  let h = window.EODB_SHELL ? '' : '<p class="note">Sign in on the service\u2019s own page, as you would in any browser. There is nothing else to set up.</p>';
   if (typeof gmailHere === 'function' && gmailHere()) { const g = gmailApp(); h = '<div class="card"><div class="mrow">' + ic('envelope') + '<span><b>Gmail</b>' + (g ? '<div class="note">' + esc(g.address) + '</div>' : '') + '</span>' + (g ? '<button class="b" onclick="gmailSignOut()">Sign out</button>' : '<button class="b p" onclick="gmailConnect()">Connect</button>') + '</div></div>' + h; }
   if (mine.length) h += '<div class="gt">SIGNED IN TO</div><div class="card">' + mine.join('') + '</div>';
+  if (window.EODB_SHELL) return h + mailCopyHtml();   // the Android app: a service's own sign-in page (and a token made on one) opens another browser and never comes back here, so none is offered
   if (window.AT) h += AT.loginsCard();
   h += '<div class="gt">SIGN IN TO</div><div class="lgsites">' + loginSites().map((x, i) => '<button class="b" onclick="loginSite(' + i + ')">' + loginLogo(x[1]) + ' ' + esc(x[0]) + '</button>').join('') + '</div>';
   h += '<div class="lgany"><input id="lurl" class="txt" placeholder="Another site, e.g. example.com" aria-label="Address of another site" inputmode="url" autocapitalize="off" autocomplete="off" onkeydown="if(event.key===\'Enter\')loginAnother()"><button class="b" onclick="loginAnother()">Open</button></div><div id="lerr" class="note" style="color:var(--bad)" role="status"></div>';

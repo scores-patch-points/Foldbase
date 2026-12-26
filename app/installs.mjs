@@ -32,8 +32,6 @@ export const ROUTES = [
     address: 'gdrive:<client id>.apps.googleusercontent.com  (tested against a stand-in only, not yet against Google itself; signs in from a browser tab or the desktop app)' },
   { scheme: 'matrix', carrier: 'your own Matrix server, as sealed bytes in one private room shared by every device signed into the same account (needs your Matrix id and sign-in on each device; the password is never kept)', runtimes: ['browser', 'node'], file: 'app/matrix-shelf.mjs', test: 'app/test/matrix-shelf.test.mjs', status: 'kit',
     address: 'matrix:<host>  (tested against a stand-in only, not yet against a live homeserver)' },
-  { scheme: 'filen', carrier: 'one folder of your own Filen account (you sign in once; every device of the space uses it)', runtimes: ['browser', 'node'], file: 'app/filen.mjs', test: 'app/test/filen.test.mjs', status: 'kit',
-    address: 'filen:foldbase  (tested against a stand-in only, not yet against Filen itself)' },
   { scheme: 'direct', carrier: 'peer to peer over TCP, no relay', runtimes: ['node'], file: 'app/tcp.mjs', test: 'app/test/tcp.test.mjs', status: 'tested',
     address: 'direct:tcp://host:port' },
   { scheme: 'reticulum', carrier: 'Reticulum (LoRa, Wi-Fi, TCP, I2P mesh) through a local Python bridge', runtimes: ['node+python'], file: 'app/tcp.mjs', test: 'app/test/reticulum.test.mjs', status: 'tested',
@@ -54,7 +52,7 @@ export const ROUTES = [
 
 /** The kinds of app. `speaks`: route schemes it can dial. `serves`: route schemes it hosts for others. `files`/`tests`: repo paths, checked to exist. */
 /** the routes a page dials (the web app's, which is also the Mac app window's and the desktop app's: the same page) */
-const PAGE_ROUTES = ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'gmail', 'gdrive', 'matrix', 'filen', 'webrtc', 'nostrbox', 'webdav', 'file'];
+const PAGE_ROUTES = ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'gmail', 'gdrive', 'matrix', 'webrtc', 'nostrbox', 'webdav', 'file'];
 
 export const APPS = [
   {
@@ -87,7 +85,7 @@ export const APPS = [
     run: ['cd desktop && npm start'],
     speaks: PAGE_ROUTES, serves: [],
     writes: 'every op in the contract below, from its screens', joins: 'opens a share link (#join=...) as a guest, or a sealed file with its password; stored under the space name the link carries',
-    files: ['desktop/README.md', 'desktop/package.json', 'desktop/main.cjs', 'desktop/preload.cjs', 'desktop/browser-host.cjs', 'desktop/browser-rules.cjs', 'desktop/signins.cjs', 'desktop/page-watch.cjs', 'desktop/system-info.cjs', 'desktop/net-status.cjs', 'desktop/passwords.cjs', 'desktop/extensions.cjs', 'desktop/updates.cjs', 'app/index.html', 'app/browser-ui.mjs', 'app/browser-core.mjs', 'app/page-doing.mjs'], tests: ['app/test/desktop-host.test.mjs', 'app/test/desktop-signins.test.mjs', 'app/test/page-doing.test.mjs', 'app/test/desktop-passwords.test.mjs', 'app/test/desktop-updates.test.mjs', 'app/test/net-status.test.mjs', 'app/test/browser-core.test.mjs'],
+    files: ['desktop/README.md', 'desktop/package.json', 'desktop/main.cjs', 'desktop/preload.cjs', 'desktop/browser-host.cjs', 'desktop/browser-rules.cjs', 'desktop/signins.cjs', 'desktop/page-watch.cjs', 'desktop/system-info.cjs', 'desktop/net-status.cjs', 'desktop/passwords.cjs', 'desktop/extensions.cjs', 'desktop/updates.cjs', 'desktop/server-port.cjs', 'app/index.html', 'app/browser-ui.mjs', 'app/browser-core.mjs', 'app/page-doing.mjs'], tests: ['app/test/desktop-host.test.mjs', 'app/test/desktop-signins.test.mjs', 'app/test/page-doing.test.mjs', 'app/test/desktop-passwords.test.mjs', 'app/test/desktop-updates.test.mjs', 'app/test/net-status.test.mjs', 'app/test/browser-core.test.mjs', 'app/test/desktop-port.test.mjs', 'app/test/desktop-argv.test.mjs'],
     limits: ['written and run by hand (a window opened, a tab loaded a site, the bridges answered); the Electron parts cannot run in this repository\'s tests, which hold the rules, the host contract and the window\'s promises', 'no installer yet (electron-builder), and the Mac launcher does not choose it over a browser window', 'its data is its own, not the browser\'s: link the devices or move a space by file', 'third-party cookies are not blocked', 'saved logins are sealed with this computer\'s own key and filled only into their site; unpacked extensions only, a subset of the extension platform, and a restart applies a change'],
   },
   {
@@ -96,10 +94,10 @@ export const APPS = [
     needs: ['Android 10 or later with Bluetooth Low Energy, on both phones', 'to build: the Android SDK and a JDK, as Android Studio installs them (no Gradle, no downloads)'],
     install: ['on the phone, open https://github.com/scores-patch-points/Foldbase/releases/latest/download/foldbase.apk', 'or build it: android/build.sh --release   # android/build/foldbase.apk'],
     run: ['open it on both phones; share the space on one and open its code on the other (android/README.md)'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'gmail', 'filen', 'nearby'], serves: [],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'gmail', 'nearby'], serves: [],
     writes: 'every op in the contract below, from its screens', joins: 'opens a foldbase://link code from another phone\'s screen, or a pasted link',
     files: ['android/README.md', 'android/build.sh', 'app/nearby.mjs', 'app/nearby-ui.js'], tests: ['app/test/nearby.test.mjs', 'android/test/shell.test.mjs'],
-    limits: ['run on an emulator (Android 14), not yet on a phone; phone to phone not yet run', 'it does not update itself: download it again', 'syncs nearby only while the app is on screen', 'saving files out of the app, recording voice notes and one-file links do not work in it yet'],
+    limits: ['run on an emulator (Android 14), not yet on a phone; phone to phone not yet run', 'it updates itself (Android asks the first time; on Android 10 and 11, every time)', 'syncs nearby only while the app is on screen', 'saving files out of the app, recording voice notes and one-file links do not work in it yet'],
   },
   {
     id: 'extension', label: 'Browser extension', role: 'surface', runtime: 'browser', status: 'tested',
@@ -118,10 +116,10 @@ export const APPS = [
     needs: ['Node 18+', 'a directory and a passphrase'],
     install: ['git clone the repo (no npm install: no dependencies)'],
     run: ['node app/headless.mjs --dir ./node --passphrase "$PW" --join "eodb-join:1:..."          # join a space', 'node app/headless.mjs --dir ./node --passphrase "$PW" --routes relay:https://host   # found one and print its link', 'add --worker to claim and run due automations', 'add --tor to also reach .onion addresses, or --tor-only to reach nothing except through Tor', 'add --infer [--infer-model gemma2:2b] to run a model on this computer for the space\'s other devices (Ollama at 127.0.0.1:11434; --infer-api openai for llama.cpp, LM Studio, vLLM)', 'add --infer-proxy [11435] to answer as an Ollama on this computer only, with the models the space\'s devices serve: point the Ask chat at it with FOLD_MOUTH_URL=http://127.0.0.1:11435 (app/infer-proxy.mjs)', 'add --infer-agents to that so OpenCode and other agent tools can work through it (app/OPENCODE.md): the files and command output they read are then written into the space'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'direct', 'reticulum', 'lxmf', 'outlook', 'jmap', 'gmail', 'gdrive', 'matrix', 'filen', 'nostrbox', 'webdav'], serves: [],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'direct', 'reticulum', 'lxmf', 'outlook', 'jmap', 'gmail', 'gdrive', 'matrix', 'nostrbox', 'webdav'], serves: [],
     writes: 'automation runs, node results and landed rows (with --worker); --note writes one marker entry; notes from allow-listed LXMF senders (with --lxmf-bot); with --infer, what models it serves, its claim on a request and the answer; with --infer-proxy, what is asked of it, as requests', joins: 'yes (--join)',
-    files: ['app/headless.mjs', 'app/fs-backend.mjs', 'app/peek.mjs', 'app/tor.mjs', 'app/infer.mjs', 'app/infer-seal.mjs', 'app/keys/con-figure/pq-wrap.mjs', 'app/keys/seg-figure/sealed.mjs', 'app/infer-proxy.mjs', 'app/agent-door.mjs', 'app/agent-fold.mjs'], tests: ['app/test/headless.test.mjs', 'app/test/worker.test.mjs', 'app/test/tor.test.mjs', 'app/test/infer.test.mjs', 'app/test/infer-seal.test.mjs', 'app/test/infer-headless.test.mjs', 'app/test/infer-proxy.test.mjs', 'app/test/agent-door.test.mjs', 'app/test/agent-fold.test.mjs'],
-    limits: ['a space it founds is named "eodb" unless --name is given (a joined space takes the link\'s name)', 'with --infer: a request and its answer are entries of the space, sealed so that only the asking device and the device running the model read them; members see which device asked which, the model, when and how long, and the log keeps the sealed copy (a withdrawal hides it, it does not erase); the answer arrives whole, not word by word, and takes as long as the sync routes do (seconds, not milliseconds); a device too old to seal is not asked, and a request it writes is refused; with --infer-proxy, everything the Ask chat is asked to word (the passages it is working with) goes to the device that runs the model, which the chat\'s own local-only reader otherwise never does', 'with --infer-agents: an agent\'s prompt is built from what has been established, not from its whole transcript (agent-fold.mjs), and what is sent is read by the device running the model and kept, sealed, in the space; tool calls are asked for as structured output; nothing streams; with the small local models tried (1.5B to 2B) reading a file worked and editing one often did not'],
+    files: ['app/headless.mjs', 'app/local/stay.mjs', 'app/fs-backend.mjs', 'app/peek.mjs', 'app/tor.mjs', 'app/infer.mjs', 'app/infer-seal.mjs', 'app/keys/con-figure/pq-wrap.mjs', 'app/keys/seg-figure/sealed.mjs', 'app/infer-proxy.mjs', 'app/agent-door.mjs', 'app/agent-fold.mjs'], tests: ['app/test/headless.test.mjs', 'app/test/stay.test.mjs', 'app/test/worker.test.mjs', 'app/test/tor.test.mjs', 'app/test/infer.test.mjs', 'app/test/infer-seal.test.mjs', 'app/test/infer-headless.test.mjs', 'app/test/infer-proxy.test.mjs', 'app/test/agent-door.test.mjs', 'app/test/agent-fold.test.mjs'],
+    limits: ['started from a download or an unchanged main, it keeps itself at the newest version, in <dir>/.foldbase-code (local/stay.mjs); --no-update keeps this one; Tor only does not update itself', 'a space it founds is named "eodb" unless --name is given (a joined space takes the link\'s name)', 'with --infer: a request and its answer are entries of the space, sealed so that only the asking device and the device running the model read them; members see which device asked which, the model, when and how long, and the log keeps the sealed copy (a withdrawal hides it, it does not erase); the answer arrives whole, not word by word, and takes as long as the sync routes do (seconds, not milliseconds); a device too old to seal is not asked, and a request it writes is refused; with --infer-proxy, everything the Ask chat is asked to word (the passages it is working with) goes to the device that runs the model, which the chat\'s own local-only reader otherwise never does', 'with --infer-agents: an agent\'s prompt is built from what has been established, not from its whole transcript (agent-fold.mjs), and what is sent is read by the device running the model and kept, sealed, in the space; tool calls are asked for as structured output; nothing streams; with the small local models tried (1.5B to 2B) reading a file worked and editing one often did not'],
   },
   {
     id: 'projection-server', label: 'Projection server (tables, SQL, export, webhooks)', role: 'peer', runtime: 'node', status: 'tested',
@@ -129,10 +127,10 @@ export const APPS = [
     needs: ['Node 18+', 'a directory and a passphrase'],
     install: ['git clone the repo'],
     run: ['node app/server.mjs --dir ./srv --passphrase "$PW" --join "eodb-join:1:..." --port 8852 [--worker] [--write]', 'curl -H "Authorization: Bearer $(cat ./srv/api-token)" http://127.0.0.1:8852/api/tables', 'npx -y -p github:scores-patch-points/Foldbase foldbase serve   # the same, with no clone and no passphrase to choose'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'gmail', 'gdrive', 'matrix', 'filen', 'nostrbox', 'webdav'], serves: [],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'gmail', 'gdrive', 'matrix', 'nostrbox', 'webdav'], serves: [],
     writes: 'auto-event entries from webhooks, and the runs they trigger; with --write, what the assistant connection writes', joins: 'yes (--join)',
     files: ['app/server.mjs', 'app/connect/api.mjs', 'app/connect/cli.mjs', 'app/relational.mjs', 'app/worker.mjs'], tests: ['app/test/server.test.mjs', 'app/test/api.test.mjs', 'app/test/relational.test.mjs'],
-    limits: ['no direct or reticulum routes (the headless node has them)', 'one token with full access to what the server may do: no per-person tokens or scopes', 'answers only this computer unless started with --host; it is plain HTTP, so put TLS in front of it before it goes further', 'webhooks are not rate limited'],
+    limits: ['keeps itself at the newest version as the headless node does; --no-update keeps this one', 'no direct or reticulum routes (the headless node has them)', 'one token with full access to what the server may do: no per-person tokens or scopes', 'answers only this computer unless started with --host; it is plain HTTP, so put TLS in front of it before it goes further', 'webhooks are not rate limited'],
   },
   {
     id: 'assistant', label: 'Assistant connection (MCP server)', role: 'peer', runtime: 'node', status: 'tested',
@@ -140,10 +138,10 @@ export const APPS = [
     needs: ['Node 18+ and git', 'an MCP client (Claude Desktop, Claude Code or another)', 'a link to the space, or a relay to make a new one through'],
     install: ['nothing: the client runs it with npx (see README.md)'],
     run: ['FOLDBASE_LINK="eodb-join:..." npx -y -p github:scores-patch-points/Foldbase foldbase-mcp'],
-    speaks: ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'gmail', 'matrix', 'filen', 'nostrbox', 'webdav'], serves: [],
+    speaks: ['relay', 'http', 'mailbox', 'lora', 'outlook', 'jmap', 'gmail', 'matrix', 'nostrbox', 'webdav'], serves: [],
     writes: 'with FOLDBASE_WRITE=1: tables, fields, rows, cell values, notes, files, forms and collected answers, share links', joins: 'yes (FOLDBASE_LINK, or the join_space tool)',
     files: ['app/connect/mcp.mjs', 'app/connect/tools.mjs', 'app/connect/data.mjs', 'app/connect/session.mjs'], tests: ['app/test/mcp.test.mjs', 'app/test/mcp-package.test.mjs'],
-    limits: ['reads no text out of PDF or Word files and calculates no formulas: the app in a browser does both', 'run against a local relay and inbox on one computer, never against a hosted relay', 'tried with a test client, not yet inside Claude Desktop or another assistant'],
+    limits: ['npx fetches the newest version each time the assistant starts it; one left running stays as it is until then', 'reads no text out of PDF or Word files and calculates no formulas: the app in a browser does both', 'run against a local relay and inbox on one computer, never against a hosted relay', 'tried with a test client, not yet inside Claude Desktop or another assistant'],
   },
   {
     id: 'relay', label: 'Blind relay', role: 'carrier', runtime: 'node', status: 'tested',
@@ -199,6 +197,17 @@ export const APPS = [
     writes: 'nothing itself: it stores and forwards sealed objects; the headless node writes the notes', joins: 'through a headless node (a join retries until the backfill arrives)',
     files: ['app/reticulum/lxmf_bridge.py', 'app/reticulum/lxmf_send.py', 'app/lxmf-bot.mjs', 'app/reticulum/README.md'], tests: ['app/test/lxmf.test.mjs'],
     limits: ['browsers cannot use it', 'tested on one machine with real processes, never with Sideband itself or over radio', 'LXMF proof-of-work stamps use every CPU core while they run'],
+  },
+  {
+    id: 'radio', label: 'Radio (LoRa) through Reticulum, turned on by a person', role: 'carrier', runtime: 'node+python', status: 'tested',
+    what: 'Turns on Reticulum for a headless node (--radio), serve.mjs (--radio) or the desktop app (Settings > Radio). After a yes to its licence, the pinned rns and lxmf are fetched into a folder of its own, checked by sha256. A home node with --read-for reads web pages for the person\'s own devices and sends the words back in small pieces.',
+    needs: ['Python 3.11 or newer on the computer', 'a yes to the Reticulum License (never in anything able to purposely harm people, never to make AI training data). What comes over Reticulum is never used to make AI training data, and Elinor does not read it.', 'for LoRa: an RNode radio (EU 868 settings are written; other regions in Reticulum\'s own config)'],
+    install: ['nothing by hand: fetched on the first --radio --reticulum-licence yes, into <dir>/.foldbase-rns; --radio off removes it, with the yes to the licence'],
+    run: ['node app/headless.mjs --dir ~/foldbase --passphrase "$PW" --radio --reticulum-licence yes [--rnode /dev/ttyACM0 --region eu868] [--read-for <your device\'s LXMF address>]', 'desktop app: Settings > Copies and files > Radio (LoRa)'],
+    speaks: ['lxmf', 'reticulum'], serves: ['lxmf'],
+    writes: 'nothing: pages read for one\'s own devices are not kept, and their addresses are not logged', joins: 'through the lxmf: routes of a share link',
+    files: ['app/reticulum/radio.mjs', 'app/reticulum/rns-pins.json', 'app/page-words.mjs', 'app/lxmf-bot.mjs', 'desktop/radio.cjs', 'app/index.html'], tests: ['app/test/radio.test.mjs', 'app/test/radio-rns.test.mjs'],
+    limits: ['never run with a real radio: tested over a loopback link held to 2000 bit/s', 'not in a browser or the Android app (Settings says so)', 'only EU 868 radio settings; US 915 waits on a rules question', 'with no radio named it only joins a Reticulum already running on the computer (rnsd, Sideband, MeshChat)', 'pages: one at a time per device, about 5 KB of words an hour for the whole node (not measured on air)', 'reticulum: sync routes still need bridge.py connect started by hand', 'the first page read took 270 s on a loaded machine, mostly finding the path'],
   },
   {
     id: 'coding-agent', label: 'Coding agent (OpenCode) through the app', role: 'tool', runtime: 'node', status: 'tested',
@@ -311,7 +320,7 @@ export const TOR = {
   ],
   limits: [
     'Start a Tor only node with a new `--dir`. A device that has ever synced without Tor has shown that relay its address beside its device id, which is in the name of everything it sends.',
-    'Tor hides where a connection comes from, not who is making it: signing in to your mail or Filen account over Tor tells that provider it is you. Many providers refuse or question sign-ins from Tor.',
+    'Tor hides where a connection comes from, not who is making it: signing in to your mail account over Tor tells that provider it is you. Many providers refuse or question sign-ins from Tor.',
     'Over plain `http://` to an ordinary (not `.onion`) address, the Tor exit can read what is not already sealed: tokens and sign-ins included. Use https.',
     'All connections share Tor circuits (no isolation per destination), so one exit may see both the relay and, say, the mail server.',
     'The node cannot tell whether the port it was given is Tor. Another SOCKS proxy there would be used in its place.',

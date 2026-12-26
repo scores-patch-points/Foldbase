@@ -9,5 +9,6 @@ window.EODB_SHELL = (function () {
     port = e.ports[0];
     if (wanted) wanted(port);
   });
+  // no capture: true, as Android is not asked for the camera or microphone yet, so the page does not offer them
   return { kind: 'android', onRadio: function (take) { wanted = take; if (port) take(port); } };
 })();

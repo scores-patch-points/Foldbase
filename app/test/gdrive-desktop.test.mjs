@@ -20,7 +20,7 @@ const key = (there = true) => ({ isEncryptionAvailable: () => there, encryptStri
 const disk = (dir) => fs.readFileSync(path.join(dir, 'gmail.json'), 'utf8');
 const opened = [];
 const browser = (choice = 'allow') => async (url) => { opened.push(url); await fetch(await consent(url, choice)); };
-const make = (dir, more = {}) => createGmail({ safeStorage: key(), fs, path, dir, openExternal: browser(), standin: google.url, ...more });
+const make = (dir, more = {}) => createGmail({ safeStorage: key(), fs, path, dir, openExternal: browser(), standin: google.url, callbackPort: 0, ...more });   // any free port: never the real 8893
 /** an app that has been given a client and signed in to Drive */
 async function signedIn(dir = tmp()) {
   const G = make(dir);
@@ -49,7 +49,7 @@ test('the sign-in is Mail\'s loopback one, asking for the app folder alone, and 
   assert.deepEqual(now, { configured: true, clientId: CLIENT, signedIn: true, kept: true }, 'no token in what the page is told');
   const asked = new URL(opened.at(-1)).searchParams;
   assert.equal(asked.get('scope'), SCOPE); assert.equal(asked.get('response_type'), 'code'); assert.equal(asked.get('code_challenge_method'), 'S256');
-  assert.equal(new URL(asked.get('redirect_uri')).hostname, '127.0.0.1'); assert.equal(asked.get('client_secret'), null, 'the secret never goes through the browser');
+  assert.equal(new URL(asked.get('redirect_uri')).hostname, 'localhost'); assert.equal(asked.get('client_secret'), null, 'the secret never goes through the browser');
   assert.ok(JSON.parse(disk(dir)).drive);
   for (const s of [...secrets(), 'GOCSPX-not-really']) assert.ok(!disk(dir).includes(s), 'nothing secret in the clear on disk');
 });

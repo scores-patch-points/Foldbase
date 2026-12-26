@@ -19,7 +19,7 @@ const heldForms = (space) => [...foldForms(space.view(), space.owner()).values()
 const tableNow = (space, id) => { const t = materialize(space.view()).tables.find((x) => x.id === id); return t && { id: t.id, ws: t.ws, name: t.name, f: t.columns.map((c) => ({ id: c.id, n: c.name, t: c.type })), r: t.rows }; };
 async function keepFile(space, ws, name, type, bytes) {
   const hash = sha(bytes);
-  space.blobs.put(hash, bytes, type);
+  space.blobs.put(hash, bytes, type, { again: true });
   space.append('file+', { ws, hash, name, size: bytes.length, type, at: 'Today' });
 }
 const saved = async (space) => { await space.settle(); await space.blobs.settled(); };

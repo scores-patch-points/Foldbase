@@ -17,11 +17,18 @@ async function keyFrom(passphrase, salt, iterations) {
 const u32 = (n) => new Uint8Array([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
 const readU32 = (b, o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
 
+/** what a device keeps to lock the same copy again after a change of key, instead of the passphrase itself: the key made from it, for one salt. Given to wrapLink in the passphrase's place */
+export async function lockOf(passphrase, { iterations = ITER } = {}) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), base = await crypto.subtle.importKey('raw', te.encode(passphrase), 'PBKDF2', false, ['deriveBits']);
+  return { iterations, salt: [...salt], key: [...new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-512', salt, iterations }, base, 256))] };
+}
 /** a share link, locked under a passphrase: magic, rounds, salt, iv, then AES-GCM */
-export async function wrapLink(link, passphrase, { iterations = ITER } = {}) {
+export async function wrapLink(link, passphrase, opts = {}) {
   if (!String(passphrase || '').length) throw new Error('A recovery key needs a passphrase.');
-  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: AAD }, await keyFrom(passphrase, salt, iterations), te.encode(String(link))));
+  const made = passphrase && passphrase.key ? passphrase : null, iterations = made ? made.iterations : opts.iterations || ITER;
+  const salt = made ? new Uint8Array(made.salt) : crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = made ? await crypto.subtle.importKey('raw', new Uint8Array(made.key), 'AES-GCM', false, ['encrypt']) : await keyFrom(passphrase, salt, iterations);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: AAD }, key, te.encode(String(link))));
   const out = new Uint8Array(4 + 4 + 16 + 12 + ct.length); out.set(MAGIC); out.set(u32(iterations), 4); out.set(salt, 8); out.set(iv, 24); out.set(ct, 36);
   return out;
 }
@@ -54,12 +61,16 @@ export async function saveEntryOnAll(carriers, entry, passphrase, { copies = Inf
   }
   return out;
 }
-/** open every entry the passphrase opens: { entries: [{ name, label, role, link, saved }], locked } where locked counts the ones it did not open (saved under another passphrase, or damaged) */
+/** open every entry the passphrase opens: { entries: [{ name, label, role, link, saved }], locked, failed } where locked counts the ones it did not open (saved under another passphrase, or damaged) and failed, among them, the ones the place did not hand over: those may be the person's own */
 export async function openAll(carrier, passphrase) {
   passphrase = normalizeRecoveryKey(passphrase) || passphrase;   // a recovery key typed with spaces or in lower case still opens what it locks
-  const names = await find(carrier), entries = []; let locked = 0;
-  for (const name of names) { try { const b = await carrier.get(name); if (!b) { locked++; continue; } entries.push({ name, ...(await unwrapEntry(b, passphrase)) }); } catch (e) { locked++; } }
-  return { entries: entries.sort((x, y) => String(y.saved).localeCompare(String(x.saved))), locked };
+  const names = await find(carrier), entries = []; let locked = 0, failed = 0;
+  for (const name of names) {
+    let b = null; try { b = await carrier.get(name); } catch (e) { /* counted below */ }
+    if (!b) { locked++; failed++; continue; }
+    try { entries.push({ name, ...(await unwrapEntry(b, passphrase)) }); } catch (e) { locked++; }
+  }
+  return { entries: entries.sort((x, y) => String(y.saved).localeCompare(String(x.saved))), locked, failed };
 }
 /** open every entry the passphrase opens, from every carrier given: { entries, locked }. Entries are deduped by link (the same entry on several carriers is one entry), the newest first. */
 export async function openAllOnAll(carriers, passphrase) {
@@ -119,16 +130,16 @@ export async function saveEntryUnderKey(carrier, entry, key) {
   return saveEntry(carrier, entry, k, { iterations: RK_ROUNDS });
 }
 /** the file a person downloads and keeps: the key, in words, with what it is for */
-export function recoveryKeyFile(key, { label = '', when = new Date(), device = false } = {}) {
+export function recoveryKeyFile(key, { label = '', when = new Date(), device = false, at = '' } = {}) {   // `at`: the web address to open it at
   // `device`: the key of one device's own encrypted copy (a space sealed with a passkey and no password), which is typed where the password is asked, not used to sign in
   const what = device
     ? ['What it is for: this space is encrypted on your device with your passkey. If you lose the passkey, type this key where the space asks for it.', '',
       'Keep this file somewhere private: a password manager, or printed and put away.',
       'Anyone who has this key and this device\'s files can open the space. Foldbase cannot recover it for you, and it is not kept anywhere but here.']
     : ['What it is for: if you forget your passphrase or lose your passkey, this key opens your space.',
-      'On a new device choose Continue with your account, sign in, and when asked for your passphrase choose "Use a recovery key" and enter this key.', '',
+      `On a new device open ${at || 'Foldbase'}, choose "Use a recovery key" and enter this key. If you forgot your password, choose the same where it is asked.`, '',
       'Keep this file somewhere private: a password manager, or printed and put away.',
-      'Anyone who has this key and can sign in to your account can open your space. Foldbase cannot recover it for you, and it is not kept anywhere but here.'];
+      'Anyone who has this key can open your space. Foldbase cannot recover it for you, and it is not kept anywhere but here.'];
   return ['Foldbase recovery key', '', `Space: ${label || 'My space'}`, `Made: ${when.toISOString().slice(0, 10)}`, '', `RECOVERY KEY: ${key}`, '', ...what, ''].join('\n');
 }
 /** the recovery keys a route holds */

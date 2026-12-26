@@ -47,7 +47,7 @@ test('the host object the page is given has every method the Browser screen call
   const sent = new Map([...pre.matchAll(/([px]?)call\('(\w+)'/g)].map((m) => [`${chan[m[1]]}:${m[2]}`, 1]));   // regex-ok: our own source
   const answered = new Set([...main.matchAll(/ipcMain\.handle\(([HPX]) \+ '(\w+)'/g)].map((m) => `${m[1]}:${m[2]}`));   // regex-ok: our own source
   assert.deepEqual([...sent.keys()].filter((n) => !answered.has(n)), [], 'every message the preload sends is answered'); assert.deepEqual([...answered].filter((n) => !sent.has(n)), [], 'and every handler is used');
-  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
+  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
   for (const f of ['tabs', 'private', 'find', 'zoom', 'downloads', 'print', 'bookmarks', 'clear']) assert.ok(pre.includes(`'${f}'`), `feature ${f}`);
 });
 
@@ -74,9 +74,11 @@ test('the package is its own small project (Electron is installed only here, nev
 test('the renderer surface is exactly the allowlist, and any new channel fails here until it is deliberately added', () => {
   const pre = read('desktop/preload.cjs'), main = read('desktop/main.cjs');
   const m = pre.match(/exposeInMainWorld\('foldbaseHost', \{([^}]*)\}\)/); assert.ok(m, 'one surface object');
-  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['browser', 'cloud', 'extensions', 'gmail', 'passwords', 'places', 'reach', 'system'], 'no shell, no fs, no processes: a terminal in the renderer gets exactly this');
+  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['browser', 'cloud', 'extensions', 'gmail', 'passwords', 'places', 'radio', 'reach', 'system', 'update'], 'no shell, no fs, no processes: a terminal in the renderer gets exactly this');
+  assert.ok(read('desktop/radio.cjs').includes("if (!own(e.senderFrame ? e.senderFrame.url : '')) throw new Error('not for this page')"), 'radio (radio.cjs): status and switches, answered for the app\u2019s own page only');
   assert.ok(pre.includes("const places = { add: (kind, secret) => rask('add', kind, secret) };"), 'a place is chosen in the system\u2019s own dialog: the page never names a folder (reach.cjs; its five channels are held in desktop-reach.test.mjs)');
-  assert.deepEqual([...main.matchAll(/ipcMain\.handle\('([^']+)'/g)].map((x) => x[1]), ['foldbase:system'], 'the one channel outside a prefix: read-only, processor, memory and disk, and it takes nothing from the page');
+  assert.deepEqual([...main.matchAll(/ipcMain\.handle\('([^']+)'/g)].map((x) => x[1]), ['foldbase:system', 'foldbase:update'], 'the two channels outside a prefix take nothing from the page: system is read-only (processor, memory and disk); update only asks the updater to look now, and answers the app\u2019s own window only');
+  assert.ok(main.includes("ipcMain.handle('foldbase:update', (e) => { if (!win || e.sender !== win.webContents) throw"), 'update answers only the app\u2019s own window');
   assert.deepEqual([...pre.matchAll(/require\('([^']+)'\)/g)].map((x) => x[1]), ['electron'], 'the preload reaches nothing but the bridge');
   const prefixes = new Set([...main.matchAll(/ipcMain\.handle\((\w) \+/g)].map((x) => x[1]));
   assert.deepEqual([...prefixes].sort(), ['H', 'P', 'X'], 'a new channel prefix (a future shell channel would be one) fails here until the allowlist above names it');
@@ -205,4 +207,39 @@ test('a tab opened from another says so, so the two can share: a link, a duplica
   assert.equal(b.tabs[0].from, null); b = C.reduce(b, { t: 'duplicate', id }); assert.equal(b.tabs.at(-1).from, id);
   b = C.reduce(b, { t: 'update', id, patch: { signin: { site: 'a.test', state: 'using' }, jar: 'j1' } }); b = C.reduce(b, { t: 'close', id }); b = C.reduce(b, { t: 'reopen' });
   const back = b.tabs.find((t) => t.from === id && t.using); assert.ok(back && back.signin === null && back.jar === null, 'what the host said of the old one is not carried over as if it were so');
+});
+
+test('a close the page holds back (a file being edited) asks Leave or Stay, and Leave lets it close; the updater\'s own restart is not asked about', () => {
+  const main = read('desktop/main.cjs'), at = main.indexOf("wc.on('will-prevent-unload'");
+  assert.ok(at > main.indexOf('function makeWindow()') && at < main.indexOf("win.loadURL(`${origin}/index.html`)"), 'Electron neither asks nor closes without this handler');
+  const h = main.slice(at, main.indexOf('\n', at));
+  assert.ok(h.includes('dialog.showMessageBoxSync(win,') && h.includes("buttons: ['Leave', 'Stay']") && h.includes('=== 0) e.preventDefault()') && h.includes('cancelId: 1'), h);
+  assert.ok(h.includes('if (restarting) return;') && main.includes('restarting = true; app.quit();'), 'the updater waits for later instead');
+});
+
+test('the app\'s own sheet (Command-K, the side bar\'s search) makes the page view step aside, as the Browser\'s own menu does', () => {
+  const ui = read('app/browser-ui.mjs'), page = read('app/index.html');
+  assert.ok(ui.includes('const clear = () => !covered && !shown() && !menu && !sugg.length;') && ui.includes('const visibleId = () => (clear() ? b.active : null);'), 'the view is shown only when nothing covers it');
+  assert.equal((ui.match(/visible: clear\(\)/g) || []).length, 5, 'every place that sends bounds says the same');   // regex-ok: our own source
+  assert.ok(!ui.includes('visible: !shown()'), 'no second rule beside clear()');
+  assert.ok(ui.includes('cover(on) { covered = !!on; sync();'), 'the Browser can be told');
+  assert.ok(page.includes("window.BZ_COVER.observe(m,{attributes:true,attributeFilter:['class']})") && page.includes("BZ.cover(m.classList.contains('on'))"), 'and the page tells it when #modal opens or closes');
+});
+
+test('a finished download says so, with Show; a failed one says it failed; a closed tab\'s question goes with it', () => {
+  const ui = read('app/browser-ui.mjs');
+  assert.ok(ui.includes("notice = { text: `Downloading ${d.name}…`, download: d.id }") && ui.includes("else if (notice?.download === d.id) notice = d.state === 'done' ? { text: `Downloaded ${d.name}`, act: ['Show in folder', 'Show', () => host.download?.(d.id, 'show')] }"), 'Downloading is replaced when that download ends');
+  assert.ok(ui.includes("`${d.name} did not download.`") && ui.includes('notice.act ? btn(...notice.act) : null'));
+  const at = ui.indexOf('function apply(a) {'), end = ui.indexOf('\n  }\n', at);
+  assert.ok(ui.slice(at, end).includes('prompts = prompts.filter((p) => p.id == null || b.tabs.some((t) => t.id === p.id));'), 'every change to the tabs drops the questions of tabs that are gone');
+});
+
+test('an error from the main process reaches the screen as it was said, without Electron\'s "Error invoking remote method" and channel name', () => {
+  const pre = read('desktop/preload.cjs'), line = pre.split('\n').find((l) => l.startsWith('const plain = (message) =>'));
+  assert.ok(line, 'one place strips it'); const plain = new Function(`${line}; return plain;`)();
+  assert.equal(plain("Error invoking remote method 'foldbase:extensions:add': Error: that folder holds no extension (no manifest.json with a name)"), 'that folder holds no extension (no manifest.json with a name)');
+  assert.equal(plain("Error invoking remote method 'foldbase:passwords:save': Error: no safe place keeps a secret on this computer"), 'no safe place keeps a secret on this computer');
+  assert.equal(plain("Error invoking remote method 'x': TypeError: bad: thing"), 'bad: thing'); assert.equal(plain("Error invoking remote method 'x': said: more"), 'said: more'); assert.equal(plain('said as it is'), 'said as it is');
+  assert.ok(pre.includes('const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args).catch((e) => { throw new Error(plain(e && e.message)); });'));
+  assert.equal(pre.split('ipcRenderer.invoke(').length - 1, 1, 'every message to the main process goes through it');
 });

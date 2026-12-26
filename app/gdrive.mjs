@@ -17,7 +17,7 @@
 // one project (a web client and a desktop client) see the same app folder is not checked. Drive allows two files of one name: a create cannot be made atomic, so two devices
 // that make the same object at once leave two files; list() keeps the earliest one (createdTime, then id) so every device reads the same one. Drive's own limits (rate, size,
 // the person's storage quota) are met as errors, not planned for.
-import { signInWeb, isClientId, revoke, endpoints } from './gmail-read.mjs';
+import { signInWeb, signInApp, isClientId, revoke, endpoints } from './gmail-read.mjs';
 import { withRetry } from './mailstore.mjs';
 
 export const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
@@ -39,7 +39,7 @@ const ASK = { denied: 'You did not allow Foldbase to keep its locked data in you
 /** call from the tap itself (a popup). -> { done: Promise<token>, cancel() }. The token is kept for `clientId`, the place's; `as` is the client this device signs in with,
  *  where that is another one (a place made by the desktop app names a client a web page cannot use). `more` is signInWeb's own options. */
 export function signIn(clientId, { as = clientId, ...more } = {}) {
-  const { done, cancel } = signInWeb({ clientId: as, scope: SCOPE, ask: ASK, at: at(), ...more });
+  const { done, cancel } = (more.clientSecret ? signInApp : signInWeb)({ clientId: as, scope: SCOPE, ask: ASK, at: at(), ...more });
   return { cancel, done: done.then((t) => { tokens.set(clientId, t); return t.token; }) };
 }
 /** forget the token and give the permission back to Google, best effort */

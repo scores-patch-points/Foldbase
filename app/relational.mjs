@@ -27,9 +27,9 @@ export function materialize(entries) {
       case 'tb+': tables.set(b.id, { id: b.id, ws: b.ws, name: b.name, std: b.std || null, columns: [], rows: [] }); break;
       case 'tb=': { const t = tables.get(b.id); if (t && b.name) t.name = String(b.name); break; }
       case 'fld+': { const t = table(); if (t && !t.columns.some((c) => c.id === b.id)) t.columns.push({ id: b.id, name: b.n, type: b.t || 'text', mapping: b.m || null, to: b.to || null }); break; }
-      case 'fld=': { const t = table(); const c = t && t.columns.find((x) => x.id === b.id); if (c && b.set) { const s = b.set; if ('n' in s) c.name = s.n; if ('t' in s) c.type = s.t; if ('m' in s) c.mapping = s.m; if ('to' in s) c.to = s.to; } break; }
+      case 'fld=': { const t = table(); const c = t && t.columns.find((x) => x.id === b.id); if (c && b.set && typeof b.set === 'object') { const s = b.set; if ('n' in s) c.name = s.n; if ('t' in s) c.type = s.t; if ('m' in s) c.mapping = s.m; if ('to' in s) c.to = s.to; } break; }
       case 'row+': { const t = table(); if (t) add(t, b.id, { id: b.id, v: { ...b.v } }); break; }
-      case 'rows+': { const t = table(); if (t) for (const r of b.rows || []) add(t, r.id, { id: r.id, v: { ...r.v }, src: b.src || null }); break; }
+      case 'rows+': { const t = table(); if (t) for (const r of Array.isArray(b.rows) ? b.rows : []) if (r) add(t, r.id, { id: r.id, v: { ...r.v }, src: b.src || null }); break; }
       case 'cell=': { const t = table(); const r = t && rowsOf(t).get(b.rid); if (r) r.v[b.fid] = b.v; break; }
     }
   }

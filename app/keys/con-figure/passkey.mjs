@@ -7,7 +7,7 @@ const b64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b)));
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const random = (n) => crypto.getRandomValues(new Uint8Array(n));
 const fail = (code, message) => Object.assign(new Error(message), { code });
-const NO_PRF = 'This passkey or browser cannot make an encryption key, so it cannot open your space. Keep using your password.';
+const NO_PRF = 'The app that keeps this passkey cannot lock Foldbase with it. Keep using your password.';
 const at = (space) => `eodb-passkey:${space}`;
 
 const defaults = (o) => ({ storage: globalThis.localStorage, credentials: globalThis.navigator?.credentials, rpId: globalThis.location?.hostname, ...o });

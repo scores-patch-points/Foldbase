@@ -73,8 +73,7 @@ export function misnamedArriving(log, fine, all, roots) {
   const signed = signersOf(log, all, new Set(fine.map((e) => e.id)));
   const doubtful = fine.filter((e) => !OWN_PROOF.has(e.kind) && signed.has(e.id) && !signed.get(e.id).some((k) => roots[k] || maySign(k, e.by)));
   if (!doubtful.length) return new Set();
-  const t = core.open(log, { writer: 'check', store: core.memoryStore(), frame: false }); core.appendTo(t, 'check.phr', [...all]);
-  return misnamed(doubtful, signed, roots, A.verifyAccess(t, { roots }).caps);
+  return misnamed(doubtful, signed, roots, A.verifyAccess(core.overlay(log, [...all]), { roots }).caps);   // judged where they lie: no copy of the log
 }
 
 /** of the keys that signed `e`, those that wrote it: the name is the key's own, and the key holds a grant for it. A grant with dates counts only for an entry that counted (`counted`). */

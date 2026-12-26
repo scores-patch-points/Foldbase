@@ -101,7 +101,7 @@ async function dialBridge(bridge, hello, label, howToStart) {
   const [host, port] = bridge.split(':');
   let ch;
   try { ch = await tcpChannel(host, Number(port)); }
-  catch (e) { throw new Error(`${label}: no bridge at ${bridge}. Start one: ${howToStart} (pip install rns${label === 'lxmf' ? ' lxmf' : ''}). ${e.message}`); }
+  catch (e) { throw new Error(`${label}: no bridge at ${bridge}. Start one: ${howToStart} (pip install rns${label === 'lxmf' ? ' lxmf' : ''}, or run it with the Python --radio fetched: <dir>/.foldbase-rns/venv/bin/python). ${e.message}`); }
   const reply = await new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(`${label}: the bridge did not answer`)), 45000);
     ch.onMessage((text) => { clearTimeout(t); try { resolve(JSON.parse(text)); } catch (e) { reject(e); } });

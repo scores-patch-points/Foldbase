@@ -11,7 +11,7 @@
 // Foldbase, and switch it off for everyone. Signing in with OAuth uses the person's OWN app, set up under Advanced (the custom
 // template). Nothing in this file holds a client id.
 //
-// Secrets are stored on this device, and a secret is only ever sent to the service it names. The person can
+// Secrets are stored on this device, sealed with the Foldbase they were added in (accounts.js), and a secret is only ever sent to the service it names. The person can
 // forget one at any time: nothing else holds it.
 // Pure strings plus small fetch helpers: no DOM, no engine, no clock.
 
@@ -222,6 +222,26 @@ export async function exchangeCode(spec, { code, verifier = '', redirect = '', c
   if (!r.ok || (data && data.error)) throw new Error('the sign-in did not complete (' + ((data && (data.error_description || data.error)) || ('HTTP ' + r.status)) + ')');
   if (!data || !data.access_token) throw new Error('the sign-in answered but gave no token');
   return data;
+}
+
+/** where the page the service sends the person back to (oauth-callback.html) leaves the answer: a code that is good once and only with what is sealed under `oauth` */
+export const ANSWER = 'eodb-signin-answer';
+/** finish a sign-in that was sent away: trade the answer for tokens and save the login. Returns what to say, or null when there is no answer for this Foldbase (it may be another's, so it is left) */
+export async function finishSignIn(store, { fetcher = (...a) => fetch(...a) } = {}) {
+  const pend = readConnection(store, 'oauth'); let answer = null; try { answer = JSON.parse(store.getItem(ANSWER)); } catch { /* not readable */ }
+  if (!pend || !answer) return null;
+  store.removeItem(ANSWER); forgetConnection(store, 'oauth');
+  if (answer.error) return 'The sign-in did not happen: ' + answer.error;
+  if (!answer.code || answer.state !== pend.state) return 'That answer was not the one this device asked for. Start again.';
+  try {
+    const data = await exchangeCode(pend.spec, { code: answer.code, verifier: pend.verifier || '', redirect: pend.redirect || '', clientId: pend.clientId || '', clientSecret: pend.clientSecret || '', scope: pend.scope }, fetcher);
+    const conn = { id: pend.forId, kind: 'oauth2', label: pend.label || '', url: pend.url || '', authorize: pend.authorize || '', tokenUrl: pend.tokenUrl || '', scope: pend.scope || '', client_id: pend.clientId || '', clientSecret: pend.clientSecret || '',
+      access_token: data.access_token, refresh_token: data.refresh_token || '', until: data.expires_in ? Date.now() + (Number(data.expires_in) - 60) * 1000 : null, account: '' };
+    writeConnection(store, conn.id, conn);
+    const r = await testConnection(customService(conn), conn, { fetcher });
+    writeConnection(store, conn.id, { ...conn, ok: r.ok, at: Date.now(), account: r.account || '', error: r.ok ? '' : r.error || 'the check failed' });
+    return 'Connected' + (r.account ? ' as ' + r.account : '') + '.';
+  } catch (e) { return 'The sign-in did not complete: ' + ((e && e.message) || e); }
 }
 
 // ---- the check: ask the service who the saved login is. ----

@@ -88,7 +88,7 @@ try {
   ok('no copy of the key is kept on the device', (await run(`window.EODB_STAY.take(openingSpace())`)) === null);
 
   /* ---- a passkey that has not yet opened the space here, with a copy still kept: the passkey is asked for, and the copy is the way round ---- */
-  await run(`(() => { const k = 'eodb-passkey:' + openingSpace(), r = JSON.parse(localStorage.getItem(k)); delete r.proven; localStorage.setItem(k, JSON.stringify(r)); localStorage.setItem('eodb-askpw', 'off'); return 1; })()`);
+  await run(`(() => { const k = 'eodb-passkey:' + openingSpace(), r = JSON.parse(localStorage.getItem(k)); delete r.proven; localStorage.setItem(k, JSON.stringify(r)); localStorage.setItem('eodb-askpw:' + openingSpace(), 'off'); return 1; })()`);
   await run(`window.EODB_STAY.keep(openingSpace(), ${JSON.stringify(key)}).then(() => 1)`);
   await reload();
   ok('an untried passkey: the screen offers it, and the kept copy beside it', await run(`!!document.querySelector('#bkey') && !!document.querySelector('#bspare')`));

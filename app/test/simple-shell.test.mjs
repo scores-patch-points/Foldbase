@@ -18,8 +18,8 @@ function shell(over = {}) {
     U: { sel: 'home' }, D: { projects: [], docs: [], files: [], ws: [] }, LOG: [], NETINV: [], UNSAVED: false, FRAMED: null, window: {}, document: { querySelectorAll: () => [] }, console,
     ic: (n) => `<svg data-i="${n}"></svg>`, esc: (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]),   // regex-ok: characters
     shows: (k) => !off.has(k), PIM: () => ({ accts: new Map(), mail: [], contacts: [] }), TB: () => null, DOC: () => null, personName: (d) => d.name || d.id, deviceScopeSuffix: () => '', nicks: () => ({}),
-    listSpaces: () => ['One'], spaceLabel: () => 'One', photoSrc: () => '', binItems: () => [], refreshInvites: () => {}, wasRemoved: () => !!((ctx.ENGINE.report().share || {}).removed), waiting: (n) => `${n} change${n === 1 ? '' : 's'} not sent yet`,
-    ENGINE: { role: 'founder', mirror: false, branch: { open: 'main' }, profile: () => ({}), report: () => ({ damaged: [], gaps: [] }), devices: () => [], members: () => [], syncMap: () => ({ devices: [] }), sharing: false }, Date, Map, Set, Math, JSON, String, Number, Array, Object,
+    ONE_SPACE: true, listSpaces: () => ['One'], spaceLabel: () => 'One', photoSrc: () => '', binItems: () => [], refreshInvites: () => {}, wasRemoved: () => !!((ctx.ENGINE.report().share || {}).removed), waiting: (n) => `${n} change${n === 1 ? '' : 's'} not sent yet`,
+    ENGINE: { role: 'founder', mirror: false, branch: { open: 'main' }, profile: () => ({}), report: () => ({ damaged: [], gaps: [] }), devices: () => [], members: () => [], syncMap: () => ({ devices: [] }), sharing: false }, linkBase: () => 'https://x/', NO_LINK: 'no link here', Date, Map, Set, Math, JSON, String, Number, Array, Object,
     ...over.ctx });
   vm.runInContext(block, ctx);
   return { ctx, run: (c) => JSON.parse(JSON.stringify(vm.runInContext(c, ctx) ?? null)) };
@@ -28,12 +28,12 @@ function shell(over = {}) {
 /* ---- places ---- */
 test('the places in this order (Feeds since 25 Dec 2026: the owner missed it on a phone), and Mail only once an email is connected', () => {
   const names = (o) => shell(o).run('placesNow()').map((p) => p[2]);
-  assert.deepEqual(names(), ['Home', 'Shared', 'Chat', 'Browser', 'Feeds']);
+  assert.deepEqual(names(), ['Home', 'Shared', 'Chat', 'Messages', 'Browser', 'Feeds']);
   const acct = { PIM: () => ({ accts: new Map([['a', {}]]), mail: [], contacts: [] }) };
-  assert.deepEqual(names({ ctx: acct }), ['Home', 'Shared', 'Chat', 'Mail', 'Browser', 'Feeds']);
-  assert.deepEqual(names({ ctx: { gmailOn: () => true } }), ['Home', 'Shared', 'Chat', 'Mail', 'Browser', 'Feeds'], 'signed in to Gmail counts');
-  assert.deepEqual(names({ ctx: { U: { sel: 'mail' } } }), ['Home', 'Shared', 'Chat', 'Mail', 'Browser', 'Feeds'], 'while Mail is open its place is shown, so the page is never without one');
-  assert.deepEqual(names({ ctx: acct, off: ['mail', 'chat'] }), ['Home', 'Shared', 'Browser', 'Feeds'], 'what a person hid stays hidden');
+  assert.deepEqual(names({ ctx: acct }), ['Home', 'Shared', 'Chat', 'Messages', 'Mail', 'Browser', 'Feeds']);
+  assert.deepEqual(names({ ctx: { gmailOn: () => true } }), ['Home', 'Shared', 'Chat', 'Messages', 'Mail', 'Browser', 'Feeds'], 'signed in to Gmail counts');
+  assert.deepEqual(names({ ctx: { U: { sel: 'mail' } } }), ['Home', 'Shared', 'Chat', 'Messages', 'Mail', 'Browser', 'Feeds'], 'while Mail is open its place is shown, so the page is never without one');
+  assert.deepEqual(names({ ctx: acct, off: ['mail', 'chat'] }), ['Home', 'Shared', 'Messages', 'Browser', 'Feeds'], 'what a person hid stays hidden');
 });
 
 test('the sidebar: places, then Projects, then the person\'s name; no More, no Tools, Drive or Devices row', () => {
@@ -52,9 +52,22 @@ test('on a phone the places are along the bottom with New above them, and there 
 test('the switcher is there with several, and tucked away when there is one', () => {
   const head = cut('function spaceHead(){', '\nfunction newMenu(');
   assert.ok(head.includes('manySpaces()') && head.includes('spaceMenu()') && head.includes('Foldbase</span>'));
-  assert.equal(shell().run('manySpaces()'), false);
-  assert.equal(shell({ ctx: { listSpaces: () => ['One', 'Two'] } }).run('manySpaces()'), true);
-  assert.equal(shell({ ctx: { FRAMED: 'Two' } }).run('manySpaces()'), true);
+  const off = { ONE_SPACE: false };   // the code kept for when there are several again
+  assert.equal(shell({ ctx: off }).run('manySpaces()'), false);
+  assert.equal(shell({ ctx: { ...off, listSpaces: () => ['One', 'Two'] } }).run('manySpaces()'), true);
+  assert.equal(shell({ ctx: { ...off, FRAMED: 'Two' } }).run('manySpaces()'), true);
+});
+
+test('one Foldbase per Google account: no switcher and no making another, but a shared one opened from Settings still has its way back', () => {
+  assert.match(raw, /\nconst ONE_SPACE=true;\n/, 'on');   // regex-ok: our own source
+  assert.equal(shell({ ctx: { ONE_SPACE: true, listSpaces: () => ['One', 'Two'] } }).run('manySpaces()'), false);
+  assert.equal(shell({ ctx: { ONE_SPACE: true, FRAMED: 'Two' } }).run('manySpaces()'), true);
+  const menus = cut('function spaceMenu(){', '\nfunction spaceHead(');
+  assert.ok(menus.includes("if(!ONE_SPACE)h+='<div class=\"mi\" onclick=\"openNewSpace()\">") && menus.includes("(ONE_SPACE?'':row('plus','New Foldbase'"), 'New Foldbase is hidden in both menus');
+  const card = cut('function spacesCard(){', '\n/* ---- who can see what');
+  assert.ok(card.includes('if(ONE_SPACE)return oneSpaceCard(row);')); const one = card.slice(card.indexOf('function oneSpaceCard'));
+  assert.ok(!/openNewSpace|openFromAccount|\bspaces?\b/i.test(one.replace(/listSpaces|eodb-spaces/g, '')), 'nothing about spaces, and no making another');   // regex-ok: our own source
+  assert.ok(one.includes('SHARED WITH YOU'));
 });
 
 /* ---- filters on Home ---- */
@@ -107,13 +120,16 @@ test('"Up to date" is said only when every device in the engine\'s own report is
   assert.equal(status(OK, ['self', 'in-sync', 'in-sync']).say, 'Up to date on 3 devices');
   for (const l of ['behind', 'ahead', 'diverged', 'unheard', 'mirror']) assert.ok(!/^Up to date on 3 devices/.test(status(OK, ['self', 'in-sync', l]).say), l);
   for (const l of ['behind', 'unheard', 'mirror']) { assert.equal(status(OK, ['self', 'in-sync', l]).say, 'All changes sent', l); assert.equal(status(OK, ['self', l]).tone, 'ok', `${l}: a quiet device is not a fault, since it shows what it has only when it writes`); }
-  assert.equal(status(OK, ['self', 'ahead']).say, 'Still catching up'); assert.equal(status(OK, ['self']).say, 'Connected');
+  assert.equal(status(OK, ['self', 'ahead']).say, 'Still catching up');
+  assert.equal(status(OK, ['self']).say, 'All changes sent', 'no other device listed yet: says nothing is waiting here, not only that it is connected');
+  assert.equal(status(OK, ['self'], { mirror: true }).say, 'View only', 'a device that can only look says so');
+  assert.equal(status({ share: { routesUp: 0 } }, ['self'], { mirror: true }).say, 'Reconnecting\u2026', 'the network is said first');
   for (const share of [{ routesUp: 0 }, { routesUp: 1, error: 'x' }, { routesUp: 1, pending: 2 }, { routesUp: 1, unsynced: 1 }, { routesUp: 1, removed: true }, { routesUp: 1, alone: true }, { byHand: true }, { routesUp: 1, pin: { state: 'waiting' } }]) assert.ok(!/Up to date/.test(status({ share }, ['self', 'in-sync']).say), JSON.stringify(share));   // regex-ok: our own words
   assert.ok(!/Up to date/.test(status(OK, null).say), 'no report on the devices: no claim');   // regex-ok: our own words
 });
 
 test('what is wrong is said first, and in this order: not saved, erased on closing, removed, then the network', () => {
-  assert.equal(status(OK, ['self', 'in-sync'], { unsaved: true }).say, 'Nothing is saved yet');
+  assert.equal(status(OK, ['self', 'in-sync'], { unsaved: true }).say, 'Nothing here yet');
   assert.equal(status(OK, ['self', 'in-sync'], { cantSave: true }).say, 'This browser cannot save');
   assert.equal(status(OK, ['self', 'in-sync'], { temporary: true }).say, 'Erased when the browser closes');
   assert.equal(status({ ...OK, lastError: 'disk' }, ['self', 'in-sync']).say, 'Not saved');
@@ -121,15 +137,16 @@ test('what is wrong is said first, and in this order: not saved, erased on closi
   assert.equal(status({}, null).say, 'Only on this device');
   assert.equal(status({ share: { routesUp: 1, pending: 1 } }, ['self', 'in-sync']).say, '1 change not sent yet');
   assert.equal(status({ share: { routesUp: 0 } }, ['self', 'in-sync']).say, 'Reconnecting\u2026');
-  for (const s of [status({}, null, { unsaved: true }), status({ share: { removed: true } }, null), status({ lastError: 'x' }, null)]) assert.equal(s.tone, 'warn');
+  for (const s of [status({ share: { removed: true } }, null), status({ lastError: 'x' }, null)]) assert.equal(s.tone, 'warn');
+  assert.equal(status({}, null, { unsaved: true }).tone, 'off', 'nothing made is nothing wrong');
 });
 
 test('the warnings about lost work, a removed device and a browser that cannot save are still drawn', () => {
   assert.ok(raw.includes('This browser cannot save.</b> Your work will be lost when you close this page.') && raw.includes('This window forgets.</b>'));
   assert.ok(raw.includes('This device was removed') && raw.includes("(wasRemoved()?'<div class=\"mirrorbar\">'"));
   assert.ok(raw.includes("'Not saved: '+(r.lastError"));
-  const row = shell({ ctx: { UNSAVED: true } }).run('meRow()'); assert.ok(text(row).includes('Nothing is saved yet') && text(row).includes('Save') && row.includes('onclick="keepNow(true)"'), 'and the way to save is in the sidebar');
-  assert.ok(raw.includes('function openProfile(){openSettings();}') && raw.includes('signInCard()'), 'the profile button opens Settings before anything is saved, with the way to save on top');
+  const row = shell({ ctx: { UNSAVED: true } }).run('meRow()'); assert.ok(text(row).includes('Nothing here yet') && row.includes('onclick="openProfile()"') && !row.includes('keepNow'), 'and before anything is made the sidebar asks for no sign-in');
+  assert.ok(raw.includes('function openProfile(){openSettings();}') && raw.includes('signInCard()'), 'the profile button opens Settings before anything is saved, with a way to open one the person already has on top');
 });
 
 /* ---- sharing says what it does ---- */
@@ -137,7 +154,7 @@ test('the share screen says a person who opens the link sees everything, before 
   const s = shell(), out = s.run('vShared()'), t = text(out);
   assert.match(t, /can see everything in (it|this Foldbase)/i); assert.match(t, /change/i);
   assert.ok(out.search(/see everything/i) < out.indexOf('shareInvite('), 'said first');   // regex-ok: our own words
-  assert.match(t, /isn\u2019t possible yet/);
+  assert.match(t, /earlier versions and deleted things/); assert.ok(!/isn\u2019t possible yet/.test(t), 'one document can be shared by its link');   // regex-ok: our own words
   assert.ok(!/only (this|the) (note|document|file|thing)/i.test(t));   // regex-ok: our own words
 });
 
@@ -150,6 +167,13 @@ test('a link made on Shared is one for other people: a week, shown there with it
   s.ctx.ENGINE.name = 'two'; assert.ok(!s.run('vShared()').includes('#join='), 'never shown as the link of another Foldbase');
   const mail = mk({ mailShareOk: () => false }); await vm.runInContext('shareInvite(false)', mail.ctx); assert.equal(calls.length, 2, 'mail here, and the person said no');
   const at = mk(); at.ctx.ENGINE.share = async () => { throw new Error('This Foldbase holds your copy of an Airtable base.'); }; await vm.runInContext('shareInvite(false)', at.ctx); assert.match(said.pop(), /not made: This Foldbase holds your copy/); assert.ok(!at.run('vShared()').includes('#join='));
+});
+
+test('on a copy no other device can reach, Shared\'s link buttons are off and say why, before anything is pressed', () => {
+  const out = shell({ ctx: { linkBase: () => null, NO_LINK: 'This copy runs on this computer only, so another device cannot open its links.' } }).run('vShared()');
+  assert.ok(out.includes('onclick="shareInvite(false)" disabled>') && out.includes('onclick="shareInvite(true)" disabled>'));
+  assert.ok(text(out).includes('another device cannot open its links') && !text(out).includes('A link lasts a week'));
+  assert.ok(!shell().run('vShared()').includes(' disabled>'), 'and on the web they are on');
 });
 
 test('Shared lists the people, not the person\'s own devices, and Stop sharing removes that one device', () => {

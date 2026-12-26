@@ -25,7 +25,7 @@ nav.tabs button.on {
   border-color: var(--acc);
   font-weight: 600;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   nav.tabs {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -145,7 +145,7 @@ nav.tabs button { white-space: nowrap; }
 #capbar[hidden] { display: none; }
 #capbar b { font-weight: 600; }
 #capbar #cap-t { font-variant-numeric: tabular-nums; color: var(--mut); }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #capbar {
     top: auto;
     bottom: calc(70px + env(safe-area-inset-bottom));
@@ -201,7 +201,7 @@ nav.tabs button { white-space: nowrap; }
   padding: 16px;
 }
 #ex-panel .ex-foot { padding: 10px 14px; border-top: 1px solid var(--line); }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #ex-panel {
     top: auto;
     height: 62vh;
@@ -236,10 +236,10 @@ body.cn-open #ex-marks { display: none; }
 
 /* ---- bz ---- */
 body.ex-open #bz-layer { right: min(420px,100vw)!important; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body.ex-open #bz-layer { right: 0!important; }
 }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   body.sidehide.in-browse #bz-layer .bz-tabs { padding-left: 54px; }
 }
 
@@ -330,7 +330,7 @@ body.ex-open #bz-layer { right: min(420px,100vw)!important; }
   color: var(--ink2);
 }
 .pr-q:hover { background: var(--sel); }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #pr-layer .pr-body { grid-template-columns: 1fr; grid-template-rows: minmax(0,1fr) 42vh; }
   #pr-panel { position: static; max-height: none; border-left: 0; border-top: 1px solid var(--line); }   /* a bare aside is the menu on a phone (01-base.css) */
 }
@@ -349,7 +349,7 @@ body.ex-open #bz-layer { right: min(420px,100vw)!important; }
 .lp-text .lp-small { margin: 0 0 .3em; font-size: 14px; color: var(--ink2); }
 .lp-tie { margin: 0 0 6px; }
 .pr-m:focus-visible { outline: 2px solid var(--acc); }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .bz-livebody .pr-body { grid-template-columns: 1fr; grid-template-rows: minmax(0,1fr) 40vh; }
   .bz-livebody #pr-text { padding: 16px 16px 40px; }
 }
@@ -478,7 +478,7 @@ body.ex-open #cn-layer { right: min(420px,100vw); }
   overflow: auto;
   padding: 2px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .findres { max-height: 46vh; }
 }
 
@@ -505,7 +505,7 @@ body.ex-open #cn-layer { right: min(420px,100vw); }
   padding: 4px 6px 12px;
   color: var(--mut);
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body .jumpin input { min-height: 44px; }
 }
 

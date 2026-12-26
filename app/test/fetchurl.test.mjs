@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fetchUrl, isPrivate } from '../fetchurl.mjs';
+import { fetchUrl, isPrivate, pinnedFetch } from '../fetchurl.mjs';
 import { pimPass, syncSubs, takeUrls, saveConfig } from '../pim.mjs';
 import { openSpace } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
@@ -28,6 +28,17 @@ test('1. addresses inside a machine or its network are never fetched, however th
   await assert.rejects(fetchUrl(base + '/x'), /private network/); await assert.rejects(fetchUrl('http://localhost:1/x'), /private network/); await assert.rejects(fetchUrl('file:///etc/passwd'), /only web addresses/); await assert.rejects(fetchUrl('http://user:pw@example.com/'), /sign-in/);
   await assert.rejects(fetchUrl('nonsense'), /not a web address/);
   await assert.rejects(fetchUrl('http://93.184.216.34/', { fetch: async () => ({ status: 302, ok: false, headers: new Headers({ location: 'http://10.0.0.1/' }) }) }), /private network/, 'a public address that redirects inside is stopped at the second step');
+});
+
+test('1b. IPv4 written inside IPv6 is judged as that IPv4, and a name is checked again when it is dialled', async () => {
+  for (const a of ['::ffff:7f00:1', '::ffff:a00:1', '::ffff:c0a8:1', '64:ff9b::7f00:1', '2002:7f00:1::', '::127.0.0.1', '198.18.0.1', '192.0.0.8', 'fec0::1', 'ff02::1', '2001:db8::1', '2001::1', 'fe80::1%en0']) assert.equal(isPrivate(a), true, a);
+  for (const a of ['::ffff:8.8.8.8', '64:ff9b::808:808', '2002:808:808::1']) assert.equal(isPrivate(a), false, a);
+  const base = await serve((q, r) => { r.writeHead(200, { 'content-type': 'text/plain' }); r.end('INSIDE'); }), port = new URL(base).port;
+  await assert.rejects(fetchUrl(`http://[::ffff:127.0.0.1]:${port}/`), /private network/); await assert.rejects(fetchUrl(`http://[::ffff:7f00:1]:${port}/`), /private network/);
+  // a name that looked public when checked, then private when dialled
+  await assert.rejects(pinnedFetch(`http://rebind.example:${port}/`, {}, { lookup: async () => [{ address: '127.0.0.1', family: 4 }] }), /private network/);
+  const ok = await pinnedFetch(`http://rebind.example:${port}/`, {}, { allowPrivate: true, lookup: async () => [{ address: '127.0.0.1', family: 4 }] });
+  let t = ''; for await (const c of ok.body) t += c; assert.equal(t, 'INSIDE');
 });
 
 test('2. a file comes in with its name and type, a redirect is followed, and one that is too large is refused', async () => {

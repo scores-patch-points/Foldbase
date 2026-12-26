@@ -77,12 +77,6 @@ test('the pages run no script of their own text, and the scripts they name are p
   }
 });
 
-test('the AGPL code in the package travels with its licence and notice', () => {
-  const entries = built();
-  assert.ok(entries.has('filen.mjs'), 'the engine imports it');
-  for (const f of ['vendor/filen/LICENSE', 'vendor/filen/NOTICE.md']) assert.ok(entries.has(f), `${f} is in the package`);
-});
-
 // The real module loader, given only what is in the package. require() refuses a module graph that waits at the top level, as a service
 // worker does; Node has no IndexedDB, so the space opens in memory.
 const BOOT = `
@@ -105,4 +99,17 @@ test('the background worker starts from the package alone and answers', { skip: 
     assert.equal(answer.role, 'solo');
     assert.ok(answer.entries > 0 && answer.device, 'a space was opened and named');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('started through a folder reached by a link, it still builds', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eodb-ext-link-')), link = path.join(tmp, 'A copy'), out = path.join(tmp, 'saf');
+  try {
+    fs.symlinkSync(here, link);
+    const r = spawnSync(process.execPath, [path.join(link, 'package.mjs'), '--safari', out], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr); assert.ok(fs.existsSync(path.join(out, 'manifest.json')), `wrote nothing: ${r.stdout}${r.stderr}`);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('the popup and the panel call themselves Foldbase, as the store entry does', () => {
+  for (const page of ['popup.html', 'sidepanel.html']) assert.ok(!/EODB/.test(fs.readFileSync(path.join(here, page), 'utf8')), page);
 });
