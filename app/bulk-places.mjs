@@ -15,6 +15,7 @@ import { openStorage } from './inbox-storage.mjs';
 import { webdavCarrier } from './webdav-carrier.mjs';
 import { driveCarrier } from './gdrive.mjs';
 import { LANES } from './limits.mjs';
+import { inVault, largeKept } from './vault-page.mjs';
 
 const FOLDER = 'foldbase-big';
 /** kind -> what it is called on screen */
@@ -68,7 +69,7 @@ const MAKE = {
     };
   },
   folder: (c, { picked }) => deviceFolder(picked || pickedFolder(c.ref), { room: false }),   // `picked`: for tests
-  device: (c, { folder }) => deviceFolder(folder),
+  device: (c, { folder }) => folder?.place || deviceFolder(folder),
 };
 /** Dropbox and S3: the same calls, on names with the file's tag as a folder */
 function folderOf(config, { fetcher, urls }, whole) {
@@ -129,7 +130,7 @@ export const pickedFolder = (ref, read = () => handles('readonly', (s) => s.get(
   return (at ||= await h.getDirectoryHandle(FOLDER, { create: true }));   // the one folder in it, however often it is asked for: never a folder inside that one
 }, { nested: true }); };   // nested: it may hold what that release put too deep
 /** the private folder of one space in this browser, or null where there is none (Node, an old browser, a private window that refuses it) */
-export const privateFolder = (space) => (globalThis.navigator?.storage?.getDirectory ? async () => (await (await globalThis.navigator.storage.getDirectory()).getDirectoryHandle(FOLDER, { create: true })).getDirectoryHandle(encodeURIComponent(space), { create: true }) : null);
+export const privateFolder = (space) => (inVault() ? { place: largeKept(inVault().ask, space, runs) } : globalThis.navigator?.storage?.getDirectory ? async () => (await (await globalThis.navigator.storage.getDirectory()).getDirectoryHandle(FOLDER, { create: true })).getDirectoryHandle(encodeURIComponent(space), { create: true }) : null);
 
 /** a place, opened. `config` is the person's sign-in for it: it stays among this device's secrets and is never in the log. */
 export function openPlace(kind, config, { fetcher = (...a) => fetch(...a), ...more } = {}) {

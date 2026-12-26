@@ -83,6 +83,8 @@ function corsFor(req) {
   };
 }
 let kept = '';
+/** Foldbase kept in the Mac's vault: a key made for this run, in memory only, so no program finds it in a file (desktop/main.cjs) */
+export const useKey = (key) => { kept = key; };
 const theKey = () => (kept ||= bridgeToken());   // read when first needed, so a server nobody asks for a bridge writes nothing
 const COOKIE = COOKIES.bridge;
 /** null when the bridges may act for this request, else [status, why] */
@@ -99,7 +101,7 @@ const say = (res, code, body, more = {}) => { res.writeHead(code, { 'content-typ
 /** Panini's reader, made when it is first asked for (the page asks nothing of it unless it is set up): answers are kept in ~/.foldbase/panini-cache, or where FOLDBASE_PANINI_CACHE says */
 let PANINI = null;
 /** loaded when first asked for, so a copy of this server that was installed without it still starts: it answers /panini/* with "not here" */
-const panini = async () => (PANINI ||= import('./panini-bridge.mjs').then((m) => ({ ...m, one: m.makePanini({ cacheDir: process.env.FOLDBASE_PANINI_CACHE || path.join(os.homedir(), '.foldbase', 'panini-cache') }) })));
+const panini = async () => (PANINI ||= import('./panini-bridge.mjs').then((m) => ({ ...m, one: m.makePanini({ cacheDir: process.env.FOLDBASE_PANINI_CACHE === 'none' ? '' : process.env.FOLDBASE_PANINI_CACHE || path.join(os.homedir(), '.foldbase', 'panini-cache') }) })));
 /** Elinor, the reader installed on this computer, asked to read a page (elinor-bridge.mjs); made when first asked for, so a copy installed without it still starts */
 let ELINOR = null;
 const elinor = async () => (ELINOR ||= import('./elinor-bridge.mjs').then((m) => { const one = m.makeElinor(process.env.FOLDBASE_ELINOR_DIR ? { dir: process.env.FOLDBASE_ELINOR_DIR } : {}); process.once('exit', () => one.close()); return { ...m, one }; }));

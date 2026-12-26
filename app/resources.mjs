@@ -79,8 +79,8 @@ export async function localModels(generate = ollama({})) {
 }
 
 /** answer the space's requests with this computer's own models while it stays open. Returns a function that stops and takes the offer back. */
-export function serveModels(space, { generate = ollama({}), passMs, onPass = () => {}, onError = () => {} } = {}) {
-  const stop = serve(space, { generate, ...(passMs ? { passMs } : {}), onPass, onError });
+export function serveModels(space, { generate = ollama({}), from = null, passMs, onPass = () => {}, onError = () => {} } = {}) {
+  const stop = serve(space, { generate, from, ...(passMs ? { passMs } : {}), onPass, onError });
   return async () => {
     stop();
     const me = deviceOf(space.writer);

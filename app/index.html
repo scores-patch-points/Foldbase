@@ -107,7 +107,7 @@ import * as Chat from './chat.mjs';window.Chat=Chat;
 import * as AskReader from './vendor/chat/reader-client.mjs';window.READER=AskReader.makeReaderAsk();
 import * as Web from './vendor/foldchat/web.mjs';window.Web=Web;
 const HOLODECK_PROXY='https://holodeck-proxy.prometheoid.workers.dev'; // the fold's own no-record relay (same as the door's FOLD_RELAY); research fetches through it, never a live browser
-import * as B from './vendor/pharos/browser-store.mjs';
+import * as Browser from './vendor/pharos/browser-store.mjs';import * as VaultPage from './vault-page.mjs';const B=VaultPage.inVault()?{...Browser,autoBackend:VaultPage.autoBackend}:Browser;   // kept in the Mac's vault, where there is one
 const cells=await (await fetch('./vendor/pharos/cells.json')).json();
 const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[]);
 let join=new URLSearchParams(location.hash.slice(1)).get('join')||undefined;
@@ -122,6 +122,7 @@ const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
    try{await new Promise(r=>{const q=indexedDB.deleteDatabase(idb);q.onsuccess=q.onerror=q.onblocked=()=>r();});}catch{}
   try{await (await navigator.storage.getDirectory()).removeEntry('pharos-'+db,{recursive:true});}catch{}}
  for(const n of drop)try{await (await (await navigator.storage.getDirectory()).getDirectoryHandle('foldbase-big')).removeEntry(encodeURIComponent(n),{recursive:true});}catch{}   // large files this device kept for it (bulk-places.mjs privateFolder)
+ if(VaultPage.inVault())for(const n of drop)await VaultPage.dropSpace(n);
  for(const n of drop)try{await window.EODB_PURGE(n);}catch{}
  try{for(const n of drop)localStorage.removeItem('eodb-passkey:'+n);localStorage.removeItem('eodb-drop');}catch{}}
 // spaces are host-level: each is its own pharos with its own keys and its own IndexedDB store, encrypted separately.
@@ -885,7 +886,7 @@ async function rmReadTells(){
   }
 }
 // one background pass, started once per page: answer asks, then read tells.
-function rmDriveKick(){if(RM.timer||!ENGINE)return;resumeShare();RM.timer=setInterval(()=>{rmAnswer().catch(()=>{});},4000);rmAnswer().catch(()=>{});}
+function rmDriveKick(){if(RM.timer||!ENGINE)return;resumeShare();ownTick();RM.timer=setInterval(()=>{rmAnswer().catch(()=>{});},4000);rmAnswer().catch(()=>{});}
 function openRemote(pub){rmAskWhere(pub);}
 function closeRemote(){RM.viewing=null;RM.askId=null;RM.place=null;RM.waiting=false;RM.why=null;RM.linked=null;render();}
 function rmOpenHere(){
@@ -960,10 +961,27 @@ async function setShare(kind,on){if(ENGINE.mirror)return;try{const R=await loadR
   if(kind==='storage')await ENGINE.setNodeRole(on?'server':'node');
   else if(on&&!SHARE_STOP){SHARE_STOP=R.serveModels(ENGINE,servedPass);localStorage.setItem(SHARE_KEY,'1');}
   else if(!on){localStorage.removeItem(SHARE_KEY);const stop=SHARE_STOP;SHARE_STOP=null;if(stop)await stop();}
+  if(on)localStorage.removeItem('eodb-own-'+kind);else localStorage.setItem('eodb-own-'+kind,'off');   // an off said here holds for sharing with their own devices too
   await R.announce(ENGINE,CMP.info||await R.detect(),sharesNow());}catch(e){snack(e&&e.message||'Could not change sharing');}
  refreshLog();D=fold();render();}
 /* a device that was lent stays lent when the app is opened again (the storage switch is the engine's, and kept there) */
 function resumeShare(){if(!localStorage.getItem(SHARE_KEY)||SHARE_STOP||ENGINE.mirror)return;loadRes().then(async R=>{SHARE_STOP=R.serveModels(ENGINE,servedPass);await R.announce(ENGINE,await R.detect(),sharesNow());}).catch(e=>console.warn('share:',e&&e.message||e));}
+/* their own devices share by themselves (own-share.mjs). Looked at when the app opens and once a minute: the minute is hand-set */
+let OWN=null,OWN_OF=null;
+const ownSettings={get:k=>localStorage.getItem(k),set:(k,v)=>v==null?localStorage.removeItem(k):localStorage.setItem(k,v)};
+const ownFull=()=>!!(window.foldbaseHost&&window.foldbaseHost.system);
+async function ownShare(){if(OWN&&OWN_OF===ENGINE)return OWN;const M=await import('./own-share.mjs');if(OWN&&OWN_OF===ENGINE)return OWN;if(OWN)await OWN.close().catch(()=>{});
+ OWN_OF=ENGINE;OWN=M.makeOwnShare(ENGINE,{full:ownFull(),settings:ownSettings,lending:()=>!!SHARE_STOP,
+  room:async()=>{try{const e=await navigator.storage.estimate();return{total:e.quota||0,free:Math.max(0,(e.quota||0)-(e.usage||0))};}catch(x){return null;}},
+  battery:async()=>{try{return navigator.getBattery?await navigator.getBattery():null;}catch(x){return null;}}});
+ OWN.line=()=>M.shareLine(OWN.state,ownFull());return OWN;}
+function ownTick(){if(!window.ENGINE)return;ownShare().then(async o=>{const was=JSON.stringify(o.state);await o.pass();if(was!==JSON.stringify(o.state)&&U.sel==='net')render();}).catch(e=>console.warn('own devices:',e&&e.message||e));}
+if(!window.EODB_OWN_TIMER)window.EODB_OWN_TIMER=setInterval(ownTick,60000);
+async function ownSwitch(){try{const o=await ownShare(),on=o.state.why==='off'||o.state.why==='ask';
+  if(on&&!ENGINE.ownDevices().maker&&!confirm('Share with the other devices here? Only if this Foldbase is yours.'))return;
+  await o.set(on);}catch(e){snack(e&&e.message||'Could not change sharing');}refreshLog();D=fold();render();}
+function ownCard(){if(ENGINE.mirror||!OWN||OWN_OF!==ENGINE)return '';const on=OWN.state.why!=='off'&&OWN.state.why!=='ask';
+ return '<div class="card rowcard"><div class="mrow">'+ic('broadcast')+'<span><b>Share with my devices</b><div class="note">'+esc(OWN.line())+'</div></span><button class="swt" role="switch" aria-checked="'+on+'" aria-label="Share with my devices" onclick="ownSwitch()"><i></i></button></div></div>';}
 async function askShared(){const box=document.getElementById('askq'),q=box&&box.value.trim();if(!q||CMP.asking)return;
  CMP.asking=true;CMP.answer='';CMP.by='';render();
  try{const R=await loadRes(),a=await R.ask(ENGINE,{prompt:q});CMP.answer=a.text;CMP.by=a.node;}catch(e){CMP.answer=e&&e.code==='NO_NODE'?'No device is sharing a model.':(e&&e.message)||'No answer.';}
@@ -1008,6 +1026,7 @@ function vStorage(){
 function vNetwork(){
   const linked=!!ENGINE.report().share;
   let h='<div class="phead"><h1>Connection details</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="addDeviceSheet()">'+ic('plus')+' Add a device</button>')+' <a class="tool" href="./offline.html" title="Pass a note or a file by flashing codes or by sound, with no network">Send without a network</a></span></div>';
+  h+=ownCard();
   h+=devMapBox();
   h+=stuckList();
   h+=booksCard();

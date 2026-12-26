@@ -105,4 +105,8 @@ const radio = { status: () => dask('status'), start: (o) => dask('start', o), st
 /** a project as a sealed disk on this computer (disk.cjs): opened only after Touch ID, asked by the main process */
 const zask = (what, ...a) => invoke(`foldbase:disk:${what}`, ...a);
 const disk = { status: () => zask('status'), open: (o) => zask('open', o), close: (id) => zask('close', id), drop: (id) => zask('drop', id), list: (id) => zask('list', id), manifest: (id, m) => zask('manifest', id, m), put: (id, rel, at, bytes) => zask('put', id, rel, at, bytes), read: (id, rel, from, to) => zask('read', id, rel, from, to), remove: (id, rel) => zask('remove', id, rel) };
+/** Foldbase kept in the Mac's vault (vault/start.cjs): this window's storage is memory only. What was there is put back before the page runs; what is written goes to the vault (accounts.js, vault-page.mjs) */
+const kept = process.argv.includes('--foldbase-vault') ? ipcRenderer.sendSync('foldbase:keep:settings') : null;
+if (kept) for (const [k, v] of kept) localStorage.setItem(k, v);
+if (kept) contextBridge.exposeInMainWorld('foldbaseKeep', { set: (k, v) => ipcRenderer.send('foldbase:keep:set', k, v), ask: (op, name, body, fresh) => invoke('foldbase:keep', op, name, body, fresh) });
 contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio, disk });

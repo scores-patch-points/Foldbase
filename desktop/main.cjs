@@ -62,7 +62,7 @@ const PORT = 8893;   // typed gap: the first port of this app's own server. The 
 const PATHS = ['/oc', '/mail', '/panini', '/elinor', '/search', '/canon', '/prepare', '/vlc'];   // the bridges' own addresses: the key is sent only with these
 if (process.env.FOLDBASE_DEBUG_PORT) app.commandLine.appendSwitch('remote-debugging-port', String(Number(process.env.FOLDBASE_DEBUG_PORT)));   // a developer's aid; loopback only
 
-let origin = '', win = null, appServer = null;
+let origin = '', win = null, appServer = null, bridgeKey = '';   // bridgeKey: only when Foldbase is kept in the Mac's vault
 /** where the app's own server is on the port Google sends a sign-in back to, that server hears it: -> a way to stop listening, or null */
 const serverHears = (port, take) => { if (!appServer || appServer.port !== port) return null; const { signInBack } = appServer; signInBack.take = take; return () => { if (signInBack.take === take) signInBack.take = null; }; };
 if (!app.requestSingleInstanceLock()) { app.quit(); }
@@ -79,7 +79,8 @@ app.on('open-url', (e, url) => { e.preventDefault(); waitingLink = openedLink(ur
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 async function startServer() {
-  const { server, signInBack } = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'serve.mjs')).href);
+  const { server, signInBack, useKey } = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'serve.mjs')).href);
+  if (vault && vault.on) { bridgeKey = require('node:crypto').randomBytes(32).toString('hex'); useKey(bridgeKey); process.env.FOLDBASE_PANINI_CACHE = 'none'; }
   const fs = require('node:fs'), dir = app.getPath('userData'), given = Number(process.env.FOLDBASE_PORT) || 0;
   const listen = (port) => new Promise((resolve) => { const bad = () => resolve(false), ok = () => { server.off('error', bad); resolve(true); }; server.once('error', bad); server.once('listening', ok); server.listen(port, '127.0.0.1'); });
   const ask = async (port) => (await require('electron').dialog.showMessageBox({ type: 'warning', message: `Another program is using port ${port}.`, detail: 'Your Foldbase is kept under that port. Close the other program, then try again.', buttons: ['Try again', 'Quit'], defaultId: 0, cancelId: 1 })).response === 0;
@@ -91,15 +92,15 @@ async function startServer() {
 /** this window is given the server's key as the cookie the pairing page would have made, so the bridges answer it */
 async function pair(url) {
   const { bridgeToken, COOKIES } = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'connect', 'guard.mjs')).href);
-  const key = process.env.EODB_BRIDGE_TOKEN || bridgeToken();
-  for (const p of PATHS) await session.defaultSession.cookies.set({ url, name: COOKIES.bridge, value: encodeURIComponent(key), path: p, httpOnly: true, sameSite: 'strict', expirationDate: Math.floor(Date.now() / 1000) + 31536000 });
+  const key = bridgeKey || process.env.EODB_BRIDGE_TOKEN || bridgeToken();
+  for (const p of PATHS) await pages.cookies.set({ url, name: COOKIES.bridge, value: encodeURIComponent(key), path: p, httpOnly: true, sameSite: 'strict', expirationDate: Math.floor(Date.now() / 1000) + 31536000 });
 }
 
 const { keptPort, keepPort, portOfData, hasPageData, pickPort } = require('./server-port.cjs');
 const { createPasswords } = require('./passwords.cjs');
 const { createExtensions } = require('./extensions.cjs');
 // Stores are made once the app is ready (the user-data folder is set at the top).
-let passwords = null, extensions = null, browsers = null, reachHost = null, radioHost = null;
+let passwords = null, extensions = null, browsers = null, reachHost = null, radioHost = null, vault = null, pages = null;   // vault: vault/start.cjs, null on every Mac without one. pages: the session Foldbase's own window runs in
 const from = (e) => BrowserWindow.fromWebContents(e.sender);
 const H = 'foldbase:browser:';
 const P = 'foldbase:passwords:';
@@ -161,13 +162,13 @@ ipcMain.handle(X + 'restart', () => savedTyped().then(() => { app.relaunch(); ap
 const savedTyped = (w = win) => (w && !w.isDestroyed() ? Promise.race([w.webContents.executeJavaScript('window.EODB_SAVE_TYPED?EODB_SAVE_TYPED().then(()=>true):true'), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}) : Promise.resolve());
 
 function makeWindow() {
-  win = new BrowserWindow({ width: 1320, height: 880, minWidth: 480, minHeight: 480, title: 'Foldbase', icon: path.join(__dirname, '..', 'app', 'icon-512.png'), backgroundColor: '#17171a', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true } });
+  win = new BrowserWindow({ width: 1320, height: 880, minWidth: 480, minHeight: 480, title: 'Foldbase', icon: path.join(__dirname, '..', 'app', 'icon-512.png'), backgroundColor: '#17171a', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true, ...(vault && vault.on ? vault.web : {}) } });
   const wc = win.webContents;
   wc.on('did-finish-load', () => setTimeout(takeLink, 1000));   // a link that started the app waits for the page
   wc.setWindowOpenHandler(({ url }) => { if (isWebUrl(url)) shell.openExternal(url); return { action: 'deny' }; });   // a link meant for another window goes to the person's own browser
   wc.on('will-navigate', (e, url) => { if (new URL(url).origin !== origin) { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); } });   // Foldbase's window shows Foldbase and nothing else
   let saved = false;
-  win.on('close', (e) => { if (saved) return; e.preventDefault(); const w = win; savedTyped(w).then(shutDisks).then((ok) => { if (!ok) return; saved = true; if (!w.isDestroyed()) w.close(); }); });   // quitting closes the window too, so this covers Quit, closing and a restart for an update
+  win.on('close', (e) => { if (saved) return; e.preventDefault(); const w = win; savedTyped(w).then(shutDisks).then((ok) => { if (!ok) return; return Promise.resolve(vault && vault.on && vault.settled(3000)).then(() => { saved = true; if (!w.isDestroyed()) w.close(); }); }); });   // quitting closes the window too, so this covers Quit, closing and a restart for an update
   win.on('closed', () => { win = null; });
   // the page holds a close back (beforeunload: a file being edited, a copy under way); Electron then neither asks nor closes, so ask here. Not while the updater restarts: it waits for later.
   wc.on('will-prevent-unload', (e) => { if (restarting) return; const { dialog } = require('electron'); if (dialog.showMessageBoxSync(win, { type: 'question', message: 'Leave Foldbase?', detail: 'What is not saved or not finished will be lost.', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1 }) === 0) e.preventDefault(); });
@@ -219,7 +220,7 @@ function menu() {
   const mac = process.platform === 'darwin';   // no accelerators that the Browser's own keys need (reload, close tab, find): those go to the page's screen
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     // the app menu is written out, not the appMenu role: in a run from the source the role takes its title from Electron's own bundle, so it would say "Electron"
-    ...(mac ? [{ label: 'Foldbase', submenu: [{ role: 'about', label: 'About Foldbase' }, ...updateItems(), { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide', label: 'Hide Foldbase' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit', label: 'Quit Foldbase' }] }] : []),
+    ...(mac ? [{ label: 'Foldbase', submenu: [{ role: 'about', label: 'About Foldbase' }, ...updateItems(), ...(vault ? [{ type: 'separator' }, { label: 'Vault…', click: () => vault.show() }] : []), { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide', label: 'Hide Foldbase' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit', label: 'Quit Foldbase' }] }] : []),
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     { label: 'View', submenu: [{ label: 'Reload Foldbase', accelerator: 'CmdOrCtrl+Shift+Alt+R', click: () => win && win.webContents.reloadIgnoringCache() }, { role: 'toggleDevTools' }, { role: 'togglefullscreen' }] },
     { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, ...(mac ? [{ type: 'separator' }, { role: 'front' }] : [{ role: 'quit' }])] },
@@ -265,32 +266,35 @@ app.whenReady().then(async () => {
   app.setAboutPanelOptions({ applicationName: 'Foldbase', applicationVersion: `${require('./package.json').version}${updates.short() ? ` (${updates.short()})` : ''}` });
   const userData = app.getPath('userData');
   const { safeStorage, session: ses } = require('electron');
-  passwords = createPasswords({ safeStorage, fs: require('node:fs'), path, dir: userData });
-  extensions = createExtensions({ fs: require('node:fs'), path, dir: userData, load: async (folder) => ses.defaultSession.loadExtension(folder) });
-  browsers = createBrowsers({ emit: (window, event) => { if (window && !window.isDestroyed()) window.webContents.send('foldbase:browser:event', event); }, passwords, netLog });
-  wireFoldbaseTraffic(ses.defaultSession);
+  vault = await require('./vault/start.cjs').start({ app, BrowserWindow, ipcMain, session: ses, dialog: require('electron').dialog, powerMonitor: require('electron').powerMonitor });   // null unless a vault was installed on this Mac
+  if (vault === 'quit') { vault = null; app.quit(); return; }
+  const inside = vault && vault.on, files = inside ? vault.files : require('node:fs'); pages = inside ? vault.session : ses.defaultSession;
+  passwords = createPasswords({ safeStorage, fs: files, path, dir: userData });
+  extensions = createExtensions({ fs: files, path, dir: userData, load: async (folder) => ses.defaultSession.loadExtension(folder) });
+  browsers = createBrowsers({ ...(inside ? { signins: require('./signins.cjs').createSignins({ session: vault.signins, fs: files, path, dir: userData }) } : {}), emit: (window, event) => { if (window && !window.isDestroyed()) window.webContents.send('foldbase:browser:event', event); }, passwords, netLog });
+  wireFoldbaseTraffic(pages);
   require('./claim-run.cjs').createCloud({ app, session: ses, shell, WebContentsView: require('electron').WebContentsView }).register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });   // "My cloud": set up and claim the person's own server
-  require('./gmail-signin.cjs').createGmail({ safeStorage, fs: require('node:fs'), path, dir: userData, openExternal: (url) => shell.openExternal(url), browserSession: (window) => browsers.profile(window, 'google'), browserDownload: (passes) => browsers.downloaded(passes), View: require('electron').WebContentsView, userAgent: app.userAgentFallback, standin: process.env.FOLDBASE_GOOGLE_STANDIN || '', downloads: app.getPath('downloads'), clipboard: require('electron').clipboard, gcloudPath: process.env.FOLDBASE_GCLOUD ?? null, serverHears, keyRelay: process.env.FOLDBASE_GOOGLE_STANDIN ? process.env.FOLDBASE_KEY_RELAY || '' : '', ...(process.env.FOLDBASE_GOOGLE_STANDIN && process.env.FOLDBASE_CALLBACK_PORT ? { callbackPort: Number(process.env.FOLDBASE_CALLBACK_PORT) } : {}) }).register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });   // Sign in with Gmail, for Mail
+  require('./gmail-signin.cjs').createGmail({ safeStorage, fs: files, path, dir: userData, openExternal: (url) => shell.openExternal(url), browserSession: (window) => browsers.profile(window, 'google'), browserDownload: (passes) => browsers.downloaded(passes), View: require('electron').WebContentsView, userAgent: app.userAgentFallback, standin: process.env.FOLDBASE_GOOGLE_STANDIN || '', downloads: app.getPath('downloads'), clipboard: require('electron').clipboard, gcloudPath: process.env.FOLDBASE_GCLOUD ?? null, serverHears, keyRelay: process.env.FOLDBASE_GOOGLE_STANDIN ? process.env.FOLDBASE_KEY_RELAY || '' : '', ...(process.env.FOLDBASE_GOOGLE_STANDIN && process.env.FOLDBASE_CALLBACK_PORT ? { callbackPort: Number(process.env.FOLDBASE_CALLBACK_PORT) } : {}) }).register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });   // Sign in with Gmail, for Mail
   reachHost = require('./reach.cjs').createReachHost({ dir: userData, app, safeStorage, dialog: require('electron').dialog, origin: () => origin, emit: (s) => { if (win && !win.isDestroyed()) win.webContents.send('foldbase:reach:event', s); } });
   reachHost.register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });
   const disk = wireDisks();
   await disk.sweep().catch(() => {});   // one a crash left attached is closed
   radioHost = require('./radio.cjs').createRadioHost({ dir: userData }); radioHost.register(ipcMain, { own: (url) => !!origin && url.startsWith(`${origin}/`) });   // Radio (LoRa): nothing fetched before a yes
-  const ext = await extensions.start().catch((e) => [{ folder: '', name: '', ok: false, error: (e && e.message) || String(e) }]);
+  const ext = inside ? [] : await extensions.start().catch((e) => [{ folder: '', name: '', ok: false, error: (e && e.message) || String(e) }]);
   console.log(`Foldbase: ${ext.filter((e) => e.ok).length} extension(s) loaded${ext.some((e) => !e.ok) ? ` (${ext.filter((e) => !e.ok).length} failed)` : ''}`);
   const port = await startServer(); if (!port) { app.quit(); return; } origin = `http://127.0.0.1:${port}`; console.log('Foldbase: its server is on', origin);
   await reachHost.restore();   // before the page looks for them
   radioHost.restore().catch((e) => console.warn('Foldbase: radio did not start again:', e.message));
   await pair(origin); console.log('Foldbase: the bridges\' key is in this window\'s session');
   const own = (contents) => contents.getURL().startsWith(origin);   // the permissions below are for Foldbase's own window; a page in a tab is asked about through the screen
-  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => callback(own(contents) && ['media', 'display-capture', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'notifications'].includes(permission)));
-  session.defaultSession.setPermissionCheckHandler((contents, permission) => !!contents && own(contents) && ['media', 'clipboard-sanitized-write', 'fullscreen'].includes(permission));
+  pages.setPermissionRequestHandler((contents, permission, callback) => callback(own(contents) && ['media', 'display-capture', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'notifications'].includes(permission)));
+  pages.setPermissionCheckHandler((contents, permission) => !!contents && own(contents) && ['media', 'clipboard-sanitized-write', 'fullscreen'].includes(permission));
   // recording the screen from Foldbase (capture.js): the system's own picker where there is one, else the first screen
-  session.defaultSession.setDisplayMediaRequestHandler((_request, callback) => { desktopCapturer.getSources({ types: ['screen', 'window'] }).then((s) => callback(s.length ? { video: s[0] } : {})).catch(() => callback({})); }, { useSystemPicker: true });
-  menu(); makeWindow(); console.log('Foldbase: window opened');
+  pages.setDisplayMediaRequestHandler((_request, callback) => { desktopCapturer.getSources({ types: ['screen', 'window'] }).then((s) => callback(s.length ? { video: s[0] } : {})).catch(() => callback({})); }, { useSystemPicker: true });
+  menu(); makeWindow(); if (vault) vault.attach({ window: () => win, disks: () => disks.closeAll('the vault locked'), make: makeWindow, typed: savedTyped, tabs: (w) => browsers.dispose(w), origin: () => origin, own: (url) => url.startsWith(`${origin}/`) }); console.log('Foldbase: window opened');
   if (updates.available()) keepCurrent();
   require('./sync-status.cjs').watch(() => win, path.join(__dirname, '..', 'sync-status.json'));   // sync facts only, written for diagnosis; nothing comes in through it
-  app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) makeWindow(); });
+  app.on('activate', () => { if (!BrowserWindow.getAllWindows().length && !(vault && vault.on)) makeWindow(); });
 }).catch((e) => { console.error('Foldbase could not start:', e && e.stack || e); app.exit(1); });
-app.on('will-quit', () => { if (reachHost) reachHost.end(); if (radioHost) radioHost.end(); });
+app.on('will-quit', () => { if (reachHost) reachHost.end(); if (radioHost) radioHost.end(); if (vault) vault.end(); });
 app.on('window-all-closed', () => app.quit());   // the server is part of this app: closing the last window ends it
