@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import { Refused, model } from './data.mjs';
 import { check, fromLines, LeaseError, makeGate } from '../hyphae/agent.mjs';
+import { kindOf } from '../keys/seg-ground/agent-gate.mjs';
 import { grant } from '../keys/def-pattern/agent-lease.mjs';
 
 /** An error whose words the gate wrote: they name no real thing. It is the only kind of error an outside agent is told. Anything else that goes wrong while serving one (a folder path, a file-system message, a library's text: connect/session.mjs
@@ -27,11 +28,15 @@ export const gateOf = (session, lease) => {
   return session.gate;
 };
 
+const FREE = new Set(['text', 'longtext', 'single', 'multi', 'formula']);
+/** a field's type is a word whoever made the field wrote: one the gate does not know is not passed on */
+const typeOf = (t) => (kindOf(t) !== 'free' || FREE.has(t) ? t : 'text');
+
 function overview(m, gate, lease) {
   const rows = m.tables.reduce((n, t) => n + t.rows.length, 0), counts = { notes: m.docs.filter((d) => d.kind === 'note').length, documents: m.docs.filter((d) => d.kind === 'doc').length, spreadsheets: m.docs.filter((d) => d.kind === 'sheet').length, files: m.files.length, forms: m.forms.length };
   if (lease.mode === 'sealed') return { mode: 'sealed', tables: m.tables.length, rows, ...counts };
   const ws = [...new Set(m.tables.map((t) => t.ws))];
-  return { mode: 'gated', databases: ws.map((w) => ({ name: gate.handle('db', w), tables: m.tables.filter((t) => t.ws === w).map((t) => ({ name: gate.handle('table', { ws: w, name: t.name }), rows: t.rows.length, fields: t.columns.map((c) => ({ name: gate.handle('field', { ws: w, table: t.name, field: c.name }), type: c.type })) })) })), ...counts };
+  return { mode: 'gated', databases: ws.map((w) => ({ name: gate.handle('db', w), tables: m.tables.filter((t) => t.ws === w).map((t) => ({ name: gate.handle('table', { ws: w, name: t.name }), rows: t.rows.length, fields: t.columns.map((c) => ({ name: gate.handle('field', { ws: w, table: t.name, field: c.name }), type: typeOf(c.type) })) })) })), ...counts };
 }
 
 async function query(m, gate, lease, a) {
@@ -45,7 +50,7 @@ async function query(m, gate, lease, a) {
   const page = t.rows.slice(offset, offset + limit);
   if (gate.wall) await gate.wall.prepare(page.flatMap((r) => t.columns.map((c) => r.v[c.id])).filter((v) => typeof v === 'string'));
   return { mode: 'gated', table: a.table, columns: ['_id', ...t.columns.map((c) => gate.handle('field', { ws: t.ws, table: t.name, field: c.name }))],
-    rows: page.map((r) => [r.id, ...t.columns.map((c) => gate.cell({ type: c.type, value: r.v[c.id] ?? null, open: gate.isOpen(`${t.name}.${c.name}`) }))]), total: t.rows.length, ...(offset + limit < t.rows.length ? { next_offset: offset + limit } : {}) };
+    rows: page.map((r) => [gate.handle('row', { ws: t.ws, table: t.id, id: r.id }), ...t.columns.map((c) => gate.cell({ type: c.type, value: r.v[c.id] ?? null, open: gate.isOpen(`${t.name}.${c.name}`) }))]), total: t.rows.length, ...(offset + limit < t.rows.length ? { next_offset: offset + limit } : {}) };
 }
 
 /** no lease file, and the assistant's model is off this device (ai-doors.mjs): gated, the two tools the gate knows how to release, for as long as this process runs */
