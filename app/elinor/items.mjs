@@ -10,9 +10,9 @@ export const hers = (view) => new Set(view.filter((e) => e.op === 'chatmsg+' && 
 
 export async function itemsOf(space) {
   const m = model(space), out = [], skipped = [];
-  const add = (item, type, title, text) => { if (text.trim()) out.push({ item, type, title: title || item, text }); };
+  const add = (item, type, title, text, more = {}) => { if (text.trim()) out.push({ item, type, title: title || item, text, ...more }); };
   for (const d of m.docs) { let text = ''; try { text = readDocument(space, { document: d.id, max_chars: ALL }).text; } catch (e) { skipped.push([d.id, e.message]); } add(`doc:${d.id}`, d.kind === 'note' ? 'note' : d.kind === 'sheet' ? 'sheet' : 'document', d.title, [d.title, text].filter(Boolean).join('\n\n')); }
-  for (const t of m.tables) add(`tb:${t.id}`, 'table', t.name, t.rows.map((r) => t.columns.filter((c) => said(r.v[c.id])).map((c) => `${c.name}: ${said(r.v[c.id])}`).join('; ') + '.').join('\n\n'));
+  for (const t of m.tables) add(`tb:${t.id}`, 'table', t.name, t.rows.map((r) => t.columns.filter((c) => said(r.v[c.id])).map((c) => `${c.name}: ${said(r.v[c.id])}`).join('; ') + '.').join('\n\n'), { rows: JSON.stringify({ columns: t.columns.map((c) => c.name), rows: t.rows.map((r) => t.columns.map((c) => r.v[c.id] ?? '')) }) });   // the table as it is, for counting and listing over it
   for (const f of m.files) { try { const r = await readFile(space, { file: f.hash, max_chars: ALL }); add(`file:${f.hash}`, 'file', f.name, r.text); } catch (e) { skipped.push([f.name, e.message]); } }
   for (const f of m.forms) { const def = f.conf.def, qs = (def.pages || [{ elements: def.elements || [] }]).flatMap((p) => p.elements || []).map((q) => q.title || q.name).filter(Boolean); add(`form:${f.id}`, 'form', said(def.title), [said(def.title), said(def.description), ...qs].filter(Boolean).join('\n\n')); }
   const view = space.view(), dead = deadSet(view), mine = hers(view), chats = new Map();

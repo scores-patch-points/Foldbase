@@ -20,9 +20,14 @@ export function composed(reply) {
   const source = (x) => { if (!cites.includes(x.item)) { cites.push(x.item); sources.push({ n: cites.length, addr: x.item, kind: x.item.split(':')[0], title: x.title, at: 1, of: 1, text: x.t, how: '' }); } };
   for (const o of reply.out || []) {
     if (o.shelf) {
-      const { answers, near, gap } = o.shelf;
+      const { answers = [], near, gap } = o.shelf;
       for (const x of answers) { lines.push(`${quote(x.t)} — ${x.title}`); source(x); }
-      if (!answers.length) { lines.push(gap || 'Nothing in your Foldbase answers that.'); if (near?.length) { lines.push('Closest, not an answer:'); for (const x of near) { lines.push(`${quote(x.t)} — ${x.title}`); source(x); } } }
+      if (!answers.length && !o.shelf.table) { lines.push(gap || 'Nothing in your Foldbase answers that.'); if (near?.length) { lines.push('Closest, not an answer:'); for (const x of near) { lines.push(`${quote(x.t)} — ${x.title}`); source(x); } } }
+      // counted or listed over a table itself: how many rows hold what was named, and the first of them
+      for (const t of o.shelf.table?.tables || []) { const what = t.held.map((w) => `“${w}”`).join(' and ');
+        lines.push(`From the table ${t.title}: ${t.count} of ${t.of} rows hold ${what}${t.under.length ? ` under ${t.under.join(' or ')}` : ''}.${t.passed?.length ? ` I passed over ${t.passed.map((w) => `“${w}”`).join(', ')}: the table does not hold it.` : ''}`);
+        if (o.shelf.table.list || t.count <= 10) for (const r of t.rows) lines.push(`- ${r}`); if (t.count > t.rows.length && o.shelf.table.list) lines.push(`and ${t.count - t.rows.length} more.`);
+        source({ item: t.item, title: t.title, t: `${t.count} of ${t.of} rows` }); }
     } else if (o.offer) { offer = o.offer; lines.push(`I can look on the web. I would send only: “${o.offer.sends}”`); }
     else if (o.note) lines.push(o.note);
     else if (o.error) lines.push(o.error);
@@ -51,9 +56,9 @@ export async function makeCourier({ session, dir }) {
     const space = await session.fresh(); session.nameMe();
     // 1. what is in the space. A changed item is a gone one and a new one: what she took from the old words goes too
     const { items, skipped } = await itemsOf(space), had = known(), now = new Map(items.map((x) => [x.item, x])), deleted = [];
-    for (const [item, was] of had) { const is = now.get(item); if (is && sha(is.text) === was.hash && is.title === was.title) continue; desk.say('space.gone', item, { item }); if (![...now.values()].some((x) => sha(x.text) === was.hash)) desk.drop(was.hash); if (!is) deleted.push(item); }
+    for (const [item, was] of had) { const is = now.get(item); if (is && sha(is.text) === was.hash && is.title === was.title) continue; desk.say('space.gone', item, { item }); if (![...now.values()].some((x) => sha(x.text) === was.hash)) desk.drop(was.hash); if (was.rows && ![...now.values()].some((x) => x.rows && sha(x.rows) === was.rows)) desk.drop(was.rows); if (!is) deleted.push(item); }
     const still = known();
-    for (const x of items) if (!still.has(x.item)) desk.say('space.item', x.item, { item: x.item, hash: desk.put(x.text), type: x.type, title: x.title });
+    for (const x of items) if (!still.has(x.item)) desk.say('space.item', x.item, { item: x.item, hash: desk.put(x.text), type: x.type, title: x.title, ...(x.rows ? { rows: desk.put(x.rows) } : {}) });
     // 2. her replies that quote a deleted item say so instead
     let view = space.view(), dead = deadSet(view), wrote = false;
     const msgs = () => view.filter((e) => e.op === 'chatmsg+' && !dead.has(e.id) && e.body);
