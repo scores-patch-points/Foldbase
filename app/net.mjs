@@ -23,9 +23,16 @@ const fetchT = async (u, opts = {}, waitMs = TIMEOUT_MS) => {
     if (!r.body?.getReader) return r;
     const from = Date.now(), reader = r.body.getReader(), parts = [], gap = 3 * waitMs; let got = 0;
     const arm = () => { clearTimeout(t); t = setTimeout(() => c.abort(), Math.max(0, Math.min(gap, from + Math.min(BODY.longest, gap + got) - Date.now()))); };
-    for (arm(); ; arm()) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; if (got > BODY.most) { c.abort(); throw new Error('the answer is larger than anything asked for here'); } }
+    const as = { status: r.status, statusText: r.statusText, headers: r.headers };
+    try {
+      for (arm(); ; arm()) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; if (got > BODY.most) { c.abort(); throw new Error('the answer is larger than anything asked for here'); } }
+    } catch (e) {
+      if (c.signal.aborted) throw e;   // our own limit: the route is given up
+      // the line broke after the headers came, so the request had arrived: what broke is told to whoever reads the body, never to the caller's fallbacks, which would send the request again without its pass
+      return new Response(new ReadableStream({ start: (s) => s.error(e) }), as);
+    }
     const body = new Uint8Array(got); let at = 0; for (const p of parts) { body.set(p, at); at += p.length; }
-    return new Response(body, { status: r.status, statusText: r.statusText, headers: r.headers });
+    return new Response(body, as);
   } finally { clearTimeout(t); }
 };
 
