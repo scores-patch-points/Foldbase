@@ -9,6 +9,7 @@ const cut = (from, to) => { const a = raw.indexOf(from), b = raw.indexOf(to, a);
 const text = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();   // regex-ok: our own markup
 function shared(engine = {}, more = {}) {
   const calls = [], ctx = vm.createContext({ U: { sel: 'shared' }, D: { docs: [], files: [] }, NETINV: [], window: {}, console, Date, calls, refreshInvites() {}, ic: () => '', esc: (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]),   // regex-ok: characters
+    linkBase: () => 'https://x/', NO_LINK: 'no link here',   // the page's word on where a link opens (index.html linkBase): the web app, so the link buttons are on (simple-shell.test.mjs has the copy where they are off)
     personName: (d) => d.name || d.id, deviceScopeSuffix: () => '', confirm: (q) => { calls.push(q); return true; }, rulesDo: (f) => f(), snack: (t) => calls.push(t), refreshLog() {}, fold: () => ({}), render() {}, openSheet: (h) => calls.push(h),
     ENGINE: { role: 'founder', mirror: false, name: 'x', devices: () => [], members: () => [], openLinks: () => [], endLink: async (id) => { calls.push('end ' + id); return { ended: true }; }, letIn: (p) => calls.push('in ' + p), ...engine }, ...more });
   vm.runInContext(cut('/* ---- the simple shell', '/* ---- end of the simple shell ---- */'), ctx);
