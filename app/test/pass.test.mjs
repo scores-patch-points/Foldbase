@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import { startRelay } from '../relay.mjs';
 import { serve as startMailbox } from '../mailbox/mailbox.mjs';
 import { DEFAULTS as PRICE } from '../relay-work.mjs';
@@ -172,4 +173,44 @@ test('an offer without an end, past it, or for other devices or bytes is not use
   const b = crypto.randomBytes(10), o = offerOf(b), r = [route('http://127.0.0.1:9')];
   for (const [bad, why] of [[{ ...o, until: undefined }, 'it does not say when it ends'], [{ ...o, until: Date.now() - 1 }, 'expired'], [{ ...o, until: Date.now() + 30 * 86_400_000 }, 'it does not say when it ends'], [{ ...o, size: 1e15 }, 'not an offer'], [{ ...o, piece: 0 }, 'not an offer'], [null, 'not an offer']]) { assert.equal((await give(bad, b, r)).why, why); assert.equal((await get(bad, r)).why, why); }
   assert.equal((await give(o, crypto.randomBytes(10), r)).done, false); assert.equal((await P.take({ offer: o, me: A, them: B, routes: r, set })).done, false);
+});
+
+test('a relay is shown no id, no release secret and no lasting key of either device', async () => {
+  const r = await relay(), bytes = crypto.randomBytes(30 * KB), offer = offerOf(bytes), c = via(r.url), seen = [];
+  const watched = { id: 'r', every: 60, carrier: { ...c, putNew: async (n, b) => { seen.push(Buffer.from(n), Buffer.from(b)); return c.putNew(n, b); } } };
+  right(await both(offer, bytes, [watched], [watched]), bytes);
+  const all = Buffer.concat(seen);
+  for (const [what, v] of [['id', offer.id], ['release', offer.release], ['sender', A.pub], ['receiver', B.pub], ['whole hash', offer.sha]]) for (const form of [Buffer.from(v), Buffer.from(v, 'hex'), Buffer.from(Buffer.from(v, 'hex').toString('base64'))]) assert.ok(!all.includes(form), what);
+  assert.notEqual(offer.release, offer.id);
+});
+
+test('headers and then silence, or a trickle: the route is given up, and another carries it', async () => {
+  const good = await relay(), bytes = crypto.randomBytes(40 * KB), timers = [];
+  for (const trickle of [false, true]) {
+    const srv = http.createServer((q, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.write('['); if (trickle) timers.push(setInterval(() => res.write(' '), 50)); });
+    await new Promise((q) => srv.listen(0, '127.0.0.1', q)); const u = `http://127.0.0.1:${srv.address().port}`;
+    const bad = () => ({ id: 'bad', every: 60, carrier: httpCarrier(u, { spaceKey: key, waitMs: 300 }) }), t = Date.now();
+    await assert.rejects(bad().carrier.list()); assert.ok(Date.now() - t < 3000);
+    right(await both(offerOf(bytes), bytes, [bad(), route(good.url, 'good')], [bad(), route(good.url, 'good')]), bytes); assert.ok(Date.now() - t < 8000);
+    for (const i of timers.splice(0)) clearInterval(i); srv.closeAllConnections(); srv.close();
+  }
+});
+
+test('not told of an allowance, transfers still share one: kept by the folder of the journals, else by the program', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'allow-')); closers.push(() => fs.rmSync(root, { recursive: true, force: true }));
+  const disk = diskJournals(root), one = disk.of('a'.repeat(64)).allowance;
+  assert.equal(disk.of('b'.repeat(64)).allowance, one); assert.equal(diskJournals(root).of('c'.repeat(64)).allowance, one);
+  assert.equal(await one.spend(P.PASS.day), true);
+  const bytes = crypto.randomBytes(10 * KB), o = offerOf(bytes), r = await relay();
+  assert.equal((await give(o, bytes, [route(r.url)], { journal: disk.of(o.id) })).why, 'allowance');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'allowance', 'allowance'))).used, P.PASS.day, 'it is on disk, so a restart does not forget it');
+});
+
+// last in this file: it spends the program's whole day
+test('not told of an allowance and on no disk: the program keeps count from one call to the next', async () => {
+  const r = await relay(), bytes = crypto.randomBytes(10 * KB);
+  assert.equal(await P.programAllowance.spend(P.PASS.day - 1024 * KB), true);
+  right(await both(offerOf(bytes), bytes, [route(r.url)], [route(r.url)]), bytes);
+  while (await P.programAllowance.spend(10 * KB));
+  assert.equal((await give(offerOf(bytes), bytes, [route(r.url)])).why, 'allowance');
 });

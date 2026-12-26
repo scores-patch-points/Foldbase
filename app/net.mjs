@@ -13,7 +13,20 @@ const httpErr = (r, what) => Object.assign(new Error(`relay ${what} failed: ${r.
 // a route that is down must fail fast, not hang the whole sync: every request aborts after a short wait; one sending a large body is given
 // longer, enough for 32 KB a second (typed gap: a hand-set rate). A caller whose way is slower by nature (Tor) gives a longer wait (`waitMs`).
 const TIMEOUT_MS = 5000;
-const fetchT = async (u, opts = {}, waitMs = TIMEOUT_MS) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), waitMs + Math.ceil((opts.body?.byteLength || 0) / 32)); try { return await fetch(u, { ...opts, signal: c.signal }); } finally { clearTimeout(t); } };
+// The answer's body is read inside the same limit: headers followed by silence is a route that is down too. From the headers on, the whole must keep up `waitMs` and then 8 KB a second (typed gap: hand-set),
+// so that a trickle cannot hold a caller either.
+const fetchT = async (u, opts = {}, waitMs = TIMEOUT_MS) => {
+  const c = new AbortController(); let t = setTimeout(() => c.abort(), waitMs + Math.ceil((opts.body?.byteLength || 0) / 32));
+  try {
+    const r = await fetch(u, { ...opts, signal: c.signal });
+    if (!r.body?.getReader) return r;
+    const from = Date.now(), reader = r.body.getReader(), parts = []; let got = 0;
+    const arm = () => { clearTimeout(t); t = setTimeout(() => c.abort(), Math.max(0, from + waitMs + Math.ceil(got / 8) - Date.now())); };
+    for (arm(); ; arm()) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; }
+    const body = new Uint8Array(got); let at = 0; for (const p of parts) { body.set(p, at); at += p.length; }
+    return new Response(body, { status: r.status, statusText: r.statusText, headers: r.headers });
+  } finally { clearTimeout(t); }
+};
 
 // `spaceKey` (hex) opens this space's own box on the relay (box.mjs); without it only a shared file can be read there. `ownerKey()` gives the key a relay
 // may ask for before it starts a new box. `keeper()` gives what lets this device remove from the box, or null on a device that may not (box.mjs).
