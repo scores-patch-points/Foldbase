@@ -219,25 +219,26 @@ async function googleBring(o = {}) {
   let q = null; try { q = JSON.parse(localStorage.getItem('eodb-bring')); } catch (e) { /* none */ }
   if (!q || !window.ENGINE || UNSAVED || ENGINE.mirror || ENGINE.rootPub !== q.root) return;
   const g = ENGINE.google && ENGINE.google(); if (!g || !googleSame(g.address, q.account)) { localStorage.removeItem('eodb-bring'); return; }   // signed into another account since: not this one's to bring
-  const B = await waitBoot(), O = window.EODB_GOOGLE_ONE, sum = {}, list = (k) => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } }, theirs = new Set(list('eodb-theirs')), brought = new Set(list('eodb-brought'));
+  const B = await waitBoot(), O = window.EODB_GOOGLE_ONE, sum = {}, list = (k) => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } }, theirs = new Set(list('eodb-theirs')), brought = new Set(list('eodb-brought')), declined = new Set(list('eodb-declined'));
   const known = googleMap('eodb-space-account'), tries = q.tries || {}, keep = [], left = { locked: 0, later: 0 };
   if (ENGINE.syncOnce) await Promise.race([ENGINE.syncOnce().catch(() => {}), new Promise((r) => setTimeout(r, 10000))]);   // what another device brought already is seen first
   for (const n of q.from || []) {
-    if (n === window.__SPACE || brought.has(n) || theirs.has(n)) continue;
+    if (n === window.__SPACE || brought.has(n) || theirs.has(n) || (declined.has(n) && !o.from)) continue;
     const mode = await B.keymodeFor(n); if (mode == null || mode === 'lost') continue;
     const pw = mode === 'passphrase' ? (o.pw || await window.EODB_STAY?.take(n)) : null; if (mode === 'passphrase' && !pw) { left.locked++; continue; }
     let S = null;
     try {
       S = await B.readSpace(n, pw || undefined); googleNote('eodb-space-roots', n, S.rootPub); const was = O.accountOf(S); if (was) googleBind(S.rootPub, was);
       if (S.rootPub === ENGINE.rootPub) brought.add(n);   // another copy of this same one
-      else { const who = O.whose(S, q.roots || [], { account: q.account, known });
+      else { let who = O.whose(S, q.roots || [], { account: q.account, known });
+        if (who === 'ask') { if (o.from || confirm('Bring \u201c' + n + '\u201d into your Google Foldbase? Only if you made it.')) { who = 'own'; declined.delete(n); } else declined.add(n); }   // "Bring in", pressed by name, is the yes
         if (who === 'theirs') theirs.add(n);
         else if (who === 'own') { const c = await O.bringIn(ENGINE, S, { uid }); O.addCounts(sum, c); googleBind(S.rootPub, q.account); if (!c.big && !c.away) brought.add(n); }   // anything left behind keeps it listed in Settings
       }
     } catch (e) { console.warn('not brought in:', e && e.message || e); tries[n] = (tries[n] || 0) + 1; if (tries[n] < 3) { keep.push(n); left.later++; } else left.locked++; }
     finally { if (S) S.close(); }
   }
-  localStorage.setItem('eodb-theirs', JSON.stringify([...theirs])); localStorage.setItem('eodb-brought', JSON.stringify([...brought]));
+  localStorage.setItem('eodb-theirs', JSON.stringify([...theirs])); localStorage.setItem('eodb-brought', JSON.stringify([...brought])); localStorage.setItem('eodb-declined', JSON.stringify([...declined]));
   if (keep.length) localStorage.setItem('eodb-bring', JSON.stringify({ ...q, from: keep, tries })); else localStorage.removeItem('eodb-bring');
   refreshLog(); D = fold(); const line = O.broughtLine(sum, left); if (line) setTimeout(() => alert(line), 0);
 }
@@ -279,15 +280,17 @@ function gkeyHandoff() {
     relay: gkeyRelay(),
     held: async () => {
       const held = (window.EODB_GKEY_HELD ||= await window.EODB_GKEY_BOX.load()), id = localStorage.getItem('eodb-gmail-client') || '';
-      if (held && (!id || held.clientId === id)) return held;
-      return { clientId: id, clientSecret: localStorage.getItem('eodb-gmail-secret') || '' };   // where the Android app kept it before
+      const came = (c) => (localStorage.getItem('eodb-gkey-came') === c.clientId ? { ...c, came: true } : c);
+      if (held && (!id || held.clientId === id)) return came(held);
+      return came({ clientId: id, clientSecret: localStorage.getItem('eodb-gmail-secret') || '' });   // where the Android app kept it before
     },
     keep: gkeyKeep,
     drop: async () => { window.EODB_GKEY_HELD = null; for (const k of ['eodb-gmail-client', 'eodb-gmail-secret']) localStorage.removeItem(k); const uri = gdriveUri(); if (uri) window.EODB_GDRIVE.forgetToken(gdriveIdOf(uri)); await window.EODB_GKEY_BOX.clear(); },
   }));
 }
 /** the key at rest in this browser. Held in memory before anything is waited for: a sign-in starts from the same tap */
-async function gkeyKeep(k) {
+async function gkeyKeep(k, came = false) {
+  if (came) localStorage.setItem('eodb-gkey-came', k.clientId); else localStorage.removeItem('eodb-gkey-came');
   window.EODB_GKEY_HELD = { clientId: k.clientId, clientSecret: k.clientSecret };
   localStorage.setItem('eodb-gmail-client', k.clientId); localStorage.removeItem('eodb-gmail-secret');
   await window.EODB_GKEY_BOX.save(k);
@@ -308,8 +311,7 @@ async function googleKeyPickup() {
   const m = gkeyMail(); if (!gkeyHere() || !m.address || GKEY.looked === m.address + m.pass) return; GKEY.looked = m.address + m.pass;
   try {
     const r = await gkeyDo('mail', m);
-    if (r.kept) { GKEY.asked = false; return googleKeyGot(r.app); }
-    if (r.found && !r.same) return googleKeyConfirm(r, 'Your Gmail has a different key.');
+    if (r.found && !r.same) return googleKeyConfirm(r, r.was || r.newSecret ? 'Your Gmail has a different key.' : 'It is in your Gmail.');
     if (!r.found) await gkeyDo('publish', m);
   } catch (e) { GKEY.looked = ''; console.warn('Google key:', (e && e.message) || e); }
 }
@@ -327,7 +329,7 @@ function googleKeyGot(app) {
 /** a key that came: said in words, and kept only on a yes */
 async function googleKeyConfirm(r, why) {
   const yes = await googleCard(googleHead('Use ' + r.app + '?') + '<p class="note">' + esc(why) + '</p>' + (r.was ? '<div class="alert">It replaces ' + esc(r.was) + '.</div>' : r.newSecret ? '<div class="alert">Same app, new secret.</div>' : '') +
-    '<p class="note">Say yes only if it is yours: that app can be given your mail.</p><button class="b wide" id="gkyes">' + (r.was || r.newSecret ? 'Replace' : 'Use it') + '</button><button class="b p wide u-mt8" data-x>No</button>', (q, done) => { q('#gkyes').onclick = () => done(true); });
+    '<p class="note">Only if you made this link yourself on your own device. ' + esc(r.app) + ' can be given your mail.</p><button class="b wide" id="gkyes">' + (r.was || r.newSecret ? 'Replace' : 'Use it') + '</button><button class="b p wide u-mt8" data-x>No</button>', (q, done) => { q('#gkyes').onclick = () => done(true); });
   if (!yes) return gkeyDo('refuse').catch(() => {});
   try { const got = await gkeyDo('accept'); render(); return googleKeyGot(got.app); } catch (e) { alert('Not kept: ' + ((e && e.message) || e)); }
 }

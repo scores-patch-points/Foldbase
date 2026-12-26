@@ -74,9 +74,10 @@ test('the desktop app signed in at Google and an app-password device see each ot
   delete globalThis.EODB_GOOGLE_TOKEN;
   await together({ address: ADDRESS, oauth: true }, 'from the desktop');
   delete globalThis.EODB_GOOGLE_HOST;
-  // the desktop app files its key there, and the app-password device picks it up by itself
+  // the desktop app files its key there, and the app-password device is offered it
   assert.deepEqual(await G.answer('key', { do: 'publish', address: ADDRESS, oauth: true, fresh: true }), { filed: true });
   let kept = null; const phone = keyHandoff({ held: async () => kept, keep: async (k) => { kept = k; }, drop: async () => {} });
-  assert.deepEqual(await runKey(phone, { do: 'mail', ...byPass }, shelf), { found: true, kept: true, app: 'Google app 1234' }); assert.equal(kept.clientSecret, 'GOCSPX-not-real');
+  assert.deepEqual(await runKey(phone, { do: 'mail', ...byPass }, shelf), { found: true, app: 'Google app 1234' }); assert.equal(kept, null);
+  await runKey(phone, { do: 'accept' }, shelf); assert.equal(kept.clientSecret, 'GOCSPX-not-real');
   assert.ok(answers.length > 3); for (const t of google.state.access.keys()) assert.ok(!JSON.stringify(answers).includes(t));
 });

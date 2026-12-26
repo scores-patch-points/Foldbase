@@ -24,6 +24,11 @@ export function dataIn(html) {
   const end = s.indexOf('</script>', at); if (end < 0) return null;
   try { return unb64(s.slice(at + OPEN.length, end)); } catch { return null; }
 }
+/** is this the one-file app with data in it? What the desktop app checks before it sends a page's bytes to Drive */
+export function isAppFile(bytes) {
+  const s = new TextDecoder().decode(bytes);
+  return s.startsWith('<!doctype html>') && s.includes('<title>Foldbase</title>') && s.includes('<script type="application/json" id="eodb-app">') && s.includes(AT) && !!dataIn(s);
+}
 /** what Google's Drive appends to the Open URL: { id } of the file to open, or null */
 export function driveState(search) {
   try { const s = JSON.parse(new URLSearchParams(search).get('state') || ''); return s && s.action === 'open' && Array.isArray(s.ids) && isFileId(s.ids[0]) ? { id: s.ids[0] } : null; } catch { return null; }
@@ -34,7 +39,7 @@ const said = async (r, what) => Object.assign(new Error(`Google Drive would not 
 export function driveFile({ token, api = 'https://www.googleapis.com', fetcher = (...a) => fetch(...a) }) {
   const call = async (url, init = {}) => fetcher(url, { ...init, headers: { ...(init.headers || {}), authorization: `Bearer ${await token()}` }, signal: AbortSignal.timeout(300_000) });
   async function find() {
-    const q = new URLSearchParams({ q: "appProperties has { key='foldbase' and value='html' } and trashed=false", fields: 'files(id)', orderBy: 'modifiedTime desc', pageSize: '1' });
+    const q = new URLSearchParams({ q: "appProperties has { key='foldbase' and value='html' } and 'me' in owners and trashed=false", fields: 'files(id)', orderBy: 'modifiedTime desc', pageSize: '1' });
     const r = await call(`${api}/drive/v3/files?${q}`); if (!r.ok) throw await said(r, 'look');
     return ((await r.json()).files || [])[0]?.id || null;
   }
@@ -56,6 +61,9 @@ export function driveFile({ token, api = 'https://www.googleapis.com', fetcher =
     },
     async read(id) {
       if (!isFileId(id)) throw new Error('That is not a Drive file.');
+      // only their own: a file someone else shared can carry anything
+      const whose = await call(`${api}/drive/v3/files/${id}?fields=ownedByMe`); if (!whose.ok) throw await said(whose, 'give the file');
+      if ((await whose.json()).ownedByMe !== true) throw new Error('That file is not yours. Not opened.');
       const r = await call(`${api}/drive/v3/files/${id}?alt=media`); if (!r.ok) throw await said(r, 'give the file');
       return r.text();
     },

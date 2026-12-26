@@ -53,6 +53,7 @@ try {
       if (!s.startsWith('https://www.googleapis.com/')) return real(u, o);
       if (s.includes('/upload/') && o.method !== 'PUT') return new Response('{}', { headers: { location: 'https://www.googleapis.com/upload/session' } });
       if (o.method === 'PUT') { __drive.text = new TextDecoder().decode(o.body); __drive.sends++; return Response.json({ id: 'drivefile000001' }); }
+      if (s.includes('fields=ownedByMe')) return Response.json({ ownedByMe: true });
       if (s.includes('alt=media')) return new Response(window.__given || __drive.text);
       return Response.json({ files: __drive.text ? [{ id: 'drivefile000001' }] : [] }); }; })();`;
   const a = await device(site, DRIVE);

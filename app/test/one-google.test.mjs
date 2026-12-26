@@ -110,7 +110,7 @@ test('whose: made here, kept in the account, or let in as one\'s own is own; a F
   const guest = await join(device(m), { link: await mine.share({}), place: id });
   assert.equal(guest.role, 'guest'); assert.equal(whose(guest, []), 'theirs', 'a link someone sent');
   assert.equal(whose(guest, [guest.rootPub]), 'own', 'one this account keeps');
-  assert.equal(whose({ role: 'guest', rootPub: 'x', ownWay: false, members: () => [{ self: true, mine: true }] }), 'own', 'a device its maker marked as theirs');
+  assert.equal(whose({ role: 'guest', rootPub: 'x', ownWay: false, members: () => [{ self: true, mine: true }] }), 'ask', 'the maker says it is theirs: the maker may be anyone, so the person is asked');
 });
 
 test('what was brought is said in one line, and what was left out too', () => {

@@ -344,8 +344,8 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
     const from = (f) => import(pathToFileURL(nodePath.join(__dirname, '..', 'app', f)).href);
     const K = await from('google-key.mjs'), G = await from('google-login.mjs');
     handoff ||= K.keyHandoff({
-      held: () => ({ clientId: read().clientId || '', clientSecret: secretOf('secret') }),
-      keep: (k) => setup(k),
+      held: () => { const { clientId = '', came } = read(); return { clientId, clientSecret: secretOf('secret'), ...(came && came === clientId ? { came: true } : {}) }; },
+      keep: async (k, came) => { const s = await setup(k), { came: was, ...had } = read(); write(came ? { ...had, came: k.clientId } : had); return s; },
       drop: () => { if (pending) pending.cancel(); drop(grants.mail); drop(grants.drive); keep('secret', ''); const { clientId, full, ...had } = read(); write(had); },
       ...(keyRelay ? { relay: keyRelay } : {}),
     });
@@ -404,11 +404,14 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
   }
 
   /** Foldbase.html in their Drive (app/drive-html.mjs): the page puts the file together, and it is sent from here, where the sign-in is */
-  VERBS.html = async ({ bytes, id } = {}) => {
+  VERBS.html = async ({ bytes } = {}) => {   // which file is written is this process's to say, never the page's
     if (!isFull() || !signedIn(grants.mail)) throw Object.assign(new Error('Sign in to Google on this device.'), { code: 'signed-out' });
     if (!(bytes instanceof Uint8Array) || bytes.length > 64 * 1024 * 1024) throw new Error('That file is too big.');
     const M = await import(pathToFileURL(nodePath.join(__dirname, '..', 'app', 'drive-html.mjs')).href);
-    return { id: await M.driveFile({ token: () => accessToken(grants.mail), api: (await at()).drive || undefined }).write(bytes, id) };
+    if (!M.isAppFile(bytes)) throw new Error('That is not Foldbase.html.');
+    const id = await M.driveFile({ token: () => accessToken(grants.mail), api: (await at()).drive || undefined }).write(bytes, read().html || null);
+    write({ ...read(), html: id });
+    return { id };
   };
 
   return {

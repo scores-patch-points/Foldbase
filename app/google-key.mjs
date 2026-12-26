@@ -83,19 +83,19 @@ export function keyHandoff({ held, keep, drop, relay = KEY_RELAY, headers = asyn
       return ask(k);
     },
     /** yes: what waits takes the place of what is held */
-    async accept() { if (!waiting) throw new Error('Nothing is waiting.'); const k = waiting; waiting = null; await keep(k); return { app: appName(k.clientId) }; },
+    async accept() { if (!waiting) throw new Error('Nothing is waiting.'); const k = waiting; waiting = null; await keep(k, true); return { app: appName(k.clientId) }; },   // true: it came from elsewhere
     refuse() { waiting = null; return {}; },
-    /** what the person's own mailbox has: kept at once on a device that holds none; a different one is asked about */
+    /** what the person's own mailbox has: never kept without a yes */
     async fromMail(car) {
       const e = await mailKey(car); if (!e || !validKey(e)) return { found: false };
       const have = await holding();
       if (same(have, e)) return { found: true, same: true, app: appName(e.clientId) };
-      if (!have) { await keep(only(e)); return { found: true, kept: true, app: appName(e.clientId) }; }
       return { found: true, ...await ask(e) };
     },
-    /** file this device's key in the mailbox. Not `fresh` (the person did not just set it up): never over a different one, and never one that was removed */
+    /** file this device's key in the mailbox. Not `fresh` (the person did not just set it up): never over a different one, never one that was removed, and never one
+     *  that came here by a link or a code (`came`): one yes to a stranger's key must not reach their other devices */
     async toMail(car, { fresh = false } = {}) {
-      const k = await holding(); if (!k) return { filed: false };
+      const k = await holding(); if (!k || (k.came && !fresh)) return { filed: false };
       const e = await mailKey(car);
       if (same(e, k)) return { filed: false };
       if (e && !fresh && (validKey(e) || e.removed === k.clientId)) return { filed: false };

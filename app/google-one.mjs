@@ -15,14 +15,15 @@ export function accountWay(ways, rootOf = (w) => w.link) {
 export const accountOf = (S, known = {}) => { try { const g = S.google && S.google(); if (g && g.address) return g.address; } catch (e) { /* none */ } return (known && known[S.rootPub]) || ''; };
 const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
-/** 'own', 'theirs' or 'elsewhere'. Kept in this account's mailbox (`roots`): own. Kept in another Google account (`account`, `known`): elsewhere, never mixed in.
- *  Otherwise made here, let in by its maker as this person's own, or marked by its maker as this device's: own. Anything else someone shared: theirs. */
+/** 'own', 'ask', 'theirs' or 'elsewhere'. Kept in this account's mailbox (`roots`): own. Kept in another Google account (`account`, `known`): elsewhere, never mixed in.
+ *  Made here: own. Joined, and its maker says it is this person's own or this device's: ask. That word is written by the other side, who may be anyone who sent a
+ *  link, so the person is asked by name before anything of it is brought. Anything else someone shared: theirs. */
 export function whose(S, roots = [], { account = '', known = {} } = {}) {
   if (roots.includes(S.rootPub)) return 'own';
   const at = accountOf(S, known); if (at && account && !same(at, account)) return 'elsewhere';
   if (S.role !== 'guest') return 'own';
-  if (S.ownWay) return 'own';
-  try { if (S.members().some((m) => m.self && m.mine)) return 'own'; } catch (e) { /* no word on its devices */ }
+  if (S.ownWay) return 'ask';
+  try { if (S.members().some((m) => m.self && m.mine)) return 'ask'; } catch (e) { /* no word on its devices */ }
   return 'theirs';
 }
 
