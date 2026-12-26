@@ -53,6 +53,11 @@ final class Site {
         return fragment != null && GOOGLE.matcher(fragment).matches() ? fragment : null;
     }
 
+    /** the two addresses a code from another phone comes as */
+    static boolean isLink(String scheme, String host, String path) {
+        return "foldbase".equals(scheme) && "link".equals(host) || "https".equals(scheme) && "foldbase.org".equals(host) && "/link.html".equals(path);
+    }
+
     /** the page to open for a foldbase://link#... address, given the part after #; null unless it is a link to join a space */
     static String linkPage(String fragment) {
         return fragment != null && LINK.matcher(fragment).matches() ? HOME + "#" + fragment : null;
