@@ -58,6 +58,9 @@ export function room(W, L, { size, total, paid }) {
 }
 
 const te = new TextEncoder();
+/** the same hash, by Node's own code where this runs on Node: several times faster, which is most of what a paid put costs there */
+const own = globalThis.process?.getBuiltinModule?.('node:crypto');
+const quick = own ? (b) => own.createHash('sha256').update(b).digest() : sha256;
 const about = ({ box, name, size, hour }) => `foldbase-work/1|${box}|${size}|${hour}|${name}|`;
 function zeroBits(h) {
   let n = 0;
@@ -84,7 +87,7 @@ export async function solve({ box, name, size, hour, bits, most = MOST_BITS, spe
   const head = about({ box, name, size, hour });
   for (let i = 0, n = 0; ; i++) {
     const nonce = i.toString(36);
-    if (zeroBits(sha256(te.encode(head + nonce))) >= bits) { spend(n + 1); return `${hour}.${nonce}`; }
+    if (zeroBits(quick(te.encode(head + nonce))) >= bits) { spend(n + 1); return `${hour}.${nonce}`; }
     if (++n === 4096) { if (spend(n) === false) return null; n = 0; await new Promise((r) => setTimeout(r, 0)); }
   }
 }
