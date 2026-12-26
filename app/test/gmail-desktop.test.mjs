@@ -295,3 +295,23 @@ test('the page in the dialog: only the pages the setup needs, only laid out, nev
   await G.answer('hide', undefined, window); assert.equal(children.length, 0); assert.ok(v.closed);
 });
 
+
+test('the key goes to another computer by a code; neither page is ever handed the secret, and it is sealed where it lands', async () => {
+  const { startRelay } = await import('../relay.mjs');
+  const relay = await startRelay({}), url = relay.url || `http://127.0.0.1:${(relay.server || relay).address().port}`;
+  try {
+    const from = make(tmp(), { keyRelay: url }), dir = tmp(), to = make(dir, { keyRelay: url });
+    assert.deepEqual(await from.answer('key', { do: 'have' }), {});
+    assert.match((await from.answer('key', { do: 'give' })).error, /no Google app key/);
+    await from.answer('setup', { clientId: CLIENT, clientSecret: 'GOCSPX-not-really' });
+    const given = await from.answer('key', { do: 'give' }), taken = await to.answer('key', { do: 'take', code: given.code });
+    assert.equal(taken.app, 'Google app 1234'); assert.equal((await to.answer('status')).configured, false, 'not before the yes');
+    const got = await to.answer('key', { do: 'accept' });
+    for (const answer of [given, taken, got, await to.answer('status')]) assert.ok(!JSON.stringify(answer).includes('GOCSPX'), 'no secret to the page');
+    assert.equal((await to.answer('status')).clientId, CLIENT); assert.ok(!disk(dir).includes('GOCSPX-not-really') && JSON.parse(disk(dir)).secret);
+    assert.equal((await to.answer('status')).signedIn, false, 'a key only: this computer signs in itself');
+    await to.answer('signin'); assert.equal((await to.answer('status')).signedIn, true);
+    await to.answer('key', { do: 'remove' });
+    assert.deepEqual([(await to.answer('status')).configured, (await to.answer('status')).signedIn, JSON.parse(disk(dir)).secret], [false, false, undefined]);
+  } finally { if (relay.close) await relay.close(); else relay.server.close(); }
+});

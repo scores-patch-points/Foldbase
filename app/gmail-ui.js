@@ -38,7 +38,7 @@ async function gmailAppConnect() {
     if (!await keepNow()) throw new Error('Nothing was saved.');
     const kept = ENGINE.google && ENGINE.google(), same = window.EODB_GOOGLE && kept && window.EODB_GOOGLE.sameAddress(kept.address) === window.EODB_GOOGLE.sameAddress(address);
     if (same && kept.pass !== pass) ENGINE.setGoogle({ ...kept, pass }, DEFAULT_ROUTES).catch(() => {});
-    gmailForget(); GMAIL_LINE = line; localStorage.setItem('eodb-gmail-app', JSON.stringify({ address, pass })); closeM(); goSection('mail');
+    gmailForget(); GMAIL_LINE = line; localStorage.setItem('eodb-gmail-app', JSON.stringify({ address, pass })); closeM(); goSection('mail'); googleKeyPickup();
   } catch (e) { say(String((e && e.message) || e)); const b = document.getElementById('ggo'); if (b) b.disabled = false; }
 }
 const gmailSigned = () => !!gmailApp() || (gmailDesk() ? !!(GMAIL.desk && GMAIL.desk.signedIn) : !!GMAIL.token && GMAIL.until > Date.now());
@@ -178,15 +178,16 @@ async function gmailPickFile(input) {
 async function gmailSaveSetup() {
   const id = (document.getElementById('gmid') || {}).value?.trim() || '', secret = (document.getElementById('gmsecret') || {}).value?.trim() || '';
   if (!window.EODB_GMAIL.isClientId(id)) { gmailSay('That is not a Google client ID: it ends in .apps.googleusercontent.com'); return gmailDraw(); }
-  if (gmailDesk()) { try { GMAIL.desk = await gmailAsk('setup', { clientId: id, clientSecret: secret }); } catch (e) { gmailSay(e.message); return gmailDraw(); } }
+  if (gmailDesk()) { try { GMAIL.desk = await gmailAsk('setup', { clientId: id, clientSecret: secret }); } catch (e) { gmailSay(e.message); return gmailDraw(); } googleKeyPublish(); }
   else {
-    if (window.EODB_SHELL) { if (!secret) { gmailSay('Add the client secret.'); return gmailDraw(); } localStorage.setItem('eodb-gmail-secret', secret); }   // the Android app's sign-in needs it; a browser's does not, and keeps none
-    localStorage.setItem('eodb-gmail-client', id);
+    if (window.EODB_SHELL && !secret) { gmailSay('Add the client secret.'); return gmailDraw(); }   // the Android app's sign-in needs it; a browser's does not, and keeps it only to pass to their other devices
+    if (secret) gkeyKeep({ clientId: id, clientSecret: secret }).then(googleKeyPublish, (e) => console.warn('Google key:', e));
+    else localStorage.setItem('eodb-gmail-client', id);
   }
   return gmailGo();
 }
 function gmailSetupDialog() {
-  const desk = !!gmailDesk(), secret = desk || !!window.EODB_SHELL, drive = gmailForDrive(), link = (url, t) => '<a href="' + url + '" target="_blank" rel="noopener">' + t + '</a>';
+  const desk = !!gmailDesk(), drive = gmailForDrive(), link = (url, t) => '<a href="' + url + '" target="_blank" rel="noopener">' + t + '</a>';
   return gmailFrame({ title: drive ? 'Set up Google Drive once' : 'Set up Gmail sign-in once',
     body: '<p class="note">Google asks every app for an ID of its own. Each person makes theirs, used only by them.</p>' + gmailButton('Walk me through it', desk ? 'gmailOwnStart()' : 'gmailGuideTo(Math.max(0, GMAIL_GUIDE.at))', true) +
       '<details class="u-mt10"><summary class="note">I have a client file already, or I will do it myself</summary><ol class="note">' +
@@ -195,7 +196,8 @@ function gmailSetupDialog() {
       '<li>Under Data Access, add the scope <span class="txt mono">' + esc((drive ? window.EODB_GDRIVE : window.EODB_GMAIL).SCOPE) + '</span></li>' +
       '<li>Under Clients, create a client of type <b>Web application</b> with these authorized redirect URIs:<input class="txt" readonly aria-label="Redirect URI" value="' + esc(gmailRedirect()) + '" onclick="this.select()"><input class="txt u-mt8" readonly aria-label="Desktop redirect URI" value="' + esc(window.EODB_OWNAPP.LOCAL_CALLBACK) + '" onclick="this.select()"></li>' +
       '</ol><label class="note">Choose the file Google gave you (client_secret….json) <input type="file" accept=".json,application/json" onchange="gmailPickFile(this)"></label><input id="gmid" class="txt" placeholder="Client ID (ends in .apps.googleusercontent.com)" aria-label="Client ID" autocomplete="off">' +
-      (secret ? '<input id="gmsecret" class="txt u-mt8" type="password" placeholder="Client secret (sealed on this computer)" aria-label="Client secret" autocomplete="off">' : '') + '</details>',
+      '<input id="gmsecret" class="txt u-mt8" type="password" placeholder="Client secret (sealed on this device)" aria-label="Client secret" autocomplete="off"></details>' +
+      (gkeyHere() ? '<button class="b g" onclick="closeM();googleKeyTake()">Get it from my other device</button>' : ''),
     foot: gmailButton('Not now', 'closeM()') + gmailButton('Save and sign in', 'gmailSaveSetup()') });
 }
 
@@ -212,8 +214,8 @@ async function gmailGuideFile(input) {
   const file = input.files && input.files[0]; if (!file) return;
   const c = window.EODB_OWNAPP.clientFrom(await file.text());
   if (!c) { GMAIL_GUIDE.why = 'That is not the client file for a “Web application” client.'; return gmailDialogDraw(); }
-  if (window.EODB_SHELL) localStorage.setItem('eodb-gmail-secret', c.clientSecret);
-  localStorage.setItem('eodb-gmail-client', c.clientId);
+  if (c.clientSecret) gkeyKeep(c).then(googleKeyPublish, (e) => console.warn('Google key:', e));
+  else localStorage.setItem('eodb-gmail-client', c.clientId);
   gmailGuideTo(GMAIL_GUIDE.at + 1);
 }
 
@@ -289,7 +291,7 @@ function gmailOwnWatch() {
     let r; try { r = await gmailAsk('pickup', { project: gmailProject() }); } catch (e) { r = { why: e.message }; }
     looking = false;
     if (run !== GMAIL_OWN.run || GMAIL_OWN.step !== 'app' || GMAIL_DLG.kind !== 'own') return;
-    if (r.found) { GMAIL.desk = r; if (!r.deleted) snack('The downloaded file holds a secret. Delete it.'); gmailOwnSignIn(); }
+    if (r.found) { GMAIL.desk = r; if (!r.deleted) snack('The downloaded file holds a secret. Delete it.'); googleKeyPublish(); gmailOwnSignIn(); }
     else if (r.why && r.why !== GMAIL_OWN.why) { GMAIL_OWN.why = r.why; gmailDialogDraw(); }
   }, 1500);
 }
@@ -298,6 +300,7 @@ async function gmailOwnFile(input) {
   const c = window.EODB_OWNAPP.clientFrom(await file.text());
   if (!c) { GMAIL_OWN.why = 'That is not a “Web application” client.'; return gmailDialogDraw(); }
   try { GMAIL.desk = await gmailAsk('setup', c); } catch (e) { GMAIL_OWN.why = e.message; return gmailDialogDraw(); }
+  googleKeyPublish();
   gmailOwnSignIn();
 }
 /** `inside`: on Google's page in the dialog. The other way is on the screen all along, since a refusal cannot be seen without reading Google's page. */
@@ -395,6 +398,7 @@ function gmailSection() {
     return error + '<div class="empty tight"><button class="b p" onclick="gmailConnect()">' + ic('envelope') + ' Connect Gmail</button> <button class="b" onclick="openLogins()">Other email</button>' + (own ? ' <button class="b g" onclick="gmailDialog(\'setup\')">Change setup</button>' : '') + '</div>' + gmailUnreadSection();
   }
   if (GMAIL.refused) return error + '<div class="empty tight"><button class="b p" onclick="' + (ENGINE.google && ENGINE.google() ? 'googleAgain()' : 'gmailConnect()') + '">Sign in again</button> <button class="b" onclick="gmailSignOut()">Sign out</button></div>';
+  if (gmailApp()) googleKeyPickup();
   if (GMAIL.items === null && !GMAIL.busy) gmailLoad();
   let h = error + '<div class="note vis">' + ic('envelope') + ' Gmail' + (GMAIL.address ? ' · ' + esc(GMAIL.address) : '') + ' <button class="b" onclick="gmailLoad()">Refresh</button> <button class="b" onclick="gmailSignOut()">Sign out</button></div>';
   if (GMAIL.items === null) return h + '<p class="note">Getting your mail…</p>';

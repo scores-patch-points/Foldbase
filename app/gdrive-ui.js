@@ -38,7 +38,7 @@ async function gdriveConnect() {
       go = had.full && had.signedIn ? { done: Promise.resolve(), cancel: () => {} } : { done: gdriveAsk('signIn'), cancel: () => { gmailDesk().cancel(); } };
     } else {
       const as = gdriveClient(id); id ||= as;
-      const clientSecret = window.EODB_SHELL ? localStorage.getItem('eodb-gmail-secret') || '' : '';
+      const held = window.EODB_GKEY_HELD, clientSecret = !window.EODB_SHELL ? '' : (held && held.clientId === as ? held.clientSecret : localStorage.getItem('eodb-gmail-secret') || '');
       if (!window.EODB_GMAIL.isClientId(as) || (window.EODB_SHELL && !clientSecret)) return gmailDialog('setup', { for: 'drive' });
       go = window.EODB_GDRIVE.signIn(id, { as, clientSecret });   // before any await, or the browser blocks the window
     }

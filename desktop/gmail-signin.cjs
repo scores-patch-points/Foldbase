@@ -25,7 +25,7 @@ const CHANNEL = 'foldbase:gmail';
 const WAIT_MS = 30000, SIGN_IN_MS = 5 * 60 * 1000;
 const PAGE = (say) => `<!doctype html><meta charset="utf-8"><title>Foldbase</title><p style="font:16px system-ui;margin:24px">${say}</p>`;   // fixed words only: nothing from the address is shown
 
-function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession = null, browserDownload = null, View = null, userAgent = '', fetcher = (...a) => fetch(...a), standin = '', wait = SIGN_IN_MS, downloads = null, clipboard = null, gcloudPath = null, callbackPort = 8893, serverHears = null }) {
+function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession = null, browserDownload = null, View = null, userAgent = '', fetcher = (...a) => fetch(...a), standin = '', wait = SIGN_IN_MS, downloads = null, clipboard = null, gcloudPath = null, callbackPort = 8893, serverHears = null, keyRelay = '', imapDial = null }) {
   const file = path.join(dir, 'gmail.json');
   let code = null;   // app/gmail-read.mjs: the addresses, the scope and what may be asked of Gmail, in one place for the page and this process
   const ownApp = () => import(pathToFileURL(nodePath.join(__dirname, '..', 'app', 'setup', 'own-app.mjs')).href);
@@ -331,7 +331,22 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
     return { shown: false };
   }
 
-  const VERBS = { status, setup, signIn, cancel, signOut, get, driveStatus, driveSignIn, driveForget, drive, unread, pickup, view, place, hide, ownStatus, ownMake, copy, signInFull, outside };
+  /* THEIR KEY ON THEIR OTHER DEVICES (app/google-key.mjs): a code made and collected here, and the one object in their own mailbox. The page names what to do and
+   * is told which app it is; the secret stays in this process. */
+  let handoff = null;
+  async function key(asked = {}) {
+    const from = (f) => import(pathToFileURL(nodePath.join(__dirname, '..', 'app', f)).href);
+    const K = await from('google-key.mjs'), G = await from('google-login.mjs');
+    handoff ||= K.keyHandoff({
+      held: () => ({ clientId: read().clientId || '', clientSecret: secretOf('secret') }),
+      keep: (k) => setup(k),
+      drop: () => { if (pending) pending.cancel(); drop(grants.mail); drop(grants.drive); keep('secret', ''); const { clientId, full, ...had } = read(); write(had); },
+      ...(keyRelay ? { relay: keyRelay } : {}),
+    });
+    return K.runKey(handoff, asked, (signIn) => G.googleShelf(signIn, imapDial ? { dial: imapDial } : {}));
+  }
+
+  const VERBS = { key, status, setup, signIn, cancel, signOut, get, driveStatus, driveSignIn, driveForget, drive, unread, pickup, view, place, hide, ownStatus, ownMake, copy, signInFull, outside };
   /** what the page may ask, answered only to the app's own window. A refusal comes back as { error }, in words. */
   async function answer(what, arg, window) {
     try {
@@ -352,6 +367,7 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
       if (what === 'copy') return await VERBS.copy(arg);
       if (what === 'signinfull') return await VERBS.signInFull(arg, window);
       if (what === 'outside') return await VERBS.outside();
+      if (what === 'key') return await VERBS.key(arg);
       if (what === 'view') return await VERBS.view(window, arg);
       if (what === 'place') return VERBS.place(window, arg);
       if (what === 'hide') return VERBS.hide();

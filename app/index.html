@@ -69,7 +69,7 @@ import './buffer-shim.mjs';   // Node's Buffer, for mime.mjs below, on pages tha
 import * as MIME from './mime.mjs';window.EODB_MIME=MIME;
 import * as Feeds from './feeds.mjs';window.EODB_FEEDS=Feeds;import * as GmailImap from './gmail-imap.mjs';window.EODB_GMAIL_IMAP=GmailImap;import * as GoogleLogin from './google-login.mjs';window.EODB_GOOGLE=GoogleLogin;import * as SealedNet from './sealed-net.mjs';window.EODB_SEALED=SealedNet;
 import * as Gmail from './gmail-read.mjs';window.EODB_GMAIL=Gmail;   // reading Gmail in Mail (gmail-ui.js)
-import * as OwnApp from './setup/own-app.mjs';window.EODB_OWNAPP=OwnApp;   // how a person makes their own Google app (gmail-ui.js)
+import * as OwnApp from './setup/own-app.mjs';window.EODB_OWNAPP=OwnApp;import * as GoogleKey from './google-key.mjs';window.EODB_GKEY=GoogleKey;window.EODB_GKEY_BOX=GoogleKey.deviceBox();EODB_GKEY_BOX.load().then(k=>{window.EODB_GKEY_HELD=k;});   // how a person makes their own Google app (gmail-ui.js)
 import {browserCache} from './cache.mjs';
 import * as SpaceFile from './space-file.mjs';window.EODB_FILE=SpaceFile;
 import {fetchSharedFile,httpCarrier,mailboxCarrier,parseMailboxRoute} from './net.mjs';window.EODB_HTTP=httpCarrier;window.EODB_MAILBOX={mailboxCarrier,parseMailboxRoute};
@@ -3558,7 +3558,7 @@ function setVpn(on){const u=((document.getElementById('vpnurl')||{}).value||vpnU
 /* YOUR ACCOUNT: nothing here is an account anywhere. The list of this person's spaces is kept on the relay under a passkey and/or a recovery key (keylogin.mjs). */
 function vAccess(){const KL=window.EODB_KEYLOGIN;if(!KL)return '';
  return '<div class="gt">SIGN IN</div><div class="card"><div class="note u-mb8">On a new device, sign in with any of these.</div>'
-  +(typeof vGoogle==='function'?vGoogle():'')
+  +(typeof vGoogle==='function'?vGoogle():'')+(typeof vGoogleKey==='function'?vGoogleKey():'')
   +(KL.supported()?'<div class="mrow">'+ic('fingerprint')+'<span><b>Passkey</b><div class="note">Your fingerprint, face or screen lock, instead of typing anything.</div></span><button class="b" onclick="addAccountPasskey()">Set up</button></div>':'<div class="note u-mt6">'+esc(feat().passkey.why+' '+feat().passkey.instead)+'</div>')
   +'<div class="mrow">'+ic('key')+'<span><b>Recovery key</b><div class="note">The way back in if you lose your passkey.</div></span><button class="b" onclick="setSec(\'recovery\')">Open</button></div></div>';}
 function vRecoveryKey(){if(!window.EODB_KEYLOGIN)return '';

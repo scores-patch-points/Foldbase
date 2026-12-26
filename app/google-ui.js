@@ -68,6 +68,7 @@ async function googleKeep({ address, pass, lock = '', name = '' }) {
     await ENGINE.rememberKept({ google: way.name, lock, label, role: 'Administrator' });
     await Promise.race([ENGINE.setGoogle({ id, address, pass }, DEFAULT_ROUTES), new Promise((r) => setTimeout(r, 15000))]);   // what is in it goes on being sent after this
     localStorage.setItem('eodb-gmail-app', JSON.stringify({ address, pass })); if (typeof gmailForget === 'function') gmailForget();
+    googleKeyPickup();
     return way;
   } finally { car.close(); }
 }
@@ -96,7 +97,7 @@ async function googleSet() {
 }
 async function googleAgain() {
   const g = ENGINE.google(); if (!g) return googleSet(); const s = await googleAsk({ address: g.address, title: 'Sign in again' }); if (!s) return; s.car.close();
-  await Promise.race([ENGINE.setGoogle({ ...g, pass: s.pass }, DEFAULT_ROUTES), new Promise((r) => setTimeout(r, 15000))]); localStorage.setItem('eodb-gmail-app', JSON.stringify({ address: g.address, pass: s.pass })); gmailForget(); render();
+  await Promise.race([ENGINE.setGoogle({ ...g, pass: s.pass }, DEFAULT_ROUTES), new Promise((r) => setTimeout(r, 15000))]); localStorage.setItem('eodb-gmail-app', JSON.stringify({ address: g.address, pass: s.pass })); gmailForget(); render(); googleKeyPickup();
 }
 /** a password on the way in. The key changes too: a link read while it was open must not go on working */
 async function googleLock() {
@@ -107,4 +108,104 @@ async function googleLock() {
 async function googleOut() {
   if (!confirm('Sign this device out of Google? What is kept there stays there. To end the app password itself, remove it at Google.')) return;
   localStorage.removeItem('eodb-gmail-app'); if (ENGINE.google && ENGINE.google()) await ENGINE.dropGoogle(); gmailForget(); if (typeof GMAIL !== 'undefined') GMAIL.address = ''; U.mid = null; refreshLog(); D = fold(); render();
+}
+
+/* ---- their own Google app key on their other devices (google-key.mjs): a code from a device that has it, or their own mailbox. The desktop app holds its key in the main process ---- */
+const GKEY = { handoff: null, app: null, asked: false, looked: '' };
+const gkeyDesk = () => (window.foldbaseHost && window.foldbaseHost.gmail && window.foldbaseHost.gmail.key ? window.foldbaseHost.gmail : null);
+const gkeyHere = () => !!window.EODB_GKEY && (!window.foldbaseHost || !!gkeyDesk()) && !guard('private');
+/** where a code's drop waits: a copy somebody hosts themself uses its own relay, every other the hosted one */
+const gkeyRelay = () => window.EODB_KEY_RELAY || (!window.EODB_SHELL && !onThisComputer() && /^https?:$/.test(location.protocol) && !HOSTED.includes(location.origin) ? relayAt(location.origin) : window.EODB_GKEY.KEY_RELAY);   // regex-ok: an address's scheme
+function gkeyHandoff() {
+  return (GKEY.handoff ||= window.EODB_GKEY.keyHandoff({
+    relay: gkeyRelay(),
+    held: async () => {
+      const held = (window.EODB_GKEY_HELD ||= await window.EODB_GKEY_BOX.load()), id = localStorage.getItem('eodb-gmail-client') || '';
+      if (held && (!id || held.clientId === id)) return held;
+      return { clientId: id, clientSecret: localStorage.getItem('eodb-gmail-secret') || '' };   // where the Android app kept it before
+    },
+    keep: gkeyKeep,
+    drop: async () => { window.EODB_GKEY_HELD = null; for (const k of ['eodb-gmail-client', 'eodb-gmail-secret']) localStorage.removeItem(k); const uri = gdriveUri(); if (uri) window.EODB_GDRIVE.forgetToken(gdriveIdOf(uri)); await window.EODB_GKEY_BOX.clear(); },
+  }));
+}
+/** the key at rest in this browser. Held in memory before anything is waited for: a sign-in starts from the same tap */
+async function gkeyKeep(k) {
+  window.EODB_GKEY_HELD = { clientId: k.clientId, clientSecret: k.clientSecret };
+  localStorage.setItem('eodb-gmail-client', k.clientId); localStorage.removeItem('eodb-gmail-secret');
+  await window.EODB_GKEY_BOX.save(k);
+}
+async function gkeyDo(act, more = {}) {
+  const desk = gkeyDesk();
+  if (!desk) return window.EODB_GKEY.runKey(gkeyHandoff(), { ...more, do: act }, (signIn) => window.EODB_GOOGLE.googleShelf(signIn));
+  const r = await desk.key({ ...more, do: act }); if (!r) throw new Error('The app did not answer.'); if (r.error) throw new Error(r.error); return r;
+}
+/** the app password this device is signed in with, where the mailbox can be reached from here; else nothing */
+const gkeyMail = () => { const a = (gkeyDesk() || window.EODB_PIPE_WIDE) ? gmailApp() : null; return a ? { address: a.address, pass: a.pass } : {}; };
+/** signed in with an app password: take the key the mailbox has, or file this device's where it has none. Once for each sign-in in a sitting */
+async function googleKeyPickup() {
+  const m = gkeyMail(); if (!gkeyHere() || !m.address || GKEY.looked === m.address + m.pass) return; GKEY.looked = m.address + m.pass;
+  try {
+    const r = await gkeyDo('mail', m);
+    if (r.kept) { GKEY.asked = false; return googleKeyGot(r.app); }
+    if (r.found && !r.same) return googleKeyConfirm(r, 'Your Gmail has a different key.');
+    if (!r.found) await gkeyDo('publish', m);
+  } catch (e) { GKEY.looked = ''; console.warn('Google key:', (e && e.message) || e); }
+}
+/** the person just set a key up here: file it, in the place of an older one */
+async function googleKeyPublish() {
+  GKEY.asked = false; const m = gkeyMail(); if (!gkeyHere() || !m.address) return;
+  try { await gkeyDo('publish', { ...m, fresh: true }); } catch (e) { console.warn('Google key:', (e && e.message) || e); }
+}
+function googleKeyGot(app) {
+  GKEY.asked = false;
+  return googleCard(googleHead(app + ' is on this device') + '<button class="b p wide" id="gkin">Sign in with Google</button>', (q, done) => {
+    q('#gkin').onclick = () => { done(true); if (gdriveHere()) gdriveConnect(); else gmailSignIn(); };
+  });
+}
+/** a key that came: said in words, and kept only on a yes */
+async function googleKeyConfirm(r, why) {
+  const yes = await googleCard(googleHead('Use ' + r.app + '?') + '<p class="note">' + esc(why) + '</p>' + (r.was ? '<div class="alert">It replaces ' + esc(r.was) + '.</div>' : r.newSecret ? '<div class="alert">Same app, new secret.</div>' : '') +
+    '<p class="note">Say yes only if it is yours: that app can be given your mail.</p><button class="b wide" id="gkyes">' + (r.was || r.newSecret ? 'Replace' : 'Use it') + '</button><button class="b p wide u-mt8" data-x>No</button>', (q, done) => { q('#gkyes').onclick = () => done(true); });
+  if (!yes) return gkeyDo('refuse').catch(() => {});
+  try { const got = await gkeyDo('accept'); render(); return googleKeyGot(got.app); } catch (e) { alert('Not kept: ' + ((e && e.message) || e)); }
+}
+/** the device that has it shows a code */
+async function googleKeyGive() {
+  let r; try { r = await gkeyDo('give'); } catch (e) { return alert((e && e.message) || e); }
+  return googleCard(googleHead('Your other device') + '<p class="note">There: Settings, Sign in with, Google app, Get key. Scan or paste this. Good once, for ten minutes.</p><img id="gkqr" alt="Key code" style="width:100%;max-width:280px;display:block;margin:0 auto;background:#fff">' +
+    '<input id="gkcode" class="txt mono u-mt8" readonly value="' + esc(r.code) + '" onclick="this.select()"><button class="b wide u-mt8" id="gkcopy">Copy</button><p class="note">' + esc(r.app) + '</p>', async (q) => {
+    q('#gkcopy').onclick = () => navigator.clipboard.writeText(r.code).then(() => snack('Copied'), () => snack('Select the code and copy it'));
+    try { q('#gkqr').src = await qrFor(r.code); } catch (e) { q('#gkqr')?.remove(); }
+  });
+}
+/** the device that has none takes one: the person opened this screen, and types or scans what their other device shows. Nothing else ever puts a code here */
+async function googleKeyTake() {
+  let cam = null;
+  const got = await googleCard(googleHead('Get your Google key') + '<p class="note">On the device that has it: Settings, Sign in with, Google app, Other device. Only use a code your own device is showing now, never one sent to you.</p>' +
+    (window.EODB_SCAN && window.EODB_SCAN.canScan() ? '<video id="gkvideo" playsinline muted hidden style="width:100%"></video><button class="b wide" id="gkscan">Scan</button>' : '') +
+    '<input id="gkcode" class="txt mono u-mt8" placeholder="FBK1." aria-label="Key code" autocomplete="off" autocapitalize="off"><div id="gksay" class="note u-mt8" role="status"></div><button class="b p wide u-mt8" id="gkgo">Continue</button>', (q, done) => {
+    let busy = false;
+    const go = async (text) => {
+      if (busy) return; busy = true; q('#gksay').textContent = 'Getting it\u2026';
+      try { done(await gkeyDo('take', { code: text })); } catch (e) { busy = false; if (q('#gksay')) q('#gksay').textContent = String((e && e.message) || e); }
+    };
+    q('#gkgo').onclick = () => go(q('#gkcode').value);
+    const scan = q('#gkscan'); if (scan) scan.onclick = async () => {
+      const video = q('#gkvideo'); video.hidden = false; scan.hidden = true;
+      try { cam = await window.EODB_SCAN.startScan(video, async (text) => { if (!text.trim().startsWith(window.EODB_GKEY.PREFIX)) return false; go(text); return true; }); } catch (e) { video.hidden = true; q('#gksay').textContent = 'No camera. Paste the code.'; }
+    };
+  });
+  if (cam) cam.stop();
+  if (got) return googleKeyConfirm(got, 'From your other device.');
+}
+async function googleKeyRemove() {
+  if (!confirm('Remove the Google key from this device and from your Gmail? Your other devices keep theirs.')) return;
+  try { const r = await gkeyDo('remove', gkeyMail()); if (r.left) alert('Removed here, but not from your Gmail: ' + r.left); } catch (e) { alert('Not removed: ' + ((e && e.message) || e)); }
+  GKEY.asked = false; render();
+}
+function vGoogleKey() {
+  if (!gkeyHere()) return '';
+  if (!GKEY.asked) { GKEY.asked = true; gkeyDo('have').then((r) => { const was = GKEY.app; GKEY.app = r.app || ''; if (was !== GKEY.app) render(); }, () => {}); googleKeyPickup(); }
+  return '<div class="mrow">' + ic('key') + '<span><b>Google app</b><div class="note">' + esc(GKEY.app || 'Your own, for Sign in with Google.') + '</div></span>' +
+    (GKEY.app ? '<button class="b" onclick="googleKeyGive()">Other device</button><button class="b g" onclick="googleKeyRemove()">Remove</button>' : '<button class="b" onclick="googleKeyTake()">Get key</button>') + '</div>';
 }
