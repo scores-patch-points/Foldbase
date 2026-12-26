@@ -2188,7 +2188,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     get byHandOnly() { return handOnly(); },
     /** the whole space as one sealed file (space-file.mjs): the log and the files kept here, for a USB stick, AirDrop or email.
      *  Without a password only devices already linked can open it. With one (8 or more characters), a device not yet linked can too. */
-    async exportFile({ password, carry, own = false, routes: ways = [] } = {}) {
+    async exportFile({ password, carry, own = false, routes: ways = [], noFiles = false } = {}) {
       if (share && share.removed) throw new core.PharosError('REMOVED', 'this device was removed from the space');
       if (password && String(password).length < 8) throw new core.PharosError('WEAK_PASSWORD', 'use at least 8 characters');
       if (!share && !password && !carry) throw new core.PharosError('NEEDS_PASSWORD', 'give the file a password: this space is only on this device, so nothing else could open it');
@@ -2216,9 +2216,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
           const placed = placements(), named = new Map(space.viewAll().filter((e) => e.op === 'file+').map((e) => [e.body.hash, e.body.name]));
           for (const e of space.viewAll()) if (e.op === 'voice+' && !named.has(e.body.hash)) named.set(e.body.hash, 'a voice note');
           const describe = (hash) => ({ hash, name: named.get(hash) || `file ${hash.slice(0, 8)}` });
-          await sendBlobs({ uri: BY_HAND, raw }, await spaceKeyHexOf(), new Set(), placed);
+          if (!noFiles) await sendBlobs({ uri: BY_HAND, raw }, await spaceKeyHexOf(), new Set(), placed);
           await syncKeys({ uri: BY_HAND, raw }, await spaceKeyHexOf(), new Set());
-          const held = blobApi.all().map(([hash]) => hash), leftOut = held.filter((hash) => !sendsTo(placed(hash), BY_HAND)).map(describe);
+          const held = blobApi.all().map(([hash]) => hash), leftOut = held.filter((hash) => noFiles || !sendsTo(placed(hash), BY_HAND)).map(describe);
           const missing = [...referencedHashes()].filter((hash) => (!blobApi.has(hash) && !erasedHashes.has(hash)) || stuck.has(`${BY_HAND} ${hash}`)).filter((hash) => named.has(hash)).map(describe);
           for (const [k, x] of stuck) if (x.uri === BY_HAND) stuck.delete(k);
           await F.sealList(objects, key, aside);

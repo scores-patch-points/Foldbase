@@ -216,7 +216,7 @@ export function detailsHtml(summary, { link = '', invites = [], extra = null } =
 }
 
 /** the first device's sheet: its code (a picture, set by the page), a way to read the other's code back, and what happens. `canScan`: this browser can read a code with the camera. `canNfc`, `canChirp`: this browser can write a tag, play the short code aloud. */
-export function besideHtml({ short = false, canScan = false, canNfc = false, canChirp = false } = {}, h) {
+export function besideHtml({ video = false, short = false, canScan = false, canNfc = false, canChirp = false } = {}, h) {
   const { esc, ic } = H(h), C = COPY.beside;
   const head = `<div class="fh u-mb6"><h2>${esc(C.title)}</h2><button class="b g u-push" type="button" aria-label="${esc(C.close)}" onclick="besideClose()">${ic('x')}</button></div>`;
   // the long way: the whole code on the screen and a second one read back. It needs no internet, so it is the whole sheet when no short code could be made and a fold when one was
@@ -232,6 +232,10 @@ export function besideHtml({ short = false, canScan = false, canNfc = false, can
     + `<div class="note u-mt8">${esc(C.paste)}</div><div style="display:flex;gap:8px;margin-top:4px"><input id="besidein" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.pastePlaceholder)}" aria-label="${esc(C.theirs)}" onkeydown="if(event.key==='Enter')besideReply()"><button class="b" type="button" onclick="besideReply()">${esc(C.connect)}</button></div>`;
   const says = `<div id="besidesays" role="status" aria-live="polite" class="u-mt10"${short ? ' style="text-align:center"' : ''}><div class="note">${esc(C.waiting)}</div></div>`;
   const fine = `<div class="note u-mt12">${esc(short ? C.shortFine : C.fine)}</div>`;
+  if (!short && video) return head
+    + `<div style="display:flex;justify-content:center"><canvas id="videoqr" role="img" aria-label="${esc(C.title)}" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></canvas></div>`
+    + `<p style="text-align:center;margin:12px 0 6px">Open it with the phone's camera.</p><div class="note" id="videosays" role="status" style="text-align:center"></div>` + says
+    + `<details class="u-mt12"><summary class="note" style="cursor:pointer">Same Wi-Fi</summary><div class="u-mt8">${long}</div></details>`;
   if (!short) return head + long + says + fine;
   return head
     + `<div style="display:flex;justify-content:center"><img id="besideshort" alt="${esc(C.title)}" style="width:min(280px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>`
