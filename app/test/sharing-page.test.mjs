@@ -12,6 +12,7 @@ function shared(engine = {}, more = {}) {
     linkBase: () => 'https://x/', NO_LINK: 'no link here',   // the page's word on where a link opens (index.html linkBase): the web app, so the link buttons are on (simple-shell.test.mjs has the copy where they are off)
     personName: (d) => d.name || d.id, deviceScopeSuffix: () => '', confirm: (q) => { calls.push(q); return true; }, rulesDo: (f) => f(), snack: (t) => calls.push(t), refreshLog() {}, fold: () => ({}), render() {}, openSheet: (h) => calls.push(h),
     ENGINE: { role: 'founder', mirror: false, name: 'x', devices: () => [], members: () => [], openLinks: () => [], endLink: async (id) => { calls.push('end ' + id); return { ended: true }; }, letIn: (p) => calls.push('in ' + p), ...engine }, ...more });
+  vm.runInContext(cut('const ONE_SPACE=', '\n'), ctx);   // the page's own switch, defined above that part
   vm.runInContext(cut('/* ---- the simple shell', '/* ---- end of the simple shell ---- */'), ctx);
   return { calls, run: (c) => vm.runInContext(c, ctx) };
 }
@@ -45,7 +46,7 @@ test('adding my device, inviting a person and sharing one thing are three differ
 });
 
 test('the new device is named before its code is made, and changing your mind makes none', () => {
-  const f = cut('async function besideOpen(){', '\n/* every way to get'); assert.ok(f.indexOf('askFor(') > 0 && f.indexOf('askFor(') < f.indexOf('besideReady') && f.includes('if(name===null)return;') && f.includes('besideStart({routes:DEFAULT_ROUTES,name})'));
+  const f = cut('async function besideOpen(){', '\n/* every way to get'); assert.ok(f.indexOf('askFor(') > 0 && f.indexOf('askFor(') < f.indexOf('besideReady') && f.includes('if(name===null)return;') && f.includes('besideStart({routes:phoneWays(),name})'));
   assert.match(cut('async function showSignIn(', '\n'), /They will see this name too/);
 });
 
