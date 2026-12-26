@@ -171,7 +171,7 @@ test('an own device stays own after its ten-minute code has run out, and leaves 
   const { desk, phone } = await home();
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3 * 3600_000 });
   desk.append('ws+', { id: 'w2', name: 'later' }); await desk.settle(); await sync(desk, phone);
-  assert.deepEqual(desk.ownDevices(), { maker: true, own: [phone.devicePub], others: [] });
+  assert.deepEqual(desk.ownDevices(), { maker: true, own: [phone.devicePub], others: [], unlisted: [phone.devicePub] });
   await desk.removeDevices([phone.devicePub]);
-  assert.deepEqual(desk.ownDevices(), { maker: true, own: [], others: [] });
+  assert.deepEqual(desk.ownDevices(), { maker: true, own: [], others: [], unlisted: [] });
 });

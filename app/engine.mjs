@@ -2991,30 +2991,23 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /**
      * which devices here are the person's own, for sharing by itself (own-share.mjs), from what THIS side holds, never from a name, a link's word or what a device says of itself:
      * on the device that made the space, those that came in by an invitation it made for the person's own (the standing way in, a one-device code); on another device, the maker's,
-     * those that came in by the same own way in, and those the maker listed (markOurs). The last three say something only where this side already knows the Foldbase is the person's,
-     * which is the caller's to establish on a device that joined (`maker` false). `others`: every other device that holds a grant here.
+     * those that came in by the same own way in, and those the maker listed. The last three say something only where this side already knows the Foldbase is the person's,
+     * which is the caller's to establish on a device that joined (`maker` false). `others`: every other device that holds a grant here. `unlisted`: own ones the maker has not written down yet.
      */
     ownDevices() {
-      const out = { maker: !guest, own: [], others: [] };
+      const out = { maker: !guest, own: [], others: [], unlisted: [] };
       if (!share) return out;
       const account = root ? root.pub : share.root, now = new Date().toISOString(), doors = guest ? new Set(ownWay() ? [A.parseInvite(share.invite).pub] : []) : ownDoors();
-      const caps = capsNow, kept = new Set(guest ? [] : share.ownDevs || []), listed = guest ? deviceMarks().ours : new Map(), seen = new Set([dev.pub]);
+      const caps = capsNow, kept = new Set(guest ? [] : share.ownDevs || []), listed = deviceMarks().ours, seen = new Set([dev.pub]);
       for (const c of caps) {
         const m = /^(?:guest\.)?([0-9a-f]{8})\.\*$/.exec(String(c.writer)); if (!m || seen.has(c.subject) || !String(c.subject).startsWith(m[1]) || (c.until && c.until < now)) continue;   // regex-ok: writer format
         seen.add(c.subject);
         const theirs = caps.filter((x) => x.subject === c.subject);
-        const own = (guest && c.grantedBy === account && !String(c.writer).startsWith('guest.')) || theirs.some((x) => doors.has(x.grantedBy)) || kept.has(c.subject) || listed.get(c.subject) === true;
+        const own = (guest && c.grantedBy === account && !String(c.writer).startsWith('guest.')) || theirs.some((x) => doors.has(x.grantedBy)) || kept.has(c.subject) || (guest && listed.get(c.subject) === true);
         (own ? out.own : out.others).push(c.subject);
+        if (own && !guest && !mirror && listed.get(c.subject) !== true) out.unlisted.push(c.subject);
       }
       return out;
-    },
-    /** the maker writes down which devices are its own, so that those devices know each other (ownDevices). Writes only what is not written yet */
-    async markOurs(pubs) {
-      if (guest || !share || mirror) return 0;
-      const had = deviceMarks().ours, news = pubs.filter((p) => had.get(p) !== true);
-      for (const pub of news) space.append('dev=', { device: pub, ours: true });
-      if (news.length) { await space.settle(); await syncOnce(); }
-      return news.length;
     },
     /** was this entry signed by one of these devices, under that device's own name? A writer's name alone proves nothing */
     signedByOne(entryId, pubs) {

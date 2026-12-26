@@ -60,7 +60,7 @@ export function makeOwnShare(space, { full = false, settings, room = async () =>
     const d = space.ownDevices();
     if (!d.maker && settings.get(rootKey()) !== '1') return { why: 'ask' };
     if (d.others.length || space.audience() === 'others') return { why: 'others' };
-    return d.own.length ? { why: 'on', own: d.own, maker: d.maker } : { why: 'alone' };
+    return d.own.length ? { why: 'on', own: d.own, unlisted: d.unlisted } : { why: 'alone' };
   };
   const unlend = async () => {
     const s = stop; stop = null; if (s) await s();
@@ -74,7 +74,10 @@ export function makeOwnShare(space, { full = false, settings, room = async () =>
   const once = async () => {
     const w = who();
     if (w.why !== 'on') { await unlend(); return (state = { why: w.why, compute: false, keeping: false }); }
-    if (w.maker) await space.markOurs(w.own);
+    if (w.unlisted.length) {   // the maker writes down which devices are its own, so that those know each other
+      for (const device of w.unlisted) space.append('dev=', { device, ours: true });
+      await space.settle(); await space.syncOnce();
+    }
     const keeping = !earlierOff(space, settings, 'storage');
     if (keeping) await space.wantFiles(filesToKeep(space, { full, room: full ? null : await room() }));
     let compute = false;
