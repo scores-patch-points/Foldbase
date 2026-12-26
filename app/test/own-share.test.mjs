@@ -70,12 +70,12 @@ test('a phone that knows the Foldbase is the person\'s keeps the desktop\'s file
   assert.ok(!(read(phone).nodes.get(deviceOf(phone.writer))?.models || []).length);
 });
 
-test('a device that only the maker\'s list names (not the same code) is known to the other once it is written', async () => {
+test('a device that only the maker\'s list names (not the same code) is known to the other by the sealed list', async () => {
   const { desk, phone, R } = await home();
   const lap = await open({ join: await desk.deviceLink({ routes: R, name: 'Laptop' }) }); await lap.settle(); await sync(lap, desk, phone);
   const st = settings({ [ownRootKey(phone.rootPub)]: '1' }), p = share(phone, { settings: st });
-  assert.equal((await p.pass()).why, 'others');
   const d = share(desk, { full: true, generate: runtime() }); await d.pass(); await sync(desk, lap, phone);
+  assert.ok(!desk.raw().some((e) => e.kind === 'device-set'), 'nothing that others could read says whose they are');
   assert.equal(phone.ownDevices().others.length, 0);
   assert.equal((await p.pass()).why, 'on');
 });
@@ -102,8 +102,6 @@ test('someone else\'s device gets neither, whatever it says of itself or is mark
   assert.equal(rt.calls.length, 0);
   assert.equal((await d.pass()).why, 'others');
   assert.equal(serving(desk).length, 0);
-  // marked "mine" by the maker after its code was compared: still not one of the devices this shares with
-  await desk.verifyMember(friend.devicePub, await friend.myCode()); await desk.markMine(friend.devicePub);
   assert.ok(desk.ownDevices().others.includes(friend.devicePub));
   const hash = await addFile(desk, 'private.bin'); await friend.syncOnce();
   const f = share(friend, { full: true, generate: runtime() });
@@ -171,9 +169,9 @@ test('an own device stays own after its ten-minute code has run out, and leaves 
   const { desk, phone } = await home();
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3 * 3600_000 });
   desk.append('ws+', { id: 'w2', name: 'later' }); await desk.settle(); await sync(desk, phone);
-  assert.deepEqual(desk.ownDevices(), { maker: true, own: [phone.devicePub], others: [], unlisted: [phone.devicePub] });
+  assert.deepEqual(desk.ownDevices(), { maker: true, own: [phone.devicePub], others: [] });
   await desk.removeDevices([phone.devicePub]);
-  assert.deepEqual(desk.ownDevices(), { maker: true, own: [], others: [], unlisted: [] });
+  assert.deepEqual(desk.ownDevices(), { maker: true, own: [], others: [] });
 });
 
 test('a Foldbase that added a device by code opens again, and still knows it', async () => {

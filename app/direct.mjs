@@ -135,10 +135,10 @@ export function pathOf(stats) {
   if (a.candidateType === 'relay' || b.candidateType === 'relay') return 'turn';
   return a.candidateType === 'host' && b.candidateType === 'host' ? 'local' : 'direct';
 }
-export function webrtcChannel({ signaler, initiator = true, config = {}, openMs = 30000, signal }) {
+export function webrtcChannel({ signaler, initiator = true, config = {}, openMs = 30000, signal, gatherMs = 0 }) {
   if (typeof globalThis.RTCPeerConnection !== 'function') throw new Error('webrtc: RTCPeerConnection is not available here (browser only)');
   if (signal && signal.aborted) return Promise.reject(new Error('webrtc: stopped'));
-  const gathered = { relay: passesAlong(config.iceServers) };   // with a TURN server, an introduction waits for that server's address
+  const gathered = { relay: passesAlong(config.iceServers), ...(gatherMs ? { ms: gatherMs } : {}) };   // with a TURN server, an introduction waits for that server's address
   return new Promise((resolve, reject) => {
     const pc = new RTCPeerConnection(config);
     let dc = null, opened = false, closed = false, listener = null, parts = [], size = 0, queue = Promise.resolve(), heard = 0;

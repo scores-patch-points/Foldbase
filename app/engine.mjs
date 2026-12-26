@@ -40,6 +40,7 @@ import * as N from './net.mjs';
 import { paying } from './relay-work.mjs';
 import * as V from './veil.mjs';
 import { keepEras, readEras } from './keys/rec-pattern/eras.mjs';
+import { approvals } from './pim-trust.mjs';
 import * as OwnList from './keys/con-figure/own-list.mjs';
 import { fileRecords } from './keys/seg-figure/file-record.mjs';
 import { deadSet } from './history.mjs';
@@ -1542,7 +1543,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (ownThere) return { listed: false, own: new Set(), mine: new Set(), alwaysOn: new Set() };   // there is a list and it is not for this device
     const m = deviceMarks(), on = (x) => new Set([...x].filter(([, yes]) => yes).map(([pub]) => pub)); return { listed: false, own: on(m.ours), mine: on(m.mine), alwaysOn: on(m.alwaysOn) };
   }
-  function ownBoxes() { const own = new Set([...makerKeys(), ...nodeMarks().own, ...nodeMarks().mine]), out = boxPub ? { [dev.pub]: boxPub } : {}; for (const e of core.entries(h)) if (e.kind === 'box-key' && e.body && own.has(e.body.device) && capsNow.some((c) => c.subject === e.body.device) && boxKeyValid(h.name, e.body)) out[e.body.device] = e.body.box; return out; }
+  function ownBoxes(more = []) { const own = new Set([...makerKeys(), ...nodeMarks().own, ...nodeMarks().mine, ...more]), out = boxPub ? { [dev.pub]: boxPub } : {}; for (const e of core.entries(h)) if (e.kind === 'box-key' && e.body && own.has(e.body.device) && capsNow.some((c) => c.subject === e.body.device) && boxKeyValid(h.name, e.body)) out[e.body.device] = e.body.box; return out; }
+  /** who can read `k`: the person's devices. Who is on the list (`nodes`), and nothing else of it, also goes to a helper one of them approved to keep the mail (pim-trust.mjs): it has to know whose approval counts.
+   *  One told once goes on being told, or it would go on believing an old list */
+  function readersOf(k) {
+    if (k !== 'nodes' || guest || !share) return ownBoxes();
+    const m = nodeMarks(), now = [...approvals(space.view(), { owned: new Set([...makerKeys(), ...m.own, ...m.mine]), authors: (e) => space.authors(e) }).keys()].filter((p) => !(share.helpers || []).includes(p));
+    if (now.length) { share.helpers = [...(share.helpers || []), ...now]; saveShare().catch(() => {}); }
+    return ownBoxes(share.helpers || []);
+  }
   /** the devices whose word is the owner's, by the box keys they published: what is sealed for them */
   function ownerBoxes() { const { keys } = ownerState(), out = {}; for (const e of core.entries(h)) if (e.kind === 'box-key' && e.body && keys.has(e.body.device) && boxKeyValid(h.name, e.body)) out[e.body.device] = e.body.box; if (boxPub) out[dev.pub] = boxPub; return out; }
   const sealedTo = new Map();   // a seal this device opened -> the devices it was made for
@@ -1554,7 +1563,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   }
   function saySealed(k, v) {   // known here at once, written in turn
     const at = Math.max(Date.now(), (ownVals.get(k)?.at || 0) + 1), said = { k, at, v }; ownVals.set(k, { ...said, waiting: true }); ownRev++;
-    const done = ownBusy.then(async () => { const body = await OwnList.sealSaid(said, ownBoxes(), space.rootPub), [kind, cell] = OPS['own='], e = core.weave(h, { cell, kind, addr: K.addr('own=', body), body }); mineIds.add(e.id); ownOpened.set(e.id, { ...said, for: Object.keys(ownBoxes()).sort() }); ownSeen = -1; soon(); });
+    const done = ownBusy.then(async () => { const body = await OwnList.sealSaid(said, readersOf(k), space.rootPub), [kind, cell] = OPS['own='], e = core.weave(h, { cell, kind, addr: K.addr('own=', body), body }); mineIds.add(e.id); ownOpened.set(e.id, { ...said, for: Object.keys(readersOf(k)).sort() }); ownSeen = -1; soon(); });
     ownBusy = done.catch(() => {}); return done;
   }
   /** the device that made the Foldbase keeps the list: who is on it, and that each can read what was put by before they came. Runs after a pass; writes only what changed */
@@ -1564,7 +1573,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const want = { own: keep(new Set([...space.ownDevices().own, ...marks.own])), mine: keep(marks.mine), alwaysOn: keep(marks.alwaysOn) }, was = ownVals.get('nodes');
     if (!was && !want.own.length && !want.mine.length && !want.alwaysOn.length) return false;
     let wrote = false; if (!was || JSON.stringify(was.v) !== JSON.stringify(want)) { await saySealed('nodes', want); wrote = true; }
-    const readers = Object.keys(ownBoxes()).sort().join(); for (const [k, x] of [...ownVals]) if (!x.waiting && x.v !== null && (x.for || []).join() !== readers) { await saySealed(k, x.v); wrote = true; }
+    for (const [k, x] of [...ownVals]) if (!x.waiting && x.v !== null && (x.for || []).join() !== Object.keys(readersOf(k)).sort().join()) { await saySealed(k, x.v); wrote = true; }
     return wrote;
   }
   let ownerKept = { n: -1, caps: null };
@@ -2470,14 +2479,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       await rememberCode(own, nm);
       // One QR code holds only so much: the first few ways in travel in it, and the new device learns the rest from the log (makeShare announces them).
       const link = joinLink({ space: logName, routes: codeRoutes(3), key: share.key, root: share.root, invite: own.link, ...(nm ? { name: nm } : {}), pin: own.entryId, keys: share.oldKeys || [], eras: era.forLink() });
-      if (!directOn()) await space.setDirect(true);
+      if (!directOn()) await space.setDirect(true, { sync: false });   // a look round every place first is what kept a person waiting two minutes for the code: one that does not answer is waited for in full
+      const meets = share.routes.some((r) => !isHand(r) && !isDirect(r));
       const peers = direct(); if (!peers) throw new core.PharosError('DIRECT_OFF', 'this browser cannot make direct connections');
-      const secret = hex(globalThis.crypto.getRandomValues(new Uint8Array(16))), inv = peers.inviteBeside(secret), offer = await inv.offer;
+      const secret = hex(globalThis.crypto.getRandomValues(new Uint8Array(16))), inv = peers.inviteBeside(secret, meets ? { gatherMs: 1500 } : {}), offer = await inv.offer;   // typed gap: how long an address server is waited for before the code is drawn. With a place where both can meet, the straight way is only the quicker one
       const code = Beside.inviteText({ link, secret, offer });
       // `done` is "the new device is in". Connected straight is one way; where the network has a place both can reach, the grant the new device signs for itself arriving from there is the other, and a straight
       // connection that fails is then not the end of it.
       let done = inv.done, stop = () => {};
-      if (share.routes.some((r) => !isHand(r) && !isDirect(r))) {
+      if (meets) {
         const had = new Set(members().map((m) => m.pub));
         done = new Promise((ok, no) => {
           let over = false, why = null;
@@ -2507,13 +2517,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** has the person turned direct connections on here? (false until they do, and where the browser has none) */
     get directOn() { return directOn(); },
     /** turn direct connections on, or off, on this device. This is the only thing that sets it. */
-    async setDirect(on) {
+    async setDirect(on, { sync = true } = {}) {
       if (!share) return;
       if (on && torOnly) throw new core.PharosError('TOR_ONLY', 'Tor only: browser to browser connections are refused, because they show each side the other\'s network address');
       chosenAt++; chosen = !!on; saidOff = false; directAuto = false; if (!on) hangUp();   // off takes effect at once, before it is saved
       const saved = choiceSaved.then(() => store.putSecret('direct', te.encode(on ? 'on' : 'off')));
       choiceSaved = saved.catch(() => { saidOff = !on; });   // an "off" that could not be saved still holds in this window
-      await saved; if (on) await syncOnce();
+      await saved; if (on && sync) await syncOnce(); else if (on) syncOnce().catch(() => {});
     },
     /**
      * FORAGE: keep more than one way to reach this space, without being asked. `routes` are the app's OWN trusted defaults (the page's list, or config.js): nothing read from the log, a link, a relay
@@ -2884,6 +2894,9 @@ async openForMe(wraps) {
     ownNodes() { const m = nodeMarks(), makers = [...makerKeys()], on = !guest || m.own.has(dev.pub) || m.mine.has(dev.pub); return on ? [...new Set([...makers, dev.pub, ...m.own, ...m.mine])] : []; },
     /** this device's keys in this space, for the person's own other devices to be the same one here (openSpace `adopt`). It is everything this device is here: it goes in the sealed list and nowhere else */
     async exportIdentity() { const secrets = {}; await saveShare(); for (const k of IDENTITY) { const v = await store.getSecret(k); if (v && v.length) secrets[k] = bytesB64u(k === 'share' ? te.encode(JSON.stringify({ ...share, logName })) : v); } return { v: 1, secrets }; },
+    /** a small thing this device keeps for itself, sealed in its own store like its keys: never in the log, never sent (connect.mjs's list of links) */
+    async heldNote(name) { try { const v = await store.getSecret(`note:${name}`); return v && v.length ? JSON.parse(td.decode(v)) : null; } catch (e) { return null; } },
+    async holdNote(name, value) { await store.putSecret(`note:${name}`, te.encode(JSON.stringify(value))); },
     /** what the person's devices put by for each other (own-list.mjs): Map name -> value */
     ownRead() { return new Map([...ownVals].filter(([k, x]) => k !== 'nodes' && x.v !== null).map(([k, x]) => [k, x.v])); },
     /** put a thing by for the person's other devices, or take it away (null). A device that joined may only while nobody else is in: that it writes one says it is the person's */
@@ -3799,7 +3812,7 @@ async openForMe(wraps) {
   /** the maker's device acts on it by itself, at the start of a pass and so before anything more is sent under the key the link carries. It takes in what is at the places first: whoever came in on a link that is still good
    *  has to be known to be given the new key. One window at a time, where the browser can say so. */
   async function endOver() {
-    if (guest || dead || mirror || !share || share.removed) return;
+    if (!spaceMade || guest || dead || mirror || !share || share.removed) return;
     const due = () => { const now = new Date().toISOString(); return endedIn(capsNow, now).due || !!share.closing || doorsEnded(now).length > 0; };
     if (!due()) return;
     const work = async () => {

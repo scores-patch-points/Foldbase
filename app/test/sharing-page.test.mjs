@@ -40,14 +40,16 @@ test('a device that came in view only has "Let it edit" on its row, mine or not;
 });
 
 test('adding my device, inviting a person and sharing one thing are three different things on the page', () => {
-  const s = shared(), t = text(s.run('vShared()')); for (const w of ['Add my device', 'Invite a person', 'One document', 'One file']) assert.ok(t.includes(w), w);
+  const s = shared(), t = text(s.run('vShared()')); for (const w of ['Let a person into all of it', 'One document', 'One file']) assert.ok(t.includes(w), w);
   s.run('D.docs=[{id:"d1",title:"Plan",kind:"doc"}];shareOne(true)'); assert.ok(s.calls.at(-1).includes('docLinkCopy(SHARE_ONE[0].id)') && s.calls.at(-1).includes('Plan'));
   const guest = shared({ role: 'guest' }).run('vShared()'); assert.ok(!guest.includes('shareInvite(') && !guest.includes('shareOne(false)'), 'a guest is not offered what only the maker can do');
 });
 
-test('the new device is named before its code is made, and changing your mind makes none', () => {
-  const f = cut('async function besideOpen(){', '\n/* every way to get'); assert.ok(f.indexOf('askFor(') > 0 && f.indexOf('askFor(') < f.indexOf('besideReady') && f.includes('if(name===null)return;') && f.includes('besideStart({routes:phoneWays(),name})'));
+test('a link that opens everything is named, and never drawn as a picture', async () => {
   assert.match(cut('async function showSignIn(', '\n'), /They will see this name too/);
+  const c = vm.createContext({ QRCodeLib: { toString: async () => 'drawn' }, encodeURIComponent, Error, String }); vm.runInContext(cut('const opensAll=', '\nfunction contrastOn'), c);
+  for (const t of ['https://foldbase.org/#join=eodb-join:2:abc', 'eodb-join:3:abc', 'https://foldbase.org/#pjoin=abc']) await assert.rejects(vm.runInContext('qrUrl', c)(t, {}), /not shown as a picture/);
+  assert.ok((await vm.runInContext('qrUrl', c)('https://foldbase.org/#p=abc', {})).endsWith('drawn'));
 });
 
 /* ---- photos ---- */

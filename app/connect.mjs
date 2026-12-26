@@ -31,7 +31,7 @@ const SAID = {
 const stop = (code) => fail(code, SAID[code] || SAID.CANT);
 const NEVER = { eras: { everyMs: Infinity }, rotation: { everyMs: 0 }, holdEverything: true };   // several of a person's devices speak as one here: none changes the key by itself, or two would at once
 
-export function makeConnect({ main, openLink, dropLink = async () => {}, routes, keep, now = () => Date.now(), waitMs = 600_000, lookMs = 1500, onChange = () => {} }) {
+export function makeConnect({ main, openLink, dropLink = async () => {}, routes, keep, extra = async () => null, now = () => Date.now(), waitMs = 600_000, lookMs = 1500, onChange = () => {} }) {
   let state = null, shut = false; const engines = new Map(), asks = new Map(), held = new Map(), looks = new Map(), busy = new Map();
   const load = async () => { state ||= { links: [], day: [], ...(await keep.get()) }; return state; }, save = async () => { await keep.set(state); onChange(); };
   const rec = (id) => { const r = state && state.links.find((x) => x.id === id && !x.gone); if (!r) throw stop('GONE'); return r; };
@@ -101,7 +101,7 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
     for (const e of once('proof')) {
       const { id: k, i, m } = e.body, h = held.get(k); if (!h || !h.answer || h.i !== i || ended(e.body)) continue; const a = h.answer; h.answer = null; let key;
       try { key = await M.accept(a, m); } catch (x) { continue; }   // not the password, or changed on the way
-      try { await say(E, { t: 'way', id: k, box: await M.sealWith(key, 'way', JSON.stringify({ link: await wayIn(), root: main.rootPub })) }); h.key = key; state.day = []; await save(); } catch (x) { await say(E, { t: 'no', id: k, why: x.code === 'OTHERS' ? 'OTHERS' : 'CANT' }); }
+      try { await say(E, { t: 'way', id: k, box: await M.sealWith(key, 'way', JSON.stringify({ link: await wayIn(), root: main.rootPub, extra: await extra().catch(() => null) })) }); h.key = key; state.day = []; await save(); } catch (x) { await say(E, { t: 'no', id: k, why: x.code === 'OTHERS' ? 'OTHERS' : 'CANT' }); }
     }
     for (const e of once('joined')) {
       const h = held.get(e.body.id); if (!h || !h.key || h.met) continue;
@@ -161,6 +161,8 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
     hasPassword: () => !!password(),
     /** the Foldbase password: what it is checked against is kept, not the password */
     async setPassword(text) { await load(); const v = await M.makeRecord(text); try { await main.ownSay('password', v); delete state.password; } catch (e) { if (!['OTHERS', 'NOT_OWN'].includes(e.code)) throw e; state.password = v; } await save(); return v; },
+    /** is this the Foldbase password? The same check two devices make, with this one at both ends */
+    async checkPassword(text) { await load(); const p = password(); if (!p) return false; const at = { link: main.rootPub, asker: main.devicePub, keeper: main.rootPub }, a = await M.ask(text, at), k = await M.answer(p, a.msg, at), w = await M.prove(a, k.msg); if (!w) return false; try { await M.accept(k, w.msg); return true; } catch (e) { return false; } },
     /** show a code: { code, sas, reply, cancel, done }. `done` gives the new link, once the other device is in and nobody else can be */
     async show({ label = '' } = {}) {
       await load(); const name = `link-${random(8)}`, pass = random(32), E = await openLink(name, { ...NEVER, pass }); let over = false;
@@ -182,7 +184,7 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
       } catch (e) { if (E) { try { E.close(); } catch (x) { /* closed */ } } await dropLink(name); throw e; }
     },
     /** be asked when the other end says "This is mine too": fn({ number, needsPassword, yes(), no() }) */
-    onAsk(id, fn) { asks.set(id, fn); load().then(() => watch(id)); return () => asks.delete(id); },
+    onAsk(id, fn, { look = true } = {}) { asks.set(id, fn); if (look) load().then(() => watch(id)); return () => asks.delete(id); },   // `look: false`: heard at the next tend(), not asked for every moment
     /** "This is mine too", on the device that is to join the other's Foldbase. `password({ wrong, left })` gives what the person typed, or null to stop. -> { link, root, key, id } */
     async merge(id, { password: typed, number = () => {} }) {
       const E = await engine(id), at = place(E, true), k = random(16), n = random(16);

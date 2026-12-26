@@ -1,12 +1,12 @@
 // own-share.mjs: the person's own devices share with each other by themselves. Nothing here is a new mechanism: it decides WHEN to use two that exist, lending a
 // model (infer.mjs, only to own devices) and asking for a file's bytes (engine.wantFiles), so that it is held in more than one place.
 //
-// WHOSE DEVICE is engine.ownDevices(): what this side holds, never a name or what a device says of itself. Nothing is shared while any other device holds a grant here,
+// WHOSE DEVICE is engine.ownDevices(): the list only the person's devices can open (keys/con-figure/own-list.mjs), never a name or what a device says of itself. Nothing is shared while any other device holds a grant here,
 // or the Foldbase is said to be for other people. On a device that JOINED, the link that brought it is the other side's word, so it must also be established here that the
-// Foldbase is the person's: they turned the switch on (and said yes), or signed into their Google account and it came from a way in saved there by their own device.
+// Foldbase is the person's: they typed the Foldbase password when it was merged (connect-ui.js cxMove), turned the switch on (and said yes), or signed into their Google account and it came from a way in saved there by their own device.
 //
 // WHAT IS WRITTEN: no node-res= (no figure of this hardware is ever said by this). A device that lends a model writes infer-node= (the model names), in a Foldbase that
-// holds only the person's devices. The maker writes dev= { device, ours } for its own devices. Keeping files writes nothing.
+// holds only the person's devices. Keeping files writes nothing. Nothing it writes says whose a device is: a list that all could read would tell any member which devices are one person's.
 import { deadSet } from './history.mjs';
 import { bigOf } from './bulk-lane.mjs';
 import { serveModels, localModels } from './resources.mjs';
@@ -60,7 +60,7 @@ export function makeOwnShare(space, { full = false, settings, room = async () =>
     const d = space.ownDevices();
     if (!d.maker && settings.get(rootKey()) !== '1') return { why: 'ask' };
     if (d.others.length || space.audience() === 'others') return { why: 'others' };
-    return d.own.length ? { why: 'on', own: d.own, unlisted: d.unlisted } : { why: 'alone' };
+    return d.own.length ? { why: 'on', own: d.own } : { why: 'alone' };
   };
   const unlend = async () => {
     const s = stop; stop = null; if (s) await s();
@@ -74,10 +74,6 @@ export function makeOwnShare(space, { full = false, settings, room = async () =>
   const once = async () => {
     const w = who();
     if (w.why !== 'on') { await unlend(); return (state = { why: w.why, compute: false, keeping: false }); }
-    if (w.unlisted.length) {   // the maker writes down which devices are its own, so that those know each other
-      for (const device of w.unlisted) space.append('dev=', { device, ours: true });
-      await space.settle(); await space.syncOnce();
-    }
     const keeping = !earlierOff(space, settings, 'storage');
     if (keeping) await space.wantFiles(filesToKeep(space, { full, room: full ? null : await room() }));
     let compute = false;

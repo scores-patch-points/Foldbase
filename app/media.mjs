@@ -62,13 +62,13 @@ export function keptHere(auth, videos, id) {
 
 const GATHER_MS = 4000, QUIET_MS = 250;   // typed gap: hand-set waits
 /** `relay`: a TURN server is in use, so it is its address that is waited for. An outside address alone often comes first, and an introduction that left on it would not work where the server is needed. */
-export async function described(pc, { relay = false } = {}) {
+export async function described(pc, { relay = false, ms = GATHER_MS } = {}) {
   if (pc.iceGatheringState !== 'complete') await new Promise((r) => {
     let quiet = null; const end = () => { clearTimeout(quiet); r(); };
     const enough = (c) => c.includes(' typ relay') || (!relay && c.includes(' typ srflx'));
     pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') end(); });
     pc.addEventListener('icecandidate', (e) => { if (e.candidate && enough(e.candidate.candidate)) { clearTimeout(quiet); quiet = setTimeout(end, QUIET_MS); } });
-    setTimeout(end, GATHER_MS);
+    setTimeout(end, ms);
   });
   return pc.localDescription.sdp;
 }

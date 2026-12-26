@@ -22,6 +22,7 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 <script src="./messages-ui.js"></script>
 <script src="./gmail-ui.js"></script>
 <script src="./google-ui.js"></script>
+<script src="./connect-ui.js"></script>
 <script src="./feeds-ui.js"></script>
 <script src="./podcast-ui.js"></script>
 <script src="./gdrive-ui.js"></script>
@@ -83,7 +84,7 @@ import * as Features from './features.mjs';window.EODB_FEATURES=Features;
 import * as NetUI from './network-ui.mjs';window.EODB_NETUI=NetUI;
 import * as Turn from './turn.mjs';window.EODB_TURNLIB=Turn;
 import * as AccountStore from './keys/ins-pattern/account-store.mjs';window.EODB_ACCOUNT=AccountStore;import * as AccessJournal from './hyphae/access-journal.mjs';window.EODB_ACCESS=AccessJournal;import {honorAsks as honorAsksFn} from './keys/con-figure/account-pockets.mjs';window.EODB_HONOR=honorAsksFn;
-import * as BesideCode from './keys/ins-figure/beside.mjs';window.EODB_BESIDE=BesideCode;import * as BesideCarry from './keys/ins-figure/beside-carry.mjs';window.EODB_BESIDE_CARRY=BesideCarry;import * as Scan from './scan.mjs';window.EODB_SCAN=Scan;
+import * as BesideCode from './keys/ins-figure/beside.mjs';window.EODB_BESIDE=BesideCode;import * as Connect from './connect.mjs';window.EODB_CONNECT=Connect;import * as BesideCarry from './keys/ins-figure/beside-carry.mjs';window.EODB_BESIDE_CARRY=BesideCarry;import * as Scan from './scan.mjs';window.EODB_SCAN=Scan;
 import * as Pull from './pull.mjs';window.EODB_PULL=Pull;
 import * as Media from './media.mjs';window.EODB_MEDIA=Media;
 import * as Paths from './paths.mjs';window.EODB_PATHS=Paths;
@@ -109,9 +110,9 @@ import * as B from './vendor/pharos/browser-store.mjs';
 const cells=await (await fetch('./vendor/pharos/cells.json')).json();
 const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[]);
 let join=new URLSearchParams(location.hash.slice(1)).get('join')||undefined;
-let besideText=new URLSearchParams(location.hash.slice(1)).get('beside')||undefined;   // a device being added beside another: the first meeting happens inside the open (beside.mjs)
-let besideVia=new URLSearchParams(location.hash.slice(1)).get('via')||undefined;   // the short code it came by, if it did: its answer goes back the same way
-if(join||besideText)history.replaceState(history.state,'',location.pathname+location.search);   // a link that lets a device in is read once and leaves the address bar at once: a reload is not another join
+{const b=new URLSearchParams(location.hash.slice(1)).get('beside');if(b){window.EODB_ARRIVED={text:b,via:new URLSearchParams(location.hash.slice(1)).get('via')||undefined};join=undefined;}}   // a code that connects two devices (connect.mjs): this device opens its own Foldbase, and connects from there
+{let a=null;try{a=JSON.parse(sessionStorage.getItem('eodb-arrived'));}catch{}sessionStorage.removeItem('eodb-arrived');if(a&&a.text){window.EODB_ARRIVED=a;join=undefined;}}   // one collected inside the app (openCodeLink), over the reload
+if(join||window.EODB_ARRIVED)history.replaceState(history.state,'',location.pathname+location.search);   // a link that lets a device in is read once and leaves the address bar at once: a reload is not another join
 const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
 // "Remove this space" queues the space's stores; they go before anything is opened (nothing holds them yet).
 {let drop=[];try{drop=JSON.parse(localStorage.getItem('eodb-drop')||'[]');}catch{}
@@ -151,7 +152,7 @@ const open=async(opts={})=>{const space=opts.space||spaceName();const {unsaved,.
  // what is read from elsewhere is kept here, sealed, by how often and how lately it is read; the history stays on this device
  const cache=unsaved||window.EODB_CANT_SAVE?null:await Promise.resolve().then(()=>browserCache({name:'eodb-cache-'+space})).catch(()=>null);   // no cache is never a reason not to open
  const cover=unsaved||framed?{}:coverNode();
- window.__ENGINE_READY=openSpace({...cover,cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,commons:true,redundancy:true,join:open.joined?undefined:join,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...(besideText&&!open.joined?{beside:{text:besideText,shown:(t,o)=>window.EODB_BESIDE_SHOWN&&window.EODB_BESIDE_SHOWN(t,besideVia,o)}}:{}),...opts}).then(async e=>{if(opts.passphrase&&e.report().keymode==='passphrase'&&e.report().blobKeymode==='device')await e.addPassword(opts.passphrase).catch(err=>console.warn('finishing the password on files:',err&&err.message||err));   // cut off between the two stores: finished now that the password is here again
+ window.__ENGINE_READY=openSpace({...cover,cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,commons:true,redundancy:true,join:open.joined?undefined:join,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...opts}).then(async e=>{if(opts.passphrase&&e.report().keymode==='passphrase'&&e.report().blobKeymode==='device')await e.addPassword(opts.passphrase).catch(err=>console.warn('finishing the password on files:',err&&err.message||err));   // cut off between the two stores: finished now that the password is here again
   window.ENGINE=e;if(join)open.joined=true;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
 import('./vendor/khora-text.js').then((m)=>{window.KhoraText=m;}).catch(()=>{});   // the reader waits for its priors; the start does not wait for the reader
 import('./vendor/holodeck/holodeck-map.js').then((m)=>{window.HolodeckMap={mountMap:m.mountMap};}).catch(()=>{});   // the map is asked for, never required: if it cannot load, the button is not shown and the rest of this script carries on
@@ -171,17 +172,21 @@ const addFromFile=async(name,link,file,passphrase)=>{const log=await B.autoBacke
 const readSpace=async(name,passphrase)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);return openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,autosync:false,...(passphrase?{passphrase}:{})});};
 // a space found in an account: joined and brought down while this window still holds the sign-in, which a reload forgets (accounts.js keeps sign-ins in memory only)
 const addFromAccount=async(name,link,google)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a Foldbase cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,autosync:false,...(google?{google}:{})});await e.settle();if(e.linkMap().removed){e.close();localStorage.setItem('eodb-drop',JSON.stringify([...new Set([...JSON.parse(localStorage.getItem('eodb-drop')||'[]'),name])]));throw new Error('This saved way in is out of date. Open Foldbase on a device that has it, and save it again there.');}e.close();};
+// connect.mjs's links: each a small store of its own, its key known only to the Foldbase it belongs to. The key is random, so it needs none of the stretching a typed password does
+const openLink=async(name,{pass,...o})=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);return openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},passphrase:pass,iterations:1000,...o});};
+const dropLink=async name=>{const d=JSON.parse(localStorage.getItem('eodb-drop')||'[]');if(!d.includes(name))localStorage.setItem('eodb-drop',JSON.stringify([...d,name]));};   // its stores go at the next load
+/** the person's own Foldbase, joined after the password: open until the caller closes it */
+const joinWhole=async(name,link,passphrase)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so it cannot hold your Foldbase.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,autosync:false,...(passphrase?{passphrase}:{})});await e.settle();await e.syncOnce();return e;};
 // A short code (a scanned QR) is collected here, before the app starts, so the page goes straight on into joining instead of loading twice. One that was scanned here before opens what it led to.
 let code=new URLSearchParams(location.hash.slice(1)).get('p')||undefined,codeSaid='';
 if(code&&!join&&!file){history.replaceState(history.state,'',location.pathname+location.search);
  const had=await codeKnown(code,keymodeFor);
  if(had){if(had.done)rememberSpace(had.name,null);else sessionStorage.setItem('eodb-space',had.name);window.EODB_AT.show(had.name);}
  else try{const t=await Link.takeCode(code,relayAt(location.origin)),i=BesideCode.readInvite(t),link=i?i.link:t,with_=await Link.takeExtra(code,relayAt(location.origin));if(with_)sessionStorage.setItem('eodb-link-key',with_);   // their Google key, where one rode along
-  await codeNote(code,parseJoin(link).root);
-  join=link;if(i){besideText=t;besideVia=code;}
+  if(i)window.EODB_ARRIVED={text:t,via:code};else{await codeNote(code,parseJoin(link).root);join=link;}
  }catch(e){codeSaid=String(e&&e.message||e);}
  code=undefined;}
-window.__EODB_BOOT={codeSaid,findPhone:beside?(space,gaveUp)=>nearby.whenReady(space,parseJoin(join).key,{timeoutMs:Infinity,cancelled:gaveUp}):null,addFromFile,addFromAccount,readSpace,endsOf:link=>parseJoin(link).ends||null,rootOf:link=>parseJoin(link).root,inviteOf:link=>parseJoin(link).invite,spaceOf:link=>parseJoin(link).space,join,sealed:new URLSearchParams(location.hash.slice(1)).get('pjoin')||undefined,code,file,open,keymodeFor,joinSpace};
+window.__EODB_BOOT={codeSaid,openLink,dropLink,joinWhole,findPhone:beside?(space,gaveUp)=>nearby.whenReady(space,parseJoin(join).key,{timeoutMs:Infinity,cancelled:gaveUp}):null,addFromFile,addFromAccount,readSpace,endsOf:link=>parseJoin(link).ends||null,rootOf:link=>parseJoin(link).root,inviteOf:link=>parseJoin(link).invite,spaceOf:link=>parseJoin(link).space,join,sealed:new URLSearchParams(location.hash.slice(1)).get('pjoin')||undefined,code,file,open,keymodeFor,joinSpace};
 </script>
 <script type="module">
 import * as Automation from './automation.mjs';
@@ -1177,7 +1182,6 @@ function render0(){
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
- if(U.sel==='profile')setTimeout(drawQr,0);
   document.body.classList.toggle('inchat',U.sel==='chat');if(U.sel==='chat'){focusId('cq');const bx=document.getElementById('cmsgs');if(bx)bx.scrollTop=bx.scrollHeight;}
   if(U.sel==='auto')drawAuto();
   if(U.sel==='net')renderNetwork();
@@ -1430,13 +1434,12 @@ const TOOLS=[['calendar','calendar-blank','Calendar',''],['contacts','users-thre
 function toolsHtml(){const count={bin:()=>binItems().length,contacts:()=>PIM().contacts.length};
  return '<div class="card stlinks">'+TOOLS.map(([k,i,n,under])=>{let c=0;try{c=count[k]?count[k]():0;}catch(e){}const say=k==='branches'&&ENGINE.branch.open!=='main'?'You are on a branch':under;return '<button class="srow" onclick="goSection(\''+k+'\')">'+ic(i)+'<span>'+n+(say?'<small>'+say+'</small>':'')+'</span>'+(c?'<em>'+c+'</em>':'')+ic('caret-right')+'</button>';}).join('')+'</div>';}
 /* ---- Shared: who has access, and letting somebody in. A link opens everything, and this page says so before it makes one. ---- */
-function vShared(){refreshInvites();const guest=ENGINE.role==='guest';let h='<h1>Shared</h1>';
+function vShared(){refreshInvites();const guest=ENGINE.role==='guest';let h='<h1>Shared</h1>'+(typeof cxCard==='function'?cxCard():'');
  if(NETINV.length)h+='<div class="card rowcard"><div class="mrow">'+ic('chat-circle-text')+'<span><b>Someone invited you to a private conversation</b></span><button class="b p" onclick="openNetwork()">See it</button></div></div>';
  if(guest||ENGINE.mirror){h+='<div class="card rowcard"><div class="mrow">'+ic(ENGINE.mirror?'eye':'users-three')+'<span><b>'+(ENGINE.mirror?'You can view this':'You can edit this')+'</b><div class="note">'+(ENGINE.mirror?'This device can see everything here and change nothing.':'You see everything here, and so does everyone else with access. What you change reaches all of them.')+'</div></span></div></div>';}
  else{let mine=new Set(),L=[];try{mine=new Set(ENGINE.members().filter(m=>m.mine).map(m=>m.pub));}catch(e){}try{L=ENGINE.devices();}catch(e){}
   const theirs=L.filter(d=>!mine.has(d.pub)),own=L.length-theirs.length,noLink=!window.EODB_SHELL&&!linkBase()?' disabled':'';   // no address another device can open: the buttons say so, not an alert after
-  h+='<div class="card rowcard"><div class="mrow">'+ic('broadcast')+'<span><b>Add my device</b><div class="note">Your own phone or computer. Nobody else gets in.</div></span><button class="b" onclick="addDeviceSheet()">'+ic('plus')+' Add my device</button></div></div>';
-  h+='<div class="card"><div class="fh">'+ic('users-three')+'<b>Invite a person</b></div><p class="u-m0 sharewarn">Whoever opens your link <b>can see everything in this Foldbase</b>, '+OLDTOO+'. With the editing link they can change all of it.</p>'
+  h+='<div class="card"><div class="fh">'+ic('users-three')+'<b>Let a person into all of it</b></div><p class="u-m0 sharewarn">Whoever opens your link <b>can see everything in this Foldbase</b>, '+OLDTOO+'. With the editing link they can change all of it.</p>'
    +'<div class="acts"><button class="b p" onclick="shareInvite(false)"'+noLink+'>'+ic('note-pencil')+' Link that can edit</button><button class="b" onclick="shareInvite(true)"'+noLink+'>'+ic('eye')+' Link that can only view</button></div>'+(inviteNow()?inviteBox(inviteNow()):'<div class="note u-mt8">'+(noLink?esc(NO_LINK):'A link lasts a week.')+'</div>')
    +(ONE_SPACE?'':'<div class="note u-mt10">To keep things apart, make another Foldbase and share that one.</div><button class="b g" onclick="openNewSpace()">'+ic('plus')+' New Foldbase</button>')+'</div>';
   const out=linksOut(),yes=d=>d.mirror&&!d.assistant&&!d.alwaysOn?'<button class="b p" onclick="letItEdit(\''+d.pub+'\')">Let it edit</button>':'';
@@ -2640,8 +2643,8 @@ function openSealedLink(token){
 async function openCodeLink(code,from){history.replaceState(null,'',location.pathname+location.search);
  const had=await codeKnown(code);if(had){if(had.done)rememberSpace(had.name,null);if(window.EODB_AT)EODB_AT.show(had.name);location.reload();return;}
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Linking this device</h2><p class="sub" id="cmsg">Collecting your link…</p></div></div>');
- try{const t=await EODB_LINK.takeCode(code,relayAt(from||location.origin));const i=EODB_BESIDE.readInvite(t),with_=await EODB_LINK.takeExtra(code,relayAt(from||location.origin));if(with_)sessionStorage.setItem('eodb-link-key',with_);try{await codeNote(code,window.__EODB_BOOT.rootOf(i?i.link:t));}catch(x){/* not a link: the open says so */}if(!besideGo(t,code))goJoin(t);}catch(x){document.getElementById('cmsg').textContent=x.message;}}
-function besideGo(text,via){const i=EODB_BESIDE.readInvite(text);if(!i)return false;history.replaceState(null,'',location.pathname+location.search+'#join='+i.link+'&beside='+String(text).replace(/\s+/g,'')+(via?'&via='+via:''));location.reload();return true;}   // regex-ok: whitespace in a pasted code
+ try{const t=await EODB_LINK.takeCode(code,relayAt(from||location.origin));const i=EODB_BESIDE.readInvite(t),with_=await EODB_LINK.takeExtra(code,relayAt(from||location.origin));if(i){sessionStorage.setItem('eodb-arrived',JSON.stringify({text:t,via:code,from}));location.reload();return;}if(with_)sessionStorage.setItem('eodb-link-key',with_);try{await codeNote(code,window.__EODB_BOOT.rootOf(t));}catch(x){/* not a link: the open says so */}goJoin(t);}catch(x){document.getElementById('cmsg').textContent=x.message;}}
+function besideGo(text,via){if(!EODB_BESIDE.readInvite(text))return false;cxTake(String(text).replace(/\s+/g,''),via);return true;}   // regex-ok: whitespace in a pasted code
 function usePasted(text){if(/^\s*FBQ1\./.test(String(text||'')))return besideGo(text);const v=globalThis.EODB_VIDEO&&EODB_VIDEO.readVideoLink(text);if(v){goVideo(v);return true;}const p=EODB_LINK.readPasted(text);if(!p)return false;if(p.join)goJoin(p.join);else if(p.code){let from;if(window.EODB_SHELL||onThisComputer())try{from=new URL(text.trim()).origin;}catch{}openCodeLink(p.code,from);}else openSealedLink(p.sealed);return true;}
 function pasteLink(){joinOpen();}
 function emailSheet(){openSheet('<div class="fh u-mb10"><h2>Email a link to your phone</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div><div class="note u-mb10">The email carries the link locked with this password. You type the password on the phone. Anyone who has both within a week can open your Foldbase, and keeps what they receive.</div><div class="field"><input id="epw" type="password" placeholder="Link password (8 or more characters)" autocomplete="new-password"><input id="epw2" type="password" placeholder="Type it again" autocomplete="new-password" class="u-mt8"></div><div class="fh u-mt10"><button class="b p" onclick="makeEmailLink()">Make locked link</button></div><div id="eout"></div>');}
@@ -2824,6 +2827,7 @@ async function afterOpen(){
     // never restart below 100: a space with no ids that high would hand out d1, w1... again and merge a new item into an old one
  if(!LOG.length&&ENGINE.role==='solo'){await seedStart();if(typeof rulesStart==='function')await rulesStart();if(window.NEW_NAME){await appendQ('space=',{name:window.NEW_NAME});D=fold();}U.sel='home';}else{D=fold();U.sel='home';}
  if(typeof googleLinkKey==='function')setTimeout(googleLinkKey,0);
+ if(typeof connectStart==='function')setTimeout(connectStart,0);
  if(typeof bringPending==='function')await bringPending();   // one Foldbase per Google account: what this device had before is brought into it
   atOpen();
  if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share({...(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}),quiet:true,edit:true}).then(l=>{U.shareLink=l&&!guard('ask')?joinUrl(l,null,true):null;}).catch(()=>{}).then(forageRoutes);   // talks to the relay: never holds up opening
@@ -3263,10 +3267,10 @@ function vShare(){const r=ENGINE.report().share;const up=r&&r.routesUp>0&&!r.err
 async function shareSpace(){if(!window.EODB_SHELL&&!linkBase()){alert(NO_LINK);return;}if(!mailShareOk())return;if(guard('ask')&&!confirm('Make the link? Whoever opens it can see and change everything in this Foldbase, '+OLDTOO+'.'))return;const l=await ENGINE.share({routes:DEFAULT_ROUTES,edit:true});U.shareLink=joinUrl(l);render();storebar();}   // edit: the screen says whoever opens it can change things (a plain link gives what the rules give: view only on a new Foldbase)
 async function stopSharing(){if(!confirm('Stop sharing? Every other device is cut off: nothing new reaches them and nothing they send is accepted. They keep what they already have. Links to single files end too.'+nearbyRemovalNote()))return;await removeNow(null);}
 async function removeNow(pub){if(U.removing)return;U.removing=true;U.livemsg='';render();
- try{await(pub?ENGINE.removeDevices([].concat(pub)):ENGINE.stopSharing());U.invite=null;U.shareLink=null;U.codeLink=null;U.codeFor=null;U.qr=false;}catch(e){alert('Could not remove: '+(e&&e.message||e));}
+ try{await(pub?ENGINE.removeDevices([].concat(pub)):ENGINE.stopSharing());await cxRenew();U.invite=null;U.shareLink=null;U.codeLink=null;U.codeFor=null;U.qr=false;}catch(e){alert('Could not remove: '+(e&&e.message||e));}
  U.removing=false;refreshLog();D=fold();render();}
 function removeAsk(pub){const L=ENGINE.devices(),x=L.find(d=>d.pub===pub);if(!x)return;let via=[];try{via=ENGINE.letInBy?ENGINE.letInBy(pub):[];}catch(e){}const also=L.filter(d=>!d.ready&&d.pub!==pub&&!via.some(v=>v.pub===d.pub));
- if(!confirm('Remove "'+personName(x)+'"? It gets nothing new and nothing it sends is accepted. It keeps what it already has. Old codes and links stop working.'+(via.length?'\n\nAlso cut off, because this one let them in: '+via.map(personName).join(', '):'')+(also.length?'\n\nAlso cut off, because they have not opened the updated app yet: '+also.map(personName).join(', '):'')+nearbyRemovalNote()))return;
+ if(!confirm('Remove "'+personName(x)+'"? It gets nothing new and nothing it sends is accepted. What it already has cannot be erased from it. Old codes and links stop working.'+(via.length?'\n\nAlso cut off, because this one let them in: '+via.map(personName).join(', '):'')+(also.length?'\n\nAlso cut off, because they have not opened the updated app yet: '+also.map(personName).join(', '):'')+nearbyRemovalNote()))return;
  let same=[];try{same=(ENGINE.sameLink?ENGINE.sameLink(pub):[]).filter(d=>!via.concat(also).some(v=>v.pub===d.pub));}catch(e){}
  removeNow(same.length&&confirm('Joined with the same link: '+same.map(personName).join(', ')+'.\n\nOK removes them too. Cancel keeps them.')?[pub,...same.map(d=>d.pub)]:pub);}
 /* who was given access, and when: read from the account's own log. A capability is in the pocket; the name is here. */
@@ -3306,14 +3310,14 @@ async function openSharedFile(link){
   document.body.innerHTML='<div style="max-width:560px;margin:10vh auto;font:15px/1.5 system-ui;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px"><div style="display:flex;align-items:center;gap:12px"><span style="font-size:36px">'+ic('file')+'</span><div><h2 class="u-m0">'+esc(f.name||'Shared file')+'</h2><div style="color:var(--mut)">'+fmtSize(f.bytes.length)+' · '+esc(f.type||'unknown type')+'</div></div></div><p style="color:var(--mut)">Fetched and decrypted on this device, then verified against its fingerprint. The person who shared it cannot see whether you opened it.</p><a class="b p" style="text-decoration:none;margin-top:8px" href="'+url+'" download="'+esc(f.name||'file')+'">'+ic('download-simple')+' Download</a></div>';
  }catch(e){fail(String(e&&e.message||e));}
 }
-async function showSignIn(mirror){if(guard('ask')&&!confirm('Show the sign-in code? Whoever scans it can read and change everything in this Foldbase.'))return;var nm=(await askFor('Who or what is it for? They will see this name too, for example \u201cMy phone\u201d.','')||'').trim();if(!nm)return;var l=await makeSignInLink(mirror,nm);if(!l)return;U.codeFor=nm;U.shareLink=joinUrl(l);
+async function showSignIn(mirror){if(guard('ask')&&!confirm('Make the link? Whoever opens it can read and change everything in this Foldbase.'))return;var nm=(await askFor('Who or what is it for? They will see this name too, for example \u201cMy phone\u201d.','')||'').trim();if(!nm)return;var l=await makeSignInLink(mirror,nm);if(!l)return;U.codeFor=nm;U.shareLink=joinUrl(l);
+ // it opens everything, so it is never drawn as a picture: only text, to be copied to the device it is for
  // the app has no server to leave a one-time code on: the code is the link itself, read from this screen by the other phone (the screen says so)
  if(window.EODB_SHELL||U.shareLink.startsWith('https://foldbase.org/'))U.codeLink=U.shareLink;else try{U.codeLink=linkBase()+'#p='+await EODB_LINK.offerCode(l,relayAt(new URL(linkBase()).origin),await ENGINE.relayHeaders(relayAt(new URL(linkBase()).origin)));}catch(e){alert(e.message);return;}U.qr=true;render();storebar();}
 // drawn as SVG, not on a canvas: Tor Browser will not let a canvas be read back, so a code drawn on one comes out as noise
-async function qrUrl(text,o){return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(await QRCodeLib.toString(text,{type:'svg',...o}));}
-let QR_CACHE=null,QR_FOR=null;async function drawQr(){if(!U.qr)return;const img=document.getElementById('qrimg');if(!img||!window.QRCodeLib)return;
- if(QR_FOR===U.codeLink&&QR_CACHE){if(img.src!==QR_CACHE)img.src=QR_CACHE;return;}
- try{QR_CACHE=await qrUrl(U.codeLink,{margin:4,width:720,errorCorrectionLevel:'M'});QR_FOR=U.codeLink;img.src=QR_CACHE;}catch(e){}}
+/* a picture can be photographed from across a room, so nothing that opens a whole Foldbase is ever drawn as one */
+const opensAll=t=>/eodb-join:|[#&]p?join=/.test(String(t));   // regex-ok: our own link formats
+async function qrUrl(text,o){if(opensAll(text))throw new Error('This link opens everything, so it is not shown as a picture.');return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(await QRCodeLib.toString(text,{type:'svg',...o}));}
 function contrastOn(hex){const r=parseInt(hex.slice(0,2),16),g=parseInt(hex.slice(2,4),16),b=parseInt(hex.slice(4,6),16);return (0.2126*r+0.7152*g+0.0722*b)/255>0.5?'#141416':'#ffffff';}
 function nodeLabel(t){const i=String(t||'').lastIndexOf('_');if(i<0)return '<span class="nchip" title="'+esc(t)+'" style="background:var(--s2);color:var(--ink)">'+esc(t)+'</span>';const word=t.slice(0,i),hex=t.slice(i+1);if(!/^[0-9a-fA-F]{6}$/.test(hex))return '<span class="nchip">'+esc(t)+'</span>';   // regex-ok: colour format
 return '<span class="nchip" title="'+esc(t)+'" style="background:#'+hex+';color:'+contrastOn(hex)+'">'+esc(word)+'</span>';}
@@ -3326,10 +3330,11 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  if(r.share&&r.share.alone)h+='<div class="note u-mb8"><b>Nothing from the first device has arrived here.</b> Open the app there. If it has removed a device since this one last synced, link this one again.</div>';
  if(ENGINE.mirror)h+='<div class="note">This device can view everything here and change nothing.</div>';
  else if(role==='guest')h+='<div class="note" id="notmaker">'+(ENGINE.ownWay?'To open this on another device, sign in there with your recovery key or passkey, or make a new recovery key here.':'To open this on another device, use a recovery key or passkey, or a new link from the device that made this Foldbase.')+' Only the device that made it can remove devices or change its key.</div>';
- else if(U.qr)h+='<div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap"><img id="qrimg" alt="Sign-in code" style="width:min(360px,100%);aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:#fff;image-rendering:pixelated"><div class="u-minw260 u-grow"><div class="note"><b>'+(U.codeKind==='mirror'?'View-only code for ':'Sign-in code for ')+esc(U.codeFor||'this device')+'.'+'</b> <b>Whoever opens it '+(U.codeKind==='mirror'?'can see':'can see and change')+' everything in this Foldbase.</b> '+(window.EODB_SHELL?'Point the other phone\'s camera at it, or copy the link and paste it there. Use it within ten minutes, and show it to nobody else.':'Point your other device\'s camera at it, or open this link there. Use it within ten minutes, and show it to nobody else.')+'</div><input readonly class="u-mt8 u-wide" value="'+esc(U.codeLink)+'" onclick="this.select()"><div class="fh u-mt8"><button class="b p" onclick="navigator.clipboard.writeText(U.codeLink)">Copy link</button><button class="b" onclick="showSignIn(U.codeKind===\'mirror\')">New code</button><button class="b" onclick="stopSharing()">Stop sharing</button></div></div></div>';
- else h+='<div class="note" style="margin:0 0 10px">Open this Foldbase on another device: beside you, with a link, or by file.</div><button class="b p" onclick="addDeviceSheet()">'+ic('link')+' Add a device</button>';
+ else if(U.qr)h+='<div><div><div class="note"><b>'+(U.codeKind==='mirror'?'View-only link for ':'Link for ')+esc(U.codeFor||'this device')+'.'+'</b> <b>Whoever opens it '+(U.codeKind==='mirror'?'can see':'can see and change')+' everything in this Foldbase.</b> '+'Open it on that device within ten minutes. Show it to nobody else.'+'</div><input readonly class="u-mt8 u-wide" value="'+esc(U.codeLink)+'" onclick="this.select()"><div class="fh u-mt8"><button class="b p" onclick="navigator.clipboard.writeText(U.codeLink)">Copy link</button><button class="b" onclick="showSignIn(U.codeKind===\'mirror\')">New link</button><button class="b" onclick="stopSharing()">Stop sharing</button></div></div></div>';
+ else h+='<div class="note" style="margin:0 0 10px">Show a code here and scan it there.</div><button class="b p" onclick="addDeviceSheet()">'+ic('link')+' Add a device</button>';
  // the one way in is "Add a device"; the rest are folded away
  h+='<details class="u-mt10"><summary class="note" style="cursor:pointer">More ways to add a device</summary>';
+ h+='<div class="u-mt10"><button class="b" onclick="moreWays()">Other ways</button> <button class="b" onclick="cxNewPassword()">'+ic('key')+' Foldbase password</button></div>';
  if(role!=='guest')h+='<div class="u-mt10"><button class="b" onclick="showSignIn(true)">'+ic('eye')+' Link a view-only device</button></div><div class="note">It sees everything here, and can change nothing.</div>';
  if(role!=='guest'&&!guard('ask'))h+='<div class="u-mt10"><button class="b" onclick="emailSheet()">'+ic('envelope')+' Email a password-locked link</button></div>';
  if(onThisComputer())h+='<div class="note u-mt8">'+(linkBase()?'Links made here open the hosted app, because another device cannot open an address on this computer.':esc(NO_LINK))+'</div>';
@@ -3971,18 +3976,20 @@ async function accountJoin(link){if(ACCT.busy)return;ACCT={busy:true,error:null}
   try{const name=window.__EODB_BOOT.spaceOf(link);if(!name)throw new Error('that is not a link to your devices');await accountOpenFrame(name,'#join='+link);localStorage.setItem(ACCT_KEY,name);ACCT={busy:false,error:null};}
   catch(e){ACCT={busy:false,error:String(e&&e.message||e)};}
   render();}
-async function accountAdd(){const E=acctEngine();if(!E)return;try{const link=await E.share({routes:ENGINE.shareRoutes()});openSheet(await EODB_NETUI.accountAddHtml(link,{esc,ic,qr:qrFor}));}catch(e){ACCT.error=String(e&&e.message||e);render();}}
+async function accountAdd(){const E=acctEngine();if(!E)return;try{const link=await E.share({routes:ENGINE.shareRoutes()});openSheet(await EODB_NETUI.accountAddHtml(link,{esc,ic}));}catch(e){ACCT.error=String(e&&e.message||e);render();}}
 function accountOpen(){const n=acctName();if(n){openAccountFrame(n,'',false);showAccount(n);}}
 async function accountRemove(pub){const E=acctEngine();if(!E)return;const d=EODB_ACCOUNT.devices(E).find(x=>x.pub===pub);if(!confirm(EODB_NETUI.COPY.account.removeAsk(d&&d.name)))return;
   try{EODB_ACCOUNT.revokeDevice(E,pub);ACCT.error=null;await accountTick();}catch(e){ACCT.error=String(e&&e.message||e);}render();}
 /* one pass for this device, now and every few seconds: offer to join, add devices I marked as mine, bind this device to each network it is in, pair, and act on removals. Founders also act on requests from a person's other devices. */
+/** what tendAccount writes in a Foldbase (acct-pair+) names this device as one of an account's, and every device of the account says the same: so only where nobody else can read it */
+const ownOnly=p=>{try{return !p.ownDevices().others.length&&p.audience()!=='others';}catch(e){return false;}};
 async function accountTick(){const n=acctName();if(!n||!window.EODB_ACCOUNT||!window.ENGINE)return;if(n!==window.__SPACE&&!ACCOUNTS.has(n)){openAccountFrame(n,'',false);return;}
   const E=acctEngine();if(!E)return;const pockets=n===window.__SPACE?[]:[ENGINE];for(const [name,f] of ACCOUNTS){if(name===n)continue;try{const X=f.contentWindow.ENGINE;if(X&&typeof X.signStatement==='function')pockets.push(X);}catch(e){/* not open yet */}}
   // after a new device is added with an approval link: it vouches for itself until it is in; the device that started the list marks each one whose voucher checks
   const secret=FRAMED?null:localStorage.getItem(APPROVE_KEY);
   if(secret)try{if(E.role==='guest'){await EODB_ACCOUNT.vouch(E,secret);if(EODB_ACCOUNT.stateOf(E)?.nodes.has(E.devicePub))localStorage.removeItem(APPROVE_KEY);}else await EODB_ACCOUNT.approveVouched(E,secret);}catch(e){console.warn('my devices:',e&&e.message||e);}
   try{await homeTick(E);}catch(e){console.warn('way out:',e&&e.message||e);}
-  try{await EODB_ACCOUNT.tendAccount(E,pockets);for(const p of pockets){try{if(p.networkSummary().founder)await EODB_HONOR(p);}catch(e){/* that network is not ready */}}}catch(e){console.warn('my devices:',e&&e.message||e);}
+  try{await EODB_ACCOUNT.tendAccount(E,pockets.filter(ownOnly));for(const p of pockets){try{if(p.networkSummary().founder)await EODB_HONOR(p);}catch(e){/* that network is not ready */}}}catch(e){console.warn('my devices:',e&&e.message||e);}
   await journalTick();
   let sig='';try{sig=JSON.stringify(EODB_ACCOUNT.devices(E).map(d=>[d.pub,d.status,d.name]));}catch(e){/* none yet */}
   if(sig!==ACCT_SIG){ACCT_SIG=sig;if(U.sel==='net')render();}}
@@ -4126,7 +4133,7 @@ function besideClose(){besideStop();closeM();}
    minutes (link.mjs). Null when that cannot be done (no internet, no relay, no address another device can open): the sheet then shows the long code, which needs none of them. */
 async function besideShort(code){
   try{if(window.EODB_SHELL)return null;const base=phoneBase();if(!base)return null;const relay=relayAt(new URL(base).origin);
-    const made=(async()=>{const c=await EODB_LINK.offerCode(code,relay,await ENGINE.relayHeaders(relay));if(typeof googleKeyRide==='function')await googleKeyRide(c,relay);return c;})();   // one code for both: their Google key, if there is one, waits beside the link
+    const made=(async()=>{return EODB_LINK.offerCode(code,relay,await ENGINE.relayHeaders(relay));})();   // nothing rides with it: a code connects and gives nothing (their Google key goes after a merge, connect-ui.js cxExtra)
     made.catch(()=>{});let t=null;
     const c=await Promise.race([made,new Promise(r=>{t=setTimeout(()=>r(null),6000);})]);clearTimeout(t);   // typed gap: how long a person waits for the short code before the long one is shown
     return c?{code:c,relay,url:base+'#p='+c}:null;
@@ -4144,23 +4151,26 @@ async function besideWait(h){
 async function besideOpen(){
   const C=EODB_NETUI.COPY.beside,fd=feat().direct;
   if(!fd.ok){alert(fd.why+' '+fd.instead);return;}
-  const name=await askFor('Name the new device, for example \u201cMy phone\u201d.','');if(name===null)return;
+  if(UNSAVED&&!await keepNow())return;
   try{
     besideStop();openSheet('<div class="note">'+esc(C.making)+'</div>');window.KEEP_CLOSE=besideStop;
-    const run=++BESIDE_RUN;await codeReady(()=>ENGINE.besideReady({routes:phoneWays()}));if(run!==BESIDE_RUN)return;const h=await ENGINE.besideStart({routes:phoneWays(),name});if(run!==BESIDE_RUN){h.cancel();return;}BESIDE=h;   // the relay is where the two meet if they cannot connect straight
+    const run=++BESIDE_RUN,K=await connections(true);if(!K)throw new Error('Connect from your own Foldbase, not from here');if(run!==BESIDE_RUN)return;
+    const h=await K.show();if(run!==BESIDE_RUN){h.cancel();return;}BESIDE=h;   // it waits for nothing of this Foldbase's: the link meets at the relays every copy knows, so the code is there at once
     h.short=await besideShort(h.code);if(BESIDE!==h)return;
-    const video=!h.short&&!!window.EODB_VIDEO&&!window.EODB_SHELL;   // no relay, no network: the screen carries the Foldbase itself
-    openSheet(EODB_NETUI.besideHtml({video,short:!!h.short,canScan:EODB_SCAN.canScan(),canNfc:('NDEFReader' in window),canChirp:!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=besideStop;
+    openSheet(EODB_NETUI.besideHtml({short:!!h.short,canScan:EODB_SCAN.canScan(),canNfc:('NDEFReader' in window),canChirp:!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=besideStop;
     try{const q=document.getElementById('besidesas');if(q&&window.EODB_BESIDE)q.textContent=await window.EODB_BESIDE.sasOf(h.code);}catch{}
-    if(h.short){document.getElementById('besideshort').src=await qrFor(h.short.url);besideWait(h);}
-    else if(video)videoBeside(run);else try{besideChirp();}catch{}
-    try{document.getElementById('besideqr').src=await qrFor(h.code);}catch(e){if(!video&&!h.short)throw e;}   // too long for one code: the moving one carries it
-    h.done.then(()=>{if(BESIDE!==h)return;besideSay(C.connected);NETC={};setTimeout(()=>{if(BESIDE===h){BESIDE=null;window.KEEP_CLOSE=null;openNetwork();}},1800);},e=>{if(BESIDE===h)besideSay(C.failed+': '+(e&&e.message||e)+'. '+C.stuck,true);});
+    if(h.short){document.getElementById('besideshort').src=await qrFor(h.short.url);besideWait(h);}else try{besideChirp();}catch{}
+    try{document.getElementById('besideqr').src=await qrFor(h.code);}catch(e){if(!h.short)throw e;}
+    h.done.then(r=>{if(BESIDE!==h)return;BESIDE=null;BESIDE_RUN++;if(BESIDE_CAM){BESIDE_CAM.stop();BESIDE_CAM=null;}chirpStop();NETC={};cxCame(r.id);},e=>{if(BESIDE===h)besideSay(C.failed+': '+(e&&e.message||e)+' '+C.stuck,true);});
   }catch(e){besideStop();closeM();alert(C.failed+': '+(e&&e.message||e));}
 }
-async function videoBeside(run){
+/* the whole Foldbase as a moving code, for two devices with no network at all. Filming the screen is not enough: it is locked with the Foldbase password, typed on the other device */
+async function videoOpen(){
+  let pw=null;try{pw=await foldbasePassword();}catch(e){alert(e&&e.message||e);}if(!pw)return;
+  besideStop();const run=++BESIDE_RUN;
+  openSheet('<div class="fh u-mb6"><h2>By screen</h2><button class="b g u-push" aria-label="Close" onclick="besideClose()">'+ic('x')+'</button></div><div style="display:flex;justify-content:center"><canvas id="videoqr" role="img" aria-label="A moving code" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></canvas></div><p style="text-align:center;margin:12px 0 6px">Open it with the phone\u2019s camera. It will ask for your Foldbase password.</p><div class="note" id="videosays" role="status" style="text-align:center"></div>');window.KEEP_CLOSE=besideStop;
   const says=t=>{const e=document.getElementById('videosays');if(e)e.textContent=t;};says('Preparing\u2026');
-  try{const v=await EODB_VIDEO.makeVideo(ENGINE,{base:phoneBase()||'https://foldbase.org/',routes:phoneWays()});const c=document.getElementById('videoqr');if(run!==BESIDE_RUN||!c)return;
+  try{const v=await EODB_VIDEO.makeVideo(ENGINE,{base:phoneBase()||'https://foldbase.org/',routes:phoneWays(),password:pw});const c=document.getElementById('videoqr');if(run!==BESIDE_RUN||!c)return;
     says((v.leftOut.length?'Too big for a screen, not sent: '+v.leftOut.slice(0,8).join(', ')+(v.leftOut.length>8?' and '+(v.leftOut.length-8)+' more':'')+'. ':'')+'Keep this up until the phone says done.');
     window.EODB_VIDEO_SENT={bytes:v.bytes,frames:v.K};EODB_VIDEO.play(c,v,()=>run===BESIDE_RUN&&c.isConnected);}
   catch(e){says(e&&e.message||String(e));}
@@ -4181,7 +4191,7 @@ function videoReceive(key){
       while(!done&&!got.done){let b=null;try{b=await read.read(video);}catch{}const p=got.add(b);if(p.need)says(Math.floor(100*p.have/p.need)+'%');await new Promise(r=>setTimeout(r,30));}
       if(!got.done)return;stop();
       const bytes=await got.file();window.EODB_VIDEO_SECONDS=(Date.now()-t0)/1000;says('Opening\u2026');
-      history.replaceState(null,'',location.pathname+location.search);HANDED={open:new File([bytes],'screen.foldbase')};await addSpaceFromFile(key,says);
+      history.replaceState(null,'',location.pathname+location.search);HANDED={open:new File([bytes],'screen.foldbase')};for(;;){const pw=await askSecret('The Foldbase password of the other device.',false);if(!pw){says('Stopped.');return;}if(await EODB_FILE.openFileLink(HANDED.open,pw).then(()=>true,()=>false)){await addSpaceFromFile(pw,says);return;}says('That is not the password.');}
     }catch(e){stop();btn.hidden=false;says(e&&e.name==='NotAllowedError'?'The camera was refused.':e&&e.message||String(e));}};
 }
 /* THE DESKTOP APP HAS NO WEB ADDRESS OF ITS OWN, and syncs nowhere until asked. Showing a code for a phone is being asked: the two then meet at the hosted relays and mailbox,
@@ -4189,15 +4199,16 @@ function videoReceive(key){
 const desktopOut=()=>!!window.foldbaseHost&&!guard('private');
 function phoneBase(){return window.EODB_PHONE_BASE||linkBase()||(desktopOut()?'https://foldbase.org/':null);}
 function phoneWays(){return DEFAULT_ROUTES.length||!desktopOut()?DEFAULT_ROUTES:['relay:'+FILES_ONLY['https://foldbase.org'],...MORE_RELAYS];}
-/* every way to get this space onto another device, in one chooser: beside you (no internet), a sign-in link (needs an https relay this copy can be reached at), or a sealed file */
-function addDeviceSheet(){
- reachWarm();
- const link=linkBase();
+/* "Add a device" shows the code at once: scan, then one choice there. The other ways are one press further */
+function addDeviceSheet(){return besideOpen();}
+function moreWays(){besideStop();
+ const link=linkBase(),guest=ENGINE.role==='guest';
  const way=(ok,icon,name,line,go)=>'<button class="b'+(ok?'':' g')+'" style="width:100%;justify-content:flex-start;margin-top:8px" '+(ok?'onclick="closeM();'+go+'"':'disabled')+'>'+ic(icon)+' '+esc(name)+'</button><div class="note" style="margin:0 0 6px 2px">'+esc(line)+'</div>';
- openSheet('<div class="fh u-mb6"><h2>Add a device</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>'
-  +way(true,'broadcast','Beside you','Show a code here and point the other device\u2019s camera at it.',"besideOpen()")
-  +way(!!link,'link','With a sign-in link',link?'Open a link on the other device.':'Off here: it needs an https relay this copy can be reached at, so another device could not open its links.',"U.setsec='devices';U.sel='profile';render();showSignIn()")
-  +way(true,'upload-simple','By file','Save this Foldbase as a sealed file and open it on the other device.',"U.setsec='backup';U.sel='profile';render()"));
+ openSheet('<div class="fh u-mb6"><h2>Other ways</h2><button class="b g u-push" aria-label="Close" onclick="closeM()">'+ic('x')+'</button></div>'
+  +way(true,'key','Enter a code','The other device shows it.','joinOpen()')
+  +(window.EODB_VIDEO&&!window.EODB_SHELL?way(true,'device-mobile','By screen, no network','Everything, as a moving code. It asks for a password.','videoOpen()'):'')
+  +(guest?'':way(!!link,'link','With a link',link?'Whoever has the link gets everything. For your own device only.':'Off here: another device could not open its links.',"U.setsec='devices';U.sel='profile';render();showSignIn()"))
+  +way(true,'upload-simple','By file','One sealed file, opened there.',"U.setsec='backup';U.sel='profile';render()"));
 }
 async function besideReply(text){
   const C=EODB_NETUI.COPY.beside,h=BESIDE;if(!h)return false;
@@ -4282,11 +4293,6 @@ async function joinScan(){
   try{cam.hidden=false;btn.textContent=C.stopScan;JOIN_CAM=await EODB_SCAN.startScan(video,text=>{if(joinGo(text)){return true;}return false;});}
   catch(e){cam.hidden=true;btn.textContent=C.scan;joinSay(e&&e.name==='NotAllowedError'?C.cameraRefused:C.noCamera);}
 }
-/** what the new device shows while the connection is made: its own code, to be read by the first device */
-window.EODB_BESIDE_SHOWN=async(code,via,o)=>{BESIDE_REPLY=code;
- if(o&&o.in){if(via)EODB_LINK.offerReply(via,code,relayAt(location.origin)).catch(()=>{});return;}   // already in by another way: the answer still goes back, and nothing is shown
- if(via){bootScreen(EODB_NETUI.besideSendingHtml({esc}));try{await EODB_LINK.offerReply(via,code,relayAt(location.origin));return;}catch(e){/* it could not be sent back, so it is shown, to be scanned */}}
- bootScreen(EODB_NETUI.besideShowHtml({esc,ic}));const img=document.getElementById('besideqr2');if(img)img.src=await qrFor(code);};
 async function netMakeLink(){if(!window.EODB_SHELL&&!linkBase())return addDeviceSheet();   // no relay to be reached at: the other ways, instead of an alert that ends there
  try{await shareSpace();}catch(e){alert('The link was not made: '+(e&&e.message||e));return;}if(U.shareLink)openNetwork();}
 function netCopyLink(){copyLink();}

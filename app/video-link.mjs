@@ -1,6 +1,6 @@
 // video-link.mjs: "Add my phone" with no relay and no network. The screen then carries the Foldbase itself: first one still code a phone's own camera
 // opens (it holds the key), then a moving code Foldbase reads. The codec is the offline one (offline/fountain.mjs, qr.mjs, pack.mjs); nothing new here.
-// Whoever can film the screen from the start gets what the phone gets, as with any code on a screen.
+// The code on the screen opens nothing by itself: what it carries is a file locked with the Foldbase password, typed on the phone. Whoever films the whole of it can guess at that password on their own computer (PBKDF2, 600,000 rounds).
 import { encoder, decoder, MAX_PAYLOAD } from './offline/fountain.mjs';
 import { pack, unpack, newKey } from './offline/pack.mjs';
 import { draw } from './offline/qr.mjs';
@@ -16,9 +16,10 @@ export const linkFor = (base, key) => `${base}#v=${key}`;
 export const stillAt = (ms) => ms < HOLD_MS || (ms - HOLD_MS) % CYCLE_MS >= CYCLE_MS - BACK_MS;
 
 /** the Foldbase as frames. Files that do not fit are left out and named; if the rest does not fit either, nothing is sent and the error says so. */
-export async function makeVideo(engine, { base, routes = [], key = newKey(), block = BLOCK, max = MAX_PAYLOAD } = {}) {
+export async function makeVideo(engine, { password, base, routes = [], key = newKey(), block = BLOCK, max = MAX_PAYLOAD } = {}) {
+  if (!password) throw Object.assign(new Error('A Foldbase goes over a screen only under its password.'), { code: 'NO_PASSWORD' });
   const sealedOf = async (noFiles) => {
-    const r = await engine.exportFile({ password: key, own: true, routes, noFiles });
+    const r = await engine.exportFile({ password, own: true, routes, noFiles });
     return { r, sealed: await pack(key, { name: 'foldbase', bytes: new Uint8Array(await r.blob.arrayBuffer()) }) };
   };
   let { r, sealed } = await sealedOf(false);

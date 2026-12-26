@@ -82,3 +82,7 @@ test('one identity on two devices: the other end sees one, whichever answers, an
   await a2.settle(); a2.close(); const again = await open({ name: 'mine too', ...quiet, ...back }); assert.equal(again.view().filter((e) => e.op === 'ws+').length, 3); assert.equal(again.devicePub, a1.devicePub);
   await assert.rejects(open({ name: 'mine too', ...back, adopt: await a1.exportIdentity() }), (e) => e.code === 'BAD_JOIN');
 });
+test('an identity put on another device opens with syncing on, as the app opens it', async () => {
+  const relay = await startRelay({ port: 0 }); relays.push(relay); const a1 = await open({ name: 'link' }); await a1.share({ routes: [`relay:${relay.url}`], edit: true }); a1.append('ws+', { id: 'w1', name: 'one' }); await sync(a1);
+  const a2 = await open({ name: 'mine too', autosync: true, adopt: await a1.exportIdentity() }); assert.ok(a2.view().some((e) => e.op === 'ws+'));
+});
