@@ -12,6 +12,8 @@ if (!readInviteHash()) try { const l = !new URLSearchParams(location.search).has
 addEventListener('hashchange', () => { if (readInviteHash()) msgAsk(); });
 const msgDraw = () => { if (U.sel === 'messages') render(); };
 const msgTry = async (f) => { try { await f(); } catch (e) { alert(String((e && e.message) || e)); } msgDraw(); };
+/** a sheet: at the thumb on a phone, in the middle on a computer */
+function msgSheet(title, body) { bottomSheet(title, body); if (matchMedia('(min-width:801px)').matches) document.getElementById('modal').classList.replace('bottom', 'center'); }
 const newId = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /* ---- Matrix ---- */
@@ -87,38 +89,43 @@ const cardWord = (c) => (!c ? '' : c.k === 'doc' ? c.title : c.k === 'intro' ? '
 function inviteSheet(card, name) {
   if (card) MSG.card = card; else MSG.card = null; askNotices();
   const people = talksNow().pairs.filter((p) => !p.blocked);
-  bottomSheet(card ? 'Invite to ' + card.title : 'Invite', (card && card.k === 'doc' ? '<p class="note">They can read it.</p>' : '')
+  msgSheet(card ? 'Invite to ' + card.title : 'Invite', (card && card.k === 'doc' ? '<p class="note">They can read it.</p>' : '')
     + (card && people.length ? '<div class="ibox">' + people.map((p) => '<button class="irow" onclick="inviteKnown(\'' + p.id + '\')">' + avatar(p.name) + '<b>' + esc(p.name) + '</b></button>').join('') + '</div><div class="gt">SOMEONE NEW</div>' : '')
-    + '<div class="msg-form"><input class="txt" id="ivto" placeholder="Their name" aria-label="Their name" list="ivpeople" value="' + esc(name || '') + '"><input class="txt" id="ivme" placeholder="Your name" aria-label="Your name" value="' + esc(myName()) + '"><datalist id="ivpeople">' + PIM().contacts.slice(0, 500).map((c) => '<option value="' + esc(c.name || '') + '">').join('') + '</datalist>'
+    + '<div class="msg-form stack"><input class="txt" id="ivto" placeholder="Their name" aria-label="Their name" list="ivpeople" value="' + esc(name || '') + '"><input class="txt" id="ivme" placeholder="Your name" aria-label="Your name" value="' + esc(myName()) + '"><datalist id="ivpeople">' + PIM().contacts.slice(0, 500).map((c) => '<option value="' + esc(c.name || '') + '">').join('') + '</datalist>'
     + '<button class="b p" id="ivgo" onclick="inviteMake()">Invite</button></div>');
 }
 function inviteKnown(id) { const c = MSG.card; closeM(); return msgTry(async () => { await (await pairsNow()).send(id, '', c); MSG.open = { via: 'pair', id }; goSection('messages'); }); }
 function inviteMake() {
-  const name = val('ivto'), me = val('ivme'), card = MSG.card, b = document.getElementById('ivgo');
-  if (!name || !me) { document.getElementById(name ? 'ivme' : 'ivto').focus(); return; }
-  b.disabled = true; b.textContent = 'Making…'; keepMyName(me);
+  const name = val('ivto'), me = val('ivme'); if (!name || !me) { document.getElementById(name ? 'ivme' : 'ivto').focus(); return; }
+  return inviteGo(name, me, MSG.card);
+}
+function inviteGo(name, me, card) {
+  keepMyName(me); askNotices(); msgSheet('Invite ' + name, '<p class="note">Making it…</p>');
   return msgTry(async () => {
     try { if (!await keepNow()) throw new Error('This Foldbase could not be saved.'); const { link } = await (await pairsNow()).invite({ name, me, card }); await launcher(link, name, me, card ? card.title : ''); }
-    finally { b.disabled = false; b.textContent = 'Invite'; }
+    catch (e) { closeM(); throw e; }
   });
 }
+/** a name is enough once this person has said their own */
+const inviteTo = (name) => { talksNow(); const me = myName(); return me ? inviteGo(name, me, null) : inviteSheet(null, name); };
+
 /** the link, and the apps it can go by. Each opens on this device with the words filled in; the link goes to no web page on the way */
 async function launcher(link, name, me, title) {
   const said = me + ' invited you to ' + (title ? '“' + title + '”' : 'chat') + ': ' + link, e = encodeURIComponent, c = PIM().contacts.find((x) => (x.name || '') === name) || {}, tel = String((c.phones || [])[0] || '').split(' ').join(''), mail = (c.emails || [])[0] || '';
   MSG.sending = { link, said, title: title || 'Chat' };
   const go = (icon, word, href) => '<a class="lbtn" href="' + esc(href) + '">' + ic(icon) + '<span>' + word + '</span></a>', act = (icon, word, f) => '<button class="lbtn" onclick="' + f + '">' + ic(icon) + '<span>' + word + '</span></button>';
   let qr = ''; try { qr = await qrFor(link); } catch { /* the link is enough */ }
-  bottomSheet('Send to ' + name, '<div class="launch">' + (navigator.share ? act('upload-simple', 'Share', 'inviteShare()') : '') + act('link-simple', 'Copy', 'inviteCopy()')
+  msgSheet('Send to ' + name, '<div class="launch">' + (navigator.share ? act('upload-simple', 'Share', 'inviteShare()') : '') + act('link-simple', 'Copy', 'inviteCopy()')
     + go('chat-text', 'Text', 'sms:' + tel + '?&body=' + e(said)) + go('envelope', 'Email', 'mailto:' + e(mail) + '?subject=' + e(me + ' invited you') + '&body=' + e(said))
     + go('phone', 'WhatsApp', 'whatsapp://send?text=' + e(said)) + go('chat-circle-text', 'Telegram', 'tg://msg_url?url=' + e(link) + '&text=' + e(me + ' invited you'))
     + (MSG.mx ? act('users', 'Matrix', 'inviteMatrix()') : '') + '</div>' + (qr ? '<img class="iqr" alt="Code to scan" src="' + qr + '">' : '') + '<p class="note">For one person. Ends in a week.</p>');
 }
 const inviteShare = () => sendShare(MSG.sending.title, MSG.sending.link).then((r) => { if (r === 'copied') snack('Copied'); });
 const inviteCopy = () => navigator.clipboard.writeText(MSG.sending.link).then(() => snack('Copied'), () => openSheet('<input class="u-w100" readonly value="' + esc(MSG.sending.link) + '" onclick="this.select()">'));
-function inviteMatrix() { MSG.mxTo = MSG.mx.rooms().filter((r) => !r.invite); bottomSheet('Matrix', '<div class="ibox">' + MSG.mxTo.map((r, i) => '<button class="irow" onclick="msgTry(async()=>{await MSG.mx.send(MSG.mxTo[' + i + '].id,MSG.sending.said);closeM();snack(\'Sent\')})">' + avatar(r.name) + '<b>' + esc(r.name) + '</b></button>').join('') + '</div>'); }
+function inviteMatrix() { MSG.mxTo = MSG.mx.rooms().filter((r) => !r.invite); msgSheet('Matrix', '<div class="ibox">' + MSG.mxTo.map((r, i) => '<button class="irow" onclick="msgTry(async()=>{await MSG.mx.send(MSG.mxTo[' + i + '].id,MSG.sending.said);closeM();snack(\'Sent\')})">' + avatar(r.name) + '<b>' + esc(r.name) + '</b></button>').join('') + '</div>'); }
 function inviteAgain(id) { const i = MSG.talks.invites.find((x) => x.id === id), l = MSG.pairs.linkOf(id); if (l) return msgTry(() => launcher(l, i.name, i.me, i.title)); }
 const inviteEnd = (id) => msgTry(async () => { await (await pairsNow()).endInvite(id); });
-const inviteOpts = (id) => { const i = MSG.talks.invites.find((x) => x.id === id); bottomSheet(i.name, '<div class="ibox"><button class="srow" onclick="inviteAgain(\'' + id + '\')">' + ic('upload-simple') + '<span>Send again</span></button><button class="srow danger" onclick="closeM();inviteEnd(\'' + id + '\')">' + ic('x') + '<span>End invite</span></button></div>'); };
+const inviteOpts = (id) => { const i = MSG.talks.invites.find((x) => x.id === id); msgSheet(i.name, '<div class="ibox"><button class="srow" onclick="inviteAgain(\'' + id + '\')">' + ic('upload-simple') + '<span>Send again</span></button><button class="srow danger" onclick="closeM();inviteEnd(\'' + id + '\')">' + ic('x') + '<span>End invite</span></button></div>'); };
 
 /* an invite that was opened: who, what for, yes or no */
 async function msgAsk() {
@@ -154,7 +161,6 @@ function askInApp() {
   navigator.clipboard.writeText(new URL('link.html', linkBase() || location.href).href + l).then(() => snack('Copied. In the app: Messages, New, paste.'), () => {});
   if (navigator.userAgent.includes('Macintosh') && !navigator.maxTouchPoints) location.href = 'foldbase://link';
 }
-function invitePaste() { const t = val('ivpaste'); if (!t) return; if (!t.includes('#i=')) { alert('That is not an invite.'); return; } closeM(); MSG.ask = { link: t.slice(t.indexOf('#i=')).split(' ')[0] }; msgAsk(); }
 
 /* what a message can carry */
 function cardOpen(c) { if (c.k !== 'doc') return; openSheet('<div class="fh u-mb6"><h2 class="shname">' + esc(c.title) + '</h2><button class="b g u-push" aria-label="Close" onclick="closeM()">' + ic('x') + '</button></div><iframe class="idoc" title="' + esc(c.title) + '" src="' + esc(c.url) + '"></iframe>'); document.getElementById('modal').classList.add('ful'); }
@@ -177,11 +183,11 @@ function cardHtml(p, m) {
 /* what can be done with a person */
 function personOpts(id) {
   const p = pairOf(id), others = MSG.talks.pairs.filter((x) => x.id !== id && !x.blocked), row = (icon, word, f, bad) => '<button class="srow' + (bad ? ' danger' : '') + '" onclick="' + f + '">' + ic(icon) + '<span>' + word + '</span></button>';
-  bottomSheet(p.name, '<div class="ibox">' + row('note-pencil', 'Rename', 'personRename(\'' + id + '\')') + (others.length && !p.blocked ? row('users-three', 'Introduce', 'personIntro(\'' + id + '\')') : '') + row('prohibit', p.blocked ? 'Unblock' : 'Block', 'personBlock(\'' + id + '\',' + !p.blocked + ')', !p.blocked) + '</div>');
+  msgSheet(p.name, '<div class="ibox">' + row('note-pencil', 'Rename', 'personRename(\'' + id + '\')') + (others.length && !p.blocked ? row('users-three', 'Introduce', 'personIntro(\'' + id + '\')') : '') + row('prohibit', p.blocked ? 'Unblock' : 'Block', 'personBlock(\'' + id + '\',' + !p.blocked + ')', !p.blocked) + '</div>');
 }
 function personRename(id) { const n = prompt('Name', pairOf(id).name); closeM(); if (n && n.trim()) return msgTry(async () => { await (await pairsNow()).rename(id, n); }); }
 function personBlock(id, on) { closeM(); if (on && !confirm('Block ' + pairOf(id).name + '? Nothing they send arrives.')) return; return msgTry(async () => { await (await pairsNow()).block(id, on); }); }
-function personIntro(id) { bottomSheet('Introduce ' + pairOf(id).name + ' to', '<div class="ibox">' + MSG.talks.pairs.filter((x) => x.id !== id && !x.blocked).map((p) => '<button class="irow" onclick="closeM();msgTry(async()=>{await (await pairsNow()).introduce(\'' + id + '\',\'' + p.id + '\')})">' + avatar(p.name) + '<b>' + esc(p.name) + '</b></button>').join('') + '</div>'); }
+function personIntro(id) { msgSheet('Introduce ' + pairOf(id).name + ' to', '<div class="ibox">' + MSG.talks.pairs.filter((x) => x.id !== id && !x.blocked).map((p) => '<button class="irow" onclick="closeM();msgTry(async()=>{await (await pairsNow()).introduce(\'' + id + '\',\'' + p.id + '\')})">' + avatar(p.name) + '<b>' + esc(p.name) + '</b></button>').join('') + '</div>'); }
 
 /* ---- radio ---- */
 const radioRows = () => { const out = new Map(), done = new Map(); for (const e of LOG) if (e.op === 'radio-done+') done.set(e.body.of, e.body);
@@ -203,7 +209,6 @@ async function radioTick() {
   } catch (e) { console.warn('radio:', e && e.message || e); } finally { MSG.radioBusy = false; }
 }
 setInterval(radioTick, 4000);
-function radioNew() { const to = val('rdto').toLowerCase().split('<').join('').split('>').join(''); if (to.length !== 32 || [...to].some((c) => !'0123456789abcdef'.includes(c))) return alert('A radio address is 32 letters and digits.'); MSG.open = { via: 'lora', id: to }; closeM(); render(); }
 
 /* ---- unread, notices, and the ways in from elsewhere ---- */
 const seenAll = () => { try { return JSON.parse(localStorage.getItem('eodb-msg-seen') || '{}'); } catch { return {}; } };
@@ -241,7 +246,7 @@ setInterval(msgTick, 3000);
 function msgJumps() { try { return msgList().map((c) => ({ icon: 'chat-text', label: c.name, hint: 'Message', run: () => { MSG.open = { via: c.via, id: c.id }; MSG.draft = ''; goSection('messages'); } })); } catch { return []; } }
 /** from a contact: the talk with them, or an invite with the name filled in */
 function msgTo(name) {
-  const had = msgList().find((c) => c.name === name && !c.out); MSG.open = had ? { via: had.via, id: had.id } : null; goSection('messages'); if (!had) inviteSheet(null, name);
+  const had = msgList().find((c) => c.name === name && !c.out); MSG.open = had ? { via: had.via, id: had.id } : null; goSection('messages'); if (!had) inviteTo(name);
 }
 /** a document: made readable by its link (doc-link.mjs), and that is what is sent */
 function docInvite(id) { return msgTry(async () => { snack('Making it ready…'); const url = await docLinkFor(id); inviteSheet({ k: 'doc', title: (DOC(id) || {}).title || 'Document', url }); }); }
@@ -249,20 +254,35 @@ function docInvite(id) { return msgTry(async () => { snack('Making it ready…')
 function msgSettingsCard() {
   mxResume();
   return '<div class="gt">MATRIX</div><div class="card"><div class="mrow">' + ic('chat-text') + '<span><b>' + esc(MSG.mx ? MSG.mx.me : 'Matrix') + '</b></span>'
-    + (MSG.mx ? (MSG.ok ? '' : '<button class="b" onclick="mxAskKey()">Verify</button>') + '<button class="b g" onclick="mxSignOut()">Sign out</button>' : '<button class="b p" onclick="mxAsk()">Sign in</button>') + '</div></div>';
+    + (MSG.mx ? (MSG.ok ? '' : '<button class="b" onclick="mxAskKey()">Verify</button>') + '<button class="b g" onclick="mxSignOut()">Sign out</button>' : '<button class="b p" onclick="mxAsk()">Sign in</button>') + '</div></div>'
+    + (MSG.radio && MSG.radio.address ? '<div class="gt">RADIO</div><div class="card"><code class="u-wrap">' + esc(MSG.radio.address) + '</code></div>' : '');
 }
 const mxAskKey = () => openSheet('<h3>Verify this device</h3><div class="msg-form"><input class="txt" id="mxrk" placeholder="Matrix recovery key"><button class="b p" onclick="mxVerify()">Verify</button></div>');
 
 /* ---- the screen ---- */
+/** one field: a name, an invite somebody sent, or a Matrix or radio address. What was typed says which */
 function msgNew() {
-  bottomSheet('New', '<div class="ibox"><button class="srow" onclick="inviteSheet()">' + ic('user') + '<span>Invite someone</span></button><button class="srow" onclick="mxAsk()">' + ic('chat-text') + '<span>Matrix</span></button><button class="srow" onclick="radioAsk()">' + ic('broadcast') + '<span>Radio</span></button></div>'
-    + '<div class="msg-form u-mt10"><input class="txt" id="ivpaste" placeholder="Paste an invite" aria-label="Paste an invite" onkeydown="if(event.key===\'Enter\')invitePaste()"><button class="b" onclick="invitePaste()">Open</button></div>');
+  msgSheet('New message', '<input class="txt" id="nwq" placeholder="Name, or paste an invite" aria-label="Name, or paste an invite" autocomplete="off" oninput="msgNewList()" onkeydown="if(event.key===\'Enter\'){const b=document.querySelector(\'#nwl .irow\');if(b)b.click();}"><div class="ibox nwl" id="nwl"></div>');
+  msgNewList(); if (matchMedia('(pointer:fine)').matches) document.getElementById('nwq').focus();
+}
+function msgNewList() {
+  const el = document.getElementById('nwl'), typed = val('nwq'), q = typed.toLowerCase(), hit = (n) => !q || String(n).toLowerCase().includes(q), rows = [], add = (name, sub, run, icon) => rows.push({ name, sub, run, icon });
+  if (typed.includes('#i=')) add('Open invite', '', () => { closeM(); MSG.ask = { link: typed.slice(typed.indexOf('#i=')).split(' ')[0] }; msgAsk(); }, 'envelope');
+  else if ('@#!'.includes(typed[0] || ' ') && typed.includes(':')) add(typed, 'Matrix', () => (MSG.mx ? msgTry(async () => { const id = typed[0] === '@' ? await MSG.mx.start(typed) : await MSG.mx.join(typed); closeM(); MSG.open = { via: 'matrix', id }; }) : mxAsk()), 'chat-text');
+  else if (q.length === 32 && [...q].every((c) => '0123456789abcdef'.includes(c))) add(typed.slice(0, 8), 'Radio', () => { closeM(); MSG.open = { via: 'lora', id: q }; msgDraw(); }, 'broadcast');
+  else {
+    const talks = msgList().filter((c) => !c.out && !c.blocked && hit(c.name)), had = new Set(talks.map((c) => c.name));
+    for (const c of talks.slice(0, 50)) add(c.name, VIA[c.via] ? VIA[c.via][1] : '', () => { closeM(); MSG.open = { via: c.via, id: c.id }; MSG.draft = ''; MSG.focus = true; msgDraw(); });
+    for (const c of PIM().contacts.filter((x) => x.name && !had.has(x.name) && hit(x.name)).slice(0, 100)) { const out = MSG.talks.invites.find((i) => i.name === c.name && !i.over && !i.title); add(c.name, out ? 'Invited' : 'Invite', () => (out ? inviteAgain(out.id) : inviteTo(c.name))); }
+    if (typed && !rows.some((x) => x.name.toLowerCase() === q)) add('Invite ' + typed, '', () => inviteTo(typed), 'plus');
+    if (!typed) add('Invite someone', '', () => inviteSheet(), 'plus');
+  }
+  MSG.rows = rows; el.innerHTML = rows.map((x, i) => '<button class="irow" onclick="MSG.rows[' + i + '].run()">' + (x.icon ? '<i class="av">' + ic(x.icon) + '</i>' : avatar(x.name)) + '<span><b>' + esc(x.name) + '</b>' + (x.sub ? '<small>' + x.sub + '</small>' : '') + '</span></button>').join('');
 }
 function mxAsk() {
-  bottomSheet('Matrix', '<div class="msg-form">' + (MSG.mx ? '<input class="txt" id="mxto" placeholder="@name:server or #room:server"><button class="b p" onclick="mxNew()">Start</button>'
+  msgSheet('Matrix', '<div class="msg-form stack">' + (MSG.mx ? '<input class="txt" id="mxto" placeholder="@name:server or #room:server"><button class="b p" onclick="mxNew()">Start</button>'
     : '<input class="txt" id="mxs" placeholder="Server" value="matrix.org"><input class="txt" id="mxu" placeholder="Name" autocomplete="username"><input class="txt" id="mxp" type="password" placeholder="Password" autocomplete="current-password"><button class="b p" onclick="mxSignIn()">Sign in</button><button class="b" onclick="mxSso()">Use server’s page</button>') + '</div>');
 }
-const radioAsk = () => bottomSheet('Radio', '<div class="msg-form"><input class="txt" id="rdto" placeholder="Their radio address"><button class="b p" onclick="radioNew()">Write</button></div>' + (MSG.radio && MSG.radio.address ? '<div class="note">Mine: <code class="u-wrap">' + esc(MSG.radio.address) + '</code></div>' : ''));
 function mxNew() {
   const to = val('mxto');
   return msgTry(async () => { if (to[0] !== '@' && to[0] !== '#' && to[0] !== '!') throw new Error('@name:server or #room:server'); const id = to[0] === '@' ? await MSG.mx.start(to) : await MSG.mx.join(to); MSG.open = { via: 'matrix', id }; closeM(); });
