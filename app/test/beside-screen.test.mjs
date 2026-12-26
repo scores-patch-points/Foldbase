@@ -26,7 +26,7 @@ function app({ direct = { ok: true }, scan = true, startFails = null, wait = nul
     codeReady: async () => { if (wait) await wait; },
     ENGINE: { besideStart: async () => { calls.push(['start']); if (startFails) throw new Error(startFails); return handle; } },
     EODB_NETUI: NetUI, EODB_SCAN: { canScan: () => scan, startScan: async (video, onText) => { calls.push(['camera']); if (cameraFails) throw Object.assign(new Error('no'), { name: cameraFails }); cameraOnText = onText; return { stop: () => { cameraStopped++; } }; } },
-    esc, ic: () => '', feat: () => ({ direct }), qrUrl: async (t, o) => `qr:${t}:${o.errorCorrectionLevel}`, NETC: { x: 1 }, usePasted: (t) => { calls.push(['usePasted', t]); return usable(t); },
+    esc, ic: () => '', canCapture: () => true /* the page's word (index.html): a browser, not the Android app */, feat: () => ({ direct }), qrUrl: async (t, o) => `qr:${t}:${o.errorCorrectionLevel}`, NETC: { x: 1 }, usePasted: (t) => { calls.push(['usePasted', t]); return usable(t); },
     openNetwork: () => { networkOpened++; }, closeM: () => { closed++; }, openSheet: (h) => { sheets.push(h); }, alert: (m) => alerts.push(m), bootScreen: (h) => shown.push(h),
     document: { getElementById: (id) => get(id) }, navigator: { clipboard: { writeText: async (t) => { calls.push(['copy', t]); } } }, setTimeout, window: {}, Promise,
   });

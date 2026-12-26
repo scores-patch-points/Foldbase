@@ -417,6 +417,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const retract = (id, why) => { mustWrite(); return A.revoke(h, root, id, why); };
   // branching histories: what is kept of the open line's view (the log only grows, so its length says whether it is still current), and the choice itself
   let viewKept = { n: -1, open: null, out: null };
+  // what a cache of the log is kept against: the trail only grows, and letting entries go from memory (core.thin) stamps the handle anew. The count of entries() is not enough: as many let go as were written leaves it the same.
+  const logStamp = () => `${core.trail(h).length}:${h.thinned || 0}`;
   const keepOpen = () => { store.putSecret('branch', te.encode(openBranch)).catch(() => {}); };
   /** a retraction belongs to a branch only when what it takes back is the person's data; taking back a branch or a device's machinery is for every view */
   // every entry the core holds by id, machinery included, for walking back through the past (branches.mjs visibility); the log only grows, so its length says whether it is current
@@ -1514,8 +1516,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   /** the owner's keys (each with the writer names it speaks under) and which entries they signed, for `owner()`. Kept until the log or the grants change. */
   let ownerKept = { n: -1, caps: null };
   function ownerState() {
-    const all = core.entries(h);
-    if (ownerKept.n === all.length && ownerKept.caps === capsNow) return ownerKept;
+    const all = core.entries(h), stamp = logStamp();
+    if (ownerKept.n === stamp && ownerKept.caps === capsNow) return ownerKept;
     const account = root ? root.pub : share.root, keys = new Map(), writes = new Set(), signed = new Map();
     for (const c of capsNow) {
       if (!c.rights.includes('write')) continue;
@@ -1541,7 +1543,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     for (const [pub, on] of marked) if (on && writes.has(pub) && !keys.has(pub)) others.set(pub, `guest.${pub.slice(0, 8)}.`);
     read(others);
     for (const [pub, name] of others) keys.set(pub, name);
-    return (ownerKept = { n: all.length, caps: capsNow, keys, signed });
+    return (ownerKept = { n: stamp, caps: capsNow, keys, signed });
   }
   /** the conversation closes once every device it was made for is in: the invitation is taken back, and each device that joined keeps a grant of its own */
   async function closeDm() {
@@ -2083,9 +2085,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     view() {
       const all = space.viewAll();
       if (!keptAll.counted()) return all;   // no branch has been made: the log is the one line
-      if (viewKept.n === all.length && viewKept.open === openBranch) return viewKept.out;
+      const stamp = `${logStamp()}/${all.length}`;   // and the length of what is shown, which changes when who is refused does
+      if (viewKept.n === stamp && viewKept.open === openBranch) return viewKept.out;
       if (openBranch !== Br.MAIN && !Br.branchesOf(all).has(openBranch)) { openBranch = Br.MAIN; keepOpen(); }   // the branch was taken back elsewhere: back to main
-      viewKept = { n: all.length, open: openBranch, out: Br.viewOf(all, openBranch, graphOf()) };
+      viewKept = { n: stamp, open: openBranch, out: Br.viewOf(all, openBranch, graphOf()) };
       return viewKept.out;
     },
     /** every entry of every line, whichever is open: what keeping files and deleting for good must read, so no branch's bytes are ever let go */
