@@ -344,7 +344,7 @@ function refreshLog(){const V=ENGINE.view(),n0=LOGKEPT.ids.length;let keep=V.len
 const photoSrc=p=>/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+\/=]+$/.test(String(p||''))?p:'';   // regex-ok: data address format
 async function appendQ(op,body,of){if(ENGINE.mirror||wasRemoved()){mirrorNote();return {id:null,body};}if(window.AT&&AT.blocked(op,body)){AT.refuse();return {id:null,body};}if(UNSAVED&&!(SEEDING&&op==='ws+')&&!await keepNow())return {id:null,body};if(typeof projectStamp==='function')body=projectStamp(op,body);const e=ENGINE.holdsOwnerFields&&ENGINE.holdsOwnerFields(op)?await ENGINE.appendSealed(op,body,of):ENGINE.append(op,body,of);if(typeof projectFile==='function')projectFile(op,body);if(window.dropIn)dropIn(op,body);refreshLog();return e;}
 async function act(op,body,of){const e=await appendQ(op,body,of);D=fold();render();return e;}
-const uid=p=>p+(++CNT);
+const uid=p=>p+(++CNT)+'x'+Array.from(crypto.getRandomValues(new Uint8Array(5)),b=>b.toString(16).padStart(2,'0')).join('');   // the counter is this page's own: two tabs or two devices count alike, so a random tail keeps their ids apart
 let mirrorTold=0;function mirrorNote(){if(Date.now()-mirrorTold<4000)return;mirrorTold=Date.now();if(wasRemoved())alert('This device was removed from this Foldbase: nothing can be changed here.');}   // a view-only device says so once, under Devices: no pop-up, no bar
 /* ================= FOLD: state = fold(log) ================= */
 /* The state is rebuilt from the log after every action. It used to be the whole log each time (0.4 to 0.6 microseconds an entry, so 13 to 20 ms at 32,000 entries). A fold is a LEFT fold: what an entry does depends on the entries before it and
@@ -1113,6 +1113,7 @@ function drawn(page){try{return page();}catch(e){console.error(e);return '<div c
 function render0(){
  // the sign-in screen stays through a redraw, and going anywhere else leaves it: left waiting, nothing could be saved again
  if(GATE){if(GATE.at===gateAt()&&document.querySelector('#main .bootcard')){side();tabbar();return;}const g=GATE;GATE=null;g.leave();}
+ if(document.getElementById('ncslot'))contestedPaint();   // the note sheet is not drawn again under the person typing: its clash slot is
  if(U.sel==='logins'){U.sel='profile';U.setsec='conn';}   // the page Logins was, as a history entry from before still names it
  // the open editor's page is not rebuilt under the person typing: only what surrounds it
  if(ED&&ED.key&&ED.key===edKey()&&ED.el.isConnected&&!document.getElementById('modal').dataset.force){side();tabbar();ED.refresh();contestedPaint();return;}
@@ -1357,8 +1358,9 @@ function statusOf(r,sm,f){const say=(say,tone)=>({say,tone:tone||'warn'}),s=r.sh
  if(!(s.routesUp>0)||s.error)return say(s.pending?n(s.pending,'change','changes')+' not sent yet':'Reconnecting\u2026');
  if(s.pending)return say(n(s.pending,'change','changes')+' not sent yet');
  if(s.unsynced)return say(n(s.unsynced,'file','files')+' not sent yet');
+ if(f.mirror)return say('View only','off');   // it sends nothing, so nothing else here is about it
  const others=((sm&&sm.devices)||[]).filter(d=>!d.self),at=(...l)=>others.filter(d=>l.includes(d.level));
- if(!others.length)return say('Connected','ok');
+ if(!others.length)return say('All changes sent','ok');   // nothing is waiting here; whether another device has them is not known until it is marked as yours
  if(at('ahead','diverged').length)return say('Still catching up');
  // a device shows what it has only when it writes, so one that is quiet reads as behind though it may have everything: that is not known either way, and is not said
  return at('in-sync').length===others.length?say('Up to date on '+(others.length+1)+' devices','ok'):say('All changes sent','ok');}
@@ -1366,7 +1368,7 @@ function statusOf(r,sm,f){const say=(say,tone)=>({say,tone:tone||'warn'}),s=r.sh
 let ST_MAP=null,ST_AT='';
 function statusNow(){try{const k=LOG.length+':'+Math.floor(Date.now()/30000),r=ENGINE.report();
   if(r.share&&k!==ST_AT){ST_AT=k;ST_MAP=ENGINE.syncMap();const N=nicks();for(const d of ST_MAP.devices)d.name=N[String(d.device).replace('guest.','')]||d.name;}
-  return statusOf(r,r.share?ST_MAP:null,{unsaved:UNSAVED,cantSave:!!window.EODB_CANT_SAVE,temporary:!!window.EODB_TEMPORARY});}catch(e){return {say:'',tone:'off'};}}
+  return statusOf(r,r.share?ST_MAP:null,{unsaved:UNSAVED,cantSave:!!window.EODB_CANT_SAVE,temporary:!!window.EODB_TEMPORARY,mirror:!!ENGINE.mirror});}catch(e){return {say:'',tone:'off'};}}
 function statusTick(){const s=statusNow();for(const e of document.querySelectorAll('.mestat')){if(e.textContent!==s.say)e.textContent=s.say;e.className='mestat '+s.tone;}}
 /** the person at the foot of the sidebar: their picture, their name, and the one status line. A tap opens Settings, or the way in while nothing is saved. */
 function meRow(){let p={};try{p=ENGINE.profile()||{};}catch(e){}const name=String(p.username||'').trim(),s=statusNow(),pic=photoSrc(p.photo);
@@ -2067,7 +2069,7 @@ function scribbleDue(d,now){return !!d.scribble&&(d.views||0)>=2;}
  const trex=!body&&d.voice.map(transcriptText).find(x=>x);   // a voice note with nothing written yet shows what was heard
  const fade=d.scribble?Math.max(.35,1-.3*(d.views||0)):1;   // a scribble fades a little with each look
  const scr=d.scribble?'<div class="note">'+ic('sparkle')+' Snap · goes after two views'+(d.vanish?' or '+esc(vanishWord(d.vanish)):'')+'</div>':'';
- return '<div class="kcard'+(d.scribble?' scribble':'')+'" style="'+kbg(d.color)+(fade<1?'opacity:'+fade+';':'')+'" data-menu="item" data-k="note" data-key="'+d.id+'" data-sec="notes" onclick="noteOpen(\''+d.id+'\')">'+(d.pinned?'<span class="kpin" title="Pinned">'+ic('pin')+'</span>':'')+(title?'<div class="kt">'+esc(title)+'</div>':'')+(body||(trex?'<div class="ktx">'+esc(trex.length>400?trex.slice(0,400)+'…':trex)+'</div>':(title?'':'<div class="note">Empty note</div>')))+voice+klabels(d).map(l=>'<span class="chip">'+esc(l)+'</span>').join(' ')+scr+(d.vanish?'<div class="note">Disappears '+esc(vanishWord(d.vanish))+'</div>':'')+(ts?'<div class="note">Edited '+esc(ago(ts))+'</div>':'')+(ENGINE.mirror?'':'<button type="button" class="kmore" aria-label="More for '+esc(d.title||'note')+'" onclick="event.stopPropagation();keepMenu(\''+d.id+'\')">'+ic('dots')+'</button>')+'</div>';}
+ return '<div class="kcard'+(d.scribble?' scribble':'')+'" style="'+kbg(d.color)+(fade<1?'opacity:'+fade+';':'')+'" data-menu="item" data-k="note" data-key="'+d.id+'" data-sec="notes" onclick="noteOpen(\''+d.id+'\')">'+(d.pinned?'<span class="kpin" title="Pinned">'+ic('pin')+'</span>':'')+(title?'<div class="kt">'+esc(title)+'</div>':'')+(body||(trex?'<div class="ktx">'+esc(trex.length>400?trex.slice(0,400)+'…':trex)+'</div>':(title?'':'<div class="note">Empty note</div>')))+voice+klabels(d).map(l=>'<span class="chip">'+esc(l)+'</span>').join(' ')+scr+(d.vanish?'<div class="note">Disappears '+esc(vanishWord(d.vanish))+'</div>':'')+(ts?'<div class="note">Edited '+esc(ago(ts))+'</div>':'')+(CTU?CTU.badgeHtml(contestedFor(d.id).length,{esc}):'')+(ENGINE.mirror?'':'<button type="button" class="kmore" aria-label="More for '+esc(d.title||'note')+'" onclick="event.stopPropagation();keepMenu(\''+d.id+'\')">'+ic('dots')+'</button>')+'</div>';}
 function keepMenu(id){const d=DOC(id);if(d)itemMenu({k:'note',key:d.id,name:d.title||'Note',eid:d.eid,ws:d.ws},'notes');}
 function kgrid(){const q=(U.kq||'').toLowerCase(),arch=!!U.karch;
  const inSec=d=>inHere('notes',d.id)&&!!d.archived===arch;
@@ -2145,9 +2147,9 @@ function keepOpen(id){D=fold();const d=DOC(id);if(!d)return;const q="'"+id+"'";
  const voice=d.voice.map(v=>'<div class="vsec">'+voicePlayer(v.hash,v.mime,' style="width:100%"')+'<div class="fh u-mt2"><span class="note" id="ts-'+v.hash.slice(0,16)+'">'+esc(TS[v.hash]||'Transcribed on this device (English).')+'</span>'+(ENGINE.mirror?'':'<button class="b g u-push" onclick="transcribeVoice('+q+',\''+v.hash+'\')">'+ic('text-aa')+' Transcribe</button>')+'</div>'+transcriptBox(d,v)+'</div>').join('');
  const chips=klabels(d).map(l=>'<span class="chip">'+esc(l)+'</span>').join('')+(d.vanish?'<span class="chip">'+ic('timer')+' Disappears '+esc(vanishWord(d.vanish))+'</span>':'');
  const panels=d.scribble?'':nedPanelOf('color',nedSwatches(d.color,n=>'keepColor('+q+',\''+n+'\')'))+nedPanelOf('labels','<input class="ned-labels" aria-label="Labels" value="'+esc(klabels(d).join(', '))+'" placeholder="Labels, separated by commas" onchange="act(\'doc=\',{id:'+q+',labels:kparse(this.value)});keepOpen('+q+')">')+nedPanelOf('time','<span class="ned-note">Disappears</span>'+nedTimes(d.vanish?-1:0,ms=>'keepVanish('+q+','+(ms||'null')+')')+NBIN);
- const when=lastTouched().get(id);
+ const when=lastTouched().get(id),ps=contestedFor(id);   // two devices changed these words at once: both versions are shown, never one dropped without a word
  openSheet('<div class="ned" data-doc="'+id+'" style="'+kbg(d.color)+'">'+bar
-  +'<div class="ned-body"><input class="ned-title" value="'+esc(d.title)+'" placeholder="Title" aria-label="Title" onchange="act(\'doc=\',{id:'+q+',title:this.value})">'+voice+words+(chips?'<div class="ned-meta">'+chips+'</div>':'')+'</div>'
+  +'<div class="ned-body"><div id="ncslot" data-doc="'+esc(id)+'" data-sig="'+esc(contestedSig(ps))+'">'+contestedHtml(ps)+'</div><input class="ned-title" value="'+esc(d.title)+'" placeholder="Title" aria-label="Title" onchange="act(\'doc=\',{id:'+q+',title:this.value})">'+voice+words+(chips?'<div class="ned-meta">'+chips+'</div>':'')+'</div>'
   +panels+'<div class="ned-tools">'+(d.scribble?'':nedTool('color',NPAL,'Colour')+nedTool('labels',ic('tag'),'Labels')+nedTool('time',ic('timer'),'Disappears'))+'<span class="sp"></span><span class="ned-note">'+(when?'Edited '+esc(ago(when)):'')+'</span></div></div>');
   document.getElementById('modal').classList.add('on','ful');nedGrowAll();}
 /* a note grows up into a document: the same words, opened in the full editor. Undo makes it a note again. */
@@ -2478,7 +2480,7 @@ async function makeEmailLink(){const a=document.getElementById('epw').value,b=do
  if(!window.EODB_SHELL&&!linkBase()){out.innerHTML='<div class="note">'+esc(NO_LINK)+'</div>';return;}
  if(!mailShareOk())return;
  if(a.length<8){out.innerHTML='<div class="note">Use at least 8 characters.</div>';return;}if(a!==b){out.innerHTML='<div class="note">The passwords do not match.</div>';return;}
- const l=await ENGINE.share({routes:DEFAULT_ROUTES});U.shareLink=joinUrl(l);
+ const l=await ENGINE.share({routes:DEFAULT_ROUTES,edit:true});U.shareLink=joinUrl(l);   // for the person's own phone: it can change things
  const url=joinUrl(await EODB_LINK.sealLink(l,a),'pjoin');
  out.innerHTML='<input id="eurl" readonly class="u-mt10 u-wide" value="'+esc(url)+'" onclick="this.select()"><div class="fh u-mt8"><a class="b p" style="text-decoration:none" href="mailto:?subject='+encodeURIComponent('Link my phone to Foldbase')+'&body='+encodeURIComponent(url)+'">'+ic('envelope')+' Open email</a><button class="b" onclick="navigator.clipboard.writeText(document.getElementById(\'eurl\').value)">Copy link</button></div>';}
 /* ---- by file: the whole space in one sealed file, carried by hand (space-file.mjs): a USB stick, AirDrop, email ---- */
@@ -2525,7 +2527,7 @@ async function makeFile(){
  const out=document.getElementById('fout'),box=document.getElementById('fpwbox'),say=t=>{out.textContent=t;};let password;
  if(box&&!box.hidden){const a=document.getElementById('fpw').value;if(a.length<8)return say('Use at least 8 characters.');if(a!==document.getElementById('fpw2').value)return say('The passwords do not match.');if(!mailShareOk())return;password=a;}
  say('Sealing\u2026');
- try{const r=await ENGINE.exportFile({password});HANDED={blob:r.blob,name:'foldbase-'+new Date().toISOString().slice(0,10)+EODB_FILE.EXTENSION};showMade(r);render();}
+ try{const r=await ENGINE.exportFile({password,own:!!password});HANDED={blob:r.blob,name:'foldbase-'+new Date().toISOString().slice(0,10)+EODB_FILE.EXTENSION};showMade(r);render();}
  catch(e){say(e&&e.message||String(e));}}
 const madeFile=asText=>new File([HANDED.blob],HANDED.name+(asText?'.txt':''),{type:asText?'text/plain':'application/octet-stream'});
 function showMade(r){
@@ -2563,7 +2565,7 @@ async function addSpaceFromFile(){const out=document.getElementById('fout'),say=
   await B.addFromFile(n,link,HANDED.open);rememberSpace(n,hadPrev?prev:null);
   if(FRAMED)switchSpace(n);else location.reload();}
  catch(e){say(e&&e.message||String(e));}}
-function failOpen(){const err=window.__ENGINE_ERROR;const msg=err&&err.message||'unknown problem';document.body.innerHTML='<div style="max-width:520px;margin:12vh auto;padding:0 18px;font:15px/1.5 system-ui"><h2>Couldn\'t open this Foldbase</h2><p>'+esc(msg)+'</p>'+(err&&err.code==='NO_KEY'?'':'<p>Check your connection and try again.</p>')+'<div style="display:flex;gap:8px;margin-top:14px"><button class="b p" onclick="location.reload()">Try again</button><button class="b" onclick="leaveOpening()">Back to Foldbase</button></div></div>';throw new Error('open failed: '+msg);}
+function failOpen(){const err=window.__ENGINE_ERROR;const msg=err&&err.message||'unknown problem';document.body.innerHTML='<div style="max-width:520px;margin:12vh auto;padding:0 18px;font:15px/1.5 system-ui"><h2>Couldn\'t open this Foldbase</h2><p>'+esc(msg)+'</p>'+(err&&['NO_KEY','LINK_ENDED','LINK_EXPIRED'].includes(err.code)?'':'<p>Check your connection and try again.</p>')+'<div style="display:flex;gap:8px;margin-top:14px"><button class="b p" onclick="location.reload()">Try again</button><button class="b" onclick="leaveOpening()">Back to Foldbase</button></div></div>';throw new Error('open failed: '+msg);}
 /* out of a space that will not open, or a join that is taking too long: the tab goes back to the space that last did open */
 function leaveOpening(){sessionStorage.removeItem('eodb-space');history.replaceState(null,'',location.pathname+location.search);location.reload();}
 /* WHICH NETWORKS ARE ALREADY ON THIS DEVICE, so that a link for one opens it instead of joining it again (a second scan, an old tab, a link tapped twice). Kept as fingerprints: the network's public root -> the space it is here,
@@ -2648,7 +2650,7 @@ async function afterOpen(){
     // never restart below 100: a space with no ids that high would hand out d1, w1... again and merge a new item into an old one
  if(!LOG.length&&ENGINE.role==='solo'){await seedStart();if(typeof rulesStart==='function')await rulesStart();if(window.NEW_NAME){await appendQ('space=',{name:window.NEW_NAME});D=fold();}U.sel='home';}else{D=fold();U.sel='home';}
   atOpen();
- if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share({...(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}),quiet:true}).then(l=>{U.shareLink=l?joinUrl(l):null;}).catch(()=>{}).then(forageRoutes);   // talks to the relay: never holds up opening
+ if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share({...(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}),quiet:true,edit:true}).then(l=>{U.shareLink=l&&!guard('ask')?joinUrl(l):null;}).catch(()=>{}).then(forageRoutes);   // talks to the relay: never holds up opening
  else forageRoutes();
  if(!window.EODB_FORAGE_TIMER)window.EODB_FORAGE_TIMER=setInterval(forageRoutes,60000);
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
@@ -3082,7 +3084,7 @@ function vShare(){const r=ENGINE.report().share;const up=r&&r.routesUp>0&&!r.err
   else h+='<div class="note u-mt6">'+(linksOut().some(x=>x.door)?'A link is open. See it under Shared.':ENGINE.sharing?'No link is open now. People already in stay in.':'Sharing was stopped.')+' <button class="b p" onclick="shareSpace()">Create a new link</button></div>';}
  else h+='<div class="fh"><b>'+ic('users-three')+' Share this Foldbase</b></div><div class="note u-my6">Make a link. Anyone who gets it within a week can join, see everything, '+OLDTOO+', and change it, and keeps what they receive. Everything is encrypted before it leaves this device.</div><button class="b p" onclick="shareSpace()">Create a share link</button>';
  return h+'</div>';}
-async function shareSpace(){if(!window.EODB_SHELL&&!linkBase()){alert(NO_LINK);return;}if(!mailShareOk())return;const l=await ENGINE.share({routes:DEFAULT_ROUTES});U.shareLink=joinUrl(l);render();storebar();}
+async function shareSpace(){if(!window.EODB_SHELL&&!linkBase()){alert(NO_LINK);return;}if(!mailShareOk())return;if(guard('ask')&&!confirm('Make the link? Whoever opens it can see and change everything in this Foldbase, '+OLDTOO+'.'))return;const l=await ENGINE.share({routes:DEFAULT_ROUTES,edit:true});U.shareLink=joinUrl(l);render();storebar();}   // edit: the screen says whoever opens it can change things (a plain link gives what the rules give: view only on a new Foldbase)
 async function stopSharing(){if(!confirm('Stop sharing? Every other device is cut off: nothing new reaches them and nothing they send is accepted. They keep what they already have. Links to single files end too.'+nearbyRemovalNote()))return;await removeNow(null);}
 async function removeNow(pub){if(U.removing)return;U.removing=true;U.livemsg='';render();
  try{await(pub?ENGINE.removeDevices([].concat(pub)):ENGINE.stopSharing());U.invite=null;U.shareLink=null;U.codeLink=null;U.codeFor=null;U.qr=false;}catch(e){alert('Could not remove: '+(e&&e.message||e));}
@@ -4452,10 +4454,11 @@ const contestedHere=(()=>{let key='',ds=[],ts=[],out=[];const same=(a,b)=>a.leng
 const contestedFor=id=>contestedHere().filter(p=>p.kind==='block'&&p.where.doc===id);
 const contestedSig=ps=>ps.map(p=>p.id+'/'+p.heads+'/'+p.shown).join('|');
 /* a document that is open in its editor is not drawn again under the person typing (render0), so a clash that arrives meanwhile is put into its place here, and only when the places have changed */
-function contestedPaint(){const el=document.getElementById('cslot');if(!el||!U.sel.startsWith('doc:'))return;const ps=contestedFor(U.sel.slice(4)),sig=contestedSig(ps);if(el.dataset.sig===sig)return;el.dataset.sig=sig;el.innerHTML=contestedHtml(ps);}
+function contestedPaint(){const put=(el,id)=>{if(!el||!id)return;const ps=contestedFor(id),sig=contestedSig(ps);if(el.dataset.sig===sig)return;el.dataset.sig=sig;el.innerHTML=contestedHtml(ps);};
+ if(U.sel.startsWith('doc:'))put(document.getElementById('cslot'),U.sel.slice(4));const n=document.getElementById('ncslot');if(n)put(n,n.dataset.doc);}   // ncslot: the note open in its sheet
 const contestedHtml=ps=>{if(!CTU||!ps.length)return '';const pp=new Map(ENGINE.people().map(p=>[p.id,personName(p)]));return CTU.contestedHtml(ps,{esc,ago,canSettle:!ENGINE.mirror,who:e=>pp.get(e.device)||''});};
 async function settleContested(pid,which,own){if(ENGINE.mirror){mirrorNote();return;}const p=contestedHere().find(x=>x.id===pid);if(!p)return;let s;try{s=CT.settle(p,which==='own'?{text:own}:{version:+which});}catch(e){alert(e.message);return;}
- const e=await appendQ(s.op,s.body,s.of);D=fold();render();if(e.id)snack('Your choice is kept','Undo',()=>act('retract',{of:e.id,why:'undo'}));}
+ const e=await appendQ(s.op,s.body,s.of);D=fold();render();if(p.where&&document.querySelector('.modal.on .ned[data-doc="'+p.where.doc+'"]'))keepOpen(p.where.doc);if(e.id)snack('Your choice is kept','Undo',()=>act('retract',{of:e.id,why:'undo'}));}
 /* ---- home: everything, most recently changed first (the way a drive opens) ---- */
 function lastTouched(){const m=new Map();for(const e of LOG){const b=e.body||{};for(const k of [b.doc,b.tb,b.id,b.hash])if(k)m.set(k,e.ts);}return m;}
 const ago=ts=>{if(!ts)return '';const s=(Date.now()-ts)/1000;if(s<60)return 'just now';if(s<3600)return Math.floor(s/60)+' min ago';if(s<86400)return Math.floor(s/3600)+' h ago';return new Date(ts).toLocaleDateString([], {month:'short',day:'numeric'});};

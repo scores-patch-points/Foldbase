@@ -130,6 +130,8 @@ const LINK_DAYS = 7;   // a scoped link joins for a week unless asked otherwise:
 const weekFromNow = () => new Date(Date.now() + LINK_DAYS * 86400e3).toISOString();
 const DEVICE_INVITE_MINUTES = 10;   // a per-device invite is shown once and scanned once: it outlives the showing, not the day
 const soonFromNow = () => new Date(Date.now() + DEVICE_INVITE_MINUTES * 60e3).toISOString();
+/** a link past its end, as THIS device's clock reads it: a fresh link on a device whose clock is ahead looks the same, and only the person can tell which, so the clock is named with the time it says */
+const endedWords = () => `this link has ended: ask for a new one. If it is new, check this device's date and time: it says ${new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
 /* A DEVICE LINK'S END IS THE END OF THE LINK, not of the device that came in by it. The other dated links (a person let in for an hour) end what they let in. A device link is told apart by what is signed:
    the maker's own invitation, to everything, dated at most DEVICE_INVITE_MINUTES after it was made. `cap` is from verifyAccess, `madeAt` the time on its entry. */
 const isDeviceDoor = (cap, maker, madeAt) => !!cap.until && cap.grantedBy === maker && cap.writer === 'guest.*' && cap.scope.every((s) => s === '*') && Date.parse(cap.until) - Date.parse(madeAt) <= DEVICE_INVITE_MINUTES * 60e3 + 1000;
@@ -394,7 +396,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   if (!share && join && (store.list().length || await store.getSecret('root-seed'))) { store.close(); blobStore.close(); throw new core.PharosError('BAD_JOIN', 'this link cannot be opened into a space that already holds your data'); }
   if (!share && join && !file && !google && parseJoin(join).routes.every(isHand)) { store.close(); blobStore.close(); throw new core.PharosError('BAD_JOIN', 'this link goes with a file: open the file instead'); }
   // A link's end, checked here only as a courtesy to whoever opens it late: an app can leave this out. What closes an ended link is the change of key (closeDoors).
-  if (!share && join && !file) { const ends = parseJoin(join).ends; if (ends && Date.parse(ends) < Date.now()) { store.close(); blobStore.close(); throw new core.PharosError('LINK_ENDED', 'this link has ended: ask for a new one'); } }
+  if (!share && join && !file) { const ends = parseJoin(join).ends; if (ends && Date.parse(ends) < Date.now()) { store.close(); blobStore.close(); throw new core.PharosError('LINK_ENDED', endedWords()); } }
   if (!share && join) { const j = parseJoin(join); try { var keptScope = A.parseInvite(j.invite).scope || []; if (!(keptScope.length === 1 && keptScope[0] === '*') && keptScope.length) { var kp = keptScope.filter(function (s) { return typeof s === 'string'; }); var kw = kp.filter(function (s) { return s.indexOf('ws:') === 0 && s.indexOf(':', 3) < 0; }).map(function (s) { return s.slice(3); }); kept = { dbs: kw.slice(), prefixes: kp }; await store.putSecret('kept-scopes', te.encode(JSON.stringify(kept))); } } catch (e) { /* a bad invite fails the join itself */ } share = { role: 'guest', routes: j.routes, key: j.key, root: j.root, invite: j.invite, ...(j.space ? { space: j.space } : {}), ...(j.keys && j.keys.length ? { oldKeys: j.keys } : {}), ...(readEras(j.eras).length ? { eras: readEras(j.eras) } : {}), ...(j.name ? { joinName: j.name } : {}), ...(j.pin ? { pin: j.pin } : {}) }; await store.putSecret('share', te.encode(JSON.stringify(share))); }
   const guest = !!share && share.role === 'guest';
   // A space shared before boxes finds its box empty. Every device sends what it wrote; the one that made the space also sends everything else it holds,
@@ -1810,7 +1812,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     }
     if (!core.fold(h).entries.some((e) => e.kind === 'capability' && e.body && e.body.subject === dev.pub)) {
       const inv = A.parseInvite(share.invite), K = I.keyFromSeed(inv.seed);
-      if (inv.until && inv.until < new Date().toISOString()) throw new core.PharosError('LINK_EXPIRED', 'this link has ended: ask for a new one');
+      if (inv.until && inv.until < new Date().toISOString()) throw new core.PharosError('LINK_EXPIRED', endedWords());
       A.grantCap(h, K, { subject: dev.pub, writer: `guest.${devId}.*`, scope: inv.scope, rights: inv.rights, until: inv.until });
     }
     signNow(); recompute();
