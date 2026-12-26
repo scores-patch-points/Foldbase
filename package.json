@@ -131,6 +131,7 @@
     "app/gmail-store.mjs",
     "app/google-login.mjs",
     "app/google-key.mjs",
+    "app/drive-html.mjs",
     "app/google-one.mjs",
     "app/network-id.mjs",
     "app/network-plan.mjs",
