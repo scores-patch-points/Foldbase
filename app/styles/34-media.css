@@ -138,7 +138,7 @@
   justify-content: center;
   min-height: 46px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body.viewing .vfile .vact { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
 }
 .vfile.edit .vsave {
@@ -158,10 +158,10 @@
 
 /* ---- ehtabs ---- */
 .ehtabs { display: flex; }
-@media (min-width:801px) {
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) {
   .ehtabs button:not(:last-child) { display: none; }
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .ehtabs { display: flex; }
 }
 
@@ -234,7 +234,7 @@
   color: var(--mut);
 }
 #vlcbar .vb-note { margin: 0; font-size: 12px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #vlcbar { bottom: calc(70px + env(safe-area-inset-bottom)); }
 }
 
@@ -337,7 +337,7 @@
   cursor: pointer;
   border-radius: 50%;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .zoom button { width: 44px; height: 44px; }
 }
 
@@ -380,7 +380,7 @@
   overflow: hidden;
 }
 .ecode .cm-editor { height: 100%; font-size: 14px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .ecode .cm-editor { font-size: 16px; }
 }
 
@@ -490,7 +490,7 @@
   grid-template-columns: repeat(auto-fill,minmax(132px,1fr));
   gap: 14px 12px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .bkgrid { grid-template-columns: repeat(2,1fr); }
 }
 
@@ -580,7 +580,7 @@
 }
 
 /* ---- vcard ---- */
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .vcard { margin: 8px!important; }
 }
 
@@ -592,7 +592,7 @@
   flex-wrap: wrap;
   margin: 0 0 10px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .vbar .tool { min-height: 44px; }
   .vbar .tool span { display: inline; }
 }
@@ -603,7 +603,7 @@
   grid-template-columns: repeat(auto-fill,minmax(170px,1fr));
   gap: 12px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .posters { grid-template-columns: 1fr 1fr; gap: 8px; }
 }
 

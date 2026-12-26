@@ -94,7 +94,7 @@ const MAKE = {
   async sheet(me, f, bytes) {
     const kind = viewKind(f, bytes), list = await sheetsOf(kind, f.name, bytes), sheets = await editorLib('sheets'), lib = await editorLib('edit'); if (VX !== me) return;
     if (list.some((s) => s.cut)) throw new Error('this spreadsheet is larger than can be edited here without losing rows');
-    const onPhone = matchMedia('(max-width:800px)').matches, wrap = body(me.el, 'edroot ed-sheet' + (onPhone ? ' phone' : '')), grid = onPhone ? body(wrap, 'grid') : wrap;
+    const onPhone = matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches, wrap = body(me.el, 'edroot ed-sheet' + (onPhone ? ' phone' : '')), grid = onPhone ? body(wrap, 'grid') : wrap;
     let bar = null; const holder = {}; if (onPhone) { bar = sheetBar(holder); wrap.appendChild(bar.el); }
     const api = sheets.mount(grid, { workbook: bookOf(f.name, list.length ? list : [{ name: 'Sheet1', cells: [], widths: {}, merges: [] }]), dark: me.dark, editable: true, phone: onPhone, onChange: me.changed, onSelect: bar ? bar.show : undefined });
     holder.api = api; const before = flatten(api.snapshot());

@@ -279,7 +279,7 @@ function compose(replyTo, toList, files) {
     '<label class="note" style="display:block;margin-top:8px">Protection <select id="cenc" class="txt" style="width:auto" onchange="encHint()"><option value="">None: readable by the mail provider</option><option value="key">Encrypt to their key</option><option value="pw">Encrypt with a password you tell them separately</option></select></label>' +
     '<div id="chint" class="note"></div><div id="cerr" class="note" style="color:var(--bad)"></div>' +
     '<button class="b p wide u-mt8" id="csend" onclick="sendMailNow()">' + ic('arrow-right') + ' Send</button>');
-  document.getElementById('modal').classList.add('on'); if (matchMedia('(max-width:800px)').matches) document.getElementById('modal').classList.add('bottom');
+  document.getElementById('modal').classList.add('on'); if (matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches) document.getElementById('modal').classList.add('bottom');
   drawAtts(); focusId(DRAFT.to ? 'ctxt' : 'cto');
 }
 function drawAtts() { const e = document.getElementById('catts'); if (e) e.innerHTML = DRAFT.att.map((a, i) => '<span class="chipb on">' + ic('paperclip') + ' ' + esc(a.name) + ' <button class="b g" aria-label="Remove ' + esc(a.name) + '" onclick="DRAFT.att.splice(' + i + ',1);drawAtts()">' + ic('x') + '</button></span>').join(''); }
@@ -378,7 +378,7 @@ async function mountCalendar() {
   const me = CAL = { el, api: null, sig: '' };
   try {
     const lib = await editorLib('calendar'); if (CAL !== me) return;
-    me.api = lib.mount(el, { events: gridEvents(), phone: matchMedia('(max-width:800px)').matches, onSelect: (r) => { if (!ENGINE.mirror) eventForm(null, r); }, onClick: (id) => eventSheet(id),
+    me.api = lib.mount(el, { events: gridEvents(), phone: matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches, onSelect: (r) => { if (!ENGINE.mirror) eventForm(null, r); }, onClick: (id) => eventSheet(id),
       onMove: (id, start, end, allDay, revert) => moveEvent(id, start, end, allDay, revert) });
     me.sig = calSig(); me.key = calKey(); me.refresh = () => { const sig = calSig(); if (sig !== me.sig) { me.sig = sig; me.api.setEvents(gridEvents()); } };
   } catch (e) { el.textContent = 'The calendar could not be loaded: ' + (e && e.message || e); if (CAL === me) CAL = null; }

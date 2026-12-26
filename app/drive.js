@@ -129,7 +129,7 @@ function addToFiles() {
     '<div id="addtext" hidden><textarea id="addtxt" class="txt" rows="5" placeholder="Paste or type text. It is kept as a text file." aria-label="Text"></textarea><button class="b p" onclick="addText()">Add text</button></div>' +
     '<label class="addzone" id="addzone" for="addfiles">' + ic('upload-simple') + '<span>Drag and drop files here, or choose them. PDFs, pictures, documents, spreadsheets, audio, video: anything is kept, and what can be read is read.</span></label>' +
     '<div id="addlist" class="addlist" aria-live="polite"></div></div>');
-  const m = document.getElementById('modal'); m.classList.add('on'); m.classList.toggle('bottom', matchMedia('(max-width:800px)').matches);
+  const m = document.getElementById('modal'); m.classList.add('on'); m.classList.toggle('bottom', matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches);
   document.getElementById('addfiles').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
   document.getElementById('adddir').onchange = (e) => { addFiles([...e.target.files], true); e.target.value = ''; };
   const z = document.getElementById('addm'); z.ondragover = (e) => { e.preventDefault(); z.classList.add('over'); }; z.ondragleave = () => z.classList.remove('over');
