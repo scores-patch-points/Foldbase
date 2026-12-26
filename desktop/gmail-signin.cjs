@@ -349,7 +349,9 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
       drop: () => { if (pending) pending.cancel(); drop(grants.mail); drop(grants.drive); keep('secret', ''); const { clientId, full, ...had } = read(); write(had); },
       ...(keyRelay ? { relay: keyRelay } : {}),
     });
-    return K.runKey(handoff, asked, (signIn) => G.googleShelf(signIn, mailDial ? { dial: mailDial } : {}));
+    // signed in with Google: the mailbox is this computer's own account's, with this process's token
+    const own = (signIn) => (!signIn.oauth ? signIn : { address: read().address || '', token: isFull() ? () => accessToken(grants.mail) : null });
+    return K.runKey(handoff, asked, (signIn) => G.googleShelf(own(signIn), mailDial ? { dial: mailDial } : {}));
   }
 
   /* THE ACCOUNT'S FOLDBASE (app/gmail-store.mjs), for a page signed in with Google: the four things the mailbox is asked, over IMAP with this process's token
