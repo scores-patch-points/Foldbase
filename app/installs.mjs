@@ -201,6 +201,17 @@ export const APPS = [
     limits: ['browsers cannot use it', 'tested on one machine with real processes, never with Sideband itself or over radio', 'LXMF proof-of-work stamps use every CPU core while they run'],
   },
   {
+    id: 'radio', label: 'Radio (LoRa) through Reticulum, turned on by a person', role: 'carrier', runtime: 'node+python', status: 'tested',
+    what: 'Turns on Reticulum for a headless node (--radio), serve.mjs (--radio) or the desktop app (Settings > Radio). After a yes to its licence, the pinned rns and lxmf are fetched into a folder of its own, checked by sha256. A home node with --read-for reads web pages for the person\'s own devices and sends the words back in small pieces.',
+    needs: ['Python 3.11 or newer on the computer', 'a yes to the Reticulum License (never in anything able to purposely harm people, never to make AI training data). What comes over Reticulum is never used to make AI training data, and Elinor does not read it.', 'for LoRa: an RNode radio (EU 868 settings are written; other regions in Reticulum\'s own config)'],
+    install: ['nothing by hand: fetched on the first --radio --reticulum-licence yes, into <dir>/.foldbase-rns; --radio off removes it, with the yes to the licence'],
+    run: ['node app/headless.mjs --dir ~/foldbase --passphrase "$PW" --radio --reticulum-licence yes [--rnode /dev/ttyACM0 --region eu868] [--read-for <your device\'s LXMF address>]', 'desktop app: Settings > Copies and files > Radio (LoRa)'],
+    speaks: ['lxmf', 'reticulum'], serves: ['lxmf'],
+    writes: 'nothing: pages read for one\'s own devices are not kept, and their addresses are not logged', joins: 'through the lxmf: routes of a share link',
+    files: ['app/reticulum/radio.mjs', 'app/reticulum/rns-pins.json', 'app/page-words.mjs', 'app/lxmf-bot.mjs', 'desktop/radio.cjs', 'app/index.html'], tests: ['app/test/radio.test.mjs', 'app/test/radio-rns.test.mjs'],
+    limits: ['never run with a real radio: tested over a loopback link held to 2000 bit/s', 'not in a browser or the Android app (Settings says so)', 'only EU 868 radio settings; US 915 waits on a rules question', 'with no radio named it only joins a Reticulum already running on the computer (rnsd, Sideband, MeshChat)', 'pages: one at a time per device, about 5 KB of words an hour for the whole node (not measured on air)', 'reticulum: sync routes still need bridge.py connect started by hand', 'the first page read took 270 s on a loaded machine, mostly finding the path'],
+  },
+  {
     id: 'coding-agent', label: 'Coding agent (OpenCode) through the app', role: 'tool', runtime: 'node', status: 'tested',
     what: 'The app drives an OpenCode server; serve.mjs finds the one already running here (its service.json) or starts the bundled copy, and proxies /oc/* so a phone reaches it through the same origin with the password kept on the server. The chat in the page and the coding agent share that one server.',
     needs: ['an OpenCode server — found, or the copy bundled at app/vendor/opencode/bin/opencode (or EODB_OPENCODE_BIN); nothing has to be started by hand'],

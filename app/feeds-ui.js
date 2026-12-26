@@ -6,6 +6,7 @@
 const FEEDS = { got: new Map(), busy: new Set(), at: 0, show: 'all', found: null, looking: 0 };
 const feedMarks = (k) => { try { return JSON.parse(localStorage.getItem(k)) || (k === 'eodb-feed-read' ? [] : {}); } catch (e) { return k === 'eodb-feed-read' ? [] : {}; } };
 const feedKey = (f, i) => f.id + '|' + i.id;
+const feedName = (f) => EODB_FEEDS.feedTitle(f.title) || f.url;   // a name kept before it was read as words ("NYT &gt; Top Stories") is shown as words
 const feedRead = () => new Set(feedMarks('eodb-feed-read'));
 function feedMarkRead(key) { const l = feedMarks('eodb-feed-read'); if (l.includes(key)) return; l.push(key); localStorage.setItem('eodb-feed-read', JSON.stringify(l.slice(-3000))); }
 const feedSaved = () => feedMarks('eodb-feed-saved');
@@ -30,13 +31,15 @@ async function feedLoad(f) {
 }
 function feedsFresh(now) { for (const f of D.feeds) { const g = FEEDS.got.get(f.id); if (now || !g || Date.now() - g.at > 15 * 60000) feedLoad(f); } }
 function feedItems() {
-  const out = []; for (const f of D.feeds) for (const i of (FEEDS.got.get(f.id) || { items: [] }).items.slice(0, 60)) out.push({ ...i, feed: f.title, key: feedKey(f, i), podcast: !!i.audio });
+  const out = []; for (const f of D.feeds) for (const i of (FEEDS.got.get(f.id) || { items: [] }).items.slice(0, 60)) out.push({ ...i, feed: feedName(f), key: feedKey(f, i), podcast: !!i.audio });
   return out;
 }
 function feedShown() {
   const read = feedRead(), k = FEEDS.show, all = k === 'saved' ? Object.entries(feedSaved()).map(([key, i]) => ({ ...i, key })) : feedItems();
   return all.filter((i) => (k === 'unread' ? !read.has(i.key) : k === 'podcasts' ? i.podcast : true)).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 200);
 }
+/** why a feed could not be read, in a few words */
+const feedWhy = (err) => String(err || '').replace(/\s*Try again\.?$/, '').replace(/\.$/, '') || 'no answer';   // regex-ok: our own messages
 const feedFind = (key) => feedItems().find((i) => i.key === key) || (feedSaved()[key] ? { ...feedSaved()[key], key } : null);
 
 function vFeeds() {
@@ -47,7 +50,7 @@ function vFeeds() {
   let h = '<h1>Feeds</h1><nav class="kindbar" aria-label="What to show">' + [['all', 'All'], ['unread', 'Unread'], ['podcasts', 'Podcasts'], ['saved', 'Saved']].map(([k, n]) => '<button' + (FEEDS.show === k ? ' class="on" aria-current="page"' : '') + ' onclick="FEEDS.show=\'' + k + '\';render()">' + n + '</button>').join('') + (D.feeds.length ? '<button onclick="feedManage()">Following</button>' : '') + '</nav>';
   if (!D.feeds.length && FEEDS.show !== 'saved') return h + '<div class="empty tight">' + (ENGINE.mirror ? '<p class="note">No feeds yet.</p>' : '<button class="b p" onclick="feedFollow()">' + ic('plus') + ' Follow a feed</button>') + '</div>';
   if (FEEDS.show === 'podcasts') return h + feedShows(read, wait);
-  if (bad.length) h += '<div class="alert">' + ic('warning') + ' Could not read ' + esc(bad.map((f) => f.title).join(', ')) + ' <button class="b" onclick="feedsFresh(true)">Try again</button></div>';
+  if (bad.length) h += '<div class="alert">' + ic('warning') + ' Could not read ' + bad.map((f) => esc(feedName(f)) + ': ' + esc(feedWhy(FEEDS.got.get(f.id).err))).join('; ') + ' <button class="b" onclick="feedsFresh(true)">Try again</button></div>';
   if (!list.length) return h + '<p class="note u-p8">' + (wait ? 'Reading…' : 'Nothing here.') + '</p>';
   return h + '<div class="feeds">' + list.map((i) => '<button class="fitem' + (read.has(i.key) ? '' : ' unread') + '" data-k="' + esc(i.key) + '" onclick="feedOpen(this.dataset.k)"><i aria-hidden="true"></i><span><b>' + esc(i.title) + '</b><small>' + esc(i.feed) + (i.date ? ' · ' + esc(whenText(i.date)) : '') + '</small></span>' + (i.audio ? ic('play') : '') + '</button>').join('') + '</div>';
 }
@@ -141,7 +144,7 @@ function feedFollow() {
   focusId('fdurl');
 }
 const feedSay = (t) => { const e = document.getElementById('fdsay'); if (e) e.textContent = t; };
-const feedAdd = (url, title) => (D.feeds.some((f) => f.url === url) ? null : appendQ('feed+', { id: uid('f') + Date.now().toString(36), url, title: String(title || new URL(url).hostname).slice(0, 120) }));
+const feedAdd = (url, title) => (D.feeds.some((f) => f.url === url) ? null : appendQ('feed+', { id: uid('f') + Date.now().toString(36), url, title: (EODB_FEEDS.feedTitle(title) || new URL(url).hostname).slice(0, 120) }));
 async function feedLook() {
   const go = document.getElementById('fdgo'), typed = document.getElementById('fdurl').value;
   if (!EODB_FEEDS.siteAddress(typed)) return feedSay('Type a web address.');
@@ -149,8 +152,8 @@ async function feedLook() {
   try {
     const f = await EODB_FEEDS.findFeed(typed, feedPage);
     if (!f) feedSay('No feed found.');
-    else { await feedAdd(f.url, f.title); D = fold(); for (const x of D.feeds) if (x.url === f.url) FEEDS.got.set(x.id, { title: f.title, items: f.items, at: Date.now() }); closeM(); FEEDS.show = 'all'; goSection('feeds'); snack('Following ' + f.title); return; }
-  } catch (e) { feedSay('Could not read that site. ' + ((e && e.message) || '')); }
+    else { await feedAdd(f.url, f.title); D = fold(); for (const x of D.feeds) if (x.url === f.url) FEEDS.got.set(x.id, { title: f.title, items: f.items, at: Date.now() }); closeM(); FEEDS.show = 'all'; goSection('feeds'); snack('Following ' + EODB_FEEDS.feedTitle(f.title)); return; }
+  } catch (e) { feedSay('Could not read that site. ' + ((e && e.message) || '') + ' Try its feed address.'); }
   const b = document.getElementById('fdgo'); if (b) b.disabled = false;
 }
 async function feedImport(file) {
@@ -159,10 +162,10 @@ async function feedImport(file) {
   closeM(); goSection('feeds'); snack('Following ' + list.length + (list.length === 1 ? ' feed' : ' feeds'));
 }
 function feedManage() {
-  bottomSheet('Following', D.feeds.map((f) => '<div class="mrow">' + ic('rss') + '<span><b>' + esc(f.title) + '</b><div class="note">' + esc(new URL(f.url).hostname) + '</div></span>' + (ENGINE.mirror ? '' : '<button class="b" data-f="' + esc(f.id) + '" onclick="feedDrop(this.dataset.f)">Unfollow</button>') + '</div>').join('') || '<p class="note">No feeds yet.</p>');
+  bottomSheet('Following', D.feeds.map((f) => '<div class="mrow">' + ic('rss') + '<span><b>' + esc(feedName(f)) + '</b><div class="note">' + esc(new URL(f.url).hostname) + '</div></span>' + (ENGINE.mirror ? '' : '<button class="b" data-f="' + esc(f.id) + '" onclick="feedDrop(this.dataset.f)">Unfollow</button>') + '</div>').join('') || '<p class="note">No feeds yet.</p>');
 }
 async function feedDrop(id) {
   const f = D.feeds.find((x) => x.id === id); if (!f) return;
   await appendQ('feed=', { id, off: true }); D = fold(); render(); if (D.feeds.length) feedManage(); else closeM();
-  snack('Unfollowed ' + f.title, 'Undo', async () => { await feedAdd(f.url, f.title); D = fold(); render(); });
+  snack('Unfollowed ' + feedName(f), 'Undo', async () => { await feedAdd(f.url, f.title); D = fold(); render(); });
 }

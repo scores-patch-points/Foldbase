@@ -99,4 +99,7 @@ const gmail = { status: () => gask('status'), setup: (client) => gask('setup', c
 const rask = (what, ...a) => invoke(`foldbase:reach:${what}`, ...a);
 const reach = { status: () => rask('status'), start: () => rask('start'), stop: () => rask('stop'), allow: (boxes, space) => rask('allow', boxes, space), subscribe(listener) { const f = (_event, now) => listener(now); ipcRenderer.on('foldbase:reach:event', f); return () => ipcRenderer.removeListener('foldbase:reach:event', f); } };
 const places = { add: (kind, secret) => rask('add', kind, secret) };
-contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update });
+/** Radio (LoRa) through Reticulum, run by the main process (radio.cjs): the page gets status and switches, never a serial port */
+const dask = (what, ...a) => invoke(`foldbase:radio:${what}`, ...a);
+const radio = { status: () => dask('status'), start: (o) => dask('start', o), stop: () => dask('stop'), remove: () => dask('remove'), ask: (to, url) => dask('ask', to, url) };
+contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio });

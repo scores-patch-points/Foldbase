@@ -14,6 +14,10 @@
 //   ... --tor        this node can also reach .onion addresses, through the Tor SOCKS port on this machine (--tor-socks, default 127.0.0.1:9050)
 //   ... --way-out    the way out for your browsing from your other devices: waits at our relay for them (home-line.mjs); this node must be in your account
 //   ... --tor-only   every connection goes through Tor or does not happen; kept in <dir>/tor.json until --tor off (tor.mjs)
+//   ... --radio [--reticulum-licence yes] [--rnode <port> --region eu868]   Reticulum, and LoRa through an RNode, fetched after a yes (reticulum/radio.mjs)
+//   ... --read-for <lxmf address>[,...]   with --radio: read web pages for these, this person's own devices, and nothing else for them (lxmf-bot.mjs `read`)
+//   ... --radio off  remove the fetched Reticulum, its settings, this node's radio address and the yes to its licence, and stop
+//   With no --rnode, the radio settings named last time are kept; with none ever named, it only joins a Reticulum already running here.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +42,14 @@ const dir = flags.dir || process.env.EODB_DIR || '.';
 // the program is even loaded, so that nothing in it can reach out another way. A choice that cannot be understood stops the node: it never runs without.
 let tor;
 try { tor = torChoice(argv, dir); if (tor.mode) installTor(tor); } catch (e) { console.error(e.message); process.exit(2); }
+// radio: nothing of Reticulum is fetched or run before a yes to its licence, and nothing else happens first
+if (flags.radio !== undefined && ![true, 'on', 'off'].includes(flags.radio)) { console.error(`--radio takes nothing, on or off (not "${flags.radio}"). Nothing was started.`); process.exit(2); }
+const R = flags.radio ? await import('./reticulum/radio.mjs') : null;
+if (R && flags.radio === 'off') { R.removeRns(dir, { all: true }); console.error('Reticulum removed from this node, with its radio settings, its radio address and the yes to its licence.'); process.exit(0); }
+if (R && !(flags['reticulum-licence'] === 'yes' || fs.existsSync(path.join(R.homeOf(dir), 'licence.json')))) {
+  console.error([R.LICENCE.short, ...R.LICENCE.conditions.map((c) => `  - ${c}`), `  (${R.LICENCE.source}, read ${R.LICENCE.read})`, R.LICENCE.ours, 'To fetch it, add --reticulum-licence yes. Nothing was fetched.'].join('\n')); process.exit(2);
+}
+if (R && tor.mode === 'only') { console.error('--radio: Tor only: Reticulum sends over its own networks, not through Tor. Nothing was started.'); process.exit(2); }
 // left running, it keeps itself at the newest version (local/stay.mjs); --no-update keeps this one. Tor only: a download could not go through Tor (tar is another program), so it does not
 if (tor.mode !== 'only') await stay({ script: 'headless.mjs', root: path.join(here, '..'), dir });
 else process.stderr.write('Tor only: this node does not update itself.\n');
@@ -63,6 +75,20 @@ if (reach.torOnly) {
 }
 if (tor.was === 'only' && tor.mode !== 'only') console.error('This node was Tor only. From now it also connects directly.');
 if (tor.mode) process.stdout.write(JSON.stringify({ tor: tor.mode, socks: tor.socks }) + '\n');
+
+// radio on: fetch (once), the radio's settings only if one was named, then this node's LXMF daemon, which the lxmf: routes and the bot use
+let radio = null;
+if (R) {
+  try {
+    if (flags.rnode || flags.region) R.writeRadioConfig(dir, { port: flags.rnode === true ? '' : String(flags.rnode || ''), region: String(flags.region || '') });
+    const python = await R.getRns(dir, { yes: true, say: (t) => process.stderr.write(`radio: ${t}\n`) });
+    radio = await R.startRadio({ dir, python, onLog: (t) => { if (flags.verbose) process.stderr.write(t); } });
+    process.stderr.write(`radio: ${R.SIGNAL_WORDS.join(' ')}\n`);
+  } catch (e) { console.error(`radio: ${e.message}`); process.exit(2); }
+  flags['lxmf-bridge'] = radio.bridge;
+  const say = async () => { try { const st = await radio.status(); process.stdout.write(JSON.stringify({ radio: { address: st.address, interfaces: st.interfaces, heard: st.heard ? new Date(st.heard * 1000).toISOString() : null } }) + '\n'); } catch { /* asked again next time */ } };
+  await say(); setInterval(say, Number(flags['radio-status-ms'] || 300_000)).unref();
+}
 
 const syncMs = Number(flags.syncMs || 5000);
 // THE COMMON CARRY (carry.mjs), only with --carriers <address,address>: this node posts and takes its share of sealed cells on the common beat, through those carriers (carrier/README.md). Not on a Tor node: not tried there.
@@ -116,9 +142,9 @@ const down = () => space.routeList().filter((r) => r.error && !r.error.startsWit
 space.onStatus(() => { const s = space.report().share; if (s) process.stdout.write(JSON.stringify({ routes: s.routes, routesUp: s.routesUp, last: s.last, error: s.error, ...(tor.mode && s.error ? { why: down() } : {}), quarantined: s.quarantined, ...(s.unsynced ?{ unsynced: space.fileProblems().map((p) => `${p.name}: ${p.to === 'send' ? 'not stored on' : 'not fetched from'} ${p.where}, ${p.why}`) } : {}) }) + '\n'); });
 
 // remote control from Sideband or any LXMF client: --lxmf-bot --bot-allow <lxmf address>[,<address>...]  (silent to everyone not on the list)
-if (flags['lxmf-bot']) {
+if (flags['lxmf-bot'] || flags['read-for']) {
   const { startLxmfBot } = await import('./lxmf-bot.mjs');
-  const bot = await startLxmfBot(space, { bridge: String(flags['lxmf-bridge'] || process.env.EODB_LXMF_BRIDGE || '127.0.0.1:7772'), allow: String(flags['bot-allow'] || '').split(',') });
+  const bot = await startLxmfBot(space, { bridge: String(flags['lxmf-bridge'] || process.env.EODB_LXMF_BRIDGE || '127.0.0.1:7772'), allow: flags['lxmf-bot'] ? String(flags['bot-allow'] || '').split(',') : [], readFor: String(flags['read-for'] || '').split(',') });
   process.stdout.write(JSON.stringify({ lxmfBot: bot.address }) + '\n');
 }
 
@@ -236,6 +262,6 @@ if (flags.pim) {
 
 // ending puts away what it holds first: written to the disk, and one last pass to the other devices, though not for long
 let stopping = false;
-const stop = async () => { if (stopping) return; stopping = true; const soon = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, ms))]); await soon(space.settle(), 30_000); await soon(space.syncOnce(), 10_000); space.close(); process.exit(0); };
+const stop = async () => { if (stopping) return; stopping = true; const soon = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, ms))]); await soon(space.settle(), 30_000); await soon(space.syncOnce(), 10_000); space.close(); if (radio) await radio.stop(); process.exit(0); };
 process.on('SIGINT', stop); process.on('SIGTERM', stop);
 await new Promise(() => {});

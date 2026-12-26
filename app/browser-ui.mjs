@@ -283,7 +283,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   const dropLive = (id) => { const j = jobs.get(id); if (!j) return; jobs.delete(id); j.stop.abort(); if (liveEl.dataset.id === id) emptyLive(); };
   const emptyLive = () => { LP()?.hide(liveBody); delete liveEl.dataset.id; liveDrawn = null; };
   let liveDrawn = null;
-  const NO = { private: 'This is a private tab. Private tabs are never read.', gone: 'The page went away before it could be read. Try again.', nopage: 'There is no web page here to read.' };
+  const NO = { private: 'This is a private tab. Private tabs are never read.', gone: 'The page went away before it could be read. Try again.', nopage: 'There is no web page here to read.', never: 'Foldbase pages are never read: what is in them may have come over radio.' };
   /** read the page in a tab. `open`: show it now; else (every page) it is read quietly and the button says when it is ready. `asked`: the person said yes to reading a page they are signed in on. */
   async function startLive(id, { open = true, auto = false, asked = false } = {}) {
     const t = b.tabs.find((x) => x.id === id); if (!t?.url || !canLive()) return;
