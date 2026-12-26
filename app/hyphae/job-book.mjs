@@ -13,7 +13,8 @@ const DAY = 86_400_000, ID = /^[0-9a-f]{16,64}$/;   // regex-ok: a job's number
 export function jobBook({ journal, now = Date.now, keepBytes = 256 * 1024 * 1024, longest = 7 * DAY } = {}) {
   const run = hex(globalThis.crypto.getRandomValues(new Uint8Array(8)));   // this start of the program
   let line = Promise.resolve();
-  const inTurn = (f) => (...a) => { const r = line.then(() => f(...a)); line = r.catch(() => {}); return r; };
+  const own = (f) => { const r = line.then(f); line = r.catch(() => {}); return r; };
+  const inTurn = (f) => (...a) => (journal.inTurn ? journal.inTurn(() => f(...a)) : own(() => f(...a)));
   const key = (id) => { if (!ID.test(id || '')) throw new Error('not a job number'); return `job-${id}`; };
   const read = async (k) => { const b = await journal.get(k); return b ? JSON.parse(td.decode(b)) : null; }, write = (k, v) => journal.put(k, te.encode(JSON.stringify(v)));
   const floor = async () => (await read('forgotten'))?.until || 0;
@@ -26,8 +27,8 @@ export function jobBook({ journal, now = Date.now, keepBytes = 256 * 1024 * 1024
       const r = await read(key(id));
       if (r && !(r.state === 'taken' && r.run !== run)) return { run: false, ...said(r) };   // taken by an earlier start and never begun: it may
       if (!Number.isSafeInteger(until) || until > now() + longest) return { run: false, state: 'no-end' };
-      if (until <= now() || until <= await floor()) return { run: false, state: 'expired' };
-      await write(key(id), { state: 'taken', until: r ? r.until : until, run }); return { run: true };
+      if (until <= now() || until <= await floor() || (r && r.until <= now())) return { run: false, state: 'expired' };
+      await write(key(id), { state: 'taken', until: r ? Math.max(r.until, until) : until, run }); return { run: true };
     }),
     /** say this before the first thing the job does */
     started: inTurn((id) => step(id, 'taken', { state: 'started' })),

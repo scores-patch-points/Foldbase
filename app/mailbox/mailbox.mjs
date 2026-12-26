@@ -261,7 +261,7 @@ export async function serve(opts = {}) {
         if (req.method === 'DELETE') {
           if (box && req.headers[WORD_HEADER]) {   // CHANGE (15): a sender's own object, let go by whoever holds its word
             const mark = await releaseMark(req.headers[WORD_HEADER]);
-            if (!fs.existsSync(full)) return fail(res, 404, 'no such object');
+            if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return fail(res, 404, 'no such object');
             if (!mark || !constEq(markOf(full), mark)) return fail(res, 403, 'that word does not let this object go');
             const size = fs.statSync(full).size;
             shred(full); used -= cost(size); held.set(box, Math.max(0, (held.get(box) || 0) - size)); heldObjects.set(box, Math.max(0, (heldObjects.get(box) || 0) - 1));
