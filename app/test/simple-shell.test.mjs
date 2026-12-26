@@ -19,7 +19,7 @@ function shell(over = {}) {
     ic: (n) => `<svg data-i="${n}"></svg>`, esc: (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]),   // regex-ok: characters
     shows: (k) => !off.has(k), PIM: () => ({ accts: new Map(), mail: [], contacts: [] }), TB: () => null, DOC: () => null, personName: (d) => d.name || d.id, deviceScopeSuffix: () => '', nicks: () => ({}),
     listSpaces: () => ['One'], spaceLabel: () => 'One', photoSrc: () => '', binItems: () => [], refreshInvites: () => {}, wasRemoved: () => !!((ctx.ENGINE.report().share || {}).removed), waiting: (n) => `${n} change${n === 1 ? '' : 's'} not sent yet`,
-    ENGINE: { role: 'founder', mirror: false, branch: { open: 'main' }, profile: () => ({}), report: () => ({ damaged: [], gaps: [] }), devices: () => [], members: () => [], syncMap: () => ({ devices: [] }), sharing: false }, Date, Map, Set, Math, JSON, String, Number, Array, Object,
+    ENGINE: { role: 'founder', mirror: false, branch: { open: 'main' }, profile: () => ({}), report: () => ({ damaged: [], gaps: [] }), devices: () => [], members: () => [], syncMap: () => ({ devices: [] }), sharing: false }, linkBase: () => 'https://x/', NO_LINK: 'no link here', Date, Map, Set, Math, JSON, String, Number, Array, Object,
     ...over.ctx });
   vm.runInContext(block, ctx);
   return { ctx, run: (c) => JSON.parse(JSON.stringify(vm.runInContext(c, ctx) ?? null)) };
@@ -151,6 +151,13 @@ test('a link made on Shared is one for other people: a week, shown there with it
   s.ctx.ENGINE.name = 'two'; assert.ok(!s.run('vShared()').includes('#join='), 'never shown as the link of another Foldbase');
   const mail = mk({ mailShareOk: () => false }); await vm.runInContext('shareInvite(false)', mail.ctx); assert.equal(calls.length, 2, 'mail here, and the person said no');
   const at = mk(); at.ctx.ENGINE.share = async () => { throw new Error('This Foldbase holds your copy of an Airtable base.'); }; await vm.runInContext('shareInvite(false)', at.ctx); assert.match(said.pop(), /not made: This Foldbase holds your copy/); assert.ok(!at.run('vShared()').includes('#join='));
+});
+
+test('on a copy no other device can reach, Shared\'s link buttons are off and say why, before anything is pressed', () => {
+  const out = shell({ ctx: { linkBase: () => null, NO_LINK: 'This copy runs on this computer only, so another device cannot open its links.' } }).run('vShared()');
+  assert.ok(out.includes('onclick="shareInvite(false)" disabled>') && out.includes('onclick="shareInvite(true)" disabled>'));
+  assert.ok(text(out).includes('another device cannot open its links') && !text(out).includes('A link lasts a week'));
+  assert.ok(!shell().run('vShared()').includes(' disabled>'), 'and on the web they are on');
 });
 
 test('Shared lists the people, not the person\'s own devices, and Stop sharing removes that one device', () => {
