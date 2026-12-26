@@ -120,12 +120,13 @@ export async function send(options) {
   const n = countOf(offer), pieceOf = (i) => bytes.subarray(i * offer.piece, (i + 1) * offer.piece), acks = placesOf(offer, 'back'), mine = placesOf(offer, 'to');
   const acked = new Set(((await readJson(journal, 'acked')) || []).filter((i) => Number.isInteger(i) && i >= 0 && i < n));
   const lanes = allowed.map((r) => newLane(r, offer)), tidy = [], stats = { sent: 0, bytes: 0, by: {} };
-  let whole = false, moved = now();
+  let whole = false, moved = now(), wake = () => {};
+  const putting = new Set(), nap = (ms) => new Promise((r) => { wake = r; sleep(ms).then(r); });
   const away = (lane, name) => tidy.push(lane.hands.del(name).catch(() => {}));
   const leave = (lane) => { lane.out = true; for (const m of lane.lying.keys()) away(lane, m); lane.lying.clear(); };
   const flying = (i) => lanes.some((l) => [...l.lying.values()].some((e) => e.i === i));
   const nextPiece = () => { for (let i = 0; i < n; i++) if (!acked.has(i) && !flying(i)) return i; return acked.size === n && !whole && !flying(n - 1) ? n - 1 : -1; };   // every piece is there but nobody said the whole is: ask by sending the last again
-  const end = async (r) => { await Promise.all(tidy); return { ...r, pieces: n, ...stats }; };
+  const end = async (r) => { await Promise.all(putting); await Promise.all(tidy); return { ...r, pieces: n, ...stats }; };
 
   async function look(lane) {
     let names; try { names = await lane.route.carrier.list(); lane.fails = 0; } catch {
@@ -134,9 +135,9 @@ export async function send(options) {
       return;
     }
     let news = false;
-    for (const [name, i] of found(names, acks)) {
-      if (lane.bad.has(name)) continue;
-      let blob; try { blob = await lane.route.carrier.get(name); } catch { continue; } if (!blob) continue;
+    const said = await Promise.all(found(names, acks).filter(([name]) => !lane.bad.has(name)).slice(0, 16).map(async ([name, i]) => [name, i, await lane.route.carrier.get(name).catch(() => null)]));
+    for (const [name, i, blob] of said) {
+      if (!blob) continue;
       const plain = await openFrom(blob, { me, them, name, context: offer.id });
       let a = null; try { a = plain && JSON.parse(td.decode(plain)); } catch { a = null; }
       if (!a || a.i !== i || a.sha !== sha(pieceOf(i))) { lane.bad.add(name); if (lane.bad.size >= S.bad) return leave(lane); continue; }
@@ -149,6 +150,7 @@ export async function send(options) {
     const there = new Set(Array.isArray(names) ? names : []), t = now(); let lost = false;
     for (const [name] of found(names, mine)) if (!lane.lying.has(name)) away(lane, name);   // left by an earlier try of this same transfer
     for (const [name, e] of lane.lying) {
+      if (e.putting) continue;
       if (there.has(name)) { e.gone = 0; if (t - e.at > S.stall && lanes.some((l) => l !== lane && !l.out && !l.stalled)) { lane.stalled = true; lane.lying.delete(name); away(lane, name); } continue; }
       if (!e.sure) { lane.lying.delete(name); continue; }   // that put failed, and nothing of it is there
       e.gone ||= t; if (t - e.gone >= S.grace) { lane.lying.delete(name); lost = true; }
@@ -176,13 +178,15 @@ export async function send(options) {
       const size = Math.min(offer.piece, offer.size) + 8 * KB, used = [...lane.lying.values()].reduce((s, e) => s + e.size, 0); if (used + size > S.window) break;
       const name = `${placeOf(offer, 'to', i)}/${random(8)}`, blob = await sealTo(pieceOf(i), { me, them, name, context: offer.id });
       if (lane.route.shared !== false && !(await allowance.spend(blob.length))) return end({ done: false, why: 'allowance' });
-      const e = { i, size: blob.length, at: now(), gone: 0, sure: false }; lane.lying.set(name, e);
-      try { await lane.hands.put(name, blob); e.sure = true; e.at = now(); lane.refused = 0; stats.sent++; stats.bytes += blob.length; stats.by[lane.route.id] = (stats.by[lane.route.id] || 0) + 1; if (!lane.next || !lane.wait) quick(lane, S, now()); }
-      catch { failed(lane, S, now()); lane.refused++; }   // it may have arrived all the same: the next look tells
+      const e = { i, size: blob.length, at: now(), gone: 0, sure: false, putting: true }; lane.lying.set(name, e);
+      const job = lane.hands.put(name, blob).then(() => { e.sure = true; e.at = now(); lane.refused = 0; if (!lane.lying.has(name)) away(lane, name); stats.sent++; stats.bytes += blob.length; stats.by[lane.route.id] = (stats.by[lane.route.id] || 0) + 1; quick(lane, S, now()); },
+        () => { failed(lane, S, now()); lane.refused++; })   // it may have arrived all the same: the next look tells
+        .then(() => { e.putting = false; putting.delete(job); wake(); });
+      putting.add(job);
     }
     const open = lanes.filter((l) => !l.out && l.open), due = open.filter((l) => l.next <= now());
     if (due.length) await Promise.all(due.map(look));
-    else await sleep(Math.max(5, Math.min(S.every, ...lanes.filter((l) => !l.out && (l.open || l.next > now())).map((l) => l.next - now()))));
+    else await nap(Math.max(5, Math.min(S.every, ...lanes.filter((l) => !l.out && (l.open || l.next > now())).map((l) => l.next - now()))));
   }
 }
 
@@ -224,14 +228,13 @@ export async function take(options) {
   async function look(lane) {
     const names = await lane.route.carrier.list(); let news = false;
     if (last && last.lane === lane && !(Array.isArray(names) && names.includes(last.name))) last.gone ||= now();
-    for (const [name, i] of found(names, pieces)) {
+    await Promise.all(found(names, pieces).filter(([name]) => !lane.bad.has(name)).slice(0, 16).map(async ([name, i]) => {   // the window holds only a few
       if (stopped || broken) return;
-      if (lane.bad.has(name)) continue;
       const again = hashes.has(i);
       if (!again) {
-        const blob = await lane.route.carrier.get(name); if (!blob) continue;
+        const blob = await lane.route.carrier.get(name); if (!blob) return;
         const plain = await openFrom(blob, { me, them, name, context: offer.id });
-        if (!plain || plain.length !== lengthOf(i)) { lane.bad.add(name); if (lane.bad.size >= S.bad) lane.out = true; continue; }   // left where it is: it may be nobody's of ours
+        if (!plain || plain.length !== lengthOf(i)) { lane.bad.add(name); if (lane.bad.size >= S.bad) lane.out = true; return; }   // left where it is: it may be nobody's of ours
         const head = te.encode(name), rec = new Uint8Array(2 + head.length + blob.length); new DataView(rec.buffer).setUint16(0, head.length); rec.set(head, 2); rec.set(blob, 2 + head.length);
         try { await journal.put(`piece-${i}`, rec); } catch (e) { broken = e; tell(); return; }   // no room, say: nothing is acknowledged
         hashes.set(i, sha(plain)); news = true; moved = now();
@@ -240,7 +243,7 @@ export async function take(options) {
       if (wrong) return;
       await lane.hands.del(name).catch(() => {});
       await say(lane, i, again); news = true;   // for a piece held already too: the sender did not hear it
-    }
+    }));
     if (news) quick(lane, S, now()); else slower(lane, S, now());
   }
   const run = async (lane) => {
