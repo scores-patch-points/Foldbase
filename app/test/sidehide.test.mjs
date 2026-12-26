@@ -69,7 +69,7 @@ test('the page carries the button, the keys\' title, and styles that hide the pa
   assert.ok(page.includes(String.raw`class="topbtn sidehidebtn" aria-label="Hide the sidebar" title="Hide the sidebar (Ctrl+\\)" onclick="toggleSide()">«</button>`), 'a « button at the top of the panel');
   assert.ok(page.includes("if(typeof applySide==='function')applySide();"), 'applied whenever the page is drawn, and a page without the script is not broken by it');
   const css = rulesFor(/sidehide|sideedge/);   // regex-ok: selectors
-  assert.ok(css.includes('@media (min-width:801px){') && css.includes('body.sidehide aside#side{display:none}'), 'hidden on a computer only');
+  assert.ok(css.includes('@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none){') && css.includes('body.sidehide aside#side{display:none}'), 'hidden on a computer only');
   assert.ok(css.includes('body.sidehide.sidepeek aside#side{display:flex;position:fixed'), 'a peek lays the panel over the page, moving nothing');
   const z = (sel) => Number(new RegExp(`${sel}[^}]*z-index:(\\d+)`).exec(css)[1]);
   assert.ok(z('body\\.sidehide #sidebtns\\{') < 60 && z('body\\.sidehide #sideedge\\{') < 60, 'the buttons sit below the Browser (z-index 60): its own bar is never covered by them');

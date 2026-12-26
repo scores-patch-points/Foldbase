@@ -23,7 +23,7 @@ function setSideHidden(hide) {
   applySide();
 }
 const toggleSide = () => setSideHidden(!sideStored());
-const sideWide = () => typeof matchMedia === 'function' && matchMedia('(min-width:801px)').matches;
+const sideWide = () => typeof matchMedia === 'function' && matchMedia('(min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none)').matches;
 
 let SIDE_TIMER = null;
 const sidePeek = (on) => { clearTimeout(SIDE_TIMER); SIDE_TIMER = null; document.body.classList.toggle('sidepeek', !!on); };

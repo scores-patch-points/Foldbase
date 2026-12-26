@@ -76,6 +76,7 @@ const CSS = `
 .bz-live .btn{padding:4px 10px;border:1px solid var(--line);margin-right:6px}.bz-every{display:flex;align-items:center;gap:6px;cursor:pointer}.bz-livenote{padding:14px 20px;border-bottom:1px solid var(--line);max-height:60%;overflow:auto}.bz-livenote h2{margin:0 0 6px;font-size:16px}.bz-livenote p{margin:0 0 10px;max-width:70ch}.bz-livenote pre{margin:0 0 10px;padding:8px 10px;background:var(--s2);border-radius:8px;white-space:pre-wrap;user-select:text}
 .bz-livebody{flex:1;min-height:0;display:flex;flex-direction:column}
 @media (max-width:760px){.bz-livebtn .w{display:none}}
+@media (max-width:800px),(max-height:500px) and (pointer:coarse){.bz-tab .x{width:32px;height:32px;line-height:32px}p.bz-mut>button{position:relative}p.bz-mut>button::after{content:'';position:absolute;left:50%;top:50%;width:max(100%,44px);height:44px;transform:translate(-50%,-50%)}}
 .bz-side h4{margin:9px 0 3px;font-size:11.5px;color:var(--mut);font-weight:600}.bz-side .flag.own{border-color:var(--line);color:var(--mut)}.bz-seen{padding:3px 0;font-size:13px;overflow-wrap:anywhere}
 `;
 

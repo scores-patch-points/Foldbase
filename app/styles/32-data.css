@@ -39,7 +39,7 @@
   grid-template-columns: repeat(auto-fill,minmax(190px,1fr));
   gap: 8px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .types { grid-template-columns: repeat(auto-fill,minmax(150px,1fr)); }
 }
 @media (max-width:420px) {
@@ -327,7 +327,7 @@
   flex-wrap: wrap;
   margin-bottom: 10px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .au-step>.au-in,.au-step>.cb { padding: 0 12px; }
   .au-step .h { padding-left: 12px; }
   .au-step .ov { margin: 10px 12px; }
@@ -357,7 +357,7 @@
   resize: vertical;
 }
 #auto-canv :is(.au-form,.au-steps) .b { min-height: 36px; justify-content: center; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #auto-canv :is(.au-form,.au-step,.au-node) :is(input:not([type=checkbox]),select,textarea) { font-size: 16px; }
 }
 
@@ -523,7 +523,7 @@
 }
 .tbar .exp>summary { font-size: 13px; padding: 6px 10px; }
 .tbar svg { width: 16px; height: 16px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .tbar .exp>summary { min-height: 44px; }
   .tbar h1 { font-size: 17px!important; }
 }
@@ -534,7 +534,7 @@
 .steps a { color: var(--acc); }
 
 /* ---- tmore ---- */
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .tmore { margin-top: 12px; }
 }
 /* the menu opens downward and right-aligned, as on a computer: every button that owns one sits in a top toolbar at the right end, where upward would leave the top of the window and left-aligned the right edge, both unreachable, while downward only ever lengthens the page, which scrolls */
@@ -641,7 +641,7 @@ table.grid td.editing input {
   overflow: auto;
   margin-top: 8px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .ftys { grid-template-columns: 1fr 1fr; }
 }
 
@@ -668,7 +668,7 @@ table.grid td.editing input {
   height: 18px;
   color: var(--mut);
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .fty { min-height: 44px; }
 }
 
@@ -709,7 +709,7 @@ table.grid td.editing input {
   height: 14px;
   color: var(--mut);
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .tname { min-height: 44px; }
 }
 
@@ -774,7 +774,7 @@ table.grid tr.tvpinrow td.rn button { display: inline-flex; }
 .tvadded { font-size: 13px; }
 .tvcond,.tvsortrow { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
 .tvcond span,.tvsortrow span { flex: 1; min-width: 90px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .tvtabs { gap: 0; }
   .tvtab { flex-direction: column; gap: 2px; font-size: 11px; min-height: 48px; }
   .tvctl .tool,.tvctl .b { min-height: 44px; }
@@ -794,3 +794,7 @@ table.grid th.tvhead { padding: 4px 8px; text-align: left; white-space: nowrap; 
 .vwho { padding: 4px 14px; margin: 0; flex: none; }
 .vwho .link,.tvline .link { display: inline; width: auto; min-height: 0; padding: 0; margin-right: 10px; }
 .tvsaved .link { padding-left: 0; }
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {   /* looks the same, answers a 44px touch */
+  .vwho .link { position: relative; }
+  .vwho .link::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%); }
+}

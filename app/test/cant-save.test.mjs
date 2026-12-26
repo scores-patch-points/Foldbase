@@ -10,7 +10,7 @@ import { autoUpdate } from '../versions.mjs';
 const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const between = (from, to) => { const a = page.indexOf(from), b = page.indexOf(to, a); assert.ok(a >= 0 && b > a, `index.html no longer has ${from}`); return page.slice(a, b); };
 const source = [
-  between('const open=async(opts={})=>{', 'import * as KhoraText'),   // how the app opens a space
+  between('const open=async(opts={})=>{', "import('./vendor/khora-text.js')"),   // how the app opens a space
   between('async function afterOpen(){', 'const DEFAULT_ROUTES='),   // what follows, the look-without-saving mode, and setting a password
   between('function docStat(', '\nasync function '),
   between('function storebar(){', '(async()=>{waitBoot()'),

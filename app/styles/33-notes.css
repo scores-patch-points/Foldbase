@@ -6,7 +6,7 @@
   column-gap: 12px;
   margin-bottom: 14px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .kgrid {
     columns: 2 150px;
     column-gap: 8px;
@@ -36,7 +36,7 @@
   font-size: 14px;
 }
 .kcard .kt { font-size: 15px; }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .kcard {
     padding: 10px;
     margin-bottom: 8px;
@@ -65,7 +65,7 @@
   justify-content: flex-end;
   margin-top: 6px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .kacts { margin: 2px -6px -8px 0; }
   .kacts .b { font-size: 12.5px; padding: 0 6px; }
   .gtop .b { border: 0; padding: 0; }
@@ -101,7 +101,7 @@
   background: none;
   min-width: 140px;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .ktake:not(.rec) { display: none; }
   .ktake { margin-bottom: 6px; }
 }
@@ -154,7 +154,7 @@
   gap: 8px;
   align-items: flex-start;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body .krow input[type=checkbox] { margin: 10px; }
 }
 
@@ -182,7 +182,7 @@
   cursor: pointer;
 }
 .kdot.on { outline: 2px solid var(--acc); }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   body .kdot { width: 44px; height: 44px; }
 }
 
@@ -359,7 +359,7 @@
   font: inherit;
   outline: none;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .ned-btn { min-width: 44px; height: 44px; }
   .ned-sw { width: 44px; height: 44px; }
   .ned-chip { min-height: 40px; }
@@ -401,7 +401,7 @@
   cursor: pointer;
   opacity: 0;
 }
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .kmore {
     opacity: .7;
     width: 44px;
@@ -410,7 +410,7 @@
 }
 
 /* ---- np ---- */
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #np-color:not([hidden]) {
     display: grid;
     grid-template-columns: repeat(5,44px);
@@ -420,7 +420,7 @@
 }
 
 /* ---- kbar ---- */
-@media (max-width:800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .kbar {
     margin-bottom: 8px;
     flex-wrap: nowrap;
