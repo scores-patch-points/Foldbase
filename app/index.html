@@ -387,7 +387,7 @@ function foldRun(K,L,from){const {S,dead,WSI,TBI,DI,RI,FI,BI,BDUP,ALL,SHOW}=K;
     case 'ws=':{const x=WSI.get(b.id);if(x&&b.name)x.name=String(b.name);break;}
     case 'tb=':{const x=TBI.get(b.id);if(x&&b.name)x.name=String(b.name);break;}
     case 'ws+':{const w={id:b.id,name:b.name,eid:e.id};S.ws.push(w);first(WSI,b.id,w);break;}
-    case 'chat+':case 'chatmsg+':case 'chat=':Chat.foldEntry(S,e);break;
+    case 'chat+':case 'chatmsg+':case 'chat=':Chat.foldEntry(S,e);if(e.op==='chatmsg+')elinorFold(S,b,e);break;
     case 'feed+':if(entText(b.url).startsWith('https://')&&!S.feeds.some(x=>x.id===b.id))S.feeds.push({id:b.id,url:entText(b.url),title:entText(b.title),eid:e.id});break;   // another device's words: a page anyone can reach, and plain text
     case 'feed=':{const i=S.feeds.findIndex(x=>x.id===b.id);if(i>=0){if(b.off)S.feeds.splice(i,1);else if(b.title)S.feeds[i]={...S.feeds[i],title:entText(b.title)};}break;}
     case 'project+':S.projects.push({id:b.id,name:b.name,eid:e.id});break;
@@ -1156,7 +1156,7 @@ function render0(){
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
  if(U.sel==='profile')setTimeout(drawQr,0);
-  document.body.classList.toggle('inchat',U.sel==='chat');if(U.sel==='chat'){focusId('cq');const bx=document.getElementById('cmsgs');if(bx)bx.scrollTop=bx.scrollHeight;}
+  document.body.classList.toggle('inchat',U.sel==='chat');if(U.sel==='chat'){elinorDecorate();focusId('cq');const bx=document.getElementById('cmsgs');if(bx)bx.scrollTop=bx.scrollHeight;}
   if(U.sel==='auto')drawAuto();
   if(U.sel==='net')renderNetwork();
   docFocus();voiceButtons();
@@ -5408,6 +5408,20 @@ async function fileCards(q,view,said,onChunk){
  if(!places.length)return null;
  if(onChunk)onChunk(said);
  return {answer:said,cites:[],checks:[],sources:found.sources,account:{mode:'tell',asked:'person',parts:[{standing:'gap',said:true,text:said},...places],refused:[]}};}
+/* ---- Elinor (app/elinor/): a member of this space that runs on a computer of yours. A message marked for her waits in the log until she answers. ---- */
+function elinorFold(S,b,e){const c=(S.chats||[]).find(x=>x.id===b.chat),m=c&&c.msgs.find(x=>x.id===b.id);if(!m)return;
+ if(b.to==='elinor')m.to='elinor';if(typeof b.re==='string'){m.re=b.re;if(b.offer&&typeof b.offer.sends==='string')m.offer=b.offer.sends.slice(0,400);if(b.mouth){m.mouth=true;m.plain=String(b.plain||'');}}}
+async function elinorWrong(eid,re){await appendQ('mark+',{of:eid,re});D=fold();render();}
+async function elinorLook(chat,re){const x=Chat.msgEntry(chat,uid('m'),{role:'user',text:'Look on the web'});x.body.to='elinor';x.body.look={re};await putEntry(x);D=fold();render();}
+function elinorDecorate(){const c=curChat(),box=document.getElementById('cmsgs');if(!c||!box)return;const shown=Chat.windowed(c.msgs,U.showAll).shown,els=box.querySelectorAll(':scope > .cmsg');if(els.length!==shown.length)return;
+ const marked=new Set(),looked=new Set();for(const e of LOG){if(e.op==='mark+')marked.add(e.body.of);else if(e.op==='chatmsg+'&&e.body.look)looked.add(e.body.look.re);}
+ shown.forEach((m,i)=>{if(!m.re||m.role==='user')return;const at=els[i].querySelector('.cbody');if(!at)return;
+  if(m.mouth)at.insertAdjacentHTML('beforeend','<details class="cground"><summary>worded by the mouth</summary>'+md(m.plain)+'</details>');
+  at.insertAdjacentHTML('beforeend','<div style="display:flex;gap:8px;margin-top:6px">'
+   +(m.offer&&!looked.has(m.re)&&!ENGINE.mirror?'<button class="chipb" data-look>Look on the web</button>':'')
+   +(ENGINE.mirror?'':marked.has(m.eid)?'<small>Marked wrong</small>':'<button class="chipb" data-wrong>That\'s wrong</button>')+'</div>');
+  const w=at.querySelector('[data-wrong]'),l=at.querySelector('[data-look]');if(w)w.onclick=()=>elinorWrong(m.eid,m.re);if(l)l.onclick=()=>elinorLook(c.id,m.re);});
+ const last=c.msgs[c.msgs.length-1];if(last&&last.to==='elinor'&&last.role==='user')box.insertAdjacentHTML('beforeend','<div class="note" style="padding:4px 12px">Waiting for Elinor. She answers when her computer is on.</div>');}
 /* ---- a model on another device (remote-chat.mjs): one line says where answers come from, one switch shares this computer's model ---- */
 let HERE=null,SHARE_SAID='';   // HERE: can this device answer by itself (null: not yet asked)
 const farSaved=()=>{try{return localStorage.getItem('eodb-chat-model')||'';}catch{return'';}};
@@ -5416,8 +5430,8 @@ async function farShare(on){SHARE_SAID=on?'Looking for a model on this computer�
 function farBar(){if(!window.EODB_FAR||!ENGINE)return'';
  if(ENGINE.mirror)return '<div class="note" style="padding:4px 12px">This device can only look, so it cannot send a question. The owner of this Foldbase can add it under Devices.</div>';
  READER.available().then(v=>{if(!!v!==HERE){HERE=!!v;if(U.sel==='chat')render();}});
- const models=EODB_FAR.offers(ENGINE),far=EODB_FAR.chosen(models,farSaved(),HERE!==false,EODB_FAR.ownOffers(ENGINE));
- const opts=(HERE===false&&!far&&models.length?'<option value="" selected disabled>Choose a model…</option>':'')+(HERE!==false?'<option value="here"'+(far?'':' selected')+'>This device</option>':'')+models.map(m=>'<option value="'+esc(m)+'"'+(m===far?' selected':'')+'>'+esc(m)+' on a connected device</option>').join('');
+ const models=EODB_FAR.offers(ENGINE),elinor=farSaved()==='elinor',far=elinor?null:EODB_FAR.chosen(models,farSaved(),HERE!==false,EODB_FAR.ownOffers(ENGINE));
+ const opts=(HERE===false&&!far&&models.length?'<option value="" selected disabled>Choose a model…</option>':'')+(HERE!==false?'<option value="here"'+(far||elinor?'':' selected')+'>This device</option>':'')+'<option value="elinor"'+(elinor?' selected':'')+'>Elinor</option>'+models.map(m=>'<option value="'+esc(m)+'"'+(m===far?' selected':'')+'>'+esc(m)+' on a connected device</option>').join('');
  return '<div class="note" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:4px 12px">'
   +(opts?'<label>Answers from <select class="txt" style="width:auto" onchange="farPick(this.value)">'+opts+'</select></label>':'<span>No model can be reached. On a computer that has one, open this Foldbase and switch on sharing.</span>')
   +'<label><input type="checkbox" '+(EODB_FAR.sharing()?'checked':'')+' onchange="farShare(this.checked)"> Share this computer\'s model (anyone in this Foldbase can ask it, while this page is open)</label>'
@@ -5461,8 +5475,10 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  let box=document.getElementById('cmsgs');if(box){const w=box.querySelector('.welcome');if(w)w.remove();box.insertAdjacentHTML('beforeend',Chat.messageHtml(user,{esc,md,ic,badge:srcBadge})+Chat.messageHtml({role:'sys',text:'',pending:true},{esc,md,ic,badge:srcBadge}));box.scrollTop=box.scrollHeight;}
  const bubble=box&&[...box.querySelectorAll('.cmsg.cs .cbody')].pop();
  if(!c){const d=U.draft||{};const id=uid('c');await putEntry(Chat.chatEntry({id,title:Chat.titleOf(q),projectId:d.projectId,parentId:d.parentId}));D=fold();U.chatId=id;U.draft=null;c=curChat();fresh=true;}
- await putEntry(Chat.msgEntry(c.id,uid('m'),user));
+ const said=Chat.msgEntry(c.id,uid('m'),user),toElinor=farSaved()==='elinor';if(toElinor)said.body.to='elinor';
+ await putEntry(said);
  if(fresh){side();chatListPaint();}
+ if(toElinor){D=fold();render();return;}
  let text='',raf=0;const paint=()=>{raf=0;if(bubble){bubble.innerHTML=md(text);if(box)box.scrollTop=box.scrollHeight;}};
  // the reader answers once, so nothing is shown until the reply and its account are in the log; Code speaks as it works
  const onTok=(t)=>{if((U.chatBackend!=='agent'&&U.chatBackend!=='opencode'&&U.chatBackend!=='code')||!t)return;text+=t;paint();};
