@@ -27,6 +27,13 @@ export const homeOf = (dir) => path.join(dir, '.foldbase-rns');
 const venvPython = (home) => path.join(home, 'venv', process.platform === 'win32' ? 'Scripts\\python.exe' : 'bin/python');
 const pinsId = (pins) => crypto.createHash('sha256').update(JSON.stringify(pins)).digest('hex').slice(0, 16);
 
+/** the environment Reticulum's Python runs in: none of the person's Python or pip settings, so nothing on PYTHONPATH (or a pip setting) stands in for the
+ *  hash-checked copy */
+export function cleanEnv(env = process.env) {
+  const out = {}; for (const [k, v] of Object.entries(env)) if (!k.toUpperCase().startsWith('PYTHON') && !k.toUpperCase().startsWith('PIP_')) out[k] = v;
+  return { ...out, PYTHONNOUSERSITE: '1', PIP_CONFIG_FILE: process.platform === 'win32' ? 'NUL' : '/dev/null' };
+}
+
 function run(spawn, cmd, args, { ms = 600_000, env } = {}) {
   return new Promise((ok) => {
     let out = ''; let c;
@@ -74,11 +81,11 @@ export async function getRns(dir, { yes = false, python, pins = PINS, wheelhouse
   fs.mkdirSync(home, { recursive: true, mode: 0o700 }); fs.rmSync(venv, { recursive: true, force: true }); fs.rmSync(path.join(home, 'installed.json'), { force: true });
   fs.writeFileSync(path.join(home, 'licence.json'), JSON.stringify({ yes: true, name: LICENCE.name, source: LICENCE.source, read: LICENCE.read }) + '\n');
   say('making a place for Reticulum');
-  let r = await run(spawn, py, ['-m', 'venv', venv]);
+  let r = await run(spawn, py, ['-m', 'venv', venv], { env: cleanEnv() });
   if (r.code !== 0) { fs.rmSync(venv, { recursive: true, force: true }); throw new Error(`could not make a place for Reticulum: ${r.out.trim().split('\n').slice(-2).join(' ')}`); }
   const req = path.join(home, 'requirements.txt'); fs.writeFileSync(req, requirements(pins, { lxmf }));
   say(wheelhouse ? 'installing Reticulum from the given folder' : 'fetching Reticulum from pypi.org');
-  const env = { ...process.env, PIP_CONFIG_FILE: process.platform === 'win32' ? 'NUL' : '/dev/null', PYTHONNOUSERSITE: '1' };   // the person's own pip settings do not choose where it comes from
+  const env = cleanEnv();   // the person's own pip and Python settings do not choose where it comes from, or what runs
   r = await run(spawn, venvPython(home), ['-m', 'pip', 'install', '--no-input', '--disable-pip-version-check', '--no-cache-dir', '--require-hashes', '--only-binary=:all:', '-r', req,
     ...(wheelhouse ? ['--no-index', '--find-links', wheelhouse] : ['--index-url', 'https://pypi.org/simple'])], { env });
   if (r.code !== 0) {
@@ -117,17 +124,31 @@ export function writeRadioConfig(dir, opts) {
   const text = rnodeConfig(opts), cfg = path.join(homeOf(dir), 'rns');
   fs.mkdirSync(cfg, { recursive: true, mode: 0o700 }); fs.writeFileSync(path.join(cfg, 'config'), text); return cfg;
 }
-/** the config folder a person picked a radio into, or '' (then Reticulum's own ~/.reticulum is used, as the person set it up) */
+const HERE = '# Foldbase: no radio named. Only joins Reticulum already running on this computer (rnsd, Sideband, MeshChat).';
+/** with no radio named: no interfaces of its own, so it can only join a Reticulum already running here. Never ~/.reticulum, never local discovery. */
+export const hereConfig = () => [HERE, '[reticulum]', '  enable_transport = False', '  share_instance = Yes', '  respond_to_probes = No', '', '[logging]', '  loglevel = 3', '', '[interfaces]', ''].join('\n');
+/** write the "already running here" config, replacing a named radio */
+export function writeHereConfig(dir) {
+  const cfg = path.join(homeOf(dir), 'rns'); fs.mkdirSync(cfg, { recursive: true, mode: 0o700 }); fs.writeFileSync(path.join(cfg, 'config'), hereConfig()); return cfg;
+}
+/** the config folder in <dir>/.foldbase-rns, or '' if none is written yet */
 export const radioConfig = (dir) => (fs.existsSync(path.join(homeOf(dir), 'rns', 'config')) ? path.join(homeOf(dir), 'rns') : '');
+/** -> { folder, here }: the config to use, the "already running here" one written if there is none. `here`: it must join a running Reticulum (--require-shared). */
+export function ensureConfig(dir) {
+  const folder = radioConfig(dir) || writeHereConfig(dir);
+  return { folder, here: fs.readFileSync(path.join(folder, 'config'), 'utf8').startsWith(HERE) };
+}
 
 /**
  * startRadio({ dir, python }) -> { address, bridge, status(), ask(to, url), stop() }: this node's LXMF daemon (lxmf_bridge.py), run with the fetched Python.
  * `rnsConfig` overrides the config folder. `args` are passed to the daemon.
  */
-export async function startRadio({ dir, python, rnsConfig = radioConfig(dir), args = [], spawn = nodeSpawn, startMs = 120_000, onLog = () => {} } = {}) {
+export async function startRadio({ dir, python, rnsConfig, args = [], spawn = nodeSpawn, startMs = 120_000, onLog = () => {} } = {}) {
   if (!python) throw new Error('Reticulum has not been fetched (getRns first)');
   const home = homeOf(dir); fs.mkdirSync(path.join(home, 'lxmf'), { recursive: true, mode: 0o700 });
-  const c = spawn(python, [path.join(here, 'lxmf_bridge.py'), '--storage', path.join(home, 'lxmf'), '--identity', path.join(home, 'identity'), '--listen', '127.0.0.1:0', ...(rnsConfig ? ['--rns-config', rnsConfig] : []), ...args], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PYTHONNOUSERSITE: '1' } });
+  const cfg = rnsConfig ? { folder: rnsConfig, here: false } : ensureConfig(dir);
+  // no name in its announces: a name would tell everyone in range which program this is
+  const c = spawn(python, [path.join(here, 'lxmf_bridge.py'), '--storage', path.join(home, 'lxmf'), '--identity', path.join(home, 'identity'), '--listen', '127.0.0.1:0', '--display-name', '', '--rns-config', cfg.folder, ...(cfg.here ? ['--require-shared'] : []), ...args], { stdio: ['ignore', 'pipe', 'pipe'], env: cleanEnv() });
   let tail = ''; c.stderr.on('data', (d) => { tail = (tail + d).slice(-2000); onLog(String(d)); });
   const up = await new Promise((ok, no) => {
     let buf = ''; const t = setTimeout(() => no(new Error('Reticulum did not start in time. ' + tail.trim().split('\n').slice(-2).join(' '))), startMs);
@@ -142,15 +163,17 @@ export async function startRadio({ dir, python, rnsConfig = radioConfig(dir), ar
     status: () => frame({ t: 'status' }, (ch, f) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error('no answer')), 10_000); ch.onMessage((m) => { clearTimeout(t); ok(JSON.parse(m)); }); ch.send(JSON.stringify(f)); })),
     /** ask one's own home node (its LXMF address) to read a page; resolves with its words when every piece is in, or what came by `waitMs` */
     ask: (to, url, { waitMs = 600_000 } = {}) => frame({ t: 'bot' }, (ch) => new Promise((ok) => {
-      const got = new Map(); let n = 0, other = '';
+      const id = readId(url), got = new Map(); let n = 0, other = '';
       const done = () => { clearTimeout(t); ok({ text: [...Array(n).keys()].map((i) => got.get(i + 1) ?? '').join(''), pieces: got.size, of: n, said: other }); };
       const t = setTimeout(done, waitMs);
       ch.onMessage((raw) => {
         let m; try { m = JSON.parse(raw); } catch { return; }
         if (m.t === 'up') { ch.send(JSON.stringify({ t: 'send', to, text: `read ${url}` })); return; }
         if (m.t !== 'msg' || m.from !== to) return;
-        const p = parsePiece(m.text); if (!p) { other = m.text; done(); return; }
-        n = p.of; got.set(p.i, p.text); if (got.size === n) done();
+        const p = parsePiece(m.text); if (!p || p.id !== id) return;   // another read, or not an answer to one
+        if (p.said !== undefined) { other = p.said; done(); return; }
+        if (!n) n = p.of; if (p.of !== n) return;
+        got.set(p.i, p.text); if (got.size === n) done();
       });
       ch.send(JSON.stringify({ t: 'bot' }));
     })),
@@ -158,13 +181,20 @@ export async function startRadio({ dir, python, rnsConfig = radioConfig(dir), ar
   };
 }
 
-/** "[i/n]" then the text: how a page's pieces are numbered */
-export const piece = (i, n, text) => `[${i}/${n}]${text}`;
+/** which read a piece answers: the first 8 hex of the address's sha256, so a late piece of another read is never taken for this one */
+export const readId = (url) => crypto.createHash('sha256').update(String(url)).digest('hex').slice(0, 8);
+/** "[id i/n]" then the text: how a page's pieces are numbered. "[id !]" then words: that read was not done, and why. */
+export const piece = (id, i, n, text) => `[${id} ${i}/${n}]${text}`;
+export const refusal = (id, text) => `[${id} !]${text}`;
 export function parsePiece(s) {
-  const m = /^\[(\d+)\/(\d+)\]/.exec(String(s));   // regex-ok: our own piece header
-  if (!m) return null; const i = Number(m[1]), of = Number(m[2]);
-  return i >= 1 && i <= of && of <= 1000 ? { i, of, text: String(s).slice(m[0].length) } : null;
+  const m = /^\[([0-9a-f]{8}) (?:(\d+)\/(\d+)|!)\]/.exec(String(s));   // regex-ok: our own piece header
+  if (!m) return null; const text = String(s).slice(m[0].length);
+  if (m[2] === undefined) return { id: m[1], said: text };
+  const i = Number(m[2]), of = Number(m[3]);
+  return i >= 1 && i <= of && of <= 1000 ? { id: m[1], i, of, text } : null;
 }
 
 /** what a person is told before reading a page this way (screens and help) */
+/** what radio itself shows to people nearby (screens and help) */
+export const SIGNAL_WORDS = ['People nearby can tell this device is sending, and roughly from where.', 'It also signals by itself, about every 15 minutes, under an address that stays the same.'];
 export const READ_WORDS = ['Your home computer reads the page for you. The site sees your home computer, not this device.', 'Radio shows people nearby that this device is sending, and roughly from where.'];

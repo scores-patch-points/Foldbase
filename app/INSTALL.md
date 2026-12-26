@@ -321,11 +321,11 @@ Turns on Reticulum for a headless node (--radio), serve.mjs (--radio) or the des
 - **Joins a shared space:** through the lxmf: routes of a share link
 - **Writes:** nothing: pages read for one's own devices are not kept, and their addresses are not logged
 - **Files:** `app/reticulum/radio.mjs`, `app/reticulum/rns-pins.json`, `app/page-words.mjs`, `app/lxmf-bot.mjs`, `desktop/radio.cjs`, `app/index.html`; **tests:** `app/test/radio.test.mjs`, `app/test/radio-rns.test.mjs`
-- **Limits:** never run with a real radio: tested over a loopback link held to 2000 bit/s; not in a browser or the Android app (Settings says so); only EU 868 radio settings; US 915 waits on a rules question; the first page read took 270 s on a loaded machine, mostly finding the path
+- **Limits:** never run with a real radio: tested over a loopback link held to 2000 bit/s; not in a browser or the Android app (Settings says so); only EU 868 radio settings; US 915 waits on a rules question; with no radio named it only joins a Reticulum already running on the computer (rnsd, Sideband, MeshChat); pages: one at a time per device, about 5 KB of words an hour for the whole node (not measured on air); reticulum: sync routes still need bridge.py connect started by hand; the first page read took 270 s on a loaded machine, mostly finding the path
 
 Install:
 ```
-nothing by hand: fetched on the first --radio --reticulum-licence yes, into <dir>/.foldbase-rns; --radio off removes it
+nothing by hand: fetched on the first --radio --reticulum-licence yes, into <dir>/.foldbase-rns; --radio off removes it, with the yes to the licence
 ```
 Run:
 ```

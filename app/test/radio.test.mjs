@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -95,11 +97,11 @@ test('7. read <url>: only one\'s own device gets the words, in small numbered pi
     d.push(stranger, `read ${url}`); d.push(friend, `read ${url}`); d.push(own, `read ${url}`);
     assert.ok(await until(() => { const p = d.sent.filter((m) => m.to === own).map((m) => R.parsePiece(m.text)); return p.length && p[0] && p.length === p[0].of; }), 'every piece sent');
     const mine = d.sent.filter((m) => m.to === own), pieces = mine.map((m) => R.parsePiece(m.text));
-    for (const m of mine) assert.ok(Buffer.byteLength(m.text) <= 280 + 12, 'a piece fits one radio packet');
+    for (const m of mine) assert.ok(Buffer.byteLength(m.text) <= 280 + 20, 'a piece fits one radio packet');
     const words = pieces.sort((a, b) => a.i - b.i).map((p) => p.text).join('');
     assert.ok(words.startsWith('T\nWeather\nRain later'), words.slice(0, 40)); assert.ok(!words.includes('SECRET_SCRIPT')); assert.ok(Buffer.byteLength(words) <= 4096 + 10); assert.ok(words.endsWith('[cut]'));
     assert.equal(d.sent.filter((m) => m.to === stranger).length, 0, 'a stranger is told nothing');
-    assert.deepEqual(d.sent.filter((m) => m.to === friend).map((m) => m.text), ['pages are read only for this person\'s own devices']);
+    assert.deepEqual(d.sent.filter((m) => m.to === friend).map((m) => R.parsePiece(m.text).said), ['pages are read only for this person\'s own devices']);
     assert.equal(space.view().length, before, 'nothing written to the space');
     assert.ok(!JSON.stringify(bot.handled).includes('127.0.0.1'), 'the address read is not kept');
     // without the test's allowance, an address inside a private network is refused, as anywhere in fetchurl.mjs
@@ -117,7 +119,7 @@ test('8. Settings: a browser or the phone is told radio is not here; the desktop
   const st = { licence: R.LICENCE, fetched: false, on: false, regions: { eu868: 'Europe 868 MHz' }, read: R.READ_WORDS }, calls = [];
   const host = { radio: { status: async () => st, start: async (o) => { calls.push(o); return st; } } };
   const ctx = run(host); assert.equal(ctx.vRadio(), ''); await new Promise((r) => setTimeout(r, 0));
-  const off = ctx.vRadio(); assert.ok(off.includes('never to make AI training data')); assert.ok(off.includes('Yes, fetch and turn on')); assert.equal(calls.length, 0, 'nothing started by showing the card');
+  const off = ctx.vRadio(); assert.ok(off.includes('never to make AI training data')); for (const c of R.LICENCE.conditions) assert.ok(off.includes(esc(c)), 'the licence word for word: ' + c.slice(0, 30)); assert.ok(off.includes('Yes, fetch and turn on')); assert.equal(calls.length, 0, 'nothing started by showing the card');
   vm.runInContext('RADIO={...RADIO,on:true,address:"ab",interfaces:[{name:"RNodeInterface[Foldbase radio]",airtime_long:0.4}],heard:0}', ctx);
   const on = ctx.vRadio(); for (const w of R.READ_WORDS) assert.ok(on.includes(esc(w)), w); assert.ok(on.includes('airtime 0.4%')); assert.ok(on.includes('nothing yet'));
 });
@@ -129,4 +131,83 @@ test('9. desktop: turning on without a yes fetches nothing; with a yes, a named 
   let s = await h.start({}); assert.equal(got.length, 0); assert.equal(s.on, false); assert.equal(fs.existsSync(path.join(dir, 'radio')), false);
   s = await h.start({ yes: true, rnode: '/dev/ttyACM0', region: 'us915' }); assert.equal(got.length, 0); assert.match(s.error, /No radio settings/);
   s = await h.start({ yes: true }); assert.equal(got.length, 1); assert.equal(got[0][1].yes, true); assert.match(s.error, /stop here/);
+});
+
+// a stand-in for the daemon process itself: startRadio's spawn, answering on a stand-in channel
+function fakeDaemon(port) {
+  const calls = [];
+  const spawnFn = (cmd, args, opts) => {
+    calls.push({ cmd, args, env: opts.env });
+    const c = new EventEmitter(); c.stdout = new PassThrough(); c.stderr = new PassThrough(); c.exitCode = null; c.signalCode = null;
+    c.kill = () => { c.exitCode = 0; c.emit('exit', 0); };
+    setImmediate(() => c.stdout.write(JSON.stringify({ address: 'd'.repeat(32), port }) + '\n'));
+    return c;
+  };
+  spawnFn.calls = calls; return spawnFn;
+}
+
+test('10. the daemon runs with none of the person\'s Python settings, no name in its announces, and never ~/.reticulum', { timeout: 60000 }, async () => {
+  const d = await standIn(), dir = fresh('env'), sp = fakeDaemon(d.srv.port);
+  const was = process.env.PYTHONPATH; process.env.PYTHONPATH = '/somewhere/else'; process.env.PIP_TARGET = '/x';
+  try {
+    const r = await R.startRadio({ dir, python: 'py', spawn: sp }); await r.stop();
+    const { args, env } = sp.calls[0];
+    assert.equal(env.PYTHONPATH, undefined); assert.equal(env.PIP_TARGET, undefined); assert.equal(env.PYTHONNOUSERSITE, '1');
+    assert.equal(args[args.indexOf('--display-name') + 1], '');
+    const cfg = args[args.indexOf('--rns-config') + 1]; assert.ok(cfg.startsWith(R.homeOf(dir)), cfg); assert.ok(args.includes('--require-shared'), 'no radio named: only joins one already running');
+    const text = fs.readFileSync(path.join(cfg, 'config'), 'utf8'); assert.ok(!text.includes('AutoInterface')); assert.ok(!text.includes('[['), 'no interfaces of its own');
+    R.writeRadioConfig(dir, { port: '/dev/ttyACM0', region: 'eu868' }); const sp2 = fakeDaemon(d.srv.port); await (await R.startRadio({ dir, python: 'py', spawn: sp2 })).stop();
+    assert.ok(!sp2.calls[0].args.includes('--require-shared')); R.writeHereConfig(dir); assert.equal(R.ensureConfig(dir).here, true, 'a cleared port goes back');
+  } finally { if (was === undefined) delete process.env.PYTHONPATH; else process.env.PYTHONPATH = was; delete process.env.PIP_TARGET; await d.srv.close(); }
+  for (const k of Object.keys(R.cleanEnv({ PYTHONHOME: 'a', PYTHONSTARTUP: 'b', PIP_INDEX_URL: 'c', HOME: 'h' }))) assert.ok(['HOME', 'PYTHONNOUSERSITE', 'PIP_CONFIG_FILE'].includes(k), k);
+});
+
+test('11. ask(): a late piece of another read is not taken for this one', { timeout: 60000 }, async () => {
+  const d = await standIn(), sp = fakeDaemon(d.srv.port), home = 'e'.repeat(32), url = 'https://example.org/new';
+  try {
+    const r = await R.startRadio({ dir: fresh('ask'), python: 'py', spawn: sp });
+    const p = r.ask(home, url, { waitMs: 5000 });
+    assert.ok(await until(() => d.sent.some((m) => m.text === `read ${url}`)));
+    const id = R.readId(url), old = R.readId('https://example.org/old');
+    d.push(home, R.piece(old, 3, 3, 'STALE')); d.push(home, R.piece(old, 1, 1, 'STALE')); d.push(home, 'unrelated'); d.push(home, R.piece(id, 1, 2, 'NEW-A')); d.push(home, R.piece(id, 2, 2, 'NEW-B'));
+    assert.deepEqual(await p, { text: 'NEW-ANEW-B', pieces: 2, of: 2, said: '' }); await r.stop();
+  } finally { await d.srv.close(); }
+});
+
+test('12. the bot: own devices only read, one page at a time, within the hour\'s share of radio', { timeout: 60000 }, async () => {
+  const web = http.createServer((q, a) => { setTimeout(() => { a.writeHead(200, { 'content-type': 'text/plain' }); a.end('x'.repeat(3000)); }, 200); }); await new Promise((r) => web.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${web.address().port}/`;
+  const space = await openSpace({ name: 'eodb', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells: JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8')), autosync: false });
+  space.append('ws+', { id: 'w1', name: 'x' }); await space.settle(); const before = space.view().length;
+  const d = await standIn(), own = 'a'.repeat(32), said = () => d.sent.filter((m) => m.to === own).map((m) => R.parsePiece(m.text) || m.text);
+  const bot = await startLxmfBot(space, { bridge: `127.0.0.1:${d.srv.port}`, readFor: [own], read: { allowPrivate: true }, budget: { bytes: 5000, ms: 3_600_000 } });
+  try {
+    d.push(own, 'note hello'); d.push(own, 'recent 3');
+    assert.ok(await until(() => said().length === 2)); assert.deepEqual(said(), ['this device may only ask: read <url>', 'this device may only ask: read <url>']);
+    assert.equal(space.view().length, before, 'nothing written');
+    d.sent.length = 0; d.push(own, `read ${url}`); d.push(own, `read ${url}`);
+    assert.ok(await until(() => said().some((p) => p.said && p.said.includes('one page at a time'))), JSON.stringify(said()));
+    assert.ok(await until(() => said().filter((p) => p.i).length === said().find((p) => p.i)?.of));
+    const sent = said().filter((p) => p.i).reduce((n, p) => n + Buffer.byteLength(p.text), 0); assert.ok(sent >= 3000 && sent <= 5000, String(sent));
+    d.sent.length = 0; d.push(own, `read ${url}`);
+    assert.ok(await until(() => said().length > 0)); const r2 = said();
+    const second = r2.filter((p) => p.i).reduce((n, p) => n + Buffer.byteLength(p.text), 0);
+    assert.ok(sent + second <= 5000 + 10, 'within the hour\'s share: ' + (sent + second));
+    d.sent.length = 0; d.push(own, `read ${url}`); assert.ok(await until(() => said().length > 0)); assert.match(said()[0].said || '', /share of radio for pages is used/);
+  } finally { bot.close(); space.close(); await d.srv.close(); web.close(); }
+});
+
+test('13. page words: long pages in linear time, a number no character has does not stop the page', async () => {
+  const { htmlText } = await import('../page-words.mjs');
+  assert.equal(htmlText('<p>ok &#1114112; &#x41; more</p>'), 'ok \ufffd A more');
+  const big = '<p>a</p>' + '<script>x</script>'.repeat(16000) + '<p>b</p>'; const t = Date.now(); assert.equal(htmlText(big), 'a\nb');
+  assert.ok(Date.now() - t < 5000, `took ${Date.now() - t} ms (before: about 21 s)`);
+});
+
+test('14. headless --radio takes only on or off; off removes the yes to the licence too', { timeout: 120000 }, async () => {
+  const dir = fresh('off'); fs.mkdirSync(path.join(R.homeOf(dir), 'lxmf'), { recursive: true }); fs.writeFileSync(path.join(R.homeOf(dir), 'licence.json'), '{"yes":true}\n');
+  const no = await runNode([path.join(here, '..', 'headless.mjs'), '--dir', dir, '--passphrase', 'x', '--radio', 'no', '--no-update']);
+  assert.equal(no.code, 2, no.out); assert.match(no.out, /on or off/);
+  const off = await runNode([path.join(here, '..', 'headless.mjs'), '--dir', dir, '--radio', 'off', '--no-update']);
+  assert.equal(off.code, 0, off.out); assert.equal(fs.existsSync(R.homeOf(dir)), false);
 });

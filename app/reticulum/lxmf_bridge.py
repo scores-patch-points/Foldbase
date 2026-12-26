@@ -102,7 +102,7 @@ class Daemon:
                                      propagation_limit=args.propagation_limit, delivery_limit=args.delivery_limit)
         if args.propagation_node_enable:
             self.router.enable_propagation()
-        self.dest = self.router.register_delivery_identity(identity, display_name=args.display_name)
+        self.dest = self.router.register_delivery_identity(identity, display_name=args.display_name or None)   # "" sends no name
         self.router.register_delivery_callback(self.on_message)
         if args.propagation_node:
             self.router.set_outbound_propagation_node(bytes.fromhex(args.propagation_node))
@@ -354,7 +354,7 @@ def main():
     p.add_argument("--require-shared", action="store_true", help="attach to a running rnsd/Sideband/MeshChat instance, or refuse")
     p.add_argument("--storage", required=True, help="directory for objects, known spaces and LXMF state")
     p.add_argument("--listen", default="127.0.0.1:7772")
-    p.add_argument("--display-name", default="eodb")
+    p.add_argument("--display-name", default="eodb", help="name in announces; \"\" for none (radio.mjs gives none)")
     p.add_argument("--method", choices=["direct", "propagated"], default="direct", help="direct (falls back to the propagation node if set) or always propagated")
     p.add_argument("--propagation-node", help="hex address of an LXMF propagation node to send through and collect from")
     p.add_argument("--propagation-node-enable", action="store_true", help="also act as a propagation node (needs enable_transport in the Reticulum config)")
