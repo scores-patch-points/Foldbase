@@ -141,6 +141,15 @@ space.onStatus(() => { for (const r of space.routeList()) { const why = !refused
 const down = () => space.routeList().filter((r) => r.error && !r.error.startsWith('refused:')).map((r) => `${shown(r.uri)}: ${r.error}`);   // on Tor, why it is waiting
 space.onStatus(() => { const s = space.report().share; if (s) process.stdout.write(JSON.stringify({ routes: s.routes, routesUp: s.routesUp, last: s.last, error: s.error, ...(tor.mode && s.error ? { why: down() } : {}), quarantined: s.quarantined, ...(s.unsynced ?{ unsynced: space.fileProblems().map((p) => `${p.name}: ${p.to === 'send' ? 'not stored on' : 'not fetched from'} ${p.where}, ${p.why}`) } : {}) }) + '\n'); });
 
+// messages over radio: what arrives is written in the log, what this person's devices ask to send is sent (radio-chat.mjs)
+if (radio) {
+  const { radioChat } = await import('./radio-chat.mjs');
+  const skip = [...String(flags['bot-allow'] || '').split(','), ...String(flags['read-for'] || '').split(',')].filter(Boolean);
+  let line = null; const rc = radioChat(space, { send: (to, text) => line.send(to, text), skip });
+  line = await radio.listen((from, text) => rc.incoming(from, text));
+  setInterval(() => rc.flush().catch((e) => process.stderr.write(`radio: ${e.message}\n`)), 5000).unref();
+}
+
 // remote control from Sideband or any LXMF client: --lxmf-bot --bot-allow <lxmf address>[,<address>...]  (silent to everyone not on the list)
 if (flags['lxmf-bot'] || flags['read-for']) {
   const { startLxmfBot } = await import('./lxmf-bot.mjs');

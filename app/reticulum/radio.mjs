@@ -7,6 +7,8 @@ import crypto from 'node:crypto';
 import { spawn as nodeSpawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tcpChannel } from '../tcp.mjs';
+import { parsePiece } from './radio-text.mjs';
+export { parsePiece };
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const PINS = JSON.parse(fs.readFileSync(path.join(here, 'rns-pins.json'), 'utf8'));
@@ -178,6 +180,13 @@ export async function startRadio({ dir, python, rnsConfig, args = [], spawn = no
       });
       ch.send(JSON.stringify({ t: 'bot' }));
     })),
+    /** text messages, both ways: `on(from, text)` for each signed one that arrives; resolves to { send(to, text), close() } */
+    async listen(on) {
+      const ch = await tcpChannel('127.0.0.1', up.port);
+      ch.onMessage((raw) => { let m; try { m = JSON.parse(raw); } catch { return; } if (m.t === 'msg' && typeof m.text === 'string') on(String(m.from), m.text); });
+      ch.send(JSON.stringify({ t: 'bot' }));
+      return { send: (to, text) => ch.send(JSON.stringify({ t: 'send', to, text })), close: () => ch.close() };
+    },
     stop: () => new Promise((ok) => { if (c.exitCode !== null || c.signalCode) return ok(); c.once('exit', () => ok()); c.kill(); setTimeout(() => { if (c.exitCode === null) c.kill('SIGKILL'); }, 3000).unref(); }),
   };
 }
@@ -187,13 +196,6 @@ export const readId = (url) => crypto.createHash('sha256').update(String(url)).d
 /** "[id i/n]" then the text: how a page's pieces are numbered. "[id !]" then words: that read was not done, and why. */
 export const piece = (id, i, n, text) => `[${id} ${i}/${n}]${text}`;
 export const refusal = (id, text) => `[${id} !]${text}`;
-export function parsePiece(s) {
-  const m = /^\[([0-9a-f]{8}) (?:(\d+)\/(\d+)|!)\]/.exec(String(s));   // regex-ok: our own piece header
-  if (!m) return null; const text = String(s).slice(m[0].length);
-  if (m[2] === undefined) return { id: m[1], said: text };
-  const i = Number(m[2]), of = Number(m[3]);
-  return i >= 1 && i <= of && of <= 1000 ? { id: m[1], i, of, text } : null;
-}
 
 /** what a person is told before reading a page this way (screens and help) */
 /** what radio itself shows to people nearby (screens and help) */

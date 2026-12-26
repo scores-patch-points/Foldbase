@@ -19,6 +19,7 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 <script src="./viewing.js"></script>
 <script src="./fileedit.js"></script>
 <script src="./people.js"></script>
+<script src="./messages-ui.js"></script>
 <script src="./gmail-ui.js"></script>
 <script src="./google-ui.js"></script>
 <script src="./feeds-ui.js"></script>
@@ -1154,7 +1155,7 @@ function render0(){
  if(U.sel.startsWith('doc:')){if(U.lastSel&&!U.lastSel.startsWith('doc:'))U.docFrom=U.lastSel;}U.lastSel=U.sel;   // back from a document returns to where it was opened from
  if(U.full&&U.sel!=='doc:'+U.full)U.full=null;document.body.classList.toggle('immersive',!!U.full||!!(U.view&&(U.vfull===U.view||U.vedit===U.view)));
  document.body.dataset.at=U.sel.startsWith('doc:')?'doc':TB(U.sel)?'table':U.sel;cacheLabel();side();tabbar();const m=document.getElementById('main');
- const view=drawn(()=>U.sel==='browser'?'<h1>Browse</h1>':U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='shared'?vShared():U.sel==='storage'?vStorage():String(U.sel).startsWith('fork:')?vFork():U.sel==='project'?vProject():U.sel==='chat'?vChat():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='feeds'?vFeeds():U.sel==='cloud'?vCloud():/^(portals|seat)(:|$)/.test(U.sel)?vPortals():/^site(:|$)/.test(U.sel)?vSite():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='branches'?vBranches():U.sel==='home'?vHome():vTable());
+ const view=drawn(()=>U.sel==='browser'?'<h1>Browse</h1>':U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='shared'?vShared():U.sel==='storage'?vStorage():String(U.sel).startsWith('fork:')?vFork():U.sel==='project'?vProject():U.sel==='chat'?vChat():U.sel==='messages'?vMessages():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='feeds'?vFeeds():U.sel==='cloud'?vCloud():/^(portals|seat)(:|$)/.test(U.sel)?vPortals():/^site(:|$)/.test(U.sel)?vSite():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='branches'?vBranches():U.sel==='home'?vHome():vTable());
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
@@ -1230,8 +1231,8 @@ function renameSpace(){document.querySelectorAll('#side .menu.on').forEach(x=>x.
  document.getElementById('modal').classList.add('on');focusId('rsn');}
 function renameDone(){const v=document.getElementById('rsn').value;closeM();saveSpaceName(v);}
 /* ---- which sections the menus show: a choice made on each device ---- */
-const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Tables'],['chat','chat-circle-text','Chat'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts'],['browser','globe','Browser'],['feeds','rss','Feeds']];
-function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true,feeds:true},p);}   // Settings > Appearance can hide one on this device
+const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Tables'],['chat','chat-circle-text','Chat'],['messages','chat-text','Messages'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts'],['browser','globe','Browser'],['feeds','rss','Feeds']];
+function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,messages:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true,feeds:true},p);}   // Settings > Appearance can hide one on this device
 const shows=k=>menuPrefs()[k];
 function setShown(k,on){const p=menuPrefs();p[k]=on;localStorage.setItem('eodb-menu',JSON.stringify(p));render();}
 function goSection(k){U.feed=null;if(k==='logins'){k='profile';U.setsec='conn';}U.view=null;U.open=null;NAVOPEN=false;U.sel=k==='tables'?'ws':k;render();window.scrollTo(0,0);}
@@ -1272,6 +1273,7 @@ function crumbSegs(){
  else if(U.sel==='notes')push('Notes');
  else if(U.sel==='chat'){push('Chat',"U.sel='chat';render()");const c=curChat();if(c)push(c.title||'New chat');}
  else if(U.sel==='browser')push('Browser');
+ else if(U.sel==='messages')push('Messages');
  else if(String(U.sel).startsWith('fork:'))push('Merge');
  else if(U.sel==='project'){const pr=PROJ(U.project);push(pr?pr.name:'Project');}
  else if(U.sel==='where'){push('Automations');push('What goes where');}
@@ -1366,7 +1368,7 @@ function spaceHead(){let init='';try{const p=ENGINE.profile();init=String(p.user
 /* ---- the simple shell: five places, the kinds of thing as filters on Home, one status line under the person's name, and Shared. Everything else is a part of Settings. ---- */
 const mailOn=()=>{if(U.sel==='mail')return true;try{const P=PIM();return P.accts.size>0||P.mail.length>0||(typeof gmailOn==='function'&&!!gmailOn());}catch(e){return false;}};   // Mail is a place once there is mail to read; until then it is set up from Settings, Connected apps
 /** the places, as [key, icon, name, what a tap does]; the sidebar and the phone's bottom bar both draw this list */
-function placesNow(){return [['home','house','Home',"goSection('home')"],['shared','users-three','Shared',"goSection('shared')"],['chat','chat-circle-text','Chat',"goSection('chat')"],['mail','envelope','Mail',"U.mid=null;goSection('mail')"],['browser','globe','Browser','openBrowser()'],['feeds','rss','Feeds',"goSection('feeds')"]]
+function placesNow(){return [['home','house','Home',"goSection('home')"],['shared','users-three','Shared',"goSection('shared')"],['chat','chat-circle-text','Chat',"goSection('chat')"],['messages','chat-text','Messages',"goSection('messages')"],['mail','envelope','Mail',"U.mid=null;goSection('mail')"],['browser','globe','Browser','openBrowser()'],['feeds','rss','Feeds',"goSection('feeds')"]]
  .filter(([k])=>k==='home'||k==='shared'||(k==='mail'?shows('mail')&&mailOn():shows(k)));}
 const HOME_KINDS=[['home','Everything'],['notes','Notes'],['docs','Documents'],['tables','Tables'],['sheets','Spreadsheets'],['files','Files'],['videos','Videos'],['audio','Audio']];
 /** which filter the open page belongs to, or null when it is not one of Home's */
@@ -3913,7 +3915,7 @@ async function startConversation(pub){
     await E.beDm(1);const routes=ENGINE.shareRoutes();if(!routes.length)throw new Error('this network has no place to meet yet');
     const link=await E.share({routes,until:null});await ENGINE.sealInvite(pub,link,'dm');
     try{await E.append('space=',{name:label});}catch(e){/* the name is only a label */}
-    NETC={};openSheet(EODB_NETUI.conversationStartedHtml(m.name,name,{esc,ic}));
+    NETC={};if(window.chatAdd)chatAdd(name);openSheet(EODB_NETUI.conversationStartedHtml(m.name,name,{esc,ic}));
   }catch(e){convForget(name);try{host.closeAccountFrame(name);}catch(x){/* gone */}alert(V.failed+': '+(e&&e.message||e));}
 }
 /* my own devices as one account (app/keys/ins-pattern/account-store.mjs). The account's list of devices lives in a network of its own that only my devices are in, opened in a frame the way a conversation is: it is saved and shared between my devices by the sync a network already has. */
@@ -4077,7 +4079,7 @@ async function acceptConversation(id){
     // the space takes the name its founder gave it, made unique on this device (joinTarget, at boot): the frame is given that very name, and nothing is registered ahead of it, or it would find the name taken
     const B=await waitBoot(),base=(B.spaceOf&&B.spaceOf(inv.link))||'Shared';let name=base,i=1;
     while(listSpaces().includes(name)||(await B.keymodeFor(name))!=null)name=base+(i++===1?' (shared)':' (shared '+i+')');
-    closeM();accountsHost().openAccountFrame(name,'#join='+inv.link,true);
+    closeM();if(window.chatAdd)chatAdd(name);accountsHost().openAccountFrame(name,'#join='+inv.link,true);
     const taken=convTaken();taken.push(id);localStorage.setItem(CONV_TAKEN,JSON.stringify(taken));NETINV=NETINV.filter(x=>x.id!==id);NETC={};
   }catch(e){alert(V.acceptFailed+': '+(e&&e.message||e));}
 }

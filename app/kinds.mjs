@@ -106,6 +106,11 @@ export const APP_KINDS = [
   { op: 'pgp+', kind: 'pgp-key', cell: 'INS·Figure', addr: (b) => `pgp:${b.fp}` },
   { op: 'pgp-me=', kind: 'pgp-mine', cell: 'DEF·Figure', addr: (b) => 'pgp:mine' },
   { op: 'mail-st+', kind: 'mail-state', cell: 'INS·Figure', addr: (b, n) => `mail-st:${b.of}:${n()}` },
+  // messages: in a conversation's own space (msg+); over radio (LoRa), in the person's own space: what came in, what to send, and what a radio did with it
+  { op: 'msg+', kind: 'msg', cell: 'INS·Figure', addr: (b) => `msg:${b.id}` },
+  { op: 'radio+', kind: 'radio', cell: 'INS·Figure', addr: (b) => `radio:${b.id}` },
+  { op: 'radio-out+', kind: 'radio-out', cell: 'INS·Figure', addr: (b) => `radio-out:${b.id}` },
+  { op: 'radio-done+', kind: 'radio-done', cell: 'INS·Figure', addr: (b) => `radio-done:${b.of}` },
   { op: 'rule+', kind: 'mail-rule', cell: 'INS·Figure', addr: (b) => `rule:${b.id}` },
   // a calendar: one kept here, or one followed by its web address
   { op: 'calsrc+', kind: 'calendar-source', cell: 'INS·Figure', addr: (b) => `calsrc:${b.id}` },
