@@ -13,11 +13,11 @@ export function feedsIn(html, base) {
     .filter((t) => /\balternate\b/i.test(attr(t, 'rel')) && /^application\/(rss|atom)\+xml/i.test(attr(t, 'type')))   // regex-ok: HTML attribute values
     .map((t) => ({ url: web(attr(t, 'href'), base), title: attr(t, 'title') })).filter((f) => f.url);
 }
-/** -> { title, items: [{ id, title, link, date, text, audio }] }, newest first */
+/** -> { title, image, items: [{ id, title, link, date, text, audio }] }, newest first */
 export function readFeed(xml, url) {
   const f = parseRss(String(xml)), words = (s) => { const t = String(s || ''); return htmlWords(/<(p|br|div|li)\b/i.test(t) ? t.split('\n').map((x) => x.trim()).filter(Boolean).join(' ') : t).replace(/\n +/g, '\n').trim(); };   // regex-ok: a line break in markup is only a space
   const items = f.items.map((i) => { const at = new Date(i.date), link = web(i.link, url); return { id: i.guid || link || i.title, title: words(i.title) || 'Untitled', link, date: Number.isNaN(at.getTime()) ? '' : at.toISOString(), text: words(i.content || i.description), audio: web(i.audio, url) && i.audio ? web(i.audio, url) : '' }; });
-  return { title: words(f.title) || new URL(url).hostname, items: items.sort((a, b) => (b.date || '').localeCompare(a.date || '')) };
+  return { title: words(f.title) || new URL(url).hostname, image: feedImage(xml, url), items: items.sort((a, b) => (b.date || '').localeCompare(a.date || '')) };
 }
 /** follow a typed address to its feed: get(url) -> text */
 export async function findFeed(typed, get) {
@@ -28,3 +28,27 @@ export async function findFeed(typed, get) {
 }
 /** the feeds in an OPML file */
 export const readOpml = (text) => [...String(text).matchAll(/<outline\b[^>]*>/gi)].map((m) => ({ url: siteAddress(attr(m[0], 'xmlUrl')), title: attr(m[0], 'title') || attr(m[0], 'text') })).filter((f) => f.url);   // regex-ok: XML element
+/** a feed's own picture (a podcast's cover, else its channel's image or logo), as a full https address; '' when it gives none */
+export function feedImage(xml, url) {
+  const s = String(xml), low = s.toLowerCase(), first = [low.indexOf('<item'), low.indexOf('<entry')].filter((i) => i >= 0), end = first.length ? Math.min(...first) : s.length;
+  const head = s.slice(0, end), lowHead = low.slice(0, end);
+  const between = (open, close, from = 0) => { const a = lowHead.indexOf(open, from); if (a < 0) return ''; const b = lowHead.indexOf(close, a); return b < 0 ? '' : head.slice(a + open.length, b).replace('<![CDATA[', '').replace(']]>', '').replace(/&amp;/g, '&').trim(); };   // regex-ok: an XML entity
+  const image = lowHead.indexOf('<image'), url0 = image >= 0 ? lowHead.indexOf('<url>', image) : -1, shut = lowHead.indexOf('</image>', image);
+  const cover = tagsNamed(head, 'itunes:image').map((t) => attr(t, 'href')).find(Boolean) || (url0 >= 0 && (shut < 0 || url0 < shut) ? between('<url>', '</url>', image) : '') || between('<logo>', '</logo>') || between('<icon>', '</icon>');
+  return cover ? web(cover, url).replace(/^http:/i, 'https:') : '';   // regex-ok: an address scheme
+}
+const showName = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+/** the shows among the followed feeds: one for each feed with episodes, and one for each that could not be read and has nothing yet, as it may be one.
+ *  feeds [{ id, title }], got Map id -> { items, err, image }, heard Set of 'feed|episode' keys, order 'last' (newest episode first) or 'name'
+ *  -> [{ id, title, image, err, last, fresh, episodes: [{ ...item, key, feed, podcast }] }], each show's episodes newest first */
+export function podcastShows(feeds, got, heard, order = 'last') {
+  const out = [];
+  for (const f of feeds) {
+    const g = got.get(f.id) || { items: [] }, items = g.items || [];
+    const episodes = items.filter((i) => i.audio).slice(0, 60).map((i) => ({ ...i, key: f.id + '|' + i.id, feed: f.title, podcast: true })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    if (!episodes.length && !(g.err && !items.length)) continue;
+    out.push({ id: f.id, title: f.title, image: g.image || '', err: g.err || '', last: (episodes[0] && episodes[0].date) || '', fresh: episodes.filter((i) => !heard.has(i.key)).length, episodes });
+  }
+  const byName = (a, b) => showName.compare(a.title, b.title) || a.id.localeCompare(b.id);
+  return out.sort(order === 'name' ? byName : (a, b) => b.last.localeCompare(a.last) || byName(a, b));
+}

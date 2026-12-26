@@ -1,7 +1,7 @@
 // feeds.mjs: finding a site's feed and reading it
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { feedsIn, findFeed, isFeed, readFeed, readOpml, siteAddress } from '../feeds.mjs';
+import { feedImage, feedsIn, findFeed, isFeed, podcastShows, readFeed, readOpml, siteAddress } from '../feeds.mjs';
 
 const RSS = `<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>A &amp; B</title>
 <item><title>Older</title><link>https://a.test/1</link><guid>1</guid><pubDate>Mon, 01 Dec 2025 10:00:00 GMT</pubDate><description>short</description></item>
@@ -31,4 +31,47 @@ test('a site is followed by the feed its page names; a feed address is used as i
 test('a list from another reader (OPML) gives its feeds and skips its folders', () => {
   assert.deepEqual(readOpml('<opml><body><outline text="News"><outline text="A" xmlUrl="https://a.test/feed?x=1&amp;y=2"/><outline title="B" text="b" xmlUrl="http://b.test/rss"/></outline></body></opml>'),
     [{ url: 'https://a.test/feed?x=1&y=2', title: 'A' }, { url: 'https://b.test/rss', title: 'B' }]);
+});
+
+test('a podcast gives its cover, else its channel image or logo, and never an episode picture', () => {
+  assert.equal(feedImage('<rss><channel><itunes:image href="http://a.test/c.jpg?x=1&amp;y=2"/><image><url>/i.png</url></image><item><itunes:image href="https://a.test/e.jpg"/></item></channel></rss>', 'https://a.test/f'), 'https://a.test/c.jpg?x=1&y=2');
+  assert.equal(feedImage('<rss><channel><image><title>t</title><url><![CDATA[/i.png]]></url></image><item/></channel></rss>', 'https://a.test/f'), 'https://a.test/i.png');
+  assert.equal(feedImage('<feed><logo>https://a.test/l.png</logo><entry/></feed>', 'https://a.test/f'), 'https://a.test/l.png');
+  assert.equal(feedImage('<rss><channel><item><itunes:image href="https://a.test/e.jpg"/><image><url>/x.png</url></image></item></channel></rss>', 'https://a.test/f'), '');
+  assert.equal(feedImage('<rss><channel><itunes:image href="javascript:alert(1)"/></channel></rss>', 'https://a.test/f'), '');
+  assert.equal(readFeed('<rss><channel><title>P</title><itunes:image href="https://a.test/c.jpg"/></channel></rss>', 'https://a.test/f').image, 'https://a.test/c.jpg');
+});
+
+const ep = (id, date, audio = true) => ({ id, title: 'E' + id, date, audio: audio ? 'https://a.test/' + id + '.mp3' : '' });
+const FEEDS = [{ id: 'old', title: 'zebra talk' }, { id: 'new', title: 'Apple hour' }, { id: 'words', title: 'Only words' }, { id: 'down', title: 'Broken show' }, { id: 'mid', title: 'mango' }];
+const GOT = new Map([
+  ['old', { image: 'https://a.test/o.jpg', items: [ep('1', '2025-01-01T00:00:00.000Z'), ep('2', '2025-03-01T00:00:00.000Z'), ep('t', '2026-01-01T00:00:00.000Z', false)] }],
+  ['new', { items: [ep('3', '2026-02-01T00:00:00.000Z'), ep('4', '')] }],
+  ['words', { items: [ep('5', '2026-12-01T00:00:00.000Z', false)] }],
+  ['down', { items: [], err: 'It answered 404.' }],
+  ['mid', { items: [ep('6', '2025-06-01T00:00:00.000Z')], err: 'It answered 500.' }],
+]);
+
+test('podcasts are a level of shows, one for each feed with episodes, newest episode first; a feed of words only is not one', () => {
+  const shows = podcastShows(FEEDS, GOT, new Set(['old|2']));
+  assert.deepEqual(shows.map((s) => s.id), ['new', 'mid', 'old', 'down']);
+  const old = shows.find((s) => s.id === 'old');
+  assert.equal(old.last, '2025-03-01T00:00:00.000Z', 'the last new episode, not the last post of words');
+  assert.deepEqual(old.episodes.map((i) => i.id), ['2', '1']); assert.equal(old.fresh, 1); assert.equal(old.image, 'https://a.test/o.jpg');
+  assert.deepEqual(old.episodes.map((i) => i.key), ['old|2', 'old|1']); assert.ok(old.episodes.every((i) => i.feed === 'zebra talk' && i.podcast));
+  assert.deepEqual(shows.find((s) => s.id === 'new').episodes.map((i) => i.id), ['3', '4'], 'an episode with no date comes last');
+});
+
+test('a show that could not be read keeps its place with the reason; one that never was read is last', () => {
+  const shows = podcastShows(FEEDS, GOT, new Set());
+  const down = shows.at(-1); assert.equal(down.id, 'down'); assert.equal(down.err, 'It answered 404.'); assert.deepEqual(down.episodes, []); assert.equal(down.last, '');
+  assert.equal(shows.find((s) => s.id === 'mid').err, 'It answered 500.', 'what it had is kept beside the reason');
+  assert.deepEqual(podcastShows(FEEDS, new Map(), new Set()), [], 'nothing read yet, nothing failed: no shows');
+});
+
+test('shows can be put in order of name instead, ignoring case and counting numbers as numbers', () => {
+  assert.deepEqual(podcastShows(FEEDS, GOT, new Set(), 'name').map((s) => s.title), ['Apple hour', 'Broken show', 'mango', 'zebra talk']);
+  const n = [{ id: 'a', title: 'Show 10' }, { id: 'b', title: 'Show 9' }], g = new Map([['a', { items: [ep('1', '2025-01-01T00:00:00.000Z')] }], ['b', { items: [ep('1', '2025-01-01T00:00:00.000Z')] }]]);
+  assert.deepEqual(podcastShows(n, g, new Set(), 'name').map((s) => s.title), ['Show 9', 'Show 10']);
+  assert.deepEqual(podcastShows(n, g, new Set()).map((s) => s.title), ['Show 9', 'Show 10'], 'the same last date: by name');
 });
