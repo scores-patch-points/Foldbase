@@ -16,6 +16,10 @@ const run = (cmd, args, input) => new Promise((ok, no) => {
   const c = execFile(cmd, args, { timeout: 600000, maxBuffer: 1 << 24 }, (e, out, err) => (e ? no(new Error(String(err || e.message).trim())) : ok(out)));
   if (input !== undefined) c.stdin.on('error', () => {}); c.stdin.end(input);
 });
+/** a busy Mac answers "Device not configured" now and then, and the same command works a moment later: twice more, then it is said. Any other failure is said at once */
+async function patient(what, { tries = 3, waitMs = 3000 } = {}) {
+  for (let i = 1; ; i++) { try { return await what(); } catch (e) { if (i >= tries || !e.message.includes('Device not configured')) throw e; await new Promise((r) => setTimeout(r, waitMs * i)); } }
+}
 const attached = (at) => { try { return fs.statSync(at).dev !== fs.statSync(path.dirname(at)).dev; } catch { return false; } };
 /** the programs with a file open on the disk mounted at `at` */
 const holders = (at) => run('/usr/sbin/lsof', ['-F', 'c', at]).catch(() => '').then((out) => [...new Set(out.split('\n').filter((l) => l[0] === 'c').map((l) => l.slice(1)))]);
@@ -63,7 +67,7 @@ function createProjectDisk({ root = ROOT, approve, seal, unseal, watch = watcher
 
   return {
     root,
-    status: () => ({ root, open: [...open].map(([id, s]) => ({ id, name: s.name, path: mountOf(id), until: s.until, busy: s.busy })), log: log().slice(-20), images: (() => { try { return fs.readdirSync(sealed).filter((f) => f.endsWith('.sparsebundle')).map((f) => f.slice(0, -13)); } catch { return []; } })() }),
+    status: () => ({ root, open: [...open].map(([id, s]) => ({ id, name: s.name, path: mountOf(id), until: s.until, busy: s.busy })), log: log().slice(-20), images: (() => { try { return fs.readdirSync(sealed).filter((f) => f.endsWith('.sparsebundle') && !f.endsWith('-half.sparsebundle')).map((f) => f.slice(0, -13)); } catch { return []; } })() }),
     async open({ id, key, name, minutes }) {
       idOk(id);
       if (open.has(id)) return { path: mountOf(id) };
@@ -72,9 +76,13 @@ function createProjectDisk({ root = ROOT, approve, seal, unseal, watch = watcher
       await approve(String(name || '').slice(0, 80), mins);   // throws unless the person says yes themselves
       dirs();
       const image = imageOf(id), at = mountOf(id);
-      if (!fs.existsSync(image)) await run('/usr/bin/hdiutil', ['create', '-size', size, '-type', 'SPARSEBUNDLE', '-fs', 'APFS', '-encryption', 'AES-256', '-stdinpass', '-volname', 'Foldbase project', image], key);
+      if (!fs.existsSync(image)) {   // made under another name and moved when whole: one that was stopped half way is never taken for the disk
+        const half = path.join(sealed, `${id}-half.sparsebundle`);
+        await patient(() => { fs.rmSync(half, { recursive: true, force: true }); return run('/usr/bin/hdiutil', ['create', '-size', size, '-type', 'SPARSEBUNDLE', '-fs', 'APFS', '-encryption', 'AES-256', '-stdinpass', '-volname', 'Foldbase project', half], key); });
+        fs.renameSync(half, image);
+      }
       fs.mkdirSync(at, { recursive: true, mode: 0o700 });
-      if (!attached(at)) await run('/usr/bin/hdiutil', ['attach', '-stdinpass', '-nobrowse', '-owners', 'on', '-mountpoint', at, image], key);
+      await patient(async () => { if (!attached(at)) await run('/usr/bin/hdiutil', ['attach', '-stdinpass', '-nobrowse', '-owners', 'on', '-mountpoint', at, image], key); });
       const until = Date.now() + mins * 60000, s = { name: String(name || ''), until, busy: [] }; s.now = new Promise((r) => { s.hurry = r; });
       open.set(id, s);
       try { fs.chmodSync(at, 0o700); fs.writeFileSync(path.join(at, '.metadata_never_index'), ''); fs.mkdirSync(path.join(at, 'Scratch'), { recursive: true }); } catch {}
@@ -144,4 +152,4 @@ function watcher(at, until) {
   return c;
 }
 
-module.exports = { createProjectDisk, attached, holders, ROOT };
+module.exports = { patient, createProjectDisk, attached, holders, ROOT };

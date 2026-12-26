@@ -52,7 +52,7 @@ const HELP = `foldbase: a Foldbase space from the command line.
 AIs see only what a lease and the gate let out, and each look is written down first:
   foldbase unlock [--idle MINUTES]         open this Foldbase to leased AIs; it locks after 15 minutes unasked, or Ctrl-C
   foldbase lock                            close it now
-  foldbase lease --agent NAME --for 2h [--purpose WORDS] [--mode gated|sealed] [--open-field Table.Field]
+  foldbase lease --agent NAME --for 2h [--purpose WORDS] [--mode gated|sealed] [--open-field Table.Field, or Database.Table.Field]
                                            a lease for one AI. Shown once
   foldbase leases                          the leases
   foldbase end-lease NAME|ID               end one now

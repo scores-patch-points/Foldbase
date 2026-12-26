@@ -128,3 +128,18 @@ test('a row\'s id and a field\'s type are words somebody wrote: neither leaves a
   const go = (tool, args) => mine.ask(l, tool, args, 'test'), o = await go('space_overview', {}), table = o.databases[0].tables[0].name;
   clean(o); const r = await go('query', { table }); clean(r); assert.equal(r.rows.length, 2); assert.notEqual(r.rows[0][0], r.rows[1][0]); assert.deepEqual((await go('query', { table })).rows.map((x) => x[0]), r.rows.map((x) => x[0]), 'the same row, the same handle');
 });
+
+test('a field is opened only by a name that fits one field: a second one by that name, also a later one, closes it again', async () => {
+  const at = path.join(tmp, 'twice'), one = new Session({ dir: at, words: WORDS, write: true, syncMs: 3_600_000 }), space = await one.create({ name: 'Two shops' });
+  const make = async (database, text) => { createTable(space, { name: 'People', database, fields: [{ name: 'Notes', type: 'longtext' }] }); await addRows(space, { table: 'People', database, rows: [{ Notes: text }] }); };
+  await make('East', 'Vantreight');
+  const k = await makeKeeper(one, { judge: async (ts) => ts.map(() => []) }); await k.listen({ idleMs: 0 }); closing.push(() => one.close(), () => k.close());
+  const door = doorOf(at), lease = (fields) => askKeeper(door, { op: 'lease', words: WORDS, agent: 'Claude', expires: Date.now() + 3600e3, fields });
+  const cells = async (l) => { const ask = (tool, args) => askKeeper(door, { op: 'ask', lease: l.lease, tool, args }), out = []; for (const d of (await ask('space_overview', {})).databases) for (const t of d.tables) out.push((await ask('query', { table: t.name })).rows[0][1]); return out; };
+  const short = await lease(['People.Notes']); assert.deepEqual(await cells(short), ['Vantreight'], 'the one field the person opened');
+  await assert.rejects(lease(['People.Nothing']), /no field called/);
+  await make('West', 'Quillon');
+  await assert.rejects(lease(['People.Notes']), /more than one field.*East\.People\.Notes.*West\.People\.Notes/);
+  const none = await cells(short); assert.equal(none.length, 2); assert.ok(none.every((c) => !/Vantreight|Quillon/.test(c)), JSON.stringify(none));
+  const full = await cells(await lease(['East.People.Notes'])); assert.ok(full.includes('Vantreight') && !JSON.stringify(full).includes('Quillon'), JSON.stringify(full));
+});

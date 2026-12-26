@@ -39,6 +39,10 @@ function overview(m, gate, lease) {
   return { mode: 'gated', databases: ws.map((w) => ({ name: gate.handle('db', w), tables: m.tables.filter((t) => t.ws === w).map((t) => ({ name: gate.handle('table', { ws: w, name: t.name }), rows: t.rows.length, fields: t.columns.map((c) => ({ name: gate.handle('field', { ws: w, table: t.name, field: c.name }), type: typeOf(c.type) })) })) })), ...counts };
 }
 
+/** the fields a person's words name: "Table.Field", or "Database.Table.Field" where two tables share a name. A name that fits more than one field opens none of them, also when the second was made after the lease */
+export const fieldsNamed = (m, name) => m.tables.flatMap((t) => { const db = m.databases.find((d) => d.id === t.ws)?.name; return t.columns.filter((c) => name === `${t.name}.${c.name}` || name === `${db}.${t.name}.${c.name}`).map((c) => ({ table: t.id, field: c.id, full: `${db}.${t.name}.${c.name}` })); });
+const opened = (m, lease) => new Set((lease.open?.fields || []).map((n) => fieldsNamed(m, n)).filter((x) => x.length === 1).map(([x]) => `${x.table} ${x.field}`));
+
 async function query(m, gate, lease, a) {
   if (a.sql) throw new Said('a SELECT names the real tables and fields, and the gate cannot rewrite it: read a table by its handle', 403);
   const at = gate.resolve(a.table);
@@ -47,10 +51,10 @@ async function query(m, gate, lease, a) {
   if (!t) throw new Said('that table is no longer there', 404);
   if (lease.mode === 'sealed') return { mode: 'sealed', rows: t.rows.length, fields: t.columns.length };
   const limit = Math.min(200, Math.max(1, Number(a.limit) || 50)), offset = Math.max(0, Number(a.offset) || 0);
-  const page = t.rows.slice(offset, offset + limit);
+  const page = t.rows.slice(offset, offset + limit), open = opened(m, lease);
   if (gate.wall) await gate.wall.prepare(page.flatMap((r) => t.columns.map((c) => r.v[c.id])).filter((v) => typeof v === 'string'));
   return { mode: 'gated', table: a.table, columns: ['_id', ...t.columns.map((c) => gate.handle('field', { ws: t.ws, table: t.name, field: c.name }))],
-    rows: page.map((r) => [gate.handle('row', { ws: t.ws, table: t.id, id: r.id }), ...t.columns.map((c) => gate.cell({ type: c.type, value: r.v[c.id] ?? null, open: gate.isOpen(`${t.name}.${c.name}`) }))]), total: t.rows.length, ...(offset + limit < t.rows.length ? { next_offset: offset + limit } : {}) };
+    rows: page.map((r) => [gate.handle('row', { ws: t.ws, table: t.id, id: r.id }), ...t.columns.map((c) => gate.cell({ type: c.type, value: r.v[c.id] ?? null, open: open.has(`${t.id} ${c.id}`) }))]), total: t.rows.length, ...(offset + limit < t.rows.length ? { next_offset: offset + limit } : {}) };
 }
 
 /** no lease file, and the assistant's model is off this device (ai-doors.mjs): gated, the two tools the gate knows how to release, for as long as this process runs */

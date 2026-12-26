@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { openSpace, sha } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 
-const { createProjectDisk, attached } = createRequire(import.meta.url)('../../desktop/disk.cjs');
+const { createProjectDisk, attached, patient } = createRequire(import.meta.url)('../../desktop/disk.cjs');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
 const mac = process.platform === 'darwin' ? false : 'hdiutil is macOS only';
@@ -142,4 +142,19 @@ test('told to close at once, or while it is still opening: it does not stay open
   // the vault locks while the person is saying yes, or while macOS attaches it
   let yes; const late = make({ approve: () => new Promise((r) => { yes = r; }) }), opening = late.open({ id, key, name: 'x', minutes: 60 }).then(() => 'open', (e) => e.message);
   await late.closeAll('the vault locked'); yes(); assert.match(await opening, /closed while it opened/); assert.equal(attached(at), false); assert.equal(late.status().open.length, 0);
+});
+
+test('a busy Mac is asked again; any other refusal is said at once', async () => {
+  let n = 0; const busy = () => { n++; throw new Error('hdiutil: attach failed - Device not configured'); };
+  assert.equal(await patient(async () => (n < 2 ? busy() : 'open'), { waitMs: 1 }), 'open'); assert.equal(n, 2);
+  n = 0; await assert.rejects(patient(async () => busy(), { waitMs: 1 }), /Device not configured/); assert.equal(n, 3);
+  n = 0; await assert.rejects(patient(async () => { n++; throw new Error('Authentication error'); }, { waitMs: 1 }), /Authentication/); assert.equal(n, 1);
+});
+
+test('a disk that was stopped while it was made is made again, and is never listed', { skip: mac }, async () => {
+  const at = path.join(root, 'half'), id = 'ab'.repeat(16), left = path.join(at, '.sealed', `${id}-half.sparsebundle`);
+  fs.mkdirSync(left, { recursive: true }); fs.writeFileSync(path.join(left, 'Info.plist'), 'half of one');
+  const d = make({ root: at, approve: async () => {} }); assert.deepEqual(d.status().images, []);
+  const { path: here } = await d.open({ id, key: 'made up', name: 'Half', minutes: 5 }); assert.ok(attached(here)); assert.ok(!fs.existsSync(left));
+  assert.equal(d.status().images.length, 1); assert.ok((await d.close(id)).closed);
 });
