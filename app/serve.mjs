@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import { resolveOc } from './oc-local.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { helped, failed } from './cli-start.mjs';
 import { buildExtension, stampOf } from '../extension/package.mjs';
 import { smtpSend, imapFetch } from './mail.mjs';
 import * as Tts from './tts.mjs';
@@ -299,11 +300,15 @@ relay.push.attach(server, { gate: GATE, trustProxy: TRUST_PROXY, other: ownLine 
 
 export { server };
 
+if (process.argv[1] && process.argv[1].endsWith('serve.mjs')) helped('usage: node serve.mjs [port 8852]   (EODB_HOST=0.0.0.0 opens it to the network)');
 if (process.argv[1] && process.argv[1].endsWith('serve.mjs') && !(await stay({ script: 'serve.mjs', root: path.join(dir, '..'), dir: process.env.FOLDBASE_CODE || '' }))) {
   if (HOLD && fs.existsSync(HOLD)) try { relay.hold(deserialize(fs.readFileSync(HOLD))); } catch (e) { console.error(`the relay's contents could not be taken over: ${e.message}`); } finally { fs.rmSync(HOLD, { force: true }); }
   const port = Number(process.argv[2] || 8852);
   const host = process.env.EODB_HOST || '127.0.0.1';   // this computer only, unless asked: EODB_HOST=0.0.0.0 opens it to the network
+  if (!(Number.isInteger(port) && port >= 0 && port <= 65535)) failed('serve')({ code: 'ERR_SOCKET_BAD_PORT' });
+  const early = failed('serve'); server.once('error', early);
   server.listen(port, host, () => {
+    server.off('error', early);
     const at = `http://${host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host}:${server.address().port}`;
     console.log(`eodb (page + blind relay + opencode proxy) on http://${host}:${server.address().port} — tunnel this one port for HTTPS`);
     // the link carries the key, so it is shown only to a person at a terminal; a log file gets where the key is kept

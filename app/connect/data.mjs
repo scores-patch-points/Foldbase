@@ -202,6 +202,17 @@ export function listFiles(space, { limit = 50, offset = 0 } = {}) {
   return { files: page.items, total: page.total, ...(page.next_offset ? { next_offset: page.next_offset } : {}) };
 }
 const findFile = (m, ref) => findOne(m.files, ref, 'file', (x) => x.name);
+/** the content hash shred takes, from the id the commands show, an exact name or the hash. A full hash no longer listed (a second shred) is
+ *  taken while the log still names it; anything else that matches nothing is refused, never reported as done. */
+export function fileHash(space, ref) {
+  const m = model(space);
+  if (/^[0-9a-f]{64}$/.test(ref) &&   // regex-ok: a content hash
+      !m.files.some((f) => f.hash === ref)) {
+    const a = space.shredAudit(ref);
+    if (a.refs.length || a.tombstones.length || a.local?.held) return ref;
+  }
+  return findFile(m, ref).hash;
+}
 /** the file's bytes, fetched first if this computer does not hold them */
 export async function fileBytes(space, ref) {
   const m = model(space), f = findFile(m, ref);

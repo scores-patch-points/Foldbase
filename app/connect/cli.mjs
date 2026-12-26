@@ -6,13 +6,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Session, yes } from './session.mjs';
+import { Session, yes, toRoute } from './session.mjs';
 import { callTool, TOOLS } from './tools.mjs';
 import { Refused, addFile } from './data.mjs';
 import { apiServer, apiOptions } from './api.mjs';
 import { bridgeTokenFor } from './guard.mjs';
 import { buildSite } from '../publish-site.mjs';
 import { stay } from '../local/stay.mjs';
+import { vetRoute, hostsOf } from '../route-policy.mjs';
+import { failed } from '../cli-start.mjs';
 
 const HELP = `foldbase: a Foldbase space from the command line.
 
@@ -34,32 +36,49 @@ const HELP = `foldbase: a Foldbase space from the command line.
   foldbase drop-place ROUTE --write        stop using one (never the last)
   foldbase serve [--port 8852] [--host 127.0.0.1] [--write] [--relay URL] [--no-auth] [--allow-host NAME] [--allow-origin URL]
                                            [--webdav] [--no-update]
+                                           the HTTP API (token in <folder>/api-token; description at /openapi.json).
+                                           Webhooks are taken only with --write
+                                           --webdav also serves the space files as a mountable volume:
+                                           Finder > Go > Connect to Server with the printed URL, then any
+                                           program opens them; reads stream, saves weave new versions (needs --write).
                                            (it keeps itself at the newest version; --no-update stays on this one)
   foldbase safety [--copies N] [--horizon DAYS]
                                            am I safe to go offline: per-file copies, what is held where, why anything is at risk
   foldbase repack [--evict] [--horizon DAYS] [--prune] --write
                                            rotate the epoch, verify, evict the cold, report the four numbers (prune deferred on shared spaces unless --prune)
-  foldbase shred HASH --write             true deletion: tombstone everywhere, destroy keys and copies here, audit what the log still names
-                                           the HTTP API (token in <folder>/api-token; description at /openapi.json).
-                                           Webhooks are taken only with --write
-                                           --webdav also serves the space files as a mountable volume:
-                                           Finder > Go > Connect to Server with the printed URL, then any
-                                           program opens them; reads stream, saves weave new versions.
+  foldbase shred FILE --write              true deletion of a file (its id, exact name or hash): tombstone everywhere,
+                                           destroy keys and copies here, audit what the log still names
 
   --dir FOLDER   where this computer keeps the space (default ~/.foldbase/spaces/default, or one per FOLDBASE_LINK)
   --write        allow changes (or FOLDBASE_WRITE=1)
 Secrets come from the environment: FOLDBASE_LINK, FOLDBASE_PASSPHRASE, FOLDBASE_RELAY_KEY, FOLDBASE_INBOX_TOKEN, FOLDBASE_TOKEN.`;
 
-const SWITCHES = new Set(['write', 'edit', 'no-auth', 'no-webhooks', 'webhook-any-path', 'help', 'webdav', 'evict', 'no-update']);
+const SWITCHES = new Set(['write', 'edit', 'no-auth', 'no-webhooks', 'webhook-any-path', 'help', 'webdav', 'evict', 'prune', 'no-update']);
+const VALUES = new Set(['name', 'relay', 'dir', 'database', 'port', 'host', 'allow-host', 'allow-origin', 'webhook-secret', 'copies', 'horizon']);
 function parse(argv) {
   const flags = {}, words = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === '-h') { flags.help = true; continue; }
     if (!a.startsWith('--')) { words.push(a); continue; }
     const k = a.slice(2);
-    if (SWITCHES.has(k)) flags[k] = true; else { if (argv[i + 1] === undefined) throw new Refused(`--${k} needs a value`); flags[k] = argv[++i]; }
+    if (SWITCHES.has(k)) flags[k] = true;
+    else if (VALUES.has(k)) { if (argv[i + 1] === undefined || SWITCHES.has(argv[i + 1].slice(2)) || VALUES.has(argv[i + 1].slice(2))) throw new Refused(`--${k} needs a value`); flags[k] = argv[++i]; }
+    else throw new Refused(`there is no option --${k}. \`foldbase help\` lists them`);
   }
   return { flags, words };
+}
+
+// a route as printed: without the token some carry after # (a mailbox's opens the space's room there), or a tag after ?
+const shown = (uri) => String(uri).split('#')[0].split('?')[0];
+// a place as the person types it -> a route this space can use, or Refused
+function placeRoute(text) {
+  const s = String(text).trim(), scheme = /^([a-z]+):/.exec(s)?.[1];   // regex-ok: a route's scheme, not language
+  if (scheme === 'https' || scheme === 'http') return toRoute(s);
+  if (!scheme) throw new Refused('that is not a place. Give one such as relay:https://relay.example');
+  const v = vetRoute(s, { origin: 'log', trusted: hostsOf([s]) });   // the maker chose it, so an address on this network is allowed
+  if (!v.ok) throw new Refused(`that is not a place this space can use: ${v.why}`);
+  return s;
 }
 
 // The public site into a folder. Everything in a folder that gets uploaded becomes public, so one holding other things is refused;
@@ -82,11 +101,12 @@ function writeSite(site, folder) {
 export async function run(argv, { env = process.env, out = (v) => process.stdout.write(`${typeof v === 'string' ? v : JSON.stringify(v, null, 2)}\n`) } = {}) {
   const { flags, words } = parse(argv), [command = 'help', ...rest] = words;
   if (flags.help || command === 'help') return out(HELP);
+  if (command === 'serve' && flags.port !== undefined && !(/^\d+$/.test(flags.port) && Number(flags.port) <= 65535)) throw new Refused('--port takes a number from 0 to 65535');   // regex-ok: a port number
   if (command === 'tools') return out(TOOLS.map((t) => ({ name: t.name, changes: !!t.write, description: t.description, takes: Object.keys(t.inputSchema.properties), needs: t.inputSchema.required || [] })));
 
   const write = !!flags.write || yes(env.FOLDBASE_WRITE);
   // a server left running keeps the files too, as server.mjs does; an assistant or a one-off command fetches what it reads
-  const session = Session.fromEnv(env, { write, who: command === 'serve' ? 'API' : 'Command line', holdEverything: command === 'serve', ...(flags.dir ? { dir: flags.dir } : {}), ...(flags.relay ? { relay: flags.relay } : {}) });
+  const session = Session.fromEnv(env, { write, who: command === 'serve' ? 'API' : 'Command line', noSpace: 'make one with `foldbase create --write`, or open one with `foldbase join LINK`', holdEverything: command === 'serve', ...(flags.dir ? { dir: flags.dir } : {}), ...(flags.relay ? { relay: flags.relay } : {}) });
   if (command === 'serve') {
     // left running, it keeps itself at the newest version (local/stay.mjs); --no-update keeps this one
     if (!flags['no-update'] && env === process.env) { fs.mkdirSync(session.dir, { recursive: true, mode: 0o700 }); await stay({ script: 'connect/cli.mjs', root: path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..'), dir: session.dir }); }
@@ -114,7 +134,7 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
       if (!name) throw new Refused('which tool? `foldbase tools` lists them');
       const text = given === '-' ? fs.readFileSync(0, 'utf8') : given || '{}';
       let args; try { args = JSON.parse(text); } catch { throw new Refused('the arguments are not JSON'); }
-      return out(await callTool(session, name, args));
+      return out(await callTool(session, name, args, { shell: true }));
     }
     if (command === 'places' || command === 'add-place' || command === 'drop-place') {
       if (!session.hasSpace()) throw new Refused('there is no space here');
@@ -123,15 +143,22 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
         if (!route) throw new Refused('which route? such as relay:https://relay.example');
         allowed();
         const space = await maker(); allowed();
-        if (command === 'add-place') await space.addRoute(route); else await space.removeRoute(route);
+        if (command === 'add-place') await space.addRoute(placeRoute(route));
+        else {
+          const have = space.routeList().map((r) => r.uri).find((u) => u === route || shown(u) === shown(route));
+          if (!have) throw new Refused(`there is no place "${shown(route)}" here. \`foldbase places\` lists them`);
+          await space.removeRoute(have);
+        }
       }
       const space = await session.fresh();
       await space.syncOnce();
-      return out({ places: space.routeList().map((r) => ({ route: r.uri, answered: r.ok, error: r.error || null })) });
+      return out({ places: space.routeList().map((r) => ({ route: shown(r.uri), answered: r.ok, error: r.error || null })) });
     }
     if (command === 'add-file') {
       if (!rest[0]) throw new Refused('which file?');
       allowed();
+      if (!fs.existsSync(rest[0])) throw new Refused(`there is no file ${rest[0]}`);
+      if (fs.statSync(rest[0]).isDirectory()) throw new Refused(`${rest[0]} is a folder; give one file`);
       const space = await session.fresh(); allowed();
       const added = await addFile(space, { name: path.basename(rest[0]), bytes: new Uint8Array(fs.readFileSync(rest[0])), database: flags.database });
       session.nameMe();
@@ -162,12 +189,9 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
       return out({ ...report, ...(await session.saved()) });
     }
     if (command === 'shred') {
-      if (!rest[0]) throw new Refused('which file? give its content hash');
+      if (!rest[0]) throw new Refused('which file? give its id, exact name or content hash');
       allowed();
-      const space = await session.fresh(); allowed();
-      const done = await space.shred(String(rest[0]));
-      session.nameMe();
-      return out({ ...done, ...(await session.saved()) });
+      return out(await callTool(session, 'shred', { hash: String(rest[0]) }, { shell: true }));
     }
     if (command === 'devices') {
       const space = await maker();
@@ -191,13 +215,15 @@ async function serve(session, flags, env, out) {
   if (flags.webdav !== undefined && session.o.leaseFile) throw new Refused('a lease releases space_overview and query only: --webdav would hand out the files', 403);
   const server = apiServer(session, api);
   const port = Number(flags.port || 8852), host = String(flags.host || '127.0.0.1');
-  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); }).catch((e) => {
+    throw e.code === 'EADDRINUSE' ? new Refused(`port ${port} is already in use: stop what is using it, or give another with --port`) : e;
+  });
   out({ listening: `http://${host}:${server.address().port}`, changes_allowed: !!session.o.write, token: api.auth ? api.tokenFile || 'FOLDBASE_TOKEN' : 'NONE: anything that can reach it can use it', description: '/openapi.json', ...(session.hasSpace() ? {} : { space: 'none yet: POST /api/space' }) });
   if (session.hasSpace()) session.one(() => session.get()).catch((e) => process.stderr.write(`foldbase: ${e.message}\n`));
   let webdav = null;
   if (flags.webdav !== undefined && session.hasSpace()) {
     const space = await session.get();
-    webdav = await space.serveFiles({ port: flags.webdav === true ? 0 : Number(flags.webdav) || 0 });
+    webdav = await space.serveFiles({ port: flags.webdav === true ? 0 : Number(flags.webdav) || 0, readOnly: !session.o.write });
     out({ webdav: webdav.webdav + '/', mount: 'Finder > Go > Connect to Server with the URL above, then open files from the mounted volume' });
   }
   const stop = async () => { server.closeAllConnections(); server.close(); if (webdav) { try { await webdav.close(); } catch (e) {} } await session.close(); process.exit(0); };
@@ -206,5 +232,5 @@ async function serve(session, flags, env, out) {
 }
 
 if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url))) {
-  run(process.argv.slice(2)).catch((e) => { process.stderr.write(`foldbase: ${e.name === 'Refused' ? e.message : e.stack || e}\n`); process.exit(1); });
+  run(process.argv.slice(2)).catch(failed('foldbase'));
 }
