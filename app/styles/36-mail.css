@@ -248,3 +248,8 @@
 @media (max-width:800px) { .factions { bottom: calc(55px + env(safe-area-inset-bottom)); } }   /* above the bar of places */
 .gapp ol { margin: 0 0 12px; padding-left: 20px; }
 .gapp li { margin: 8px 0; }
+
+/* ---- ewhen: an event's day and times; on a phone the day has a row of its own, so the year and AM/PM show ---- */
+.ewhen { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ewhen>input { flex: 1 1 0; min-width: 0; }
+@media (max-width:800px) { .ewhen>#eday { flex-basis: 100%; } }

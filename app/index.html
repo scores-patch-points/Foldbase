@@ -1112,6 +1112,12 @@ function narrowNav(){const on=matchMedia('(max-width:800px)').matches;document.b
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('aside .it, aside .wsh, aside .link')&&matchMedia('(max-width:800px)').matches)NAVOPEN=false;},true);
 addEventListener('resize',()=>{if(document.querySelector('aside'))narrowNav();
  const m=document.getElementById('modal');if(m&&m.classList.contains('bottom')&&!matchMedia('(max-width:800px)').matches)closeM();});   // the New sheet belongs to the phone layout
+/* the keyboard is up: the bar of places and + step aside, and the field being typed in stays in sight. Up means a field is focused and the page is much shorter than it was at this width. */
+let KB_W=0,KB_TALL=0;
+function kbCheck(){const w=innerWidth,vh=window.visualViewport?Math.min(innerHeight,visualViewport.height):innerHeight;if(w!==KB_W){KB_W=w;KB_TALL=0;}KB_TALL=Math.max(KB_TALL,innerHeight);
+ const a=document.activeElement,t=a&&a.tagName,typed=!!a&&(a.isContentEditable||t==='TEXTAREA'||(t==='INPUT'&&!['checkbox','radio','button','submit','reset','range','color','file','image','hidden'].includes(a.type)));
+ const up=typed&&matchMedia('(max-width:800px)').matches&&vh<KB_TALL*0.8;document.body.classList.toggle('kbup',up);if(up)a.scrollIntoView({block:'nearest'});}
+if(typeof addEventListener==='function'){for(const e of ['focusin','focusout','resize'])addEventListener(e,()=>setTimeout(kbCheck,0));if(window.visualViewport)visualViewport.addEventListener('resize',()=>setTimeout(kbCheck,0));}
 /** a page that cannot be drawn says so and leaves the rest of the app standing */
 function drawn(page){try{return page();}catch(e){console.error(e);return '<div class="empty"><p>This page could not be shown: '+esc(e&&e.message||e)+'</p><div class="acts"><button class="b" onclick="U.sel=\'home\';U.view=null;render()">Home</button></div></div>';}}
 function render0(){
