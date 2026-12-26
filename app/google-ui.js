@@ -44,7 +44,9 @@ function googleCard(html, wire) {
   return new Promise((resolve) => {
     const o = document.createElement('div'); o.className = 'gcard'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
     o.innerHTML = '<div class="card">' + html + '</div>'; document.body.appendChild(o);
-    const key = (e) => { if (e.key === 'Escape') done(null); }, done = (v) => { o.remove(); removeEventListener('keydown', key); resolve(v); }; addEventListener('keydown', key);
+    let back = null;   // the phone's Back closes the card, not the page (index.html overPush)
+    const key = (e) => { if (e.key === 'Escape') done(null); }, done = (v) => { if (!o.isConnected) return; o.remove(); removeEventListener('keydown', key); if (back && typeof overDrop === 'function') overDrop(back); resolve(v); }; addEventListener('keydown', key);
+    if (typeof overPush === 'function') { back = () => { back = null; done(null); }; overPush(back); }
     o.querySelector('[data-x]')?.addEventListener('click', () => done(null)); wire((s) => o.querySelector(s), done, o);
   });
 }
@@ -52,7 +54,7 @@ const googleHead = (t) => '<div class="fh u-mb10"><h2>' + esc(t) + '</h2><button
 /** address and app password, tried at Google: { address, pass, car, ways }, or null */
 function googleAsk({ address = '', title = 'Continue with Google' } = {}) {
   const G = window.EODB_GOOGLE, I = window.EODB_GMAIL_IMAP;
-  return googleCard(googleHead(title) + '<form class="gapp"><ol><li><a class="b" href="' + G.APP_PASSWORDS + '" target="_blank" rel="noopener noreferrer">Make an app password</a></li><li>Paste it here</li></ol>' +
+  return googleCard(googleHead(title) + '<form class="gapp"><ol><li><a class="b" href="' + G.APP_PASSWORDS + '" target="_blank" rel="noopener noreferrer">Make an app password</a></li><li>Paste it here</li></ol>' + (window.EODB_SHELL ? '<p class="note">It opens in your browser. Come back here after.</p>' : '') +
     '<input id="gkaddr" class="txt" type="email" inputmode="email" autocapitalize="off" autocomplete="email" placeholder="you@gmail.com" aria-label="Gmail address" value="' + esc(address) + '"' + (address ? ' readonly' : '') + '>' +
     '<input id="gkpass" class="txt u-mt8" type="password" autocomplete="off" autocapitalize="off" placeholder="App password" aria-label="App password">' +
     '<div id="gksay" class="note u-mt8" role="status"></div><button class="b p wide u-mt8" id="gkgo" type="submit">Continue</button>' +
@@ -122,6 +124,11 @@ async function googleOpenAccount(way, s) {
   } catch (e) { localStorage.removeItem('eodb-bring'); throw e; }   // not opened: nothing is brought later by surprise
 }
 const googleOpen = (e, s) => openKeptSpace(e.link, { id: e.place, ...googleCred(s) });
+/** Settings, "Open one you already have": the account's Foldbase, opened, and this device's brought into it. Nothing is started here */
+async function googleOpenOne() {
+  const s = await googleAsk(); if (!s) return false;
+  try { const w = await googleWayOf(s); if (!w) return false; if (w.way) return await googleOpenAccount(w.way, s); alert('Nothing is kept in this Gmail yet.'); return false; } finally { s.car.close(); }
+}
 /** keep the open Foldbase in this account: the way in first, then what is in it. The old way in goes only once the new one reads back */
 async function googleKeep({ address, pass, oauth = false, lock = '', name = '' }) {
   const G = window.EODB_GOOGLE, had = ENGINE.google(), same = had && G.sameAddress(had.address) === G.sameAddress(address), id = same ? had.id : G.newGmailId(), kept = await ENGINE.keptGoogle();

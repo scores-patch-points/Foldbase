@@ -672,3 +672,6 @@ html body.immersive .gcanvas { padding-bottom: env(safe-area-inset-bottom)!impor
 @media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .openbar { bottom: calc(14px + env(safe-area-inset-bottom)); }
 }
+.hcmp p { margin: 4px 0; white-space: pre-wrap; }
+.hcmp .gone { text-decoration: line-through; color: var(--bad); }
+.hcmp .put { background: var(--bluebg); }
