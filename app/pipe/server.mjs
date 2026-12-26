@@ -184,7 +184,7 @@ export function serve(opts = {}) {
   });
 }
 
-if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {   // in Electron argv[1] may be a switch, not a file
   const argv = process.argv.slice(2), value = (f) => argv.flatMap((a, i) => (a === f && argv[i + 1] ? [argv[i + 1]] : []));
   // one file on its own server (deploy/pipe), so this says its own words rather than load cli-start.mjs
   if (argv.includes('--help') || argv.includes('-h')) { process.stdout.write('usage: node server.mjs [--port 8794] [--origin https://your.app] [--sites] [--to host:443] [--from address] [--relays file --me name] [--resolver ip:port] [--homes] [--try] [--why]\n'); process.exit(0); }

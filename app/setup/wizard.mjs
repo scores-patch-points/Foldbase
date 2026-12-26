@@ -96,7 +96,7 @@ const openBrowser = (url) => {
   spawn(cmd, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
 };
 
-if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   helped('usage: foldbase-setup [--no-open] [--app URL]   sets up your own inbox in your browser');
   let w;
   const stop = async () => { await w.close(); process.exit(0); };

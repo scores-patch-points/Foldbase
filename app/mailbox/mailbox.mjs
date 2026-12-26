@@ -287,4 +287,4 @@ async function main(argv) {
   await new Promise(() => {});
 }
 // CHANGE (6): compare REAL paths. Started through a symlink (a symlinked /opt, macOS /var, a linked install folder) the original comparison was false and the process exited without a word.
-if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) main(process.argv.slice(2)).catch(failed('mailbox'));
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) main(process.argv.slice(2)).catch(failed('mailbox'));

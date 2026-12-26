@@ -1396,10 +1396,10 @@ function vShared(){refreshInvites();const guest=ENGINE.role==='guest';let h='<h1
  if(NETINV.length)h+='<div class="card rowcard"><div class="mrow">'+ic('chat-circle-text')+'<span><b>Someone invited you to a private conversation</b></span><button class="b p" onclick="openNetwork()">See it</button></div></div>';
  if(guest||ENGINE.mirror){h+='<div class="card rowcard"><div class="mrow">'+ic(ENGINE.mirror?'eye':'users-three')+'<span><b>'+(ENGINE.mirror?'You can view this':'You can edit this')+'</b><div class="note">'+(ENGINE.mirror?'This device can see everything here and change nothing.':'You see everything here, and so does everyone else with access. What you change reaches all of them.')+'</div></span></div></div>';}
  else{let mine=new Set(),L=[];try{mine=new Set(ENGINE.members().filter(m=>m.mine).map(m=>m.pub));}catch(e){}try{L=ENGINE.devices();}catch(e){}
-  const theirs=L.filter(d=>!mine.has(d.pub)),own=L.length-theirs.length;
+  const theirs=L.filter(d=>!mine.has(d.pub)),own=L.length-theirs.length,noLink=!window.EODB_SHELL&&!linkBase()?' disabled':'';   // no address another device can open: the buttons say so, not an alert after
   h+='<div class="card rowcard"><div class="mrow">'+ic('broadcast')+'<span><b>Add my device</b><div class="note">Your own phone or computer. Nobody else gets in.</div></span><button class="b" onclick="addDeviceSheet()">'+ic('plus')+' Add my device</button></div></div>';
   h+='<div class="card"><div class="fh">'+ic('users-three')+'<b>Invite a person</b></div><p class="u-m0 sharewarn">Whoever opens your link <b>can see everything in this Foldbase</b>, '+OLDTOO+'. With the editing link they can change all of it.</p>'
-   +'<div class="acts"><button class="b p" onclick="shareInvite(false)">'+ic('note-pencil')+' Link that can edit</button><button class="b" onclick="shareInvite(true)">'+ic('eye')+' Link that can only view</button></div>'+(inviteNow()?inviteBox(inviteNow()):'<div class="note u-mt8">A link lasts a week.</div>')
+   +'<div class="acts"><button class="b p" onclick="shareInvite(false)"'+noLink+'>'+ic('note-pencil')+' Link that can edit</button><button class="b" onclick="shareInvite(true)"'+noLink+'>'+ic('eye')+' Link that can only view</button></div>'+(inviteNow()?inviteBox(inviteNow()):'<div class="note u-mt8">'+(noLink?esc(NO_LINK):'A link lasts a week.')+'</div>')
    +'<div class="note u-mt10">To keep things apart, make another Foldbase and share that one.</div><button class="b g" onclick="openNewSpace()">'+ic('plus')+' New Foldbase</button></div>';
   const out=linksOut(),yes=d=>d.mirror&&!d.assistant&&!d.alwaysOn?'<button class="b p" onclick="letItEdit(\''+d.pub+'\')">Let it edit</button>':'';
   h+=linksHtml(out);
@@ -2747,7 +2747,7 @@ function trustedRoutes(){return localStorage.getItem('eodb-private')==='on'?DEFA
 async function forageRoutes(){if(!window.ENGINE||UNSAVED||!ENGINE.forage)return;try{await ENGINE.forage({routes:trustedRoutes(),direct:localStorage.getItem('eodb-private')!=='on'});}catch(e){console.warn('routes:',e&&e.message||e);}}
 /** where another device opens the app from a link made here, or null when no address works for it */
 function linkBase(){if(!onThisComputer()&&location.protocol!=='file:')return location.origin+location.pathname;const r=DEFAULT_ROUTES.find(x=>String(x).startsWith('relay:https://'));try{return r?new URL(String(r).slice(6)).origin+'/':null;}catch{return null;}}
-const NO_LINK='This copy runs on this computer only, so another device cannot open its links. Add an https relay to config.js, or use the hosted app to link a device.';
+const NO_LINK='This copy runs on this computer only, so another device cannot open its links.';   // a relay is set in config.js (EODB_ROUTES); nothing on screen can set one
 const EODB_MODEL=window.EODB_MODEL||{url:'http://127.0.0.1:11434',model:'gemma2:2b'};
 /* ---- OpenCode remote: drive this machine's opencode over its HTTP API (Basic auth). Hidden behind ?dev in the URL. ---- */
 const isDev=()=>new URLSearchParams(location.search).has('dev');
@@ -5346,6 +5346,9 @@ function browserMount(){
   const [ui,framed]=await Promise.all([import('./browser-ui.mjs'),hosted?null:import('./browser-host-framed.mjs')]);
   BZ_SPACE=ENGINE;
   BZ=ui.mountBrowser({root:layer,host:hosted||framed.framedHost({extension:typeof extensionHere==='function'&&extensionHere()}),space:ENGINE||undefined,device:ENGINE?ENGINE.devicePub:'',name:ENGINE?ENGINE.deviceName:'This device',importBookmarks:typeof bmPickFile==='function'&&!ENGINE.mirror?bmPickFile:null});
+  // the app's own sheets (#modal: Command-K, New, the rest) are drawn under a native page view unless the Browser is told to step aside
+  if(!window.BZ_COVER){const m=document.getElementById('modal');window.BZ_COVER=new MutationObserver(()=>{if(BZ&&BZ.cover)BZ.cover(m.classList.contains('on'));});window.BZ_COVER.observe(m,{attributes:true,attributeFilter:['class']});}
+  if(BZ.cover)BZ.cover(document.getElementById('modal').classList.contains('on'));
  }catch(err){layer.hidden=true;alert('The Browser could not start: '+(err&&err.message||err));}
  })().finally(()=>{BZ_P=null;});
 }
