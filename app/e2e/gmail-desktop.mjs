@@ -25,7 +25,7 @@ const data = await mkdtemp(path.join(tmpdir(), 'e2e-gmail-desk-'));
 const gcloud = path.join(data, 'gcloud');
 await writeFile(gcloud, '#!/bin/sh\n[ "$1 $2" = "auth list" ] && echo me@example.org\nexit 0\n', { mode: 0o755 });
 if (process.env.SHOTS) await mkdir(process.env.SHOTS, { recursive: true });
-const app = spawn(ELECTRON, [path.join(here, 'gmail-desktop-app.cjs')], { env: { ...process.env, HOME: data, E2E_DATA: data, FOLDBASE_PORT: String(port), FOLDBASE_GOOGLE_STANDIN: google.url, FOLDBASE_GCLOUD: gcloud, EODB_BRIDGE_TOKEN: 'e2e-bridge' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const app = spawn(ELECTRON, [path.join(here, 'gmail-desktop-app.cjs')], { env: { ...process.env, HOME: data, E2E_DATA: data, FOLDBASE_PORT: String(port), FOLDBASE_CALLBACK_PORT: String(port), FOLDBASE_GOOGLE_STANDIN: google.url, FOLDBASE_GCLOUD: gcloud, EODB_BRIDGE_TOKEN: 'e2e-bridge' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let out = '', said = 0;   // each check is printed as it happens
 const take = (d) => { out += d; const lines = out.split('\n').slice(0, -1); for (const l of lines.slice(said)) if (/^(PASS|FAIL|all passed|\d+ failed)/.test(l)) console.log(l); said = lines.length; };
 app.stdout.on('data', take); app.stderr.on('data', take);

@@ -24,7 +24,7 @@ const data = await mkdtemp(path.join(tmpdir(), 'e2e-gdrive-desk-'));
 if (process.env.SHOTS) await mkdir(process.env.SHOTS, { recursive: true });
 /** one launch of the app, to its end; true if every check in it passed */
 async function launch(run) {
-  const app = spawn(ELECTRON, [path.join(here, 'gdrive-desktop-app.cjs')], { env: { ...process.env, HOME: data, E2E_DATA: data, E2E_RUN: run, FOLDBASE_PORT: String(port), FOLDBASE_GOOGLE_STANDIN: google.url, EODB_BRIDGE_TOKEN: 'e2e-bridge' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const app = spawn(ELECTRON, [path.join(here, 'gdrive-desktop-app.cjs')], { env: { ...process.env, HOME: data, E2E_DATA: data, E2E_RUN: run, FOLDBASE_PORT: String(port), FOLDBASE_CALLBACK_PORT: String(port), FOLDBASE_GOOGLE_STANDIN: google.url, EODB_BRIDGE_TOKEN: 'e2e-bridge' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '', said = 0;   // each check is printed as it happens
   const take = (d) => { out += d; const lines = out.split('\n').slice(0, -1); for (const l of lines.slice(said)) if (['PASS', 'FAIL'].includes(l.slice(0, 4))) console.log(l); said = lines.length; };
   app.stdout.on('data', take); app.stderr.on('data', take);
