@@ -50,7 +50,7 @@ test('a relay that is not https, or is a mailbox, is not an address another devi
 });
 
 test('the Android app keeps its own kind of link', () => {
-  assert.equal(at('http://127.0.0.1:8890/', undefined, true).joinUrl('eodb-join:1:abc'), 'foldbase://link#join=eodb-join:1:abc');
+  assert.equal(at('http://127.0.0.1:8890/', undefined, true).joinUrl('eodb-join:1:abc'), 'https://foldbase.org/link.html#join=eodb-join:1:abc');
 });
 
 test('no link, pairing code or file link is still built from this page\'s own address', () => {

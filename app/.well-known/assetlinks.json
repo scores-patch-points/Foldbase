@@ -1,0 +1,2 @@
+[{ "relation": ["delegate_permission/common.handle_all_urls"],
+   "target": { "namespace": "android_app", "package_name": "app.foldbase", "sha256_cert_fingerprints": ["9B:7D:EF:F6:49:AE:D7:A4:24:25:4F:F0:D9:F6:78:FA:05:28:8F:73:DB:90:27:11:05:BF:A0:B3:B3:2E:53:A3"] } }]
