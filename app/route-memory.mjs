@@ -43,8 +43,9 @@ export function waitsFrom({ outcomes = [], outages = [] } = {}, base = 2500) {
   return { from: 'measured', first, most: Math.max(first, p95(outages)), why: 'from how long its outages have lasted' };
 }
 const NO_ANSWER = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT']);
+// 520 to 530 are Cloudflare's: it answers for an origin that does not, a tunnel that has ended among them (530)
 /** did this error mean nothing answered (as against: it answered, and the answer was no)? */
-export const unreachable = (e) => !!e && (e.name === 'AbortError' || e instanceof TypeError || [408, 429, 502, 503, 504].includes(e.status) || NO_ANSWER.has(e.code) || NO_ANSWER.has(e.cause && e.cause.code));
+export const unreachable = (e) => !!e && (e.name === 'AbortError' || e instanceof TypeError || [408, 429, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530].includes(e.status) || NO_ANSWER.has(e.code) || NO_ANSWER.has(e.cause && e.cause.code));
 
 export function routeMemory({ now = Date.now, base = 2500, keep = null } = {}) {
   const m = new Map();   // uri -> { srtt, rttvar, fails, next, error }
