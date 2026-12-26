@@ -25,8 +25,10 @@ function waRecord(t, r, vals) {
   const show = (f, v) => (v == null || v === '' || typeof v === 'object' && !Array.isArray(v) ? '' : Array.isArray(v) ? v.join(', ') : String(v)), record = t.f.map((f, i) => ({ key: f.id, name: f.n, text: show(f, vals[i]), words: WA_WORDS.has(f.t) && typeof vals[i] !== 'number' })).filter((x) => x.text);
   return { id: 'tb:' + t.id + '/' + r.id, title: (record[0] || {}).text || t.name, kind: t.name, keep: true, record, blocks: record.filter((x) => x.words).map((x) => waBlock(x.text, { key: x.key })) };
 }
-const waFlow = (text) => { const out = []; let at = 0; for (const p of String(text).split(/\n[^\S\n]*\n/)) { const from = String(text).indexOf(p, at); at = from + p.length; const f = mkFlat([{ value: p, block: 0, ref: null, from }]); if (f.text) out.push(waBlock(f.text, { map: f.map })); } return out; };   // regex-ok: an empty line, not language. A single line end is a space, as a paragraph wrapped by hand is written
-const waFile = (f, text) => ({ id: 'file:' + f.hash, title: typeof shownName === 'function' ? shownName(f.name) : f.name, kind: 'File', keep: true, blocks: waFlow(text) });
+const waFlow = (text, lines = false) => { const out = []; let at = 0; for (const p of String(text).split(lines ? '\n' : /\n[^\S\n]*\n/)) { const from = String(text).indexOf(p, at); at = from + p.length; const f = mkFlat([{ value: p, block: 0, ref: null, from }]); if (f.text) out.push(waBlock(f.text, { map: f.map })); } return out; };   // regex-ok: an empty line, not language. A single line end is a space, as a paragraph wrapped by hand is written; with `lines` each line is a paragraph of its own
+/** the words taken out of a Word file, slides or a grid have a line for each paragraph or row; those of a text file or a PDF are lines as they were set */
+const waLines = (f) => { const t = String(f.type || ''), n = String(f.name || '').toLowerCase(); return n.endsWith('.csv') || (!!t && !t.startsWith('text/') && t !== 'application/pdf') || t === 'text/csv'; };
+const waFile = (f, text) => ({ id: 'file:' + f.hash, title: typeof shownName === 'function' ? shownName(f.name) : f.name, kind: 'File', keep: true, blocks: waFlow(text, waLines(f)) });
 const waFileText = (f) => { try { return chatFileText(f) || plainText(f) || ''; } catch (e) { return ''; } };
 const waMail = (m) => { const shown = typeof SHOWN !== 'undefined' && SHOWN[m.id], text = shown ? shown.text : wordsOf(m); return { id: 'mail:' + m.id, title: m.subj || '(no subject)', kind: 'Mail', keep: !shown && !armoredMail(m), blocks: waFlow(text || '') }; };
 /** everything of yours that is on this device and that words can be looked for in, one at a time. Mail that is sealed is not opened for it. */
@@ -145,6 +147,8 @@ const waAround = (text, at) => { if (!Intl.Segmenter) return ''; let hit = ''; f
 function waWhole() { if (PR && PR.src) waAbout(PR.src, PR.place, PR.picked ? PR.picked.word : '', true); }
 let WA_BACK = null;
 const waHereAlready = () => { const p = document.getElementById('ex-panel'); return p && !p.hidden; };
+/** a sheet has been opened over the panel: Escape is the sheet's */
+const waUnder = () => { const m = document.getElementById('modal'); return !!(m && m.classList.contains('on')) && !document.getElementById('ex-panel').classList.contains('over'); };
 function waPanel() {
   const p = exPanel(); p.hidden = false; document.body.classList.add('ex-open'); const m = document.getElementById('modal'); p.classList.toggle('over', !!(m && m.classList.contains('on')));
   p.innerHTML = '<div class="ex-head"><b></b><small></small><button type="button" class="b g" aria-label="Close" onclick="exClose()">' + exIcon('x') + '</button></div><aside id="pr-panel" aria-live="polite" tabindex="-1"></aside>';
@@ -208,7 +212,8 @@ function waDictHtml(d, word, code) {
   const head = '<h4>In the dictionary</h4>'; if (!d) return head + '<p class="note" role="status">Looking\u2026</p>'; if (d.why) return head + '<p class="note">' + waEsc(d.why) + '.</p>';
   if (!d.entries.length) return head + '<p class="note">Nothing for \u201c' + waEsc(word) + '\u201d.</p>';
   const known = d.entries.map((e) => ({ ...e, senses: e.senses.filter((x) => x.of || (x.says || []).some((t) => [...t].some(waLetter))) })).filter((e) => e.senses.length); if (!known.length) return head + '<p class="note">Nothing for \u201c' + waEsc(word) + '\u201d.</p>';
-  const mine = known.filter((e) => e.code === code || (code && (e.code || '').startsWith(code.slice(0, 2)))), others = known.filter((e) => !mine.includes(e)), one = (s) => '<li>' + (s.says || []).map(waEsc).join(' \u203a ') + (s.of ? ' <small>of ' + waEsc(s.of) + '</small>' : '') + '</li>';
+  let own = code; try { own = Intl.getCanonicalLocales(code)[0] || code; } catch (e) { /* as it is */ }   // the reader says "spa", the dictionary "es"
+  const mine = known.filter((e) => e.code === code || (own && e.code === own)), others = known.filter((e) => !mine.includes(e)), one = (s) => '<li>' + (s.says || []).map(waEsc).join(' \u203a ') + (s.of ? ' <small>of ' + waEsc(s.of) + '</small>' : '') + '</li>';
   const entry = (e) => '<div class="wa-d"><b>' + waEsc(e.word) + '</b> <small>' + waEsc([e.kind, e.language].filter(Boolean).join(', ')) + '</small><ol>' + e.senses.slice(0, WA_SENSES).map(one).join('') + '</ol>' + (e.senses.length > WA_SENSES ? '<details><summary>' + (e.senses.length - WA_SENSES) + ' more</summary><ol start="' + (WA_SENSES + 1) + '">' + e.senses.slice(WA_SENSES).map(one).join('') + '</ol></details>' : '') + '</div>';
   const first = mine.length ? mine : others, rest = mine.length ? others : [];
   return head + first.map(entry).join('') + (rest.length ? '<details><summary>In other languages (' + rest.length + ')</summary>' + rest.map(entry).join('') + '</details>' : '') + '<p class="note">' + waEsc(d.giver || '') + (d.dated ? ', ' + waEsc(d.dated) : '') + ', kept on this computer.</p>';
@@ -284,7 +289,7 @@ function waAtCaret() {
 function waKey(e) {
   if (e.key === 'Enter' && e.altKey && !e.ctrlKey && !e.metaKey && !(e.target.closest && e.target.closest('.monaco-editor'))) { const f = waAtCaret(); if (f) { e.preventDefault(); e.stopPropagation(); waOpen(f); const p = document.getElementById('pr-panel'); if (p) p.focus({ preventScroll: true }); } return; }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('#ex-panel, #pr-panel') && e.target.matches('.pr-q[role="button"]')) { e.preventDefault(); e.target.click(); return; }
-  if (e.key === 'Escape' && waHereAlready()) { e.preventDefault(); e.stopPropagation(); exClose(); }
+  if (e.key === 'Escape' && waHereAlready() && !waUnder()) { e.preventDefault(); e.stopPropagation(); exClose(); }
 }
 /** on a touch screen: a word that is held is selected by the system; a small "About" stands by it */
 function waHeld() {

@@ -178,7 +178,7 @@ nav.tabs button { white-space: nowrap; }
   flex-direction: column;
 }
 #ex-panel[hidden] { display: none; }
-@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) { body.ex-open .modal:not(.ctx) { right: min(420px,100vw); } }
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine),(min-width:801px) and (pointer:none) { body.ex-open :is(.modal:not(.ctx),#podbar) { right: min(420px,100vw); } }
 #ex-panel.over { z-index: 110; }   /* above an open note, which it is about */
 #ex-panel .ex-head {
   display: flex;
