@@ -1,6 +1,39 @@
 // google-ui.js: "Continue with Google": one app password signs in, finds the Foldbase kept in that mailbox and opens it, or keeps this one there (google-login.mjs, gmail-store.mjs).
 // One Foldbase per Google account (the owner, 26 Dec 2026: "if we login to the same google account we see the same data"): what this device had before is brought into it (google-one.mjs).
 'use strict';
+/* SIGNED IN WITH GOOGLE, not by app password: the same mailbox, so the same one Foldbase. A browser logs in to the mailbox with its page's token (XOAUTH2); the desktop app
+   does the mailbox itself and the page is never given a token (desktop/gmail-signin.cjs box) */
+const googleCred = (s) => (s.oauth ? { address: s.address, oauth: true } : { address: s.address, pass: s.pass });
+const googleWeb = () => { try { const t = JSON.parse(sessionStorage.getItem('eodb-google-token') || 'null'); return t && t.until > Date.now() ? t : null; } catch (e) { return null; } };
+window.EODB_GOOGLE_TOKEN = (address) => { const t = googleWeb(); return t && window.EODB_GOOGLE.sameAddress(t.address) === window.EODB_GOOGLE.sameAddress(address) ? t.token : ''; };
+if (window.foldbaseHost && window.foldbaseHost.gmail && window.foldbaseHost.gmail.box) window.EODB_GOOGLE_HOST = async (ask) => {
+  const r = await window.foldbaseHost.gmail.box(ask); if (!r || r.error) throw Object.assign(new Error((r && r.error) || 'The app did not answer.'), r && r.code ? { code: r.code } : {}); return r.value;
+};
+const googleCanOAuth = () => !!window.EODB_GOOGLE && !window.EODB_SHELL && (window.foldbaseHost ? !!window.EODB_GOOGLE_HOST : !!window.EODB_PIPE_WIDE);
+/** a browser's sign-in, from the tap itself (the window opens from it): the credential, or null when there is no key here yet (the setup dialog is shown) */
+async function googleWebSignIn() {
+  const id = gmailClientId(); if (!window.EODB_GMAIL.isClientId(id)) { gmailDialog('setup'); return null; }
+  const go = window.EODB_GMAIL.signInWeb({ clientId: id, scope: window.EODB_OWNAPP.FULL_SCOPES.join(' '), at: gmailAt() });
+  const got = await go.done, r = await fetch(gmailAt().api + '/gmail/v1/users/me/profile', { headers: { authorization: 'Bearer ' + got.token } });
+  const address = r.ok ? String((await r.json()).emailAddress || '') : ''; if (!address) throw new Error('Google did not say which account. Try again.');
+  sessionStorage.setItem('eodb-google-token', JSON.stringify({ token: got.token, until: got.until, address }));
+  GMAIL.token = got.token; GMAIL.until = got.until;
+  return { address, oauth: true };
+}
+/** what the mailbox of a sign-in at Google holds, then what any sign-in does (googleSignedIn) */
+async function googleWithOAuth(cred) {
+  const car = window.EODB_GOOGLE.googleShelf(cred);
+  try { await googleSignedIn({ ...cred, car, ways: await window.EODB_GOOGLE.waysIn(car, { sameAs: googleRoot }) }); }
+  catch (e) { alert('Signed in, but this Foldbase is not kept in Google: ' + ((e && e.message) || e)); }
+  finally { car.close(); refreshLog(); D = fold(); render(); }
+}
+/** "Sign in with Google" in Settings */
+async function googleOAuthSet() {
+  try {
+    if (window.foldbaseHost) return gmailOwnStart();   // the desktop app: its own short way, which ends in googleWithOAuth
+    const cred = await googleWebSignIn(); if (cred) await googleWithOAuth(cred);
+  } catch (e) { if (!(e && e.code === 'cancelled')) alert((e && e.message) || e); }
+}
 const googleRoot = (l) => { try { return window.__EODB_BOOT.rootOf(l); } catch (e) { return l; } };
 /** a card over everything, the first screen too. body(o, done) fills it in; resolves with what done is given, or null */
 function googleCard(html, wire) {
@@ -40,12 +73,15 @@ const googleAccountOf = (E) => window.EODB_GOOGLE_ONE.accountOf(E, googleMap('eo
 /** a Foldbase already on this device with this key, not the one open: its name, or '' */
 const googleLocal = (root) => { const m = googleMap('eodb-space-roots'); return listSpaces().find((n) => m[n] === root && n !== window.__SPACE) || ''; };
 /** the first screen's button: 'opened', what keepNow needs to make a new one and keep it, or null */
-async function googleStart() {
-  const s = await googleAsk(); if (!s) return null;
+async function googleStart(cred = null) {
+  let s = null;
+  if (!cred) s = await googleAsk();
+  else { const car = window.EODB_GOOGLE.googleShelf(cred); try { s = { ...cred, car, ways: await window.EODB_GOOGLE.waysIn(car, { sameAs: googleRoot }) }; } catch (e) { car.close(); throw e; } }
+  if (!s) return null;
   try {
     const w = await googleWayOf(s); if (!w) return null;
     if (w.way) return await googleOpenAccount(w.way, s) ? 'opened' : null;
-    return { address: s.address, pass: s.pass, lock: '', name: '' };   // none yet: this one is made and kept there
+    return { ...googleCred(s), lock: '', name: '' };   // none yet: this one is made and kept there
   } finally { s.car.close(); }
 }
 /** the account's way in: { way }, { none: true } when it holds none, or null when the person gave up. Any locked one asks for the extra password: it may be the account's (googleLock).
@@ -68,37 +104,37 @@ async function googleOpenAccount(way, s) {
   for (const o of others) {
     if (googleLocal(googleRoot(o.link))) continue;   // on this device already: it is in `from`
     try { const base = B.spaceOf(o.link) || 'Foldbase'; let n = base, i = 1; while (listSpaces().includes(n) || (await B.keymodeFor(n)) != null) n = base + ' ' + (++i);
-      await B.addFromAccount(n, o.link, { id: o.place, address: s.address, pass: s.pass }); localStorage.setItem('eodb-spaces', JSON.stringify([...new Set([...listSpaces(), n])])); from.push(n);
+      await B.addFromAccount(n, o.link, { id: o.place, ...googleCred(s) }); localStorage.setItem('eodb-spaces', JSON.stringify([...new Set([...listSpaces(), n])])); from.push(n);
       googleNote('eodb-space-roots', n, googleRoot(o.link));
     } catch (e) { console.warn('a way in from before did not open:', e && e.message || e); }
   }
   localStorage.setItem('eodb-bring', JSON.stringify({ account: s.address, root, roots: all.map((o) => googleRoot(o.link)), from }));
-  const google = { id: way.place, address: s.address, pass: s.pass };
-  if (root === here) { await ENGINE.setGoogle(google, DEFAULT_ROUTES); googleBind(root, s.address); localStorage.setItem('eodb-gmail-app', JSON.stringify({ address: s.address, pass: s.pass })); await bringPending(); return true; }   // this one is the account's already
+  const google = { id: way.place, ...googleCred(s) };
+  if (root === here) { await ENGINE.setGoogle(google, DEFAULT_ROUTES); googleBind(root, s.address); if (!s.oauth) localStorage.setItem('eodb-gmail-app', JSON.stringify({ address: s.address, pass: s.pass })); await bringPending(); return true; }   // this one is the account's already
   try {
     const n = googleLocal(root);
     if (n) { const S = await B.readSpace(n); try { await Promise.race([S.setGoogle(google, DEFAULT_ROUTES), new Promise((r) => setTimeout(r, 15000))]); } finally { S.close(); } googleBind(root, s.address); pickSpace(n); if (FRAMED) switchSpace(n); else location.reload(); return true; }
     googleBind(root, s.address); return await googleOpen(way, s);
   } catch (e) { localStorage.removeItem('eodb-bring'); throw e; }   // not opened: nothing is brought later by surprise
 }
-const googleOpen = (e, { address, pass }) => openKeptSpace(e.link, { id: e.place, address, pass });
+const googleOpen = (e, s) => openKeptSpace(e.link, { id: e.place, ...googleCred(s) });
 /** keep the open Foldbase in this account: the way in first, then what is in it. The old way in goes only once the new one reads back */
-async function googleKeep({ address, pass, lock = '', name = '' }) {
+async function googleKeep({ address, pass, oauth = false, lock = '', name = '' }) {
   const G = window.EODB_GOOGLE, had = ENGINE.google(), same = had && G.sameAddress(had.address) === G.sameAddress(address), id = same ? had.id : G.newGmailId(), kept = await ENGINE.keptGoogle();
-  const label = name || (kept && kept.label) || (D && D.name) || 'My Foldbase', car = G.googleShelf({ address, pass });
+  const label = name || (kept && kept.label) || (D && D.name) || 'My Foldbase', car = G.googleShelf(googleCred({ address, pass, oauth }));
   try {
     const link = await ENGINE.ownLink({ routes: DEFAULT_ROUTES, refreshable: true });
     const way = await G.saveWay(car, { link, label, role: 'Administrator', place: id, by: ENGINE.deviceName || '' }, { lock, replaces: same && kept ? [kept.google] : [] });
     await ENGINE.rememberKept({ google: way.name, lock, label, role: 'Administrator' }); googleBind(ENGINE.rootPub, address);
-    await Promise.race([ENGINE.setGoogle({ id, address, pass }, DEFAULT_ROUTES), new Promise((r) => setTimeout(r, 15000))]);   // what is in it goes on being sent after this
-    localStorage.setItem('eodb-gmail-app', JSON.stringify({ address, pass })); if (typeof gmailForget === 'function') gmailForget();
+    await Promise.race([ENGINE.setGoogle({ id, ...googleCred({ address, pass, oauth }) }, DEFAULT_ROUTES), new Promise((r) => setTimeout(r, 15000))]);   // what is in it goes on being sent after this
+    if (!oauth) localStorage.setItem('eodb-gmail-app', JSON.stringify({ address, pass })); if (typeof gmailForget === 'function') gmailForget();
     googleKeyPickup();
     return way;
   } finally { car.close(); }
 }
 /** two devices that each found the mailbox empty and kept their own at once: both go to the one accountWay picks, and the other's content is brought into it. Asked after keeping, and once each time the app opens */
 async function googleSettle(s) {
-  const G = window.EODB_GOOGLE, car = G.googleShelf({ address: s.address, pass: s.pass });
+  const G = window.EODB_GOOGLE, car = G.googleShelf(googleCred(s));
   try {
     const ways = await G.waysIn(car, { sameAs: googleRoot }); if (ways.locked.length) return false;   // a locked one could be the account's: only its password can say, at the next sign-in
     const way = window.EODB_GOOGLE_ONE.accountWay(ways.open, (w) => googleRoot(w.link));
@@ -114,9 +150,9 @@ async function googleRefresh(k, link) {
 /* ---- Settings: Sign in ---- */
 const googleLabel = () => '\u2018' + esc(window.EODB_GOOGLE.FOLDER) + '\u2019';   // where the data is, for someone looking in Gmail (Drafts holds none of it)
 function vGoogle() {
-  if (!window.EODB_GOOGLE || !window.EODB_PIPE_WIDE || ENGINE.mirror || typeof ENGINE.google !== 'function') return ''; const g = ENGINE.google(), r = g && ENGINE.routeList().find((x) => x.uri === 'gmail:' + g.id), bad = r && r.ok === false ? r.error : '';
+  if (!window.EODB_GOOGLE || !(window.EODB_PIPE_WIDE || window.EODB_GOOGLE_HOST) || ENGINE.mirror || typeof ENGINE.google !== 'function') return ''; const g = ENGINE.google(), r = g && ENGINE.routeList().find((x) => x.uri === 'gmail:' + g.id), bad = r && r.ok === false ? r.error : '';
   const row = (note, buttons) => '<div class="mrow">' + ic('envelope') + '<span><b>Google</b><div class="note">' + note + '</div></span>' + buttons + '</div>';
-  if (!g) return row('Sign in with an app password. A copy is kept in your Gmail, under the label ' + googleLabel() + '.', '<button class="b p" onclick="googleSet()">Set up</button>');
+  if (!g) return row('Sign in with an app password. A copy is kept in your Gmail, under the label ' + googleLabel() + '.', (googleCanOAuth() ? '<button class="b p" onclick="googleOAuthSet()">Sign in with Google</button>' : '') + (window.EODB_PIPE_WIDE ? '<button class="b" onclick="googleSet()">App password</button>' : ''));
   return row(esc(g.address) + '<br>In Gmail: the label ' + googleLabel() + '.' + (bad ? '<br>' + esc(bad) : ''), (bad ? '<button class="b p" onclick="googleAgain()">Sign in again</button>' : '') + (ENGINE.role === 'guest' ? '' : '<button class="b" onclick="googleLock()">Extra password</button>') + '<button class="b g" onclick="googleOut()">Sign out</button>');
 }
 async function googleSet() {
@@ -130,7 +166,7 @@ async function googleSignedIn(s) {
     if (!e && s.ways.locked.length) { const pw = await askSecret('Its extra password. It is checked on this device.', false); if (!pw) return; e = (await window.EODB_GOOGLE.unlockWays(s.ways.locked, pw, { sameAs: googleRoot })).find((x) => googleRoot(x.link) === ENGINE.rootPub); }
     if (!e && s.ways.open.length) { await googleOne(s); return; }   // the account has its own: that one opens, and this device's own are brought in
     if (!e) return alert('This Foldbase is not kept in that account. Set up Google on the device that made it.');
-    await ENGINE.setGoogle({ id: e.place, address: s.address, pass: s.pass }, DEFAULT_ROUTES); googleBind(ENGINE.rootPub, s.address); localStorage.setItem('eodb-gmail-app', JSON.stringify({ address: s.address, pass: s.pass }));
+    await ENGINE.setGoogle({ id: e.place, ...googleCred(s) }, DEFAULT_ROUTES); googleBind(ENGINE.rootPub, s.address); if (!s.oauth) localStorage.setItem('eodb-gmail-app', JSON.stringify({ address: s.address, pass: s.pass }));
   } else { if (UNSAVED && !await keepNow()) return; await googleOne(s); }
 }
 /** one Foldbase per account: open the one the mailbox holds, bringing this device's in, or keep this one there if it holds none.
@@ -145,14 +181,14 @@ async function googleOne(s) {
 /** a new, empty Foldbase for an account whose mailbox holds none, when the open one is another account's. It is kept there as soon as it opens (googleStarted) */
 async function googleFresh(s) {
   const B = window.__EODB_BOOT; let n = 'My Foldbase', i = 1; while (listSpaces().includes(n) || (await B.keymodeFor(n)) != null) n = 'My Foldbase ' + (++i);
-  localStorage.setItem('eodb-google-start', JSON.stringify({ space: n, address: s.address, pass: s.pass }));
+  localStorage.setItem('eodb-google-start', JSON.stringify({ space: n, ...googleCred(s) }));
   createSpace(n); if (FRAMED) switchSpace(n); else location.reload(); return true;
 }
 /** the new one from googleFresh, open and empty: saved on this device and kept in its account */
 async function googleStarted() {
   let q = null; try { q = JSON.parse(localStorage.getItem('eodb-google-start')); } catch (e) { /* none */ }
   if (!q || q.space !== window.__SPACE) return; localStorage.removeItem('eodb-google-start');   // once: the app password goes from the device's list with it
-  try { if (UNSAVED && !await keepNow()) return; await googleKeep({ address: q.address, pass: q.pass }); } catch (e) { alert('Your Foldbase is made on this device, but it is not in Google yet: ' + ((e && e.message) || e) + ' You can finish in Settings, Sign in.'); }
+  try { if (UNSAVED && !await keepNow()) return; await googleKeep(googleCred(q)); } catch (e) { alert('Your Foldbase is made on this device, but it is not in Google yet: ' + ((e && e.message) || e) + ' You can finish in Settings, Sign in.'); }
   refreshLog(); D = fold(); render();
 }
 /** after a Foldbase opens: what this device knows of it is noted; a new one from googleFresh is kept; what is written down to bring in, is; and, once a load, whether this is still the account's one */
@@ -206,7 +242,7 @@ async function googleBringOne(n) {
   await bringPending({ from: [n], pw: pw || undefined }); render();
 }
 async function googleAgain() {
-  const g = ENGINE.google(); if (!g) return googleSet(); const s = await googleAsk({ address: g.address, title: 'Sign in again' }); if (!s) return; s.car.close();
+  const g = ENGINE.google(); if (!g) return googleSet(); if (g.oauth) return googleOAuthSet(); const s = await googleAsk({ address: g.address, title: 'Sign in again' }); if (!s) return; s.car.close();
   await Promise.race([ENGINE.setGoogle({ ...g, pass: s.pass }, DEFAULT_ROUTES), new Promise((r) => setTimeout(r, 15000))]); localStorage.setItem('eodb-gmail-app', JSON.stringify({ address: g.address, pass: s.pass })); gmailForget(); render(); googleKeyPickup();
 }
 /** a password on the way in. The key changes too: a link read while it was open must not go on working */

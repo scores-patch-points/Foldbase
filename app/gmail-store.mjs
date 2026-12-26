@@ -49,11 +49,19 @@ export function gmailAdapter({ auth, folder = FOLDER, dial = dialGoogle, wait = 
     if (l.spare < SPARE_KB) throw full();
   };
   const full = () => Object.assign(new Error('Your Google storage is nearly full, so nothing more is kept there.'), { code: 'full', status: 507 });
+  /* signed in with Google (`oauth`) instead of an app password: in a browser the page's short-lived token does for the password; in the desktop app, which hands the
+     page no token, the app itself does the four calls below (globalThis.EODB_GOOGLE_HOST) */
+  const hosted = async (op, more) => {
+    const a = await auth(); if (!a || !a.oauth || !globalThis.EODB_GOOGLE_HOST) return null;
+    return { value: await globalThis.EODB_GOOGLE_HOST({ op, folder, address: a.address, ...more }) };
+  };
   const ask = async (work) => {
-    const a = await auth(); if (!a || !mailAddress(a.address) || !appPassword(a.pass)) throw signedOut('Sign in to Google on this device.');
-    const mine = `${sameAddress(a.address)}|${appPassword(a.pass)}`;
+    let a = await auth();
+    if (a && a.oauth) { const t = globalThis.EODB_GOOGLE_TOKEN; a = t ? { address: a.address, token: () => t(a.address) } : null; }
+    if (!a || !mailAddress(a.address) || !(a.token || appPassword(a.pass))) throw signedOut('Sign in to Google on this device.');
+    const mine = `${sameAddress(a.address)}|${a.token ? await a.token() : appPassword(a.pass)}`;
     if (mine === refused) throw signedOut('Google did not accept that sign-in. Make a new app password.');   // asked once: a refused password tried every minute gets an account locked
-    if (!line || held !== mine) { line?.close(); held = mine; trashBox = null; line = imapLine({ address: mailAddress(a.address), pass: a.pass, dial, wait, idle, opened, again: 2 }); }
+    if (!line || held !== mine) { line?.close(); held = mine; trashBox = null; line = imapLine({ address: mailAddress(a.address), pass: a.pass, token: a.token, dial, wait, idle, opened, again: 2 }); }
     try { return await line.ask(work); } catch (e) { if (e.code === 'signed-out') refused = mine; if (/OVERQUOTA/i.test(e.message)) throw full(); throw e; }   // regex-ok: IMAP response code
   };
   const uidOf = (l, id) => { const [born, uid] = String(id).split('.'); return born === l.born && /^\d+$/.test(uid || '') ? uid : null; };   // regex-ok: an IMAP number. A folder made again numbers from the start: an old id means nothing in it
@@ -61,14 +69,14 @@ export function gmailAdapter({ auth, folder = FOLDER, dial = dialGoogle, wait = 
   return {
     shard: 1024 * 1024,   // a slow phone sends one again after a cut, so not much larger
     async account() { const a = await auth(); if (!a) throw signedOut('Sign in to Google on this device.'); return hex(await crypto.subtle.digest('SHA-256', enc.encode(`foldbase-gmail|${sameAddress(a.address)}`))); },
-    insert: (shard) => { const raw = enc.encode(shardMessage(shard)); return ask(async (l) => {
+    insert: async (shard) => { const h = await hosted('insert', { shard }); if (h) return h.value; const raw = enc.encode(shardMessage(shard)); return ask(async (l) => {
       await roomy(l); if (l.none) await make(l);
       const done = await l.run(`APPEND "${folder}" (\\Seen)`, raw), at = /\[APPENDUID (\d+) (\d+)\]/.exec(done.said || '');   // regex-ok: IMAP response code
       if (at) return `${at[1]}.${at[2]}`;
       const found = await l.run(`UID SEARCH HEADER X-FOLDBASE "${shard.name} ${shard.index}/${shard.count}"`), uids = (found.map((p) => /^\* SEARCH([ \d]*)/.exec(p.text)).find(Boolean) || ['', ''])[1].trim().split(' ').map(Number).filter(Boolean);   // regex-ok: IMAP status
       if (!uids.length) throw new Error('Gmail did not file the message.'); return `${l.born}.${Math.max(...uids)}`;
     }); },
-    page: (token) => ask(async (l) => {
+    page: async (token) => (await hosted('page', { token }))?.value ?? ask(async (l) => {
       let last = Number(token || 0);
       if (!token) { await look(l); last = l.count; }   // asked again, so that what other devices filed since is counted
       if (!last) return { items: [], next: '' };
@@ -76,9 +84,9 @@ export function gmailAdapter({ auth, folder = FOLDER, dial = dialGoogle, wait = 
       const items = got.filter((p) => p.bytes.length).map((p) => [Number((/\bUID (\d+)/.exec(p.text) || [])[1]), theirs(p)]).filter(([uid, m]) => uid && m).sort((a, b) => b[0] - a[0]).map(([uid, m]) => ({ id: `${l.born}.${uid}`, text: `fb:${m[1]} ${m[2]}` }));   // regex-ok: IMAP attribute
       return { items, next: first > 1 ? String(first - 1) : '' };
     }),
-    read: (id) => ask(async (l) => { const uid = uidOf(l, id); if (!uid) return null; const p = (await l.run(`UID FETCH ${uid} (BODY.PEEK[])`)).find((x) => x.bytes.length); if (!p) return null; const raw = latin.decode(p.bytes[0]); return carried(raw.slice(0, raw.indexOf('\r\n\r\n') + 2)) ? null : readShard(raw); }),
+    read: async (id) => { const h = await hosted('read', { id }); if (h) return h.value; return ask(async (l) => { const uid = uidOf(l, id); if (!uid) return null; const p = (await l.run(`UID FETCH ${uid} (BODY.PEEK[])`)).find((x) => x.bytes.length); if (!p) return null; const raw = latin.decode(p.bytes[0]); return carried(raw.slice(0, raw.indexOf('\r\n\r\n') + 2)) ? null : readShard(raw); }); },
     /** to Gmail's trash; `forever`: and out of it at once (a way in that must stop working) */
-    trash: (id, { forever = false } = {}) => ask(async (l) => {
+    trash: async (id, { forever = false } = {}) => (await hosted('trash', { id, forever }))?.value ?? ask(async (l) => {
       const uid = uidOf(l, id); if (!uid) return;
       if (trashBox === null) { const boxes = await l.run('LIST "" "*"'); trashBox = (boxes.map((p) => /^\* LIST \([^)]*\\Trash[^)]*\) (?:"[^"]*"|NIL) "?((?:[^"\\]|\\.)+)"?$/i.exec(p.text)).find(Boolean) || [])[1] || ''; }   // regex-ok: IMAP LIST line; the trash has a different name in every language
       if (!trashBox) throw new Error('Gmail does not show its trash. In Gmail\u2019s settings, under Labels, let IMAP show the trash.');

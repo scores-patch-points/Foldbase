@@ -2466,6 +2466,9 @@ function askPassphrase(kind,premsg,spare,leave,mine){return new Promise(done=>{
   const h2=card.querySelector('h2'),way=(id,icon,label)=>{const b=document.createElement('button');b.className='b';b.id=id;b.type='button';b.style.cssText='width:100%;margin-top:8px;min-height:46px;justify-content:center;font-size:15px';b.innerHTML=ic(icon)+' '+label;return b;};
   h2.textContent='Foldbase';subEl.textContent=window.EODB_CANT_SAVE?setScreenNote():'No account needed. What you make is saved on this device.';
   const pb=way('bpasskey','fingerprint','Passkey'),rb=way('bkey','key','Recovery key'),lb=way('blink','link','Link from another device'),have=way('bhave','key','I already use Foldbase'),ways=document.createElement('div');ways.id='bways';ways.hidden=true;lb.onclick=pasteLink;
+  // Sign in with Google: the same account, and the same one Foldbase, as the app password below. In a browser with no key yet, a code from their other device is how it gets one
+  if(typeof googleCanOAuth==='function'&&googleCanOAuth()&&(window.foldbaseHost||window.EODB_GMAIL.isClientId(gmailClientId()))){const ob=way('bgoauth','key','Sign in with Google');
+   ob.onclick=async()=>{ob.disabled=true;try{if(window.foldbaseHost){named();resolve({skip:true});setTimeout(gmailOwnStart,500);return;}const cred=await googleWebSignIn(),g=cred&&await googleStart(cred);if(g==='opened')return;if(g){named();resolve({skip:true,google:g});return;}}catch(e){err(String(e&&e.message||e));}ob.disabled=false;};ways.append(ob);}
   if(window.EODB_GOOGLE&&window.EODB_PIPE_WIDE){const gb=way('bgoogle','envelope','Google');
    gb.onclick=async()=>{gb.disabled=true;try{const g=await googleStart();if(g==='opened')return;if(g){named();if(g.name)window.NEW_NAME=g.name;resolve({skip:true,google:g});}}catch(e){err(String(e&&e.message||e));}gb.disabled=false;};ways.append(gb);}
   ways.append(lb);if(!noRelayHere())ways.append(rb);if(canPk)ways.append(pb);
