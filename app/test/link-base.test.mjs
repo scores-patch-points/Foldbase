@@ -59,3 +59,12 @@ test('no link, pairing code or file link is still built from this page\'s own ad
   assert.ok(page.includes('offerCode(l,relayAt(new URL(linkBase()).origin)') && page.includes('const relayAt=origin=>FILES_ONLY[origin]||origin;'), 'the pairing code is left on the address a link opens at (relayAt only sends a files-only host on to its relay; it starts from linkBase(), not from the page\'s own address)');
   assert.ok(page.includes('relay:\'+relayAt(location.origin)]'), 'a page not on this computer still routes through itself (through relayAt, which sends a files-only host on to its relay and leaves any other as it is)');
 });
+
+test('with no address another device can open, Shared\'s link buttons are off with the reason beside them, and the reason names no file a person cannot reach', () => {
+  const p = at('http://127.0.0.1:8893/', undefined);
+  assert.ok(!p.NO_LINK.includes('config.js'), p.NO_LINK);
+  const shared = between(page, 'function vShared(){', '\nfunction ');
+  assert.ok(shared.includes("noLink=!window.EODB_SHELL&&!linkBase()?' disabled':''"), 'off exactly when shareInvite would refuse');
+  assert.ok(shared.includes('onclick="shareInvite(false)"\'+noLink+\'>') && shared.includes('onclick="shareInvite(true)"\'+noLink+\'>'), 'both buttons');
+  assert.ok(shared.includes("(noLink?esc(NO_LINK):'A link lasts a week.')"), 'the reason is under them');
+});
