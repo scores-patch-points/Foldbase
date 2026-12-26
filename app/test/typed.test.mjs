@@ -135,7 +135,7 @@ test('a change already written is not written again when the field is left', () 
 test('the page, the desktop app and the Android app use it', () => {
   const page = read('app/index.html'), main = read('desktop/main.cjs'), droid = read('android/src/app/foldbase/MainActivity.java');
   assert.ok(page.includes('<script src="./typed.js"></script>'));
-  assert.ok(page.includes('const W=keepWriter({append:appendQ,uid,html:nlHtml});') && page.includes('window.KEEP_NEW=save;'), 'a new note is written as it is typed');
+  assert.ok(page.includes("const W=keepWriter({append:appendQ,uid,html:nlHtml,id:uid('d')});") && page.includes('window.KEEP_NEW=save;'), 'a new note is written as it is typed');
   assert.ok(!page.includes("window.KEEP_CLOSE=async()=>{const title=document.getElementById('kti')"), 'not only when it is closed');
   assert.ok(page.includes('const TYPING=typedWatch({doc:document,win:window,typed:typedField,save:saveTyped});'));
   assert.ok(page.includes("(!!x.closest('.ned[data-doc]')&&!x.classList.contains('ned-labels'))||!!x.closest('[data-pin]')"), 'an open note and a new record');
@@ -199,6 +199,7 @@ test('the page writes the slot at every key, empties it after the pause is on di
   const page = read('app/index.html'), engine = read('app/engine.mjs');
   assert.ok(page.includes("document.addEventListener('input',e=>{if(typedField(e.target))SCRATCH.key(e.target);},true);"), 'every key');
   assert.ok(page.includes('await SCRATCH.saved(g);'), 'emptied after the save');
-  assert.ok(page.includes("else if(typeof typingBack==='function')typingBack().catch(()=>{});"), 'looked at on opening');
+  assert.ok(page.includes("else if(typeof typingBack==='function')typingOwner().then(m=>{TYPING_MINE=m;return m&&typingBack();})"), 'looked at on opening, by the one tab that keeps the slot');
+  assert.ok(!page.includes('typingBack().catch(()=>{})'), 'a failure to write them back is said, not swallowed');
   assert.ok(engine.includes("async typingKeep(v) { await store.putSecret('typing',"), 'sealed, on this device, not the log');
 });

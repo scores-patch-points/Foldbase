@@ -135,32 +135,37 @@ const DOC_OPS = new Set(['doc+', 'doc=', 'blk+', 'blk=', 'blkm=']);
 export const SAVE_GAP_MS = 500;
 export const HOUR_MS = 3600 * 1000, DAY_MS = 24 * HOUR_MS;
 
-/** a note's or document's versions, oldest first: { seq, ts, by, entries }. One version is what one writer wrote at once (the entries of one save, under SAVE_GAP_MS apart).
- *  `seq` is the last entry's, so the version is the fold up to it. A retraction of one of its entries (a restore, an undo) counts as a change too. Read from the log alone. */
+/** a note's or document's versions, oldest first: { seq, ts, by, entries }. One version is what one writer wrote at once (the entries of one save, under SAVE_GAP_MS apart,
+ *  or the entries of one restore, which carry the same `one` mark however slowly they were written). `seq` is the last entry's, so the version is the fold up to it.
+ *  A retraction of one of its entries (a restore, an undo) counts as a change too. Read from the log alone.
+ *  A writer's clock can be wrong. `ts` is therefore never earlier than the version before it in the log, so a device with a slow clock does not push its newest save down
+ *  among old ones; and a clock that steps back never joins two saves (a gap below zero is not a short one). */
 export function versions(L, doc) {
   const mine = new Set(), out = [];
   L.forEach((e, i) => {
     const b = e.body || {};
     const hit = (DOC_OPS.has(e.op) && (b.doc === doc || (e.op.startsWith('doc') && b.id === doc))) || (e.op === 'retract' && mine.has(b.of));
     if (!hit) return; mine.add(e.id);
-    const seq = e.seq ?? i + 1, last = out[out.length - 1];
-    if (last && last.by === e.writer && e.ts - last.ts < SAVE_GAP_MS) { last.entries.push(e.id); last.ts = e.ts; last.seq = seq; return; }
-    out.push({ seq, ts: e.ts, by: e.writer, entries: [e.id] });
+    const seq = e.seq ?? i + 1, last = out[out.length - 1], raw = Number(e.ts) || 0, gap = last ? raw - last.raw : -1;
+    if (last && last.by === e.writer && ((b.one && b.one === last.one) || (!b.one && !last.one && gap >= 0 && gap < SAVE_GAP_MS))) { last.entries.push(e.id); last.raw = raw; last.ts = Math.max(last.ts, raw); last.seq = seq; return; }
+    out.push({ seq, ts: Math.max(last ? last.ts : -Infinity, raw), raw, by: e.writer, entries: [e.id], ...(b.one ? { one: b.one } : {}) });
   });
-  return out;
+  return out.map(({ raw, one, ...v }) => v);
 }
 
 /** the versions in levels, newest first in each: every one of the last hour; the last of each hour for the day before that; the last of each day before that.
- *  `now` is passed in, so the same log and the same moment always give the same list. `offset`: the local time's distance from UTC in ms, so days end at local midnight */
+ *  `within`: for each version shown for an hour or a day, the others of that hour or day (newest first), so none is out of reach.
+ *  A time ahead of `now` (a clock running fast) counts as now. `now` is passed in, so the same log and the same moment always give the same list.
+ *  `offset`: the local time's distance from UTC in ms, so days end at local midnight */
 export function levels(vs, now, { offset = 0 } = {}) {
-  const hour = [], day = [], earlier = [], hours = new Set(), days = new Set();
+  const hour = [], day = [], earlier = [], within = new Map(), hours = new Map(), days = new Map();
   for (const v of [...vs].reverse()) {
-    const age = now - v.ts;
-    if (age < HOUR_MS) hour.push(v);
-    else if (age < DAY_MS) { const k = Math.floor((v.ts + offset) / HOUR_MS); if (!hours.has(k)) { hours.add(k); day.push(v); } }
-    else { const k = Math.floor((v.ts + offset) / DAY_MS); if (!days.has(k)) { days.add(k); earlier.push(v); } }
+    const ts = Math.min(v.ts, now), age = now - ts;
+    if (age < HOUR_MS) { hour.push(v); continue; }
+    const [seen, list, k] = age < DAY_MS ? [hours, day, Math.floor((ts + offset) / HOUR_MS)] : [days, earlier, Math.floor((ts + offset) / DAY_MS)];
+    const top = seen.get(k); if (!top) { seen.set(k, v); list.push(v); within.set(v.seq, []); } else within.get(top.seq).push(v);
   }
-  return { hour, day, earlier };
+  return { hour, day, earlier, within };
 }
 
 /** two versions' paragraphs side by side: [{ was, now }] in order, one of them null where a paragraph was taken out or put in. Compared whole, by their text */

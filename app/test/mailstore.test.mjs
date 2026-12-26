@@ -332,6 +332,15 @@ for (const [name, P] of Object.entries(PROVIDERS)) {
     assert.equal((await c.list()).length, 82); for (let i = 0; i < 82; i += 7) assert.ok(same(await c.get(segName(i + 1)), all[i]), `object ${i + 1}`);
   });
 
+  test(`${name} packs: a pack smaller than a block is not written again at every tidy: steady small changes cost each byte about log n writes, not n`, async () => {
+    const { c } = await start({}, { shard: 1_000_000 }); const all = []; let written = 0, k = 0; const rounds = 32;
+    for (let r = 0; r < rounds; r++) { for (let i = 0; i < 3; i++) { const d = random(300); all.push(d); await c.putNew(segName(++k), d); } written += (await c.compactIfDue()).packed; }
+    // before: every tidy wrote the whole pack again (3 + 6 + ... + 96 = 1584 objects written). A pack joining only what is at least its size writes each one about log2(rounds) times
+    assert.ok(written <= all.length * (Math.log2(rounds) + 2), `${written} objects written by tidies for ${all.length} objects`);
+    assert.ok(c._debug.packs().length <= Math.log2(rounds) + 2, `${c._debug.packs().length} packs`);
+    for (let i = 0; i < all.length; i += 5) assert.ok(same(await c.get(segName(i + 1)), all[i]), `object ${i + 1}`);
+  });
+
   test(`${name} packs: which blocks were read, and how lately, stays on this device and decides what is kept`, async () => {
     const { g, api, c } = await start(); await fill(c, 30, 500); await c.compact();
     const cold = P.carrier(api, { fresh: 0, shard: 2000, cacheBytes: 4500 }); await cold.list(); const writes = g.messages.length;

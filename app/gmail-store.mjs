@@ -26,7 +26,6 @@ export function sameAddress(address) { const [name, host] = mailAddress(address)
 /** the way out: sealed by Node where this is Node, by the page and its pipe elsewhere */
 async function dialGoogle(take, over) {
   const { host, port } = GMAIL_IMAP;
-  if (typeof window !== 'undefined' && typeof window.EODB_IMAP_DIAL === 'function') return window.EODB_IMAP_DIAL(take, over);   // a test's stand-in (e2e/typing-kept.mjs); nothing sets it otherwise
   if (typeof document !== 'undefined') return (await import('./sealed-net.mjs')).sealedLine(host, port, take, over);
   const tls = await import('node:tls');
   return new Promise((resolve, reject) => {

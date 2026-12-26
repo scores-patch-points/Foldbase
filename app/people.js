@@ -681,8 +681,8 @@ function vLogins() {
   let h = window.EODB_SHELL ? '' : '<p class="note">Sign in on the service\u2019s own page, as you would in any browser. There is nothing else to set up.</p>';
   if (typeof gmailHere === 'function' && gmailHere()) { const g = gmailApp(); h = '<div class="card"><div class="mrow">' + ic('envelope') + '<span><b>Gmail</b>' + (g ? '<div class="note">' + esc(g.address) + '</div>' : '') + '</span>' + (g ? '<button class="b" onclick="gmailSignOut()">Sign out</button>' : '<button class="b p" onclick="gmailConnect()">Connect</button>') + '</div></div>' + h; }
   if (mine.length) h += '<div class="gt">SIGNED IN TO</div><div class="card">' + mine.join('') + '</div>';
+  if (window.EODB_SHELL) return h + mailCopyHtml();   // the Android app: a service's own sign-in page (and a token made on one) opens another browser and never comes back here, so none is offered
   if (window.AT) h += AT.loginsCard();
-  if (window.EODB_SHELL) return h + mailCopyHtml();   // the Android app: a service's own sign-in page opens another browser and never comes back here, so none is offered
   h += '<div class="gt">SIGN IN TO</div><div class="lgsites">' + loginSites().map((x, i) => '<button class="b" onclick="loginSite(' + i + ')">' + loginLogo(x[1]) + ' ' + esc(x[0]) + '</button>').join('') + '</div>';
   h += '<div class="lgany"><input id="lurl" class="txt" placeholder="Another site, e.g. example.com" aria-label="Address of another site" inputmode="url" autocapitalize="off" autocomplete="off" onkeydown="if(event.key===\'Enter\')loginAnother()"><button class="b" onclick="loginAnother()">Open</button></div><div id="lerr" class="note" style="color:var(--bad)" role="status"></div>';
   if (!(window.foldbaseHost && window.foldbaseHost.browser)) h += '<p class="note">Here a sign-in opens in a new tab and stays in your web browser. The desktop app keeps sign-ins inside Foldbase.</p>';

@@ -7,7 +7,9 @@ function googleCard(html, wire) {
   return new Promise((resolve) => {
     const o = document.createElement('div'); o.className = 'gcard'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
     o.innerHTML = '<div class="card">' + html + '</div>'; document.body.appendChild(o);
-    const key = (e) => { if (e.key === 'Escape') done(null); }, done = (v) => { o.remove(); removeEventListener('keydown', key); resolve(v); }; addEventListener('keydown', key);
+    let back = null;   // the phone's Back closes the card, not the page (index.html overPush)
+    const key = (e) => { if (e.key === 'Escape') done(null); }, done = (v) => { if (!o.isConnected) return; o.remove(); removeEventListener('keydown', key); if (back && typeof overDrop === 'function') overDrop(back); resolve(v); }; addEventListener('keydown', key);
+    if (typeof overPush === 'function') { back = () => { back = null; done(null); }; overPush(back); }
     o.querySelector('[data-x]')?.addEventListener('click', () => done(null)); wire((s) => o.querySelector(s), done, o);
   });
 }
@@ -44,8 +46,8 @@ function googlePick(ways, { mine = false, name = '', open = false } = {}) {   //
     '<p class="note" id="gkwho"></p><div id="gksay" class="note" role="status"></div><button class="b ' + (any ? '' : 'p ') + 'wide" id="gkstart">' + (mine ? 'Keep it' : 'Start') + '</button>'), (q, done, o) => {
     const say = (t) => { q('#gksay').textContent = t; };
     o.querySelectorAll('[data-i]').forEach((b) => { b.onclick = () => done({ open: list[+b.dataset.i] }); });
-    if (locked) q('#gklocked').onclick = async () => { const pw = await askSecret('Its extra password or recovery key. It is checked on this device.', false); if (!pw) return; say('Opening\u2026'); const got = await window.EODB_GOOGLE.unlockWays(ways.locked, pw, { sameAs: googleRoot });
-      if (!got.length) return say('That did not open anything here.'); const e = got.length === 1 ? got[0] : got[+(await askPick('Which one?', got.map((x, i) => [String(i), x.label || 'A Foldbase']), 'database') || -1)]; if (e) done({ open: e }); };
+    if (locked) q('#gklocked').onclick = async () => { const pw = await askSecret('Its extra password. It is checked on this device.', false); if (!pw) return; say('Opening\u2026'); const got = await window.EODB_GOOGLE.unlockWays(ways.locked, pw, { sameAs: googleRoot });
+      if (!got.length) return say('That password did not open anything here.'); const e = got.length === 1 ? got[0] : got[+(await askPick('Which one?', got.map((x, i) => [String(i), x.label || 'A Foldbase']), 'database') || -1)]; if (e) done({ open: e }); };
     if (open) return;
     const who = () => { const on = q('#gkonly').checked; q('#gkpw').hidden = !on; q('#gkwho').textContent = on ? 'A new device needs this password. If you lose it, nobody can get it back.' : 'Anyone who can open this mailbox can open it. So can Google.'; if (on) q('#gkpw').focus(); };
     who(); q('#gkonly').onchange = who;
@@ -63,16 +65,6 @@ async function googleStart() {
 async function googleOpenOne() {
   const s = await googleAsk(); if (!s) return false;
   try { const p = await googlePick(s.ways, { open: true }); return !!(p && p.open && await googleOpen(p.open, s)); } finally { s.car.close(); }
-}
-/** a recovery key where there is no relay to look in (the Android app): the Gmail it is kept in is signed in to, and the key tried on what is locked there. 'opened', 'bad' (no key), 'none', or 'cancelled' */
-async function keyByGoogle(text) {
-  const key = window.EODB_RECOVERY.normalizeRecoveryKey(text); if (!key) return 'bad'; if (!window.EODB_GOOGLE || !window.EODB_PIPE_WIDE) return 'none';
-  const s = await googleAsk({ title: 'Where it is kept' }); if (!s) return 'cancelled';
-  try {
-    const got = await window.EODB_GOOGLE.unlockWays(s.ways.locked, key, { sameAs: googleRoot }); if (!got.length) return 'none';
-    const e = got.length === 1 ? got[0] : got[+(await askPick('Which one?', got.map((x, i) => [String(i), x.label || 'A Foldbase']), 'database') || -1)];
-    return e && await googleOpen(e, s) ? 'opened' : 'cancelled';
-  } finally { s.car.close(); }
 }
 const googleOpen = (e, { address, pass }) => openKeptSpace(e.link, { id: e.place, address, pass });
 /** keep the open Foldbase in this account: the way in first, then what is in it. The old way in goes only once the new one reads back */
