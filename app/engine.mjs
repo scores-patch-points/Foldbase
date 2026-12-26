@@ -33,7 +33,6 @@ import { gmailRoute } from './gmail-store.mjs';
 import { googlePlace } from './google-login.mjs';
 import { driveCarrier } from './gdrive.mjs';
 import { matrixCarrier, matrixSession } from './matrix-shelf.mjs';
-import { filenRoute, filenSession } from './filen.mjs';
 import { inboxAccounts } from './inbox/client.mjs';
 import { gate } from './vendor/pharos/gate.mjs';
 import { forgettable } from './forget.mjs';
@@ -188,7 +187,7 @@ function rememberVerified() {
 const HEX = (n) => (v) => typeof v === 'string' && v.length === n && /^[0-9a-f]+$/.test(v);   // regex-ok: key format
 const strs = (a, max) => Array.isArray(a) && a.length <= max && a.every((x) => typeof x === 'string' && x.length <= 512);
 // A public form carried by Matrix names a homeserver that every collecting device then calls. From a linked device that must not be an address inside
-// someone's network. (Where an inbox is, is decided by inboxAccounts(); filen= is the maker's alone.)
+// someone's network. (Where an inbox is, is decided by inboxAccounts().)
 const callsInside = (body) => {
   let hs; try { hs = JSON.parse(body.json).matrix?.inbox?.hs; } catch { return false; }
   if (hs === undefined) return false;
@@ -196,7 +195,7 @@ const callsInside = (body) => {
 };
 // what a person's own mail accounts leave in a space (pim.mjs): a space with any of it is not opened to other people (setAudience)
 const PERSONAL_KINDS = new Set(['mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct', 'acct-rec', 'acct-join', 'acct-journal']);   // what a space holds that must stay among the person's own devices: their mail, and the list of those devices (the account's own log)
-const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name', 'rekey', 'filen-set', 'ice-set']);   // the last two say where devices send
+const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name', 'rekey', 'ice-set']);   // the last says where devices send
 // a file passed by hand (space-file.mjs) is a route only while someone is holding it: a sync pass never dials it
 const BY_HAND = 'file:by-hand';
 const isHand = (uri) => uri.startsWith('file:');
@@ -675,7 +674,6 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     gmail: (uri) => googlePlace(uri.slice('gmail:'.length), () => (googleIn && uri === `gmail:${googleIn.id}` ? googleIn : null)),   // a folder of the person's own Gmail, by app password (gmail-store.mjs)
     gdrive: (uri) => driveCarrier(uri.slice('gdrive:'.length)),   // the person's own Google Drive, in the app's hidden folder, through their own Google app (gdrive.mjs)
     matrix: (uri) => matrixRoute(uri.slice('matrix:'.length)),   // the person's own Matrix server, as sealed bytes in one private room (matrix-shelf.mjs); sign in on each device with the same account
-    filen: (uri) => filenRoute(() => space.view()),   // one folder of the person's Filen; the sign-in is in the space, never in the route
     file: (uri) => inHand,   // a file passed by hand: null unless one is being made or read
     webrtc: (uri) => direct(),   // the devices connected browser to browser: null where there are no peer connections
     ...adapters,
@@ -1943,9 +1941,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (big && big.has(hash)) return { ...(await big.open(hash)), live: still };   // a large file is read from where it lives (bulk-lane.mjs)
       const here = blobs.get(hash);   // a copy kept here is read first
       if (here) return { name, type, size: here.bytes.length, live: still, read: async (from, to) => here.bytes.slice(Math.max(0, from), Math.max(0, to)) };
-      // every place that may hold it is read as one: pieces come from whichever answers soonest. A backup (Filen, a mailbox)
+      // every place that may hold it is read as one: pieces come from whichever answers soonest. A backup (a mailbox, a drive)
       // is asked only for what nothing else has: other devices and the person's own relay or mailbox come first.
-      const backup = (uri) => uri.startsWith('filen:') || uri.startsWith('outlook:') || uri.startsWith('jmap:') || uri.startsWith('gmail:') || uri.startsWith('gdrive:');
+      const backup = (uri) => uri.startsWith('outlook:') || uri.startsWith('jmap:') || uri.startsWith('gmail:') || uri.startsWith('gdrive:');
       if (keyHex) {
         const every = (await routes()).filter((r) => r.raw), from = (rs) => N.manyCarrier(rs.map((r) => ({ raw: r.raw, key: r.uri, backup: backup(r.uri) || !!(suspects && suspects.waitFor(r.uri) > 0) })), { memory: sourceMemory });
         const all = from(every);
@@ -3922,7 +3920,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   function linkRoutes() { share.linkAt = Date.now(); saveShare().catch(() => {}); const real = share.routes.filter((r) => !isHand(r)); return real.length ? real : [BY_HAND]; }
   function shape(e, seq) {
     const op = KIND_OP[e.kind];
-    return { id: e.id, writer: e.by, seq, ts: Date.parse(e.at), op, body: op === 'retract' ? { of: e.of[0], ...e.body } : OF.has(op) ? readable.get(e.id) || OF.shown(op, e.body) : e.body, of: e.of || [], seen: e.seen || [], sig: sigOf.get(e.id) || '', ok: okSet.has(e.id), addr: e.addr, br: e.basis && typeof e.basis.br === 'string' ? e.basis.br : null };
+    return { id: e.id, writer: e.by, seq, ts: Date.parse(e.at), op, body: op === 'retract' ? { of: e.of[0], ...e.body } : OF.has(op) ? readable.get(e.id) || e.body : e.body, of: e.of || [], seen: e.seen || [], sig: sigOf.get(e.id) || '', ok: okSet.has(e.id), addr: e.addr, br: e.basis && typeof e.basis.br === 'string' ? e.basis.br : null };
   }
   spaceMade = true; forgetNow(); keptAll.stale();
   // a tombstone anywhere in the log (made here, or arriving by sync) means: destroy this copy. A file that several items hold is kept until every one of them is tombstoned.
@@ -3951,7 +3949,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     view: () => space.viewAll(), append: (op, body) => space.append(op, body), changed,
     keys: { make: async (k) => { const raw = SEAL.newKey(); await blobStore.putSecret(`content:${k}`, raw); contentKeys.set(k, raw); return raw; }, get: contentKeyFrom },
     secrets: { get: (n) => store.getSecret(n), put: (n, b) => store.putSecret(n, b) },
-    own: () => (!share ? [] : [...new Set([...share.routes, ...localRoutes])].flatMap((uri) => { const p = ownStorage(uri, { filen: uri.startsWith('filen:') ? filenSession(space.view()) : null }); return p ? [{ id: routeNode(uri), label: placeName(uri), ...p }] : []; })),
+    own: () => (!share ? [] : [...new Set([...share.routes, ...localRoutes])].flatMap((uri) => { const p = ownStorage(uri); return p ? [{ id: routeNode(uri), label: placeName(uri), ...p }] : []; })),
     device: { id: selfNode, label: deviceName || 'a device', folder: privateFolder(name) },
     quiet: () => !syncState.busy && !wakeTimer && !timer,
     ...bulk,

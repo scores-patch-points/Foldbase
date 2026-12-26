@@ -10,7 +10,8 @@
 navigator.serviceWorker.ready.then(function(r){setTimeout(function(){var n=navigator.connection;if(!(n&&n.saveData)&&navigator.onLine!==false&&r.active)r.active.postMessage({type:'keep-later'});},4000);}).catch(function(){});
 navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data.type==='kept')window.EODB_KEPT=e.data.missing;});}</script>
 <script src="./vendor/papaparse/papaparse.min.js"></script>
-<script src="./vendor/hyperformula/hyperformula.full.min.js"></script>
+<script src="./vendor/formula/engine.js"></script>
+<script src="./formulas.js"></script>
 <script src="./vendor/qrcode.js"></script>
 <script src="./vendor/phosphor.js"></script>
 <script src="./editing.js"></script>
@@ -96,7 +97,7 @@ import * as Gdrive from './gdrive.mjs';window.EODB_GDRIVE=Gdrive;
 import * as Matrix from './matrix-shelf.mjs';window.EODB_MATRIX=Matrix;
 import * as Recovery from './keys/ins-figure/recovery.mjs';window.EODB_RECOVERY=Recovery;
 import * as AccountPlaces from './account-places.mjs';window.EODB_PLACES=AccountPlaces;
-import {prepare as prepareStorage,dropboxStart} from './inbox-storage.mjs';import {filenLogin} from './filen.mjs';window.EODB_SIGNIN={prepare:prepareStorage,dropboxStart,filenLogin};import * as BigPlaces from './bulk-places.mjs';import {laneFor,amount} from './bulk-lane.mjs';import {walkFolder} from './big-folder.mjs';window.EODB_BIG={...BigPlaces,laneFor,amount,walkFolder};
+import {prepare as prepareStorage,dropboxStart} from './inbox-storage.mjs';window.EODB_SIGNIN={prepare:prepareStorage,dropboxStart};import * as BigPlaces from './bulk-places.mjs';import {laneFor,amount} from './bulk-lane.mjs';import {walkFolder} from './big-folder.mjs';window.EODB_BIG={...BigPlaces,laneFor,amount,walkFolder};
 import * as Link from './keys/ins-figure/link.mjs';window.EODB_LINK=Link;import * as PimTrust from './pim-trust.mjs';window.PIM_TRUST=PimTrust;import * as PimSeal from './keys/ins-figure/pim-seal.mjs';window.PIM_SEAL=PimSeal;
 import * as Chat from './chat.mjs';window.Chat=Chat;
 import * as AskReader from './vendor/chat/reader-client.mjs';window.READER=AskReader.makeReaderAsk();
@@ -371,7 +372,7 @@ function foldDead(L){const dead=new Set();let tomb=false;   // newest first, so 
 // By-id indexes, kept BESIDE the state and never in it (nothing outside fold sees them), so that finding a table, a row, a field, a document or a block does not scan an array: a cell edit used to cost the number
 // of rows in its table. The first one added is the one a scan would have found; where block ids repeat in a document the scan is still used there. test/page-fold.test.mjs holds the old fold as the oracle.
 function foldBegin(dead,tomb,L){return {dead,tomb,ents:L,
- S:{filen:'',forms:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],feeds:[],chats:[],reads:{},maps:{},mapLog:[]},
+ S:{forms:[],ws:[],tb:[],files:[],docs:[],media:[],relay:null,projects:[],feeds:[],chats:[],reads:{},maps:{},mapLog:[]},
  WSI:new Map(),TBI:new Map(),DI:new Map(),RI:new WeakMap(),FI:new WeakMap(),BI:new WeakMap(),BDUP:new WeakSet(),
  ALL:new WeakMap(),   // a document -> all its blocks in order, the dead ones too; the document's own blocks list is the visible ones (foldShow)
  SHOW:new Set()};}   // the documents whose blocks changed since foldShow last made their visible list
@@ -397,7 +398,6 @@ function foldRun(K,L,from){const {S,dead,WSI,TBI,DI,RI,FI,BI,BDUP,ALL,SHOW}=K;
    case 'row+':{const t=tb();if(t&&!(String(b.id).startsWith('rsub_')&&idx(RI,t).has(b.id))){const r={id:b.id,v:{...b.v},eid:e.id};t.r.push(r);first(idx(RI,t),b.id,r);}break;}
    case 'view+':(S.views=S.views||[]).push({id:b.id,tb:b.tb,json:String(b.json||''),eid:e.id});break;
    case 'view=':{const x=(S.views||[]).find(v=>v.id===b.id&&v.tb===b.tb);if(x)x.json=String(b.json||'');break;}
-   case 'filen=':S.filen=String(b.json||'');break;
    case 'form+':S.forms.push({id:b.id,tb:b.tb,json:String(b.json||''),eid:e.id});break;
    case 'form=':{const x=S.forms.find(f=>f.id===b.id);if(x)x.json=String(b.json||'');break;}
    case 'rows+':{const t=tb();if(t)for(const r of b.rows){const x={id:r.id,v:{...r.v},src:b.src,eid:e.id};t.r.push(x);first(idx(RI,t),r.id,x);}break;}
@@ -459,10 +459,9 @@ const head=()=>LOG.length?LOG[LOG.length-1]:null;
 /* ================= data helpers ================= */
 const colLetter=i=>{let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;};
 function computeTable(t){const F=t.f;const plain=t.r.map(r=>F.map(f=>r.v[f.id]));
- if(!window.HyperFormula||!F.some(f=>f.t==='formula')||!t.r.length)return plain;
- try{const data=t.r.map((r,ri)=>F.map(f=>{if(f.t==='formula'){return '='+(f.x||'0').replace(/\{([^}]+)\}/g,(m,n)=>{const k=F.findIndex(g=>g.n===n);return k<0?'0':colLetter(k)+(ri+1);});}const v=r.v[f.id];return v===undefined||v===''?null:v;}));
-  const hf=HyperFormula.buildFromArray(data,{licenseKey:'gpl-v3',dateFormats:['YYYY-MM-DD']});
-  const out=t.r.map((r,ri)=>F.map((f,ci)=>f.t==='formula'?hf.getCellValue({sheet:0,row:ri,col:ci}):plain[ri][ci]));hf.destroy();return out;}catch(e){return plain;}}
+ if(!window.Formulas||!F.some(f=>f.t==='formula')||!t.r.length)return plain;
+ try{const out=Formulas.table(t.r.map((r,ri)=>F.map(f=>f.t==='formula'?Formulas.formula((f.x||'0').replace(/\{([^}]+)\}/g,(m,n)=>{const k=F.findIndex(g=>g.n===n);return k<0?'0':colLetter(k)+(ri+1);})):r.v[f.id])));
+  return out?out.map((r,ri)=>F.map((f,ci)=>f.t==='formula'?r[ci]:plain[ri][ci])):plain;}catch(e){return plain;}}
 const pillc=s=>'abcd'[[...String(s)].reduce((a,c)=>a+c.charCodeAt(0),0)%4];
 function cell(f,v){
  if(f.t==='formula'){if(v==null||v==='')return '<span class="note">empty</span>';if(typeof v==='number')return String(Math.round(v*100)/100)+(/TODAY/.test(f.x||'')?' days':'');if(typeof v==='object')return '<span class="chip c-w">'+ic('warning')+' formula error</span>';return esc(v);}
@@ -1735,7 +1734,7 @@ function vHistory(src){const k=U.tt==null?null:U.tt;const ml=D.mapLog.filter(e=>
 function sumE(e){const b=e.body;const at=id=>{const i=LOG.findIndex(x=>x.id===id);return i<0?'?':'#'+(i+1);};
  switch(e.op){case 'ws+':return 'Database "'+b.name+'"';case 'tb+':return 'Table "'+b.name+'"';case 'fld+':return 'Field "'+b.n+'" ('+ft(b.t).n+')';case 'fld=':return 'Field changed: '+Object.keys(b.set).join(', ');
   case 'keep=':return 'Where "'+((D.files.find(f=>f.hash===b.hash)||{}).name||String(b.hash).slice(0,8))+'" is stored: '+(b.nodes?'only where chosen':'everywhere');
-  case 'row+':return 'Row added';case 'filen=':return 'Filen connection changed';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'view+':return 'View saved';case 'view=':return 'Saved view changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
+  case 'row+':return 'Row added';case 'inbox+':return 'Inbox opened';case 'inbox=':return 'Inbox addresses changed';case 'view+':return 'View saved';case 'view=':return 'Saved view changed';case 'form+':return 'Form made';case 'form=':return 'Form changed';case 'rows+':return b.rows.length+' rows'+(b.src?' from '+b.src.name:'');case 'cell=':return 'Cell set to "'+String(b.v).slice(0,24)+'"';case 'file+':return 'File "'+b.name+'"'+(b.derived?' (kept copy of virtual file)':'');
   case 'dev=':return b.alwaysOn?'A view-only device marked as an always-on server':'Always-on mark removed from a view-only device';
   case 'ice=':return 'Video relay '+(b.urls&&b.urls.length?'set':'removed');case 'media+':return 'Video "'+b.title+'"';case 'voice-t=':return (b.edited?'Transcript corrected ('+(b.words||[]).length+' words)':'Transcript of a voice note ('+(b.words||[]).length+' words)');case 'ws=':return 'Database renamed "'+b.name+'"';case 'tb=':return 'Table renamed "'+b.name+'"';case 'blkm=':return 'Paragraph moved';case 'shc=':return 'Spreadsheet: '+(b.cells||[]).length+' cell'+((b.cells||[]).length===1?'':'s')+' changed';case 'shs=':return 'Spreadsheet sheets changed';case 'space=':return 'Foldbase named "'+b.name+'"';case 'rule=':return (RUI&&RUI.historyLine(b))||'Rule changed';case 'link=':return b.on?'Link made for a document':'Link turned off';case 'portal=':return 'Portal "'+b.name+'"';case 'seat=':return b.ended?'Portal access ended':b.sent?'Records sent to a person':b.node?'A person joined a portal':'Portal invitation made';case 'pdata=':return 'What a person wrote, kept sealed';case 'tie=':return b.on?'A record shared with a person':'A record no longer shared';case 'site=':return 'Website name or domain changed';case 'site-page=':return b.public?'Page "'+b.title+'" made public':'Page made private';case 'doc+':return (b.kind==='note'?'Note':'Document')+' "'+b.title+'"';case 'doc=':return b.kind==='doc'?'Note made into a document':b.views!=null?'Snap viewed ('+b.views+')':b.scribble!=null?(b.scribble?'Kept as a snap':'Snap kept as a note'):b.vanish!=null?(b.vanish?'Note disappears '+vanishWord(b.vanish):'Note kept'):b.pinned!=null?(b.pinned?'Note pinned':'Note unpinned'):b.archived!=null?(b.archived?'Note archived':'Note unarchived'):b.color!=null?'Note colour changed':b.labels?'Note labels changed':b.font?'Font set to '+b.font:'Renamed to "'+b.title+'"';case 'blk+':return 'New paragraph';case 'cmt+':return b.parent?'Reply to a comment':'Comment added';case 'cmt=':return b.resolved?'Comment resolved':'Comment reopened';case 'share+':return 'Shared with '+b.who+' ('+b.role+')';case 'blk=':return b.done!=null?'To-do '+(b.done?'checked':'unchecked'):b.t?'Paragraph set to '+(BT[b.t]||b.t):'Paragraph edited';case 'voice+':return 'Voice note attached';case 'read':return 'Read "'+((D.files.find(f=>f.hash===b.hash)||{}).name||b.hash.slice(0,8))+'" as '+b.kind+' ('+b.tier+')';case 'map':return b.col+' → '+(b.term||b.status)+' ['+b.status+']';case 'retract':return 'Retracts '+at(b.of);case 'fork+':return b.base?'Fork made':'Another document joined as a fork';case 'fork-part+':return 'Only a section was forked';case 'fork-name=':return 'Fork named "'+b.name+'"';case 'fork-flag=':return b.ready?'Fork marked ready':'Fork no longer marked ready';case 'fork-hold+':return (b.keys||[]).length+' left for later';case 'fork-judge+':return (b.kept||[]).length+' looked at and not taken';case 'fork-merge+':return (b.took||[]).length+' merged from a fork';case 'fork-rebase+':return 'Fork took '+(b.took||[]).length+' from its original';case 'node-res=':return b.off?'Stopped sharing a device':'Shared a device';default:return e.op;}}
 function vLog(){const k=U.tt==null?LOG.length:U.tt,S=fold(k);
@@ -3883,7 +3882,7 @@ const KEEP_MIN=10;   // typed gap: the shortest passphrase for the copy kept in 
 /* a mailbox route needs the person to sign in again (its token ran out and cannot be renewed on its own) */
 function mailNeed(u){if(u.startsWith('outlook:')){const r=EODB_OUTLOOK.parseRoute(u.slice(8));return !r||!EODB_OUTLOOK.canResume(r.clientId);}if(u.startsWith('jmap:'))return !EODB_JMAP.savedToken(u.slice(5));return false;}
 function mailCarrierOf(u){if(u.startsWith('outlook:'))return EODB_OUTLOOK.outlookCarrier(u.slice(8));if(u.startsWith('jmap:'))return EODB_JMAP.jmapCarrier(u.slice(5));throw new Error('not a route that can keep an account list');}
-function routeName(u){if(u.startsWith('nostrbox:'))return 'Public relay ('+u.slice(9).split('#')[0].replace('wss://','')+')';if(u.startsWith('nostr:'))return 'Introduction relay ('+u.slice(6).replace('wss://','').replace('ws://','')+')';if(u.startsWith('webrtc:'))return 'Straight between devices';if(u.startsWith('nearby:'))return 'Phones nearby';if(u.startsWith('filen:'))return 'Your Filen';if(u.startsWith('outlook:'))return 'Your Microsoft 365 mail';if(u.startsWith('jmap:'))return 'Your Fastmail';if(u.startsWith('gmail:'))return 'Your Google account';if(u.startsWith('gdrive:'))return 'Your Google Drive';if(u.startsWith('matrix:'))return 'Your Matrix server ('+u.slice(7)+')';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
+function routeName(u){if(u.startsWith('nostrbox:'))return 'Public relay ('+u.slice(9).split('#')[0].replace('wss://','')+')';if(u.startsWith('nostr:'))return 'Introduction relay ('+u.slice(6).replace('wss://','').replace('ws://','')+')';if(u.startsWith('webrtc:'))return 'Straight between devices';if(u.startsWith('nearby:'))return 'Phones nearby';if(u.startsWith('outlook:'))return 'Your Microsoft 365 mail';if(u.startsWith('jmap:'))return 'Your Fastmail';if(u.startsWith('gmail:'))return 'Your Google account';if(u.startsWith('gdrive:'))return 'Your Google Drive';if(u.startsWith('matrix:'))return 'Your Matrix server ('+u.slice(7)+')';try{return new URL(u.replace(/^[a-z]+:/,'').split('#')[0]).host;}catch{return u.split(':')[0];}}   // regex-ok: route scheme
 /* networks: which network and which device this is (a small badge), its details and how to add someone, and the setup wizard (network-ui.mjs, network-plan.mjs). The engine says what is true; this only shows it and asks. */
 let NETC={};
 function netSummary(){const now=Date.now();if(NETC.v&&NETC.d===D&&now-NETC.t<4000)return NETC.v;try{NETC={v:ENGINE.networkSummary(),t:now,d:D};}catch(e){NETC={v:NETC.v||null,t:now,d:D};}return NETC.v;}
@@ -4427,8 +4426,8 @@ const accountPasskeySpace=async car=>'vault:'+(car.account?await car.account():'
 /* a passkey for this account, if one was made (the record is kept in the account, so a new device learns of it): a function that asks for it and gives the passphrase back */
 async function accountPasskeyOffer(car){const pk=window.EODB_PASSKEY;if(!pk||!pk.supported())return null;try{const space=await accountPasskeySpace(car);await pk.loadFromAccount(car,space);return pk.record(space)?()=>pk.open({space}):null;}catch(e){return null;}}
 /* ---- spaces kept with an account (recovery.mjs, account-places.mjs): one sign-in looks in every place that account reaches, and only the password opens what is found ---- */
-const ACCOUNT_KINDS=[['outlook','Microsoft (mail and OneDrive)'],['jmap','Fastmail'],['matrix','Your Matrix server'],['dropbox','Dropbox'],['s3','An S3 bucket'],['filen','Filen']];
-/* Filen, a bucket or Dropbox: the same boxes the inbox's extra storage uses (forms-ui.js). Gives what was typed, or null if the person stopped */
+const ACCOUNT_KINDS=[['outlook','Microsoft (mail and OneDrive)'],['jmap','Fastmail'],['matrix','Your Matrix server'],['dropbox','Dropbox'],['s3','An S3 bucket']];
+/* a bucket or Dropbox: the same boxes the inbox's extra storage uses (forms-ui.js). Gives what was typed, or null if the person stopped */
 function askStorage(kind,title){return new Promise(resolve=>{const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:2500;background:rgba(0,0,0,.5);display:flex;padding:18px;overflow:auto';
  o.innerHTML='<form class="card" style="margin:auto;width:min(440px,100%);padding:16px" autocomplete="off"><div class="note u-mb10">'+esc(title)+'</div>'+EODB_STORAGE.fields(kind)+'<div style="display:flex;gap:8px;margin-top:8px"><button class="b p" type="submit">Continue</button><button class="b g" type="button" data-x>Cancel</button></div></form>';
  document.body.appendChild(o);const f=o.querySelector('form'),done=v=>{o.remove();resolve(v);},typed=()=>Object.fromEntries([...f.querySelectorAll('[data-s]')].map(i=>[i.dataset.s,i.dataset.s==='password'?i.value:i.value.trim()]));
@@ -4443,7 +4442,6 @@ async function signInAccount(kind){
  if(kind==='jmap'){const t=await askSecret('Paste the API token from your Fastmail settings. It is kept in this tab only and sent only to Fastmail.',false);if(!t)return null;EODB_JMAP.signIn('api.fastmail.com',t);return EODB_PLACES.fastmailPlaces();}
  if(kind==='matrix'){const s=await matrixSignInAccount();return s&&EODB_PLACES.matrixPlaces(s);}
  if(kind==='dropbox'||kind==='s3'){const c=await askStorage(kind,kind==='s3'?'Your bucket (it must allow this page to read it: CORS)':'Your Dropbox');return c&&EODB_PLACES.storagePlaces(await EODB_SIGNIN.prepare({kind,...c}));}
- if(kind==='filen'){const c=await askStorage('filen','Your Filen');return c&&EODB_PLACES.filenPlaces(await EODB_SIGNIN.filenLogin(c));}
  return null;}
 /* open a space found in an account: joined while the sign-in is still held, then switched to */
 async function openKeptSpace(link,google){

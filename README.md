@@ -108,3 +108,7 @@ curl -H "$AUTH" $API/api/links -d '{"access":"view"}'
 - a tunnel's host name needs `FOLDBASE_ALLOW_HOST=<name>`. `EODB_BRIDGE_OPEN=1` now means only "answer under any host name": the key is still asked
 - a web page served from somewhere else can no longer use them, with that setting or without
 - a program of your own sends `Authorization: Bearer <key>`. An email automation run by `app/server.mjs`, `app/headless.mjs` or `foldbase serve` reads the key by itself when the bridge is on the same computer and run by the same user; one aimed at a bridge on another computer is refused
+
+## Licence
+
+[PolyForm Noncommercial 1.0.0](LICENSE): free for personal use, research, teaching, charities and public bodies; not for commercial use. Parts by other people keep their own licences ([NOTICE.md](NOTICE.md)).

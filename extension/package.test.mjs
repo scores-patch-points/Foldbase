@@ -77,12 +77,6 @@ test('the pages run no script of their own text, and the scripts they name are p
   }
 });
 
-test('the AGPL code in the package travels with its licence and notice', () => {
-  const entries = built();
-  assert.ok(entries.has('filen.mjs'), 'the engine imports it');
-  for (const f of ['vendor/filen/LICENSE', 'vendor/filen/NOTICE.md']) assert.ok(entries.has(f), `${f} is in the package`);
-});
-
 // The real module loader, given only what is in the package. require() refuses a module graph that waits at the top level, as a service
 // worker does; Node has no IndexedDB, so the space opens in memory.
 const BOOT = `

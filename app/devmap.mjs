@@ -16,7 +16,7 @@ const PLACE_SEES = 'It sees sealed data, your network address, and when and how 
 const KINDS = {
   relay: { name: 'Relay', keeps: true, sees: PLACE_SEES }, http: { name: 'Relay', keeps: true, sees: PLACE_SEES }, lora: { name: 'Radio gateway', keeps: true, sees: 'Anyone in radio range can see that something was sent, and how much. What is inside is sealed.' },
   mailbox: { name: 'Mailbox', keeps: true, sees: SIGN_IN }, outlook: { name: 'Microsoft 365 mail', keeps: true, sees: SIGN_IN }, jmap: { name: 'Fastmail', keeps: true, sees: SIGN_IN }, gmail: { name: 'Google', keeps: true, sees: SIGN_IN },
-  gdrive: { name: 'Google Drive', keeps: true, sees: SIGN_IN }, filen: { name: 'Filen', keeps: true, sees: SIGN_IN }, matrix: { name: 'Matrix server', keeps: true, sees: SIGN_IN },
+  gdrive: { name: 'Google Drive', keeps: true, sees: SIGN_IN }, matrix: { name: 'Matrix server', keeps: true, sees: SIGN_IN },
   reticulum: { name: 'Radio mesh', keeps: true, sees: 'The mesh carries sealed data. Who passes it on can see that something was sent, and how much.' },
   nostrbox: { name: 'Public relay (Nostr)', keeps: true, sees: 'Small locked changes, how many there are and when they came, and your network address. It may drop them, and it cannot be made to delete them.' },
   nostr: { name: 'Introducer (Nostr)', keeps: false, sees: 'Only a short sealed note that helps two devices find each other. It sees your network address and when. It keeps nothing of your Foldbase.' },
@@ -30,8 +30,8 @@ const schemeOf = (uri) => String(uri).split(':')[0];
 // a relay holds what passes through it so that the other device can fetch it; it is not where a space is kept
 const RELAY_HOLDS = 'Holds sealed pieces to pass on. Not permanent: a relay may empty when it restarts, and devices put their pieces back. ';
 const kindOf = (uri) => KINDS[schemeOf(uri)] || { name: schemeOf(uri), keeps: false, sees: PLACE_SEES };
-const whereOf = (uri) => { const s = schemeOf(uri); if (['filen', 'outlook', 'gmail', 'gdrive', 'webrtc', 'nearby', 'file', 'reticulum', 'lxmf'].includes(s)) return ''; const h = hostOf(String(uri).slice(s.length + 1)); return h || ''; };
-const PROVIDER = { google: 'Google', microsoft: 'Microsoft', fastmail: 'Fastmail', filen: 'Filen' };
+const whereOf = (uri) => { const s = schemeOf(uri); if (['outlook', 'gmail', 'gdrive', 'webrtc', 'nearby', 'file', 'reticulum', 'lxmf'].includes(s)) return ''; const h = hostOf(String(uri).slice(s.length + 1)); return h || ''; };
+const PROVIDER = { google: 'Google', microsoft: 'Microsoft', fastmail: 'Fastmail' };
 
 /** an error as a person would say it */
 export function plainWhy(error) {
@@ -110,7 +110,7 @@ export function escapeWords(routes, snap, now) {
 
 // the protocol a route speaks, read from its own address (which is what picks the code that talks to it: engine.mjs rawAdapters), never from what the host is called
 const web = (rest) => (/^https:/i.test(rest) ? 'HTTPS' : /^http:/i.test(rest) ? 'HTTP' : '');   // regex-ok: the address's own scheme
-const FIXED = { matrix: 'Matrix (over HTTPS)', outlook: 'Microsoft Graph (over HTTPS)', jmap: 'JMAP (over HTTPS)', gmail: 'Gmail (IMAP, sealed)', gdrive: 'Google Drive API (over HTTPS)', filen: 'Filen API (over HTTPS)', reticulum: 'Reticulum', lxmf: 'LXMF', ap: 'ActivityPub (over HTTPS)', atproto: 'AT Protocol (over HTTPS)', nearby: 'Bluetooth', file: 'File, carried by hand' };
+const FIXED = { matrix: 'Matrix (over HTTPS)', outlook: 'Microsoft Graph (over HTTPS)', jmap: 'JMAP (over HTTPS)', gmail: 'Gmail (IMAP, sealed)', gdrive: 'Google Drive API (over HTTPS)', reticulum: 'Reticulum', lxmf: 'LXMF', ap: 'ActivityPub (over HTTPS)', atproto: 'AT Protocol (over HTTPS)', nearby: 'Bluetooth', file: 'File, carried by hand' };
 export function protocolOf(uri) {
   const s = schemeOf(uri), rest = String(uri).slice(s.length + 1);
   if (s === 'relay') return `${web(rest) || 'HTTP'} relay`;

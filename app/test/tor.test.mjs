@@ -132,7 +132,7 @@ test('2. route policy: a .onion route only on a node that can use Tor, and it op
     assert.equal(vetRoute(u, { origin: 'log', onion: true }).ok, false, u);
 
   const only = { onion: true, torOnly: true }, none = { onion: false, torOnly: false }, both = { onion: true, torOnly: false };
-  for (const u of ['relay:https://relay.example.org', onion, 'mailbox:https://m.example.org#t', 'lora:https://g.example.org', 'outlook:common/00000000-0000-0000-0000-000000000000', 'jmap:api.fastmail.com', 'filen:foldbase', 'file:by-hand']) assert.equal(unreachableHere(u, only), null, u);   // mail routes are web requests too
+  for (const u of ['relay:https://relay.example.org', onion, 'mailbox:https://m.example.org#t', 'lora:https://g.example.org', 'outlook:common/00000000-0000-0000-0000-000000000000', 'jmap:api.fastmail.com', 'file:by-hand']) assert.equal(unreachableHere(u, only), null, u);   // mail routes are web requests too
   for (const u of [`direct:tcp://203.0.113.9:8854`, `direct:tcp://${ONION}:1`, 'webrtc:peers', 'nearby:', 'nostr:wss://relay.example.org', `reticulum:${'ab'.repeat(16)}`, `lxmf:${'ab'.repeat(16)}?tag=${'cd'.repeat(16)}`, 'carrier-pigeon:loft', 'relay:http://127.0.0.1:8853', 'relay:http://192.168.1.4', 'mailbox:http://nas#t', 'relay:http://[fd00::1]'])
     assert.match(unreachableHere(u, only) || '', /^Tor only:/, u);
   assert.match(unreachableHere(onion, none), /needs Tor/);

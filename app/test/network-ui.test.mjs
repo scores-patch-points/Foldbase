@@ -6,7 +6,7 @@ import { COPY, JARGON, allWords, STEPS, wizardStart, canContinue, nextStep, prev
 import { plan } from '../network-plan.mjs';
 
 const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();   // regex-ok: strips tags from our own HTML to read what a person would see, not language
-const relay = { uri: 'relay:https://r.example', ok: true, label: 'r.example' }, store = { uri: 'filen:foldbase', ok: true, label: 'Filen' };
+const relay = { uri: 'relay:https://r.example', ok: true, label: 'r.example' }, store = { uri: 'jmap:api.fastmail.com', ok: true, label: 'Fastmail' };
 const ids = { network: 'ABCD-1234', node: 'WXYZ-5678', networkShort: 'ABCD', nodeShort: 'WXYZ' };
 const summary = (o = {}) => { const places = o.places || [relay], nodes = o.nodes || [{ id: 'a', nodeId: 'WXYZ-5678', self: true, role: 'node', name: 'amber fox' }]; return { ids, spaceName: 'Work', deviceName: 'amber fox', role: 'node', founder: true, mirror: false, audience: 'me', places, nodes, plan: plan({ places, nodes, people: 1, linked: true }), ...o }; };
 
@@ -20,7 +20,7 @@ test('every sentence a person can read avoids the technical words (the rule: say
 test('the checker itself can fail: a technical word in a sentence is found', () => {
   const found = (s) => JARGON.filter((bad) => new RegExp(`\\b${bad.replace(' ', '\\s+')}\\b`, 'i').test(s));   // regex-ok: a lint of our own fixed copy
   assert.deepEqual(found('Your data is encrypted with an API token.'), ['api', 'token'].sort((a, b) => JARGON.indexOf(a) - JARGON.indexOf(b)).concat(['encrypted']).sort((a, b) => JARGON.indexOf(a) - JARGON.indexOf(b)));
-  assert.deepEqual(found('Your changes are locked on your device first.'), []); assert.deepEqual(found('It saves to your Filen folder.'), []);
+  assert.deepEqual(found('Your changes are locked on your device first.'), []); assert.deepEqual(found('It saves to your Fastmail folder.'), []);
 });
 
 test('the wizard offers a relay or a device that stays on, and nothing else', () => {
@@ -55,7 +55,7 @@ test('the choices a person sees: a dead drop or a device that stays on, and the 
 test('the last screen says in plain words what is set up and how it stands, and offers to add someone', () => {
   const s = summary({ places: [relay, { ...store, role: 'personal' }], nodes: [{ id: 'a', nodeId: 'WXYZ-5678', self: true, role: 'server', name: 'amber fox' }] });
   const t = text(wizardHtml({ step: 'done', who: 'me', meet: ['relay'] }, s));
-  assert.match(t, /All set/); assert.match(t, /r\.example/); assert.match(t, /Dead drop/); assert.match(t, /Filen/); assert.match(t, /Personal storage/); assert.match(t, /amber fox/); assert.match(t, /Server/); assert.match(t, /Everyone can stay in sync/); assert.match(t, /Add a device or person/);   // regex-ok: reading our own rendered copy
+  assert.match(t, /All set/); assert.match(t, /r\.example/); assert.match(t, /Dead drop/); assert.match(t, /Fastmail/); assert.match(t, /Personal storage/); assert.match(t, /amber fox/); assert.match(t, /Server/); assert.match(t, /Everyone can stay in sync/); assert.match(t, /Add a device or person/);   // regex-ok: reading our own rendered copy
   assert.ok(!/dead-drop|personal\b/.test(t.replace(/Personal storage/g, '')), 'the raw role names never show');   // regex-ok: reading our own rendered copy
   assert.match(text(wizardHtml({ step: 'done', who: 'me', meet: [] }, summary({ places: [], nodes: [] }))), /Nothing is set up yet/);   // regex-ok: reading our own rendered copy
 });

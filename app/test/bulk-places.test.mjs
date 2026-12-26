@@ -7,8 +7,6 @@ import path from 'node:path';
 import http from 'node:http';
 import { openPlace, runs, pickedFolder } from '../bulk-places.mjs';
 import { driveCarrier, BIG } from '../gdrive.mjs';
-import { filenLogin, filenFolder } from '../filen.mjs';
-import { filen } from './filen-standin.mjs';
 import { serve } from '../mailbox/mailbox.mjs';
 import { diskStore } from '../bulk-store.mjs';
 import { startRelay } from '../relay.mjs';
@@ -91,10 +89,6 @@ test('Google Drive: found by name, and not in the list the small lane asks for',
   };
   const drive = driveCarrier('1-a.apps.googleusercontent.com', { token: () => 't', fetcher, fresh: 0 }), at = openPlace('gdrive', {}, { drive }); await holds(at);
   await drive.putNew('s1/x', bytes(4)); assert.deepEqual(await drive.list(), ['s1/x'], 'the space\'s own list'); assert.ok(files.some((f) => f.name.startsWith(BIG)));
-});
-test('Filen: a folder of its own', async () => {
-  const s = filen(), session = await filenLogin({ email: 'me@x.org', password: 'correct horse' }, { fetcher: s.fetcher }); await holds(openPlace('filen', session, { fetcher: s.fetcher }), { lists: false });
-  assert.deepEqual(await filenFolder(session, { fetcher: s.fetcher, fresh: 0 }).list(), []);
 });
 test('this device: files on its own disk, in folders of a thousand', async () => {
   const none = () => { throw Object.assign(new Error('none'), { name: 'NotFoundError' }); };

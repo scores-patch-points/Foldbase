@@ -250,7 +250,6 @@ export const UNPLACED = {
   'engine.mjs': 'placed: see STAYS',
   'google-key.mjs': 'the person\'s own Google app key on its way to their other devices: sealed on the device under a key the browser will not give out, and on the way as a pairing drop or a locked file in their own mailbox; no cell chosen',
   'home-line.mjs': 'a person\'s own computer as their way out: fresh X25519 keys, signed by each device\'s account key, then AES-GCM over the relay; no cell chosen: reading needed',
-  'filen.mjs': 'a carrier client for Filen; key derivation fixed by Filen\'s own protocol',
   'forms-matrix.mjs': 'public forms over Matrix; Matrix\'s own crypto and the form seal (form-seal): reading needed',
   'forms.mjs': 'placed: see STAYS',
   'immune-bench.mjs': 'a bench that signs with real keys; not a key act',

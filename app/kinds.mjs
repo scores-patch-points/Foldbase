@@ -9,7 +9,6 @@
 const jsonOf = (b) => { try { return JSON.parse(b.json) || {}; } catch { return {}; } };
 const INBOX_OWNERS = { again: 'inbox=', paths: [['json', 'secret'], ['json', 'priv']], bind: (b) => `inbox|${b.id}|${jsonOf(b).server || ''}` };   // what collects from the inbox, and what opens its post
 const FORM_OWNERS = { again: 'form=', paths: [['json', 'key', 'priv']], bind: (b) => `form|${b.id}|${jsonOf(b).server || ''}` };   // what opens the answers people send
-const FILEN_OWNERS = { paths: [['json']], bind: () => 'filen', dropExposed: true };   // a sign-in that was once readable by everyone is not used again
 import { finishedSteps } from './forget.mjs';   // `trace`: when an entry of this kind is only a trace and may be let go from memory (forget.mjs)
 export const APP_KINDS = [
   // `scope` (read by the engine's scoped sharing, expandScope and normScope): which entries a link for chosen databases covers. `database` says an entry IS a database; `within(body, dbs)` lists the address prefixes this entry puts in the link when its database is among `dbs`.
@@ -39,8 +38,6 @@ export const APP_KINDS = [
   // a saved view of a table: which view, what it filters, sorts and groups by (app/tableviews.js). Presentation only
   { op: 'view+', kind: 'view', cell: 'INS·Figure', addr: (b) => `view:${b.tb}:${b.id}` },
   { op: 'view=', kind: 'view-set', cell: 'DEF·Figure', addr: (b) => `view:${b.tb}:${b.id}` },
-  // the space's sign-in to the owner's Filen, for every device of the space
-  { op: 'filen=', kind: 'filen-set', cell: 'DEF·Figure', addr: (b) => 'filen:space', owners: FILEN_OWNERS },
   // a private inbox of this space: where it is, its keys and its addresses
   { op: 'inbox+', kind: 'inbox', cell: 'INS·Figure', addr: (b) => `inbox:${b.id}`, owners: INBOX_OWNERS },
   { op: 'inbox=', kind: 'inbox-set', cell: 'DEF·Figure', addr: (b) => `inbox:${b.id}`, owners: INBOX_OWNERS },

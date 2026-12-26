@@ -8,7 +8,7 @@ What a person sees, and what is true underneath. The words below are the ones th
 - A **server** is a device that stays on and keeps a full copy. Others sync with it whenever it is on.
 - **Personal storage** is a private copy only you use. It keeps your data safe; it does not keep other devices in step.
 - To let devices exchange changes when they are not on at the same time you need a dead drop or a server. Nobody has to keep everything: a server does, other devices keep what they use and fetch the rest when they open it.
-- A place can be either: the same Filen folder or mail folder can be your personal storage, or the dead drop for your own devices.
+- A place can be either: the same mail folder can be your personal storage, or the dead drop for your own devices.
 
 ## What there is on screen
 - **A badge** next to the network's name: a dot (green: everyone can stay in sync; amber: not yet; grey: only on this device) and this device's short ID. Tap it for the details.
