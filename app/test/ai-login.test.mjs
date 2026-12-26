@@ -12,6 +12,7 @@ import { installScript, removeScript, readReport, installRoles, removeRoles, dig
 import { aiRole, setUpAi, told, loose, tighten, LOGIN, HOME, STARTER, DOOR, PROBE } from '../local/ai-login.mjs';
 import { profile } from '../local/ai-sandbox.mjs';
 import { startOf, disksOf, holds, shutFor } from '../connect/ai-run.mjs';
+import { doorOf } from '../connect/keeper.mjs';
 
 const mac = process.platform === 'darwin' ? {} : { skip: 'a Mac only' };
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-login-')));
@@ -151,4 +152,11 @@ test('a tool cannot type into the terminal it was started in', mac, () => {
   // a terminal made by `script`; the tool asks to type one letter into it (TIOCSTI, 0x80017472). Allowed, it says so
   const go = (box) => spawnSync('/usr/bin/script', ['-q', '/dev/null', ...box, '/usr/bin/perl', '-e', 'my $c = "x"; print ioctl(STDIN, 0x80017472, $c) ? "TYPED" : "REFUSED"'], { encoding: 'utf8', timeout: 20_000, stdio: ['ignore', 'pipe', 'pipe'] }).stdout;
   assert.match(go([]), /TYPED/, 'control'); assert.match(go(['/usr/bin/sandbox-exec', '-f', sb]), /REFUSED/);
+});
+
+test('a tool cannot stand where the keeper does, also when that is a folder under /tmp: the person types their words to it', mac, () => {
+  const dir = path.join(tmp, 'x'.repeat(110)), door = doorOf(dir), made = !fs.existsSync(path.dirname(door)); assert.ok(door.startsWith('/tmp/')); fs.mkdirSync(path.dirname(door), { recursive: true, mode: 0o700 });
+  const code = `require('net').createServer().on('error', () => { console.log('refused'); process.exit(); }).listen(${JSON.stringify(door)}, () => { console.log('stands'); process.exit(); })`;
+  const go = (file, args) => { const r = spawnSync(file, args, { encoding: 'utf8', timeout: 60_000 }); fs.rmSync(door, { force: true }); return r.stdout.trim(); }, s = startOf([process.execPath, '-e', code], { home: path.join(tmp, 'home'), dir, login: false });
+  try { assert.equal(go(process.execPath, ['-e', code]), 'stands', 'control'); assert.equal(go(s.file, s.args), 'refused'); } finally { if (made) try { fs.rmdirSync(path.dirname(door)); } catch { /* in use by another */ } }
 });
