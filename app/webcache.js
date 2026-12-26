@@ -30,7 +30,7 @@ const webLog = () => WEB_LOG.map((x) => ({ ...x }));
 /** the stores: { get(key) -> { text, at } | null, put(key, { text, at }), keys() -> [key], clear() } */
 function webMemoryStore() { const m = new Map(); return { get: async (k) => m.get(k) || null, put: async (k, v) => { m.set(k, v); }, keys: async () => [...m.keys()], clear: async () => { m.clear(); } }; }
 function webCacheStore() {
-  if (typeof caches === 'undefined' || !caches.open) return webMemoryStore();
+  if (typeof caches === 'undefined' || !caches.open || globalThis.EODB_KEEP) return webMemoryStore();   // kept in the Mac's vault: nothing read is written anywhere else
   const open = () => caches.open(WEB_CACHE_NAME), req = (k) => new Request('https://cache.invalid/' + encodeURIComponent(k));
   return {
     async get(k) { try { const r = await (await open()).match(req(k)); return r ? { text: await r.text(), at: Number(r.headers.get('x-fetched-at')) } : null; } catch (e) { return null; } },

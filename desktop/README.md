@@ -23,6 +23,10 @@ What it does, and does not do:
 - Extensions load into Foldbase's own window, not into the pages in tabs.
 - Not done yet: a signed and notarized installer, blocking third-party cookies.
 
+## The vault
+
+Data kept by a hidden login that your programs cannot read: `vault/README.md`. Off unless installed.
+
 ## One file to give someone
 
 ```sh

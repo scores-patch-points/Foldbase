@@ -9,6 +9,7 @@ The app keeps the version it has. A newer one is offered only when enough named 
 1. Choose three signers. Each runs `node tools/release.mjs keygen <file>` on their own machine, keeps the file off GitHub and cloud drives, and sends the public key.
 2. Put the three names and public keys in `TRUST.signers`; `threshold` stays 2.
 3. After merging a release to main, two signers each run `node tools/release.mjs sign <commit> --key <file> --notes "..."`, after reading the change. Commit `releases/<commit>.json` without touching `app/`.
+   For the protected Mac copy (`desktop/vault/`), add `--mac` and sign that as well.
 4. GitHub: hardware security keys (two each) on every owner account; require two-factor for the organisation; on `main` require signed commits and one review by someone other than the author; keep a mirror elsewhere and publish each release's commit in both places.
 
 ## What it does not protect
