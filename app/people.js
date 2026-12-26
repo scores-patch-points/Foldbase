@@ -522,10 +522,29 @@ const dayKey = (e) => (e.allDay ? String(e.start).slice(0, 10) : new Date(e.star
 function vContacts() {
   if (U.pid && PIM().contacts.some((c) => c.id === U.pid)) return vPerson(PIM().contacts.find((c) => c.id === U.pid));
   const P = PIM(), q = (U.cq || '').toLowerCase(), list = P.contacts.filter((c) => !q || (String(c.name) + ' ' + strs(c.emails).join(' ')).toLowerCase().includes(q));
-  let h = peopleHead('Contacts', ENGINE.mirror ? '' : '<button class="tool solid wide-only" onclick="newContact()">' + ic('plus') + ' New contact</button>');
+  let h = peopleHead('Contacts', ENGINE.mirror ? '' : '<button class="tool" onclick="contactsImport()">' + ic('download-simple') + ' Import</button><button class="tool solid wide-only" onclick="newContact()">' + ic('plus') + ' New contact</button>');
   if (!P.contacts.length) return h + setupHint();
   h += '<input class="txt" id="cqs" placeholder="Search contacts" aria-label="Search contacts" value="' + esc(U.cq || '') + '" oninput="U.cq=this.value;render();focusId(\'cqs\')" style="margin:0 0 4px">';
   return h + list.slice(0, 300).map((c) => { const key = P.keys.some((k) => strs(k.emails).some((e) => strs(c.emails).includes(e))); return '<div class="lrow"><button class="lmain" onclick="U.pid=\'' + c.id + '\';render()">' + avatar(c.name || strs(c.emails)[0] || '?') + '<span class="mt"><b>' + esc(c.name || strs(c.emails)[0] || 'No name') + '</b><small>' + esc(strs(c.emails).join(', ')) + (c.org ? ' · ' + esc(c.org) : '') + (key ? ' · has a key' : '') + (c.pending ? ' · waiting for your helper' : '') + '</small></span></button></div>'; }).join('');
+}
+/* bringing an address book in (contacts-import.mjs): a file, the phone's own picker, or who mail already goes to. It stays here */
+function contactsImport() {
+  const pick = !!(navigator.contacts && navigator.contacts.select);
+  bottomSheet('Import contacts', '<div class="ibox">' + (pick ? '<button class="srow" onclick="contactsPick()">' + ic('phone') + '<span>From this phone</span></button>' : '') + '<label class="srow">' + ic('file') + '<span>From a file<small>.vcf or .csv</small></span><input type="file" accept=".vcf,.csv,text/vcard,text/csv" multiple hidden onchange="contactsFiles([...this.files])"></label>'
+    + (PIM().mail.length ? '<button class="srow" onclick="contactsFromMail()">' + ic('envelope') + '<span>From mail</span></button>' : '') + '</div>');
+}
+async function contactsTake(list) {
+  const I = await import('./contacts-import.mjs'), { add, change } = I.sortOut(PIM().contacts, list); let n = 0;
+  if (!await keepNow()) return;
+  for (const c of [...add, ...change]) await pimPut('ct-out+', { id: c.id || uid('ct') + Date.now().toString(36) + n, name: c.name || c.emails[0] || c.phones[0] || '', emails: c.emails, phones: c.phones, org: c.org || '', notes: c.notes || '', book: c.book || '' }).then(() => n++);
+  D = fold(); closeM(); render(); snack(!list.length ? 'No contacts there' : add.length + ' added' + (change.length ? ', ' + change.length + ' updated' : ''));
+}
+async function contactsFiles(files) { try { const I = await import('./contacts-import.mjs'), l = []; for (const f of files) l.push(...I.fromFile(await f.text())); await contactsTake(l); } catch (e) { alert('That file could not be read: ' + (e && e.message || e)); } }
+async function contactsPick() { try { const I = await import('./contacts-import.mjs'); await contactsTake(I.fromPicker(await navigator.contacts.select(['name', 'email', 'tel'], { multiple: true }))); } catch (e) { alert(e && e.message || e); } }
+let MAILED = [];
+async function contactsFromMail() {
+  const I = await import('./contacts-import.mjs'), P = PIM(); MAILED = I.fromMail(P.mail, P.contacts, P.mine && P.mine.email ? [P.mine.email] : []);
+  bottomSheet('From mail', MAILED.length ? '<div class="ibox">' + MAILED.map((c, i) => '<label class="srow"><input type="checkbox" data-m="' + i + '"><span>' + esc(c.name) + '<small>' + esc(c.emails[0]) + '</small></span></label>').join('') + '</div><button class="b p wide u-mt8" onclick="contactsTake([...document.querySelectorAll(\'[data-m]:checked\')].map(x=>MAILED[+x.dataset.m]))">Add</button>' : '<p class="note">Nobody new.</p>');
 }
 function newContact() { bottomSheet('New contact', '<input id="nname" class="txt" placeholder="Name" aria-label="Name"><input id="nmail" class="txt u-mt8" placeholder="Email" aria-label="Email" inputmode="email"><input id="ntel" class="txt u-mt8" placeholder="Phone" aria-label="Phone" inputmode="tel"><div id="nerr" class="note" style="color:var(--bad)"></div><button class="b p wide u-mt8" onclick="saveContact()">Add</button>'); focusId('nname'); }
 async function saveContact() {

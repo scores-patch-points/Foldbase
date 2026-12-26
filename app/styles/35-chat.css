@@ -740,8 +740,48 @@ body.inchat .cinput {
 /* ---- messages ---- */
 .msg-form { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
 .msg-form input { flex: 1; min-width: 160px; }
-.msg-head { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
-.msg-head em { margin-left: auto; font-style: normal; opacity: .6; }
-.msg-foot { position: sticky; bottom: calc(8px + env(safe-area-inset-bottom)); background: var(--bg); padding: 6px 0; }
-.cmsg .cbody small { opacity: .7; }
-.msg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); margin-right: 6px; }
+.msg-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--acc); }
+.ibox { max-height: 50vh; overflow: auto; }
+.irow { display: flex; gap: 12px; align-items: center; width: 100%; min-height: 64px; padding: 8px 10px; background: none; border: 0; border-radius: 12px; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.irow.on { background: var(--sel); }
+.irow > span { flex: 1; min-width: 0; }
+.irow b, .irow small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.irow b { font-weight: 500; }
+.irow small { color: var(--mut); font-size: 13.5px; }
+.irow.new b, .irow.new small { font-weight: 650; color: var(--ink); }
+.irow em { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; align-self: flex-start; padding-top: 4px; font-style: normal; font-size: 12px; color: var(--mut); }
+.ivia { margin-left: 6px; opacity: .55; font-size: 12px; }
+.inbox .ipane { display: none; }
+.inbox.open .ilist { display: none; }
+.inbox.open .ipane { display: flex; flex-direction: column; height: calc(100dvh - 170px); min-height: 200px; }
+section.main:has(.inbox.open) { padding-bottom: 0; }
+section.main#main > .content:has(.inbox.open) { padding-bottom: 0!important; }
+.msg-head { display: flex; gap: 10px; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.ithread { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 12px 2px; }
+.iday { align-self: center; margin: 10px 0 6px; font-size: 12px; color: var(--mut); }
+.ib { max-width: 78%; padding: 8px 12px; border-radius: 18px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ib.them { align-self: flex-start; background: var(--sel); border-bottom-left-radius: 5px; }
+.ib.me { align-self: flex-end; background: var(--acc); color: var(--bg); border-bottom-right-radius: 5px; }
+.ib.has { background: var(--sel); color: var(--ink); }
+.ib em { display: inline-flex; gap: 3px; align-items: center; float: right; margin: 6px 0 0 10px; font-style: normal; font-size: 11px; opacity: .7; }
+.icard { display: flex; gap: 10px; align-items: center; width: 100%; min-height: 44px; padding: 4px; background: none; border: 0; color: inherit; font: inherit; text-align: left; }
+button.icard { cursor: pointer; }
+.msg-foot { display: flex; gap: 8px; align-items: flex-end; padding: 8px 0; }
+.msg-foot textarea { flex: 1; min-height: 44px; max-height: 140px; padding: 10px 14px; border: 1px solid var(--line2); border-radius: 22px; background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; resize: none; }
+.isend { width: 44px; height: 44px; border-radius: 50%; background: var(--acc); color: var(--bg); }
+.iask { display: flex; flex-direction: column; gap: 12px; align-items: center; max-width: 340px; margin: 12vh auto 0; text-align: center; }
+.iask h1 { font-size: 22px; margin: 0; }
+.iask input, .iask .b { width: 100%; min-height: 44px; justify-content: center; }
+.iask .link { width: auto; margin: 0; }
+.launch { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.lbtn { display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: center; min-height: 72px; border: 1px solid var(--line); border-radius: 14px; background: none; color: var(--ink); font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; }
+.lbtn svg { font-size: 22px; }
+.iqr { display: block; width: 180px; margin: 14px auto 6px; border-radius: 10px; }
+.idoc { width: 100%; height: 75vh; border: 0; border-radius: 10px; background: #fff; }
+@media (min-width: 900px) {
+  .inbox { display: grid; grid-template-columns: 320px 1fr; gap: 20px; }
+  .inbox.open .ilist { display: block; }
+  .inbox .ilist { height: calc(100dvh - 130px); overflow-y: auto; }
+  .inbox .ipane, .inbox.open .ipane { display: flex; flex-direction: column; height: calc(100dvh - 130px); border-left: 1px solid var(--line); padding-left: 20px; }
+  .iback { display: none; }
+}
