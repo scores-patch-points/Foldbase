@@ -5,6 +5,7 @@
 //   node app/headless.mjs --dir /var/lib/eodb --passphrase "$PW" --routes relay:https://relay.example      # found + share
 //   node app/headless.mjs --dir /var/lib/eodb --passphrase "$PW" --join "eodb-join:1:…"                    # join an existing space
 //   ... --infer [--infer-model <name>] [--infer-url <url>] [--infer-api ollama|openai]   run a model for the space's other devices (infer.mjs; see below)
+//   ... --work <file.mjs>         do work for this person's other devices: the file, on this computer, exports `kinds` (work.mjs). Goes with --infer or alone
 //   ... --infer-proxy [11435]     answer as an Ollama on this computer only, with the models the space's devices serve (infer-proxy.mjs; what the Ask chat can be pointed at)
 //   ... --infer-agents            with --infer-proxy: let agent tools (OpenCode, any OpenAI-style client) work through it; what they read goes to the device that runs the model
 //   ... --collect [--collect-ms 15000]      empty the space's inboxes into the space (collector.mjs); add --worker to run automations on arrivals
@@ -14,7 +15,7 @@
 //   ... --tor-only   every connection goes through Tor or does not happen; kept in <dir>/tor.json until --tor off (tor.mjs)
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { torChoice, installTor, torUp } from './tor.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -142,13 +143,20 @@ if (flags.worker) {
 //   --infer-url <url>             where the runtime is (or $EODB_INFER_URL)
 //   --infer-api ollama|openai     which API the runtime speaks (openai: llama.cpp's server, LM Studio, vLLM...; default url http://127.0.0.1:8080/v1)
 //   --infer-ms <n>                how often to look for requests (default 2000)
-if (flags.infer) {
+if (flags.infer || flags.work) {
   const { serve, ollama, openaiCompatible, T } = await import('./infer.mjs');
   const api = String(flags['infer-api'] || 'ollama');
   if (api !== 'ollama' && api !== 'openai') { console.error(`--infer-api is ollama or openai, not "${api}"`); process.exit(2); }
   const url = flags['infer-url'] || process.env.EODB_INFER_URL || undefined, model = flags['infer-model'] || process.env.EODB_INFER_MODEL || '';
-  const generate = api === 'openai' ? openaiCompatible({ url, model, key: process.env.EODB_INFER_KEY || '' }) : ollama({ url, model });
-  process.stdout.write(JSON.stringify({ infer: { api, url: generate.url, model: model || null } }) + '\n');
+  const runtime = !flags.infer ? null : api === 'openai' ? openaiCompatible({ url, model, key: process.env.EODB_INFER_KEY || '' }) : ollama({ url, model });
+  let generate = runtime;
+  if (flags.work) {
+    if (flags.work === true) { console.error('--work takes a file that exports `kinds` (work.mjs)'); process.exit(2); }
+    const { kinds } = await import(pathToFileURL(path.resolve(String(flags.work))).href), { doer, nameOf } = await import('./work.mjs');
+    if (!Array.isArray(kinds) || !kinds.length) { console.error(`${flags.work} exports no kinds of work`); process.exit(2); }
+    generate = doer(kinds, runtime); process.stdout.write(JSON.stringify({ work: kinds.map(nameOf) }) + '\n');
+  }
+  if (runtime) process.stdout.write(JSON.stringify({ infer: { api, url: runtime.url, model: model || null } }) + '\n');
   let lastErrors = '';   // a runtime that is down fails every pass: say it when it starts and when it changes, not every two seconds
   serve(space, {
     generate, passMs: Number(flags['infer-ms'] || T.passMs),

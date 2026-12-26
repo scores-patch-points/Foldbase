@@ -1,10 +1,10 @@
 // remote-chat.mjs: chatting with a model that runs on another device of the space, with nothing to set up (infer.mjs carries it, sealed to that device).
 // One line above the chat says where answers come from; one switch shares this computer's model with the others.
-import { askable, ask, serve, ollama } from './infer.mjs';
+import { askable, ask, isWork, serve, ollama } from './infer.mjs';
 
-export const offers = (space) => [...new Set(askable(space).flatMap((n) => n.models))].sort();
+export const offers = (space) => [...new Set(askable(space).flatMap((n) => n.models))].filter((m) => !isWork(m)).sort();
 /** those offered by a device this person has reason to trust */
-export const ownOffers = (space) => [...new Set(askable(space).filter((n) => space.trustsDevice?.(n.card.pub)).flatMap((n) => n.models))].sort();
+export const ownOffers = (space) => [...new Set(askable(space).filter((n) => space.trustsDevice?.(n.card.pub)).flatMap((n) => n.models))].filter((m) => !isWork(m)).sort();
 /** which far model answers: the person's choice if it is still offered. Without a choice, one is taken only where this device cannot answer itself, and only from
  *  `own` devices: a question is never sent to someone else's device because it happened to offer a model. null: answer here, or ask the person to choose. */
 export function chosen(models, saved, localReady, own = []) {

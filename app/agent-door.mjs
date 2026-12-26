@@ -9,7 +9,7 @@
 // Both are sealed so that only this device and the one that runs the model can read them (infer.mjs), and the log keeps the sealed copy. That device sees
 // all of it, so nothing of an agent goes through unless whoever runs this door has said it may (infer-proxy.mjs `agents`, the tick in the page).
 
-import { ask, askable, whyNot, T } from './infer.mjs';
+import { ask, askable, isWork, whyNot, T } from './infer.mjs';
 import { foldTurn, readReply } from './agent-fold.mjs';
 
 export const WHAT_IS_KEPT = 'Files and command output an agent reads are written into the space sealed: only this device and the one that runs the model can read them, and the sealed copy is kept.';
@@ -17,7 +17,7 @@ export const WHAT_IS_KEPT = 'Files and command output an agent reads are written
 /** what the space serves, one row per model: { model, window, devices } */
 export function sharedModels(space) {
   const rows = new Map();
-  for (const n of askable(space)) for (const model of n.models) {
+  for (const n of askable(space)) for (const model of n.models.filter((m) => !isWork(m))) {
     const row = rows.get(model) || rows.set(model, { model, window: null, devices: [] }).get(model);
     row.devices.push(n.device);
     const w = n.windows && n.windows[model];
