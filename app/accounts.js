@@ -8,7 +8,7 @@
 // one web address and their keys are in memory.
 (function () {
   const real = { local: window.localStorage, session: window.sessionStorage, idb: window.indexedDB };
-  const DEVICE = new Set(['eodb-space', 'eodb-spaces', 'eodb-space-tags', 'eodb-joined', 'eodb-drop', 'eodb-first', 'eodb-labels', 'eodb-theme', 'eodb-lock', 'eodb-ask', 'eodb-askpw', 'eodb-private', 'eodb-level', 'eodb-menu', 'eodb-section-order', 'eodb-section-shut', 'eodb-nlgd', 'foldbase-device-account', 'foldbase-account-approve', 'eodb-portable-space', 'eodb-signin-answer']);   // eodb-nlgd: the "no lifeguard on duty" strip someone closed. What a browser lacks is about the device, and it is read before any account opens.
+  const DEVICE = new Set(['eodb-space', 'eodb-spaces', 'eodb-space-tags', 'eodb-joined', 'eodb-drop', 'eodb-first', 'eodb-labels', 'eodb-theme', 'eodb-lock', 'eodb-ask', 'eodb-askpw', 'eodb-private', 'eodb-level', 'eodb-menu', 'eodb-section-order', 'eodb-section-shut', 'eodb-nlgd', 'foldbase-device-account', 'foldbase-account-approve', 'eodb-portable-space', 'eodb-signin-answer', 'eodb-bring', 'eodb-theirs', 'eodb-brought', 'eodb-space-roots', 'eodb-space-account', 'eodb-google-start']);   // eodb-nlgd: the "no lifeguard on duty" strip someone closed. What a browser lacks is about the device, and it is read before any account opens.
   const framed = new URLSearchParams(location.search).get('framed');
   const list = () => { try { return JSON.parse(real.local.getItem('eodb-spaces') || '[]'); } catch (e) { return []; } };
   const account = () => window.__SPACE || framed || real.session.getItem('eodb-space') || real.local.getItem('eodb-space') || list()[0] || 'Work';

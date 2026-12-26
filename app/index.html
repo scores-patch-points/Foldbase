@@ -67,7 +67,7 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 import {openSpace,parseJoin,sha} from './engine.mjs';window.EODB_SHA=sha;
 import './buffer-shim.mjs';   // Node's Buffer, for mime.mjs below, on pages that have no Node
 import * as MIME from './mime.mjs';window.EODB_MIME=MIME;
-import * as Feeds from './feeds.mjs';window.EODB_FEEDS=Feeds;import * as GmailImap from './gmail-imap.mjs';window.EODB_GMAIL_IMAP=GmailImap;import * as GoogleLogin from './google-login.mjs';window.EODB_GOOGLE=GoogleLogin;import * as SealedNet from './sealed-net.mjs';window.EODB_SEALED=SealedNet;
+import * as Feeds from './feeds.mjs';window.EODB_FEEDS=Feeds;import * as GmailImap from './gmail-imap.mjs';window.EODB_GMAIL_IMAP=GmailImap;import * as GoogleLogin from './google-login.mjs';window.EODB_GOOGLE=GoogleLogin;import * as GoogleOne from './google-one.mjs';window.EODB_GOOGLE_ONE=GoogleOne;import * as SealedNet from './sealed-net.mjs';window.EODB_SEALED=SealedNet;
 import * as Gmail from './gmail-read.mjs';window.EODB_GMAIL=Gmail;   // reading Gmail in Mail (gmail-ui.js)
 import * as OwnApp from './setup/own-app.mjs';window.EODB_OWNAPP=OwnApp;import * as GoogleKey from './google-key.mjs';window.EODB_GKEY=GoogleKey;window.EODB_GKEY_BOX=GoogleKey.deviceBox();EODB_GKEY_BOX.load().then(k=>{window.EODB_GKEY_HELD=k;});   // how a person makes their own Google app (gmail-ui.js)
 import {browserCache} from './cache.mjs';
@@ -164,6 +164,8 @@ addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.sli
 const beside=nearby&&join&&(()=>{try{return parseJoin(join).routes.includes('nearby:');}catch{return false;}})();
 // a space that arrives as a file: made on this device under the given name, filled from the file, then opened like any other
 const addFromFile=async(name,link,file,passphrase)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a Foldbase from a file cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,file,autosync:false,...(passphrase?{passphrase}:{})});await e.settle();e.close();};
+// another space on this device, opened to be read from (bringPending in google-ui.js): no network, and closed by whoever asked
+const readSpace=async(name,passphrase)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);return openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,autosync:false,...(passphrase?{passphrase}:{})});};
 // a space found in an account: joined and brought down while this window still holds the sign-in, which a reload forgets (accounts.js keeps sign-ins in memory only)
 const addFromAccount=async(name,link,google)=>{const log=await B.autoBackend('eodb-log-'+name),blobs=await B.autoBackend('eodb-blobs-'+name);if(log.kind==='memory'||blobs.kind==='memory')throw new Error('This browser cannot save, so a Foldbase cannot be added here.');const e=await openSpace({name,backend:log.backend,blobBackend:blobs.backend,cells,names,join:link,autosync:false,...(google?{google}:{})});await e.settle();if(e.linkMap().removed){e.close();localStorage.setItem('eodb-drop',JSON.stringify([...new Set([...JSON.parse(localStorage.getItem('eodb-drop')||'[]'),name])]));throw new Error('This saved way in is out of date. Open Foldbase on a device that has it, and save it again there.');}e.close();};
 // A short code (a scanned QR) is collected here, before the app starts, so the page goes straight on into joining instead of loading twice. One that was scanned here before opens what it led to.
@@ -176,7 +178,7 @@ if(code&&!join&&!file){history.replaceState(history.state,'',location.pathname+l
   join=link;if(i){besideText=t;besideVia=code;}
  }catch(e){codeSaid=String(e&&e.message||e);}
  code=undefined;}
-window.__EODB_BOOT={codeSaid,findPhone:beside?(space,gaveUp)=>nearby.whenReady(space,parseJoin(join).key,{timeoutMs:Infinity,cancelled:gaveUp}):null,addFromFile,addFromAccount,endsOf:link=>parseJoin(link).ends||null,rootOf:link=>parseJoin(link).root,inviteOf:link=>parseJoin(link).invite,spaceOf:link=>parseJoin(link).space,join,sealed:new URLSearchParams(location.hash.slice(1)).get('pjoin')||undefined,code,file,open,keymodeFor,joinSpace};
+window.__EODB_BOOT={codeSaid,findPhone:beside?(space,gaveUp)=>nearby.whenReady(space,parseJoin(join).key,{timeoutMs:Infinity,cancelled:gaveUp}):null,addFromFile,addFromAccount,readSpace,endsOf:link=>parseJoin(link).ends||null,rootOf:link=>parseJoin(link).root,inviteOf:link=>parseJoin(link).invite,spaceOf:link=>parseJoin(link).space,join,sealed:new URLSearchParams(location.hash.slice(1)).get('pjoin')||undefined,code,file,open,keymodeFor,joinSpace};
 </script>
 <script type="module">
 import * as Automation from './automation.mjs';
@@ -1162,6 +1164,8 @@ function listSpaces(){try{return JSON.parse(localStorage.getItem('eodb-spaces')|
 // the space THIS tab has open: never another tab's, or removing and renaming would act on a space the person is not looking at
 function currentSpace(){return window.__SPACE||sessionStorage.getItem('eodb-space')||localStorage.getItem('eodb-space')||listSpaces()[0]||'Work';}
 const FRAMED=new URLSearchParams(location.search).get('framed');
+// one Foldbase per Google account (the owner, 26 Dec 2026: "let's not have multiple spaces yet"): the switcher and making another are hidden; the code stays for when they come back
+const ONE_SPACE=true;
 function pickSpace(n){localStorage.setItem('eodb-space',n);if(!FRAMED)sessionStorage.setItem('eodb-space',n);}
 /* ---- accounts: switching keeps every account you have unlocked open and running (syncing, collecting answers); each is the whole app in a frame of
    its own, so one account's data never mixes with another's. The first one is this window itself. Nothing is locked by switching. ---- */
@@ -1327,18 +1331,20 @@ function topCrumb(){const segs=crumbSegs(),n=segs.length;
  return '<nav class="bcrumbs'+(n<3?' shallow':'')+'" aria-label="Breadcrumb">'+segs.map((x,i)=>'<button class="bc'+(i===n-1?' on':'')+'"'+(x.go&&i<n-1?' onclick="'+x.go+'"':'')+'>'+esc(x.label)+'</button>').join('<span class="sep">'+ic('caret-right')+'</span>')+''+cmpb+chg+'</nav>';}
 
 /* ---- sidebar head: space switcher, avatar, search, New ---- */
-function spaceMenu(){const cur=currentSpace();const l=listSpaces();if(!l.includes(cur))l.unshift(cur);
+/** the Foldbases the switcher lists: with ONE_SPACE, only the account's and the one open in this frame */
+function spacesShown(){const cur=currentSpace();if(ONE_SPACE){let home=cur;try{home=accountsHost().__SPACE||cur;}catch(e){}return [...new Set([home,cur])];}const l=listSpaces();if(!l.includes(cur))l.unshift(cur);return l;}
+function spaceMenu(){const cur=currentSpace();const l=spacesShown();
  let h='<div class="menu" id="spmenu" onclick="event.stopPropagation()"><div class="mh">Your Foldbases</div>';
  for(const x of l)h+='<div class="mi'+(x===cur?' cur':'')+'" data-space="'+esc(x)+'" onclick="switchSpace(this.dataset.space)">'+(x===cur?ic('check'):'<span class="gap"></span>')+(typeof spaceDot==='function'?spaceDot(x):'')+'<span>'+esc(spaceLabel(x))+'</span>'+(x===cur?'':'<button class="b g u-push" title="Open in a new tab" aria-label="Open in a new tab" data-space="'+esc(x)+'" onclick="event.stopPropagation();openSpaceInTab(this.dataset.space)">'+ic('arrows-out-simple')+'</button>')+'</div>';
  h+='<div class="mi" onclick="renameSpace()">'+ic('note-pencil')+'<span>Rename this one\u2026</span></div><div class="mi" onclick="openSettings()">'+ic('sliders-horizontal')+'<span>Settings</span></div>';
  if(typeof spaceLookSheet==='function')h+='<div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));spaceLookSheet()">'+ic('sliders-horizontal')+'<span>Color and look\u2026</span></div>';
- h+='<div class="mi" onclick="openNewSpace()">'+ic('plus')+'<span>New Foldbase\u2026</span></div><div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));openFromAccount(null,true)">'+ic('key')+'<span>Open from an account\u2026</span></div><div class="ms"></div>';
+ if(!ONE_SPACE)h+='<div class="mi" onclick="openNewSpace()">'+ic('plus')+'<span>New Foldbase\u2026</span></div><div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));openFromAccount(null,true)">'+ic('key')+'<span>Open from an account\u2026</span></div><div class="ms"></div>';
  if(canLock())h+='<div class="mi" onclick="lockHere()">'+ic('lock-simple')+'<span>Lock</span></div>';
  h+='<div class="mi" onclick="removeSpace()">'+ic('trash')+'<span>Remove from this device\u2026</span></div>';
  return h+'</div>';}
 function spaceTap(ev){if(!matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches)return menuToggle('spmenu',ev);ev.stopPropagation();NAVOPEN=false;render();
- const row=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="closeM();'+run+'">'+(icon?ic(icon):'<span class="gap"></span>')+'<span>'+label+'</span></button>';const cur=currentSpace(),l=listSpaces();if(!l.includes(cur))l.unshift(cur);
- openSheet('<div class="fh u-mb6"><h2>Your Foldbases</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>'+l.map((x,i)=>row(x===cur?'check':'',(typeof spaceDot==='function'?spaceDot(x):'')+esc(spaceLabel(x)),x===cur?'void 0':'switchSpace(listSpaces()['+i+'])',x===cur?' cur':'')).join('')+row('note-pencil','Rename this one','renameSpace()')+row('sliders-horizontal','Settings','openSettings()')+(typeof spaceLookSheet==='function'?row('sliders-horizontal','Color and look','spaceLookSheet()'):'')+row('plus','New Foldbase','openNewSpace()')+row('key','Open from an account','openFromAccount(null,true)')+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove from this device','removeSpace()',' danger'));
+ const row=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="closeM();'+run+'">'+(icon?ic(icon):'<span class="gap"></span>')+'<span>'+label+'</span></button>';const cur=currentSpace(),l=spacesShown();
+ openSheet('<div class="fh u-mb6"><h2>Your Foldbases</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>'+l.map((x,i)=>row(x===cur?'check':'',(typeof spaceDot==='function'?spaceDot(x):'')+esc(spaceLabel(x)),x===cur?'void 0':'switchSpace(spacesShown()['+i+'])',x===cur?' cur':'')).join('')+row('note-pencil','Rename this one','renameSpace()')+row('sliders-horizontal','Settings','openSettings()')+(typeof spaceLookSheet==='function'?row('sliders-horizontal','Color and look','spaceLookSheet()'):'')+(ONE_SPACE?'':row('plus','New Foldbase','openNewSpace()')+row('key','Open from an account','openFromAccount(null,true)'))+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove from this device','removeSpace()',' danger'));
  document.getElementById('modal').classList.add('on','bottom');}
 function spaceHead(){let init='';try{const p=ENGINE.profile();init=String(p.username||'').trim().charAt(0).toUpperCase();}catch{}
  const many=manySpaces(),name=esc(spaceLabel());   // with several, which one this is gets a row of its own, under the buttons: the whole name, in its colour. With one there is nothing to switch, so it is not shown
@@ -1359,7 +1365,7 @@ function kindHere(){const s=String(U.sel);if(s==='ws'||TB(s))return 'tables';if(
 const placeHere=k=>k==='home'?!!kindHere()||U.sel==='project':U.sel===k;
 function kindBar(){const s=U.sel==='ws'?'tables':U.sel;if(!HOME_KINDS.some(x=>x[0]===s))return '';
  return '<nav class="kindbar" aria-label="What to show">'+HOME_KINDS.filter(([k])=>k==='home'||k===s||shows(k)).map(([k,n])=>'<button'+(k===s?' class="on" aria-current="page"':'')+' onclick="goSection(\''+k+'\')">'+n+'</button>').join('')+'</nav>';}
-const manySpaces=()=>!!FRAMED||listSpaces().length>1;
+const manySpaces=()=>!!FRAMED||(!ONE_SPACE&&listSpaces().length>1);   // one opened from Settings (someone's shared Foldbase) runs in a frame: the switcher there is the way back
 /** one line on how things stand, from the engine's own report and its device-by-device map. "Up to date" is said only of devices known to have everything that is here. */
 function statusOf(r,sm,f){const say=(say,tone)=>({say,tone:tone||'warn'}),s=r.share,n=(k,one,many)=>k+' '+(k===1?one:many);
  if(f.unsaved)return say('Nothing here yet','off');
@@ -1403,7 +1409,7 @@ function vShared(){refreshInvites();const guest=ENGINE.role==='guest';let h='<h1
   h+='<div class="card rowcard"><div class="mrow">'+ic('broadcast')+'<span><b>Add my device</b><div class="note">Your own phone or computer. Nobody else gets in.</div></span><button class="b" onclick="addDeviceSheet()">'+ic('plus')+' Add my device</button></div></div>';
   h+='<div class="card"><div class="fh">'+ic('users-three')+'<b>Invite a person</b></div><p class="u-m0 sharewarn">Whoever opens your link <b>can see everything in this Foldbase</b>, '+OLDTOO+'. With the editing link they can change all of it.</p>'
    +'<div class="acts"><button class="b p" onclick="shareInvite(false)"'+noLink+'>'+ic('note-pencil')+' Link that can edit</button><button class="b" onclick="shareInvite(true)"'+noLink+'>'+ic('eye')+' Link that can only view</button></div>'+(inviteNow()?inviteBox(inviteNow()):'<div class="note u-mt8">'+(noLink?esc(NO_LINK):'A link lasts a week.')+'</div>')
-   +'<div class="note u-mt10">To keep things apart, make another Foldbase and share that one.</div><button class="b g" onclick="openNewSpace()">'+ic('plus')+' New Foldbase</button></div>';
+   +(ONE_SPACE?'':'<div class="note u-mt10">To keep things apart, make another Foldbase and share that one.</div><button class="b g" onclick="openNewSpace()">'+ic('plus')+' New Foldbase</button>')+'</div>';
   const out=linksOut(),yes=d=>d.mirror&&!d.assistant&&!d.alwaysOn?'<button class="b p" onclick="letItEdit(\''+d.pub+'\')">Let it edit</button>':'';
   h+=linksHtml(out);
   h+='<div class="gt">WHO HAS ACCESS</div><div class="card rowcard">'+(theirs.map(d=>'<div class="mrow">'+ic(d.mirror?'eye':'user')+'<span><b>'+(personName(d)===d.id?'No name given yet':esc(personName(d)))+'</b><div class="note">'+(d.mirror?'Can view':'Can edit')+(personName(d)===d.id?' &middot; '+esc(d.id):'')+deviceScopeSuffix(d)+'</div></span>'+yes(d)+'<button class="b" onclick="removeAsk(\''+d.pub+'\')">Stop sharing</button></div>').join('')||'<div class="note">'+(out.some(x=>x.door)?'Nobody else is in yet. Whoever opens a link above gets in.':'Nobody else has access.')+'</div>')
@@ -2678,6 +2684,7 @@ async function afterOpen(){
  const ids=[...JSON.stringify(LOG.map(e=>e.body)).matchAll(/"[a-z]{1,3}(\d+)"/g)].map(m=>+m[1]).filter(n=>n>=100);CNT=Math.max(100,CNT);for(const n of ids)if(n>CNT&&n<1e12)CNT=n;   // counted one by one: a list this long cannot be passed as arguments. A number past 1e12 is somebody's part number, not one of ours, and counting on from there would run out of whole numbers
     // never restart below 100: a space with no ids that high would hand out d1, w1... again and merge a new item into an old one
  if(!LOG.length&&ENGINE.role==='solo'){await seedStart();if(typeof rulesStart==='function')await rulesStart();if(window.NEW_NAME){await appendQ('space=',{name:window.NEW_NAME});D=fold();}U.sel='home';}else{D=fold();U.sel='home';}
+ if(typeof bringPending==='function')await bringPending();   // one Foldbase per Google account: what this device had before is brought into it
   atOpen();
  if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share({...(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}),quiet:true,edit:true}).then(l=>{U.shareLink=l&&!guard('ask')?joinUrl(l,null,true):null;}).catch(()=>{}).then(forageRoutes);   // talks to the relay: never holds up opening
  else forageRoutes();
@@ -2729,7 +2736,7 @@ function keepNow(ask){if(!UNSAVED)return Promise.resolve(true);
 
   for(const [op,body,of,opts] of todo)ENGINE.append(op,body,of,opts);
   if(r.keylogin){try{await attachKeyLogin(r.keylogin);}catch(e){alert('Your Foldbase is made, but keeping it under your key did not finish: '+(e&&e.message||e)+' You can finish from Settings.');}}
-  if(r.google){try{await googleKeep(r.google);}catch(e){alert('Your Foldbase is made on this device, but it is not in Google yet: '+(e&&e.message||e)+' You can finish in Settings, Sign in.');}}
+  if(r.google){try{await googleKeep(r.google);await googleSettle(r.google);}catch(e){alert('Your Foldbase is made on this device, but it is not in Google yet: '+(e&&e.message||e)+' You can finish in Settings, Sign in.');}}
   refreshLog();D=fold();render();SAVING=null;return true;
  })());}
 // Another device cannot open an address that only works on this computer. A copy running here never routes devices through itself: its links open at
@@ -3228,8 +3235,16 @@ const body={profile:P.you+P.access+P.passkey+P.name+spacesCard(),conn:vLogins()+
   return '<h1>Settings</h1>'+signInCard()+'<div class="setwrap'+(U.setsec?' open':'')+'">'+nav+'<section class="setpane"><button class="setback" onclick="setBack()">'+ic('arrow-left')+' Settings</button><h2 class="settitle">'+SECS.find(x=>x[0]===sec)[1]+'</h2>'+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body+'</section></div>';}
 /* this Foldbase among the others on this device. With several, the switcher at the top of the sidebar does the same; with one, this is where another is made or opened. */
 function spacesCard(){const l=listSpaces(),cur=currentSpace(),row=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="'+run+'">'+ic(icon)+'<span>'+label+'</span></button>';
+ if(ONE_SPACE)return oneSpaceCard(row);
  return '<div class="gt">'+(l.length>1?'YOUR FOLDBASES':'ANOTHER FOLDBASE')+'</div><div class="card stlinks">'+(l.length>1?l.map((x,i)=>'<button class="srow'+(x===cur?' cur':'')+'" onclick="'+(x===cur?'void 0':'switchSpace(listSpaces()['+i+'])')+'">'+ic(x===cur?'check':'archive')+'<span>'+esc(spaceLabel(x))+'</span></button>').join(''):'')
   +row('plus','New Foldbase, kept apart from this one','openNewSpace()')+row('key','Open one you already have','openFromAccount(null,true)')+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove this one from this device','removeSpace()',' danger')+'</div>';}
+/* with ONE_SPACE: no making another. What someone else shared with this device, and anything from before not yet brought in, can still be opened (google-ui.js bringPending says which is which) */
+function oneSpaceCard(row){const cur=currentSpace(),list=k=>{try{return JSON.parse(localStorage.getItem(k)||'[]');}catch(e){return [];}},theirs=list('eodb-theirs'),brought=list('eodb-brought'),l=listSpaces();
+ const open=n=>row(n===cur?'check':theirs.includes(n)?'users-three':'archive',esc(spaceLabel(n)),n===cur?'void 0':'switchSpace(listSpaces()['+l.indexOf(n)+'])',n===cur?' cur':''),others=l.filter(n=>n!==cur&&!brought.includes(n));
+ const shared=others.filter(n=>theirs.includes(n)),before=others.filter(n=>!theirs.includes(n));
+ const bring=n=>typeof googleCanBring==='function'&&googleCanBring(n)?row('download-simple','Bring into this one','googleBringOne(listSpaces()['+l.indexOf(n)+'])'):'';
+ return (shared.length?'<div class="gt">SHARED WITH YOU</div><div class="card stlinks">'+shared.map(open).join('')+'</div>':'')+(before.length?'<div class="gt">ALSO ON THIS DEVICE</div><div class="card stlinks">'+before.map(n=>open(n)+bring(n)).join('')+'</div>':'')
+  +'<div class="card stlinks u-mt10">'+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove from this device','removeSpace()',' danger')+'</div>';}
 /* ---- who can see what (exposure.mjs): the one screen that says, in plain words, what this space exposes and to whom ---- */
 /* Top strip: in/out traffic that touches Foldbase data (sealed bytes only) + the pipe it travels on (firewall/VPN/proxy). Desktop app only: elsewhere there is no host to ask. */
 function netStripHtml(){
