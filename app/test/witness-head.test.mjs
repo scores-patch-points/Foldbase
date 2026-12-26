@@ -11,6 +11,7 @@
 //   - A device that cannot ask every place says nothing (test 8); a new key starts new heads (test 13).
 //   - It costs one more small piece at each place for every pass that put a new data piece, and two more entries (the head and its signature) in every copy of the log, for good. What does not grow is what a
 //     write costs (write-cost.test.mjs) and what the newest head of a writer costs to find: it is read backward and stops at the first one it meets for each writer (test 1).
+// The log is counted as it is on the device (core.awake: every entry, read from the bytes): heads a later head has passed leave memory (app/forget.mjs), never the log.
 // Real engines against a real relay; a piece is lost by taking the object out of the relay's own store (what somebody with the relay's disk, or a mailbox's owner, can do). No real provider was tried here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -101,18 +102,18 @@ test('2. what counts as latest is DECLARED by the kind (schema first), at an add
 });
 
 test('3. a pass that put a new piece also puts the head, in the lane `<writer>.head`, and names the number it put; the log gains the head and its signature, and a pass after that adds nothing', async () => {
-  const w = await world(), o0 = (await pieces(w.r, w.key)), logBefore = core.entries(w.A._handle).filter((e) => e.by === w.A.writer).length;
+  const w = await world(), o0 = (await pieces(w.r, w.key)), logBefore = core.awake(w.A._handle).filter((e) => e.by === w.A.writer).length;
   const one = await writeOne(w, 'p1');
   assert.equal(one.data.length, 1, 'one data piece'); assert.equal(one.head.length, 1, 'and one head piece, in the lane beside it');
   const n = newest(dataOf(await pieces(w.r, w.key), w.A.writer));
-  const heads = core.entries(w.A._handle).filter((e) => e.kind === 'ack' && e.by === w.A.writer); assert.ok(heads.length >= 1);
+  const heads = core.awake(w.A._handle).filter((e) => e.kind === 'ack' && e.by === w.A.writer); assert.ok(heads.length >= 1);
   const last = heads.at(-1); assert.deepEqual(last.body, { writer: w.A.writer, seq: n, epoch: w.epoch }, 'the head names the writer, the number of its newest piece and the key it was put under');
-  assert.ok(core.entries(w.A._handle).some((e) => e.kind === 'signature' && e.body.ids.includes(last.id)), 'and it is signed as the writer is');
+  assert.ok(core.awake(w.A._handle).some((e) => e.kind === 'signature' && e.body.ids.includes(last.id)), 'and it is signed as the writer is');
   const got = await (await carrierFor(w.r, w.key)).get(one.head[0]); const ids = Car.segmentEntries(one.head[0], got).ents.map((e) => e.kind).sort();
   assert.deepEqual(ids, ['ack', 'signature'], 'the head piece holds the head and the signature that covers it, so it counts on its own when it arrives');
   const objs = (await pieces(w.r, w.key)).length; await rounds(3, w.A, w.Bee);
   assert.equal((await pieces(w.r, w.key)).length, objs, 'nothing is written again while nothing is new: the head does not make passes of its own');
-  assert.ok(core.entries(w.A._handle).filter((e) => e.by === w.A.writer).length >= logBefore + 4, 'the change and its signature, the head and its signature'); assert.ok(o0.length < objs);
+  assert.ok(core.awake(w.A._handle).filter((e) => e.by === w.A.writer).length >= logBefore + 4, 'the change and its signature, the head and its signature'); assert.ok(o0.length < objs);
 });
 
 test('4. THE GAP: the newest data piece is deleted from the only place and a FRESH device, which never read it, says that writer\'s piece is gone', async () => {
@@ -223,12 +224,12 @@ test('11. PINNED LIMIT: the head piece deleted alone loses nothing and says noth
 });
 
 test('12. the cost, said in numbers: one data piece and one head piece for each pass that wrote; two more entries in the log for each; and the newest head of a writer is one, however many there have been', async () => {
-  const w = await world(), p0 = await pieces(w.r, w.key), e0 = core.entries(w.A._handle).length, passes = 12;
+  const w = await world(), p0 = await pieces(w.r, w.key), e0 = core.awake(w.A._handle).length, passes = 12;
   for (let i = 0; i < passes; i++) await writeOne(w, `c${i}`);
   const p1 = await pieces(w.r, w.key), mine = (all) => all.filter((n) => n.startsWith(`${w.A.writer}`));
   assert.equal(mine(p1).length - mine(p0).length, 2 * passes, 'two pieces for each pass that wrote');
   assert.equal(headsOf(p1, w.A.writer).length - headsOf(p0, w.A.writer).length, passes, 'one of them a head');
-  const log = core.entries(w.A._handle), heads = log.filter((e) => e.kind === 'ack' && e.by === w.A.writer);
+  const log = core.awake(w.A._handle), heads = log.filter((e) => e.kind === 'ack' && e.by === w.A.writer);
   assert.ok(heads.length >= passes, 'the log keeps every head, as it keeps everything: it grows by the head and its signature for each pass');
   assert.equal(log.length - e0, passes * 4, 'four entries a pass in all: the change and its signature, the head and its signature (the head is the half of that which is new)');
   const f = await fresh(w); assert.equal(Object.keys(f.witness().heads).filter((k) => k === w.A.writer).length, 1, 'but what a reader keeps is one newest head for the writer');
@@ -250,7 +251,7 @@ test('13. a new key starts new heads: heads written under the old key claim noth
 test('14. a place that lost everything is given the history again, and no head says so, since it holds nothing new; the passes after that say nothing either (no loop)', async () => {
   const r = await relay(), A = await open(), link = await A.share({ routes: [`relay:${r.url}`] }), key = parseJoin(link).key;
   A.append('ws+', { id: 'u1', name: 'u1' }); await A.settle(); await A.syncOnce();
-  const logHeads = () => core.entries(A._handle).filter((e) => e.kind === 'ack' && e.by === A.writer).length, h1 = logHeads();
+  const logHeads = () => core.awake(A._handle).filter((e) => e.kind === 'ack' && e.by === A.writer).length, h1 = logHeads();
   assert.ok(h1 >= 1 && headsOf(await pieces(r, key), A.writer).length >= 1, 'control: the first pass made one');
   A.append('ws+', { id: 'u2', name: 'u2' }); await A.settle(); await A.syncOnce(); assert.equal(logHeads(), h1 + 1, 'control: a change that IS news makes one');
   const before = logHeads(); for (const m of r.boxes.values()) m.clear();   // the place lost everything it held
