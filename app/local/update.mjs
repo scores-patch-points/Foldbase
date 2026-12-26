@@ -224,7 +224,7 @@ export function sourceFromEnv(env) {
   return { repo: env.FOLDBASE_UPDATE_REPO || SOURCE.repo, branch: env.FOLDBASE_UPDATE_BRANCH || SOURCE.branch, api: env.FOLDBASE_UPDATE_API || SOURCE.api, codeload: env.FOLDBASE_UPDATE_CODELOAD || SOURCE.codeload };
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {   // real paths: the system may spell the same folder two ways (/var and /private/var)
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {   // real paths: the system may spell the same folder two ways (/var and /private/var)
   const dir = process.argv[2];
   if (!dir) { console.error('usage: node update.mjs <install folder> [--rollback]'); process.exit(0); }
   const result = process.argv.includes('--rollback') ? await rollback(dir).catch((e) => ({ status: 'failed', why: say(e) })) : await updateOnce({ dir, source: sourceFromEnv(process.env) });

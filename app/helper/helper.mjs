@@ -99,7 +99,7 @@ async function main(argv) {
   const stop = async () => { await helper.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
 }
-if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   process.on('uncaughtException', (e) => { console.error(`helper stopped: ${e.code || e.name}`); process.exit(1); });   // the code only: a network error's message can hold an address
   main(process.argv.slice(2)).catch((e) => { console.error(e.code ? `helper could not start: ${e.code}` : e.message); process.exit(2); });
 }
