@@ -47,7 +47,7 @@ test('the host object the page is given has every method the Browser screen call
   const sent = new Map([...pre.matchAll(/([px]?)call\('(\w+)'/g)].map((m) => [`${chan[m[1]]}:${m[2]}`, 1]));   // regex-ok: our own source
   const answered = new Set([...main.matchAll(/ipcMain\.handle\(([HPX]) \+ '(\w+)'/g)].map((m) => `${m[1]}:${m[2]}`));   // regex-ok: our own source
   assert.deepEqual([...sent.keys()].filter((n) => !answered.has(n)), [], 'every message the preload sends is answered'); assert.deepEqual([...answered].filter((n) => !sent.has(n)), [], 'and every handler is used');
-  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
+  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
   for (const f of ['tabs', 'private', 'find', 'zoom', 'downloads', 'print', 'bookmarks', 'clear']) assert.ok(pre.includes(`'${f}'`), `feature ${f}`);
 });
 
@@ -74,7 +74,8 @@ test('the package is its own small project (Electron is installed only here, nev
 test('the renderer surface is exactly the allowlist, and any new channel fails here until it is deliberately added', () => {
   const pre = read('desktop/preload.cjs'), main = read('desktop/main.cjs');
   const m = pre.match(/exposeInMainWorld\('foldbaseHost', \{([^}]*)\}\)/); assert.ok(m, 'one surface object');
-  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['browser', 'cloud', 'extensions', 'gmail', 'passwords', 'places', 'reach', 'system', 'update'], 'no shell, no fs, no processes: a terminal in the renderer gets exactly this');
+  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['browser', 'cloud', 'extensions', 'gmail', 'passwords', 'places', 'radio', 'reach', 'system', 'update'], 'no shell, no fs, no processes: a terminal in the renderer gets exactly this');
+  assert.ok(read('desktop/radio.cjs').includes("if (!own(e.senderFrame ? e.senderFrame.url : '')) throw new Error('not for this page')"), 'radio (radio.cjs): status and switches, answered for the app\u2019s own page only');
   assert.ok(pre.includes("const places = { add: (kind, secret) => rask('add', kind, secret) };"), 'a place is chosen in the system\u2019s own dialog: the page never names a folder (reach.cjs; its five channels are held in desktop-reach.test.mjs)');
   assert.deepEqual([...main.matchAll(/ipcMain\.handle\('([^']+)'/g)].map((x) => x[1]), ['foldbase:system', 'foldbase:update'], 'the two channels outside a prefix take nothing from the page: system is read-only (processor, memory and disk); update only asks the updater to look now, and answers the app\u2019s own window only');
   assert.ok(main.includes("ipcMain.handle('foldbase:update', (e) => { if (!win || e.sender !== win.webContents) throw"), 'update answers only the app\u2019s own window');
