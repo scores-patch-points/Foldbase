@@ -17,14 +17,17 @@ if [ "$SKIP" != 1 ]; then
   [ -d /mnt ] && mountpoint -q /mnt || echo "warning: /mnt is not a separate mount; check you mean to store data there" >&2
 fi
 mkdir -p "$DATA" "$ETC" "$APP" "$(dirname "$UNIT")"
-rm -rf "$APP/app"; rm -f "$APP/mailbox.mjs"   # an older install kept one file there, which could not start
-while IFS= read -r f; do [ -z "$f" ] && continue; mkdir -p "$APP/app/$(dirname "$f")"; install -m 0644 "$SRC/$f" "$APP/app/$f"; done < "$HERE/FILES"
+# built beside it first and swapped in last: the copy of app/ this runs from may be $APP/app itself, and must not be deleted before it is read
+NEW="$APP/app.new"; rm -rf "$NEW"
+while IFS= read -r f; do [ -z "$f" ] && continue; mkdir -p "$NEW/$(dirname "$f")"; install -m 0644 "$SRC/$f" "$NEW/$f"; done < "$HERE/FILES"
+sed "s#@NODE@#$NODE#" "$HERE/mailbox.service" > "$UNIT"
+cd /   # this script's own folder may be about to go
+rm -rf "$APP/app"; mv "$NEW" "$APP/app"; rm -f "$APP/mailbox.mjs"   # an older install kept one file there, which could not start
 if [ ! -f "$ETC/env" ]; then
   ( umask 077; printf 'MAILBOX_TOKEN=%s\nMAILBOX_KEY=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > "$ETC/env" )
   echo "created $ETC/env (token and at-rest key; root-only). Back up MAILBOX_KEY: without it stored objects cannot be read."
 else echo "kept the existing $ETC/env"; fi
 chmod 600 "$ETC/env"
-sed "s#@NODE@#$NODE#" "$HERE/mailbox.service" > "$UNIT"
 if [ "$SKIP" != 1 ]; then
   chown -R mailbox:mailbox "$DATA"; chmod 750 "$DATA"; chown root:root "$ETC" "$ETC/env"; chmod 700 "$ETC"
   systemctl daemon-reload; systemctl enable --now mailbox

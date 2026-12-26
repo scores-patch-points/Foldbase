@@ -86,3 +86,13 @@ test('the inbox laid out as its README says starts', async () => {
   const s = await run(path.join(opt, 'inbox/server.mjs'), ['--datadir', path.join(tmp, 'mnt2'), '--port', '0'], { INBOX_OPERATOR_TOKEN: 'x'.repeat(40) }, { ready: /listening/ });
   assert.ok(s.started, `exit ${s.code}: ${s.err}`);
 });
+
+test('the mailbox kit installs from a copy of app/ put where it installs to (/opt/mailbox/app), without deleting itself first', async () => {
+  const prefix = path.join(tmp, 'self'), there = path.join(prefix, 'opt/mailbox/app');
+  fs.mkdirSync(there, { recursive: true });
+  for (const f of [...listed('mailbox'), 'deploy/mailbox/FILES', 'deploy/mailbox/install.sh', 'deploy/mailbox/mailbox.service']) { fs.mkdirSync(path.dirname(path.join(there, f)), { recursive: true }); fs.copyFileSync(path.join(APP, f), path.join(there, f)); }
+  const r = await run('', [path.join(there, 'deploy/mailbox/install.sh')], { MB_PREFIX: prefix, MB_SKIP_SYSTEM: '1' }, { cmd: '/bin/bash' });
+  assert.equal(r.code, 0, r.err);
+  const s = await run(path.join(there, 'mailbox/mailbox.mjs'), ['--datadir', path.join(tmp, 'mnt2'), '--port', '0'], { MAILBOX_TOKEN: 'x'.repeat(40) }, { ready: /listening/ });
+  assert.ok(s.started, `exit ${s.code}: ${s.err}`);
+});

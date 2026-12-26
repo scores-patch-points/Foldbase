@@ -22,3 +22,12 @@ test('"Safari may delete" sits above +, and leaves the sidebar alone on a wide s
   assert.ok(px(decl) >= top, decl.slice(0, 300));
   assert.ok(decl.includes('left:max(8px, calc(100vw - 440px))'), 'kept to the right on a wide screen');
 });
+
+test('on a phone the notices stack: the update bar, then Safari\'s notice, then "not sent yet", none on top of another', () => {
+  const at = (sel) => { const m = phone(rulesFor(sel)).filter((x) => /bottom:/.test(x[2])).at(-1); assert.ok(m, String(sel)); return px(m[2]); };   // regex-ok: CSS
+  const up = at(/^#upbar$/), keepUp = at(/^body:has\(#upbar\) #keepbar$/), storeKeep = at(/^body:has\(#keepbar\) #storebar$/), storeBoth = at(/^body:has\(#keepbar\):has\(#upbar\) #storebar$/);   // regex-ok: CSS
+  const UPBAR = 48, KEEPBAR = 60;   // their heights, measured at 390x844
+  assert.ok(keepUp >= up + UPBAR, `Safari's notice (${keepUp}) is clear of the update bar (${up}+${UPBAR})`);
+  assert.ok(storeKeep >= 140 + KEEPBAR, `"not sent yet" (${storeKeep}) is clear of Safari's notice`);
+  assert.ok(storeBoth >= keepUp + KEEPBAR, `"not sent yet" (${storeBoth}) is clear of Safari's notice above the update bar (${keepUp})`);
+});

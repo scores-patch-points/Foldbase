@@ -87,3 +87,16 @@ test('the Android app with no relay never looks for a key\'s box at its own addr
   const k = browser({ routes: [`relay:${r.url}`], shell: {}, at: 'https://appassets.androidplatform.net/' }); await k.run('attachKeyLogin({})'); assert.ok(k.files[0].includes(`open ${r.url},`) && !k.files[0].includes('https://app.example/'), 'the key file names where it is kept, not the app\'s own address');
   assert.ok(page.includes("if(!isSet&&window.EODB_KEYLOGIN&&!noRelayHere())") && page.includes('if(!noRelayHere())ways.append(rb)'), 'and the first screen offers no recovery key it cannot look up');
 });
+test('the Android app: a recovery phrase and a shared OneDrive or Dropbox link use a relay the person added, and with none the phrase is not offered', async () => {
+  const line = (start) => { const a = page.indexOf(start); assert.ok(a >= 0, start); return page.slice(a, page.indexOf('\n', a)); };
+  const app = 'https://appassets.androidplatform.net/', added = 'relay:https://added.example/relay';
+  const s = browser({ routes: ['nearby:'], added: [added], shell: {}, at: app }), seen = [];
+  s.engine.http = (at) => { seen.push(at); return {}; }; s.run('EODB_HTTP=ENGINE.http'); s.run(line('const recoveryBox='));
+  s.run("recoveryBox('ab')"); assert.deepEqual(seen, ['https://added.example/relay']);
+  const none = browser({ routes: ['nearby:'], shell: {}, at: app }); none.run(line('const recoveryBox='));
+  assert.throws(() => none.run("recoveryBox('ab')"), /no relay/i);
+  const web = browser({ at: 'https://mine.example/', added: [added] }), wseen = []; web.engine.http = (at) => { wseen.push(at); return {}; }; web.run('EODB_HTTP=ENGINE.http'); web.run(line('const recoveryBox='));
+  web.run("recoveryBox('ab')"); assert.deepEqual(wseen, ['https://mine.example'], 'on the web the phrase box stays where a new device looks: the page\'s own relay');
+  assert.ok(line('function recoveryCard(){').includes('||!(relayOfPage()||keepRelay()))return'), 'no card where the phrase has nowhere to be kept');
+  assert.ok(line(' const via=relayOfPage()').startsWith(' const via=relayOfPage()||keepRelay();'), 'a shared link is fetched through an added relay too');
+});

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 /** true when this module is the program that was started. Real paths: a folder with a space in its name, or reached by a link, still matches. */
 export function isMain(url) {
-  try { return !!process.argv[1] && fs.realpathSync(fileURLToPath(url)) === fs.realpathSync(path.resolve(process.argv[1])); } catch { return false; }
+  try { return !!process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(fileURLToPath(url)) === fs.realpathSync(path.resolve(process.argv[1])); } catch { return false; }
 }
 
 /** what went wrong in plain words, or null for a fault in the program (which keeps its stack) */
@@ -20,7 +20,7 @@ export function plainly(e, env = process.env) {
   if (e?.code === 'EACCES' || e?.code === 'EPERM') return `not allowed to use${at || ' that'}`;
   if (e?.code === 'EADDRINUSE') return `port ${e.port} is already in use: stop what is using it, or give another port`;
   if (e?.code === 'ERR_SOCKET_BAD_PORT') return 'a port is a number from 0 to 65535';
-  if (e?.code) return e.message;
+  if (e?.syscall) return e.message;   // the system said no (a file, a socket): its words are about the computer. A Node ERR_ code is a fault in the program and keeps its stack
   return null;
 }
 

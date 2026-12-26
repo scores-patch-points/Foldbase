@@ -63,7 +63,7 @@ function parse(argv) {
     if (!a.startsWith('--')) { words.push(a); continue; }
     const k = a.slice(2);
     if (SWITCHES.has(k)) flags[k] = true;
-    else if (VALUES.has(k)) { if (argv[i + 1] === undefined || SWITCHES.has(argv[i + 1].slice(2)) || VALUES.has(argv[i + 1].slice(2))) throw new Refused(`--${k} needs a value`); flags[k] = argv[++i]; }
+    else if (VALUES.has(k)) { const v = argv[i + 1]; if (v === undefined || (v.startsWith('--') && (SWITCHES.has(v.slice(2)) || VALUES.has(v.slice(2))))) throw new Refused(`--${k} needs a value`); flags[k] = argv[++i]; }
     else throw new Refused(`there is no option --${k}. \`foldbase help\` lists them`);
   }
   return { flags, words };

@@ -6,8 +6,10 @@ const TYPED_MS = 600;   // typed gap: as long as a document waits (editing.js SA
  *  `save(s, final)` writes what changed since the last save and gives the note's id (null while there is nothing to keep).
  *  s: { ws, list, title, text, rows: [{ key, x, done }], color, pinned, labels, vanishMs, asDoc }. The note is made at the first save with words in it.
  *  A title left empty is taken from the first words, and brought up to date when the note is closed or left (`final`). */
-function keepWriter({ append, uid, html, now = () => Date.now() }) {
-  let id = null, title = '', meta = '', kind = 'note', para = null;
+function keepWriter({ append: put, uid, html, now = () => Date.now() }) {
+  let id = null, title = '', meta = '', kind = 'note', para = null, made = [];   // made: every entry this note has written, so an emptied note can be taken back whole
+  const append = async (op, body) => { const e = await put(op, body); if (op !== 'retract' && e && e.id) made.push(e.id); return e; };
+  const empty = (s) => !s.title && !s.text && !s.rows.some((r) => r.x) && !s.asDoc;
   const rows = new Map();   // a row's key -> { b, eid, x, done }, as written
   const named = (s) => (s.title || s.text || (s.rows.find((r) => r.x) || {}).x || (s.asDoc ? 'Untitled document' : 'Note')).split('\n')[0].slice(0, 48);
   const metaOf = (s) => JSON.stringify([s.color, !!s.pinned, s.labels, s.vanishMs || 0]);
@@ -21,6 +23,10 @@ function keepWriter({ append, uid, html, now = () => Date.now() }) {
       if (s.color !== 'none' || s.pinned || s.labels.length || s.vanishMs) await append('doc=', metaBody(s));
       if (!s.list) { para = { b: uid('b'), x: s.text }; await append('blk+', { doc: id, id: para.b, after: null, t: 'p', x: s.text, h: html(s.text) }); }
       else if (!s.rows.some((r) => r.x) && s.rows.length) { const r = s.rows[0], b = uid('b'); const e = await append('blk+', { doc: id, id: b, after: null, t: 'todo', x: '', h: null }); rows.set(r.key, { b, eid: e && e.id, x: '', done: false }); }   // a list with only a title is still a list
+    } else if (final && empty(s)) {   // emptied before it was closed or left: nothing is kept, and the words once typed are withdrawn
+      for (const eid of made.reverse()) await put('retract', { of: eid });
+      id = null; title = ''; meta = ''; kind = 'note'; para = null; made = []; rows.clear();
+      return null;
     } else {
       const want = s.title || (final ? named(s) : title);
       if (want !== title) { title = want; await append('doc=', { id, title }); }
@@ -29,7 +35,7 @@ function keepWriter({ append, uid, html, now = () => Date.now() }) {
     }
     if (s.list) {
       const here = new Set(s.rows.map((r) => r.key));
-      for (const [k, w] of [...rows]) if (!here.has(k)) { rows.delete(k); if (w.eid) await append('retract', { of: w.eid }); }
+      for (const [k, w] of [...rows]) if (!here.has(k)) { rows.delete(k); if (w.eid) { made = made.filter((m) => m !== w.eid); await append('retract', { of: w.eid }); } }
       let after = null;
       for (const r of s.rows) {
         const w = rows.get(r.key);

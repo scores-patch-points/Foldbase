@@ -1059,6 +1059,8 @@ function markMirror(pub,on){try{ENGINE.markAlwaysOn(pub,on);}catch(e){alert(e&&e
 const TRAIL=[];let PLACE=null,SPARE=false,DROPPING=false,SHEETBACK=false;
 /* a sheet the app closes itself goes back off its entry; the page it lands on is not one the person went back to */
 function sheetBack(){SHEETBACK=true;history.back();}
+/* resolves once a Back the app started for a sheet has landed (or at once if none is under way), so what opens next is not closed by it */
+const backSettled=()=>SHEETBACK?new Promise(r=>{const t=setTimeout(r,600);addEventListener('popstate',()=>{clearTimeout(t);setTimeout(r,0);},{once:true});}):Promise.resolve();
 const placeNow=()=>JSON.stringify({sel:U.sel,view:U.view||null,project:U.project||null,pfold:U.pfold||null,fold:U.fold||{},mid:U.mid||null,feed:U.feed||null,...(U.sel==='profile'?{setsec:U.setsec||null}:{})});
 /* Devices, Settings and each of its sections have an address (&at=, beside the space's in the #part) and a history entry of their own, so Back, Forward, reload and a bookmark work on them.
    An entry's `pg` is the page it shows: ids only, never the open file or message. */
@@ -2128,9 +2130,9 @@ function keepNew(list){const K={color:'none',pinned:false,asDoc:false};
  const ws=U.ws,kti=document.getElementById('kti'),ktxt=document.getElementById('ktxt'),kbox=document.getElementById('kitems'),klb=document.getElementById('klb'),kvan=document.getElementById('kvan');
  const W=keepWriter({append:appendQ,uid,html:nlHtml});   // written at each pause and on leaving (typed.js), so it need not be closed to be kept
  const snap=()=>({ws,list,title:kti.value.trim(),text:list?'':ktxt.value.trim(),rows:list?[...kbox.querySelectorAll('.ned-item')].map(r=>({key:r,x:r.querySelector('textarea').value.trim(),done:r.querySelector('input').checked})):[],color:K.color,pinned:K.pinned,labels:kparse(klb.value),vanishMs:+kvan.value||0,asDoc:K.asDoc});
- const save=async final=>{const had=W.id,id=await W.save(snap(),final);if(id){D=fold();if(final||!had)render();}return id;};
+ const save=async final=>{const had=W.id,id=await W.save(snap(),final);if(id||had){D=fold();if(final||!had||!id)render();}return id;};   // an emptied note is withdrawn (typed.js), so it leaves the board too
  window.KEEP_NEW=save;
- window.KEEP_CLOSE=async()=>{if(window.KEEP_NEW===save)window.KEEP_NEW=null;const id=await save(true);if(id&&K.asDoc){U.sel='doc:'+id;openFull(id);}};}
+ window.KEEP_CLOSE=async()=>{if(window.KEEP_NEW===save)window.KEEP_NEW=null;const id=await save(true);if(id&&K.asDoc){await backSettled();U.sel='doc:'+id;openFull(id);}};}   // the sheet's own Back is still under way when the note was already made at a pause: opened before it lands, the document would be closed by it
 /* typed.js: a pause in typing, or leaving the page, writes what is typed in a note, a list or a new record */
 const typedField=x=>!!x&&!!x.closest&&(x.tagName==='TEXTAREA'||(x.tagName==='INPUT'&&!['checkbox','radio','hidden','file','button','submit','range','color'].includes(x.type)))&&(!!(x.closest('#ned')&&window.KEEP_NEW)||(!!x.closest('.ned[data-doc]')&&!x.classList.contains('ned-labels'))||!!x.closest('[data-pin]'));
 async function saveTyped(el,leaving){
@@ -2553,7 +2555,7 @@ async function makeFile(){
  const out=document.getElementById('fout'),box=document.getElementById('fpwbox'),say=t=>{out.textContent=t;};let password;
  if(box&&!box.hidden){const a=document.getElementById('fpw').value;if(a.length<8)return say('Use at least 8 characters.');if(a!==document.getElementById('fpw2').value)return say('The passwords do not match.');if(!mailShareOk())return;password=a;}
  say('Sealing\u2026');
- try{const r=await ENGINE.exportFile({password,own:!!password});HANDED={blob:r.blob,name:'foldbase-'+new Date().toISOString().slice(0,10)+EODB_FILE.EXTENSION};showMade(r);render();}
+ try{const r=await ENGINE.exportFile({password});HANDED={blob:r.blob,name:'foldbase-'+new Date().toISOString().slice(0,10)+EODB_FILE.EXTENSION};showMade(r);render();}
  catch(e){say(e&&e.message||String(e));}}
 const madeFile=asText=>new File([HANDED.blob],HANDED.name+(asText?'.txt':''),{type:asText?'text/plain':'application/octet-stream'});
 function showMade(r){
@@ -2676,7 +2678,7 @@ async function afterOpen(){
     // never restart below 100: a space with no ids that high would hand out d1, w1... again and merge a new item into an old one
  if(!LOG.length&&ENGINE.role==='solo'){await seedStart();if(typeof rulesStart==='function')await rulesStart();if(window.NEW_NAME){await appendQ('space=',{name:window.NEW_NAME});D=fold();}U.sel='home';}else{D=fold();U.sel='home';}
   atOpen();
- if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share({...(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}),quiet:true,edit:true}).then(l=>{U.shareLink=l&&!guard('ask')?joinUrl(l):null;}).catch(()=>{}).then(forageRoutes);   // talks to the relay: never holds up opening
+ if(ENGINE.role==='founder'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share({...(ENGINE.routeList().length?{}:{routes:DEFAULT_ROUTES}),quiet:true,edit:true}).then(l=>{U.shareLink=l&&!guard('ask')?joinUrl(l,null,true):null;}).catch(()=>{}).then(forageRoutes);   // talks to the relay: never holds up opening
  else forageRoutes();
  if(!window.EODB_FORAGE_TIMER)window.EODB_FORAGE_TIMER=setInterval(forageRoutes,60000);
  document.body.classList.toggle('mirror',!!ENGINE.mirror);
@@ -3467,7 +3469,7 @@ const shareSay=t=>{const e=document.getElementById('sharemsg');if(e)e.textConten
 /* a shared link, opened through a relay: the platform sees the relay and not this person; the file is sealed, so the relay cannot read it */
 async function openSharedLink(){const P=EODB_PULL,link=((document.getElementById('sharelink')||{}).value||'').trim();
  if(!P.pullable(link))return shareSay('That is not a link this can open. It should be a OneDrive or Dropbox link.');
- const via=relayOfPage();if(!via)return shareSay(NO_RELAY);shareSay('Fetching it through the relay\u2026');let r;try{r=await fetch(P.viaRelay(via,link));}catch(e){return shareSay('The relay could not be reached.');}
+ const via=relayOfPage()||keepRelay();if(!via)return shareSay(NO_RELAY);shareSay('Fetching it through the relay\u2026');let r;try{r=await fetch(P.viaRelay(via,link));}catch(e){return shareSay('The relay could not be reached.');}
  if(!r.ok)return shareSay((await r.text().catch(()=>''))||'The link could not be fetched.');
  const f=new File([await r.arrayBuffer()],'shared'+EODB_FILE.EXTENSION,{type:'application/octet-stream'});
  try{const x=await EODB_FILE.readSpaceFile(f);if(x.locked){shareSay('');return newSpaceFromFile(f);}}catch(e){return shareSay('That link did not hold a Foldbase sealed file. Check that it is the right link.');}
@@ -3860,8 +3862,9 @@ function privateFrame(h,name){(h.PRIVATE_FRAMES||(h.PRIVATE_FRAMES=new Set())).a
 function privatePocket(){try{const h=accountsHost();return !!((h.PRIVATE_FRAMES&&h.PRIVATE_FRAMES.has(window.__SPACE))||ENGINE.report().dm||EODB_ACCOUNT.accountOf(ENGINE));}catch(e){return false;}}
 async function rulesStart(){try{if(privatePocket())return;RS=RS||await import('./rules-space.mjs');await RS.copyDefaults(acctOf(),ENGINE);}catch(e){console.warn('rules:',e&&e.message||e);}}   // a new space gets the person's starting rules, written before it is first shared
 /* the recovery phrase: shown once, in a sheet, and held only while that sheet is open (never in storage, the log, a note or the console) */
-const recoveryBox=seed=>{const at=relayOfPage();if(!at)throw new Error(NO_RELAY);return EODB_HTTP(at,{spaceKey:seed});};   // the box a phrase opens is on the page's relay, as klBox does it
-function recoveryCard(){if(!RCU||!RCA||ENGINE.mirror||!window.EODB_ACCOUNT)return '';const C=RCU.COPY.recovery,E=acctOf();
+const recoveryBox=seed=>{const at=relayOfPage()||keepRelay();if(!at)throw new Error(NO_RELAY);return EODB_HTTP(at,{spaceKey:seed});};   // the box a phrase opens is on the page's relay; in the app, which has none of its own, on a relay the person added
+function recoveryCard(){if(!RCU||!RCA||ENGINE.mirror||!window.EODB_ACCOUNT||!(relayOfPage()||keepRelay()))return '';   // no relay to keep the phrase's box on (the app with none added): nothing offered that cannot work
+ const C=RCU.COPY.recovery,E=acctOf();
   if(!acctName())return '<div class="gt">'+esc(C.title.toUpperCase())+'</div><button class="b" onclick="recoveryAsk()">'+esc(C.use.title)+'</button>';
   if(!E||!EODB_ACCOUNT.devices(E).some(d=>!d.recovery))return '';
   return RCU.recoveryCardHtml({have:RCA.recoveryState(E).have,canMake:E.networkSummary().founder,busy:RCV.busy,error:RCV.error},{esc,ic});}
@@ -4082,7 +4085,7 @@ function besideCopy(which){const t=which==='reply'?BESIDE_REPLY:which==='short'?
 function joinStop(){if(JOIN_CAM){JOIN_CAM.stop();JOIN_CAM=null;}listenStop();}
 function joinClose(){joinStop();closeM();}
 function joinSay(t){const e=document.getElementById('joinsays');if(e)e.innerHTML='<div class="note wwarn">'+esc(t)+'</div>';}
-function joinOpen(){openSheet(EODB_NETUI.joinHtml({canScan:EODB_SCAN.canScan(),canListen:canCapture()&&!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=joinStop;const b=document.getElementById('joinin');if(b&&b.focus)b.focus();try{if(window.AudioContext||window.webkitAudioContext)joinListen();}catch{}}
+function joinOpen(){openSheet(EODB_NETUI.joinHtml({canScan:EODB_SCAN.canScan(),canListen:canCapture()&&!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=joinStop;const b=document.getElementById('joinin');if(b&&b.focus)b.focus();try{if(canCapture()&&(window.AudioContext||window.webkitAudioContext))joinListen();}catch{}}
 function joinGo(text){const t=text!==undefined?text:((document.getElementById('joinin')||{}).value||'');if(!usePasted(t)){joinSay(EODB_NETUI.COPY.join.notOurs);return false;}joinStop();return true;}
 async function joinScan(){
   const C=EODB_NETUI.COPY.join,cam=document.getElementById('joincam'),video=document.getElementById('joinvideo'),btn=document.getElementById('joinscan');if(!video)return;

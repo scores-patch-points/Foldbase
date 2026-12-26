@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { keptPort, keepPort, hasPageData, pickPort } = require('../../desktop/server-port.cjs');
+const { keptPort, keepPort, portOfData, hasPageData, pickPort } = require('../../desktop/server-port.cjs');
 const taken = (...ports) => { const tried = []; return { tried, listen: async (p) => { tried.push(p); return !ports.includes(p); } }; };
 
 test('nothing kept yet: the first free port from the usual one', async () => {
@@ -35,7 +35,25 @@ test('the port is kept in the data folder, and page storage there means data was
 
 test('main.cjs serves on the port pickPort gives, keeps it, says so with Try again and Quit, and quits on Quit', () => {
   const main = fs.readFileSync(new URL('../../desktop/main.cjs', import.meta.url), 'utf8');
-  assert.ok(main.includes('await pickPort({ given, kept: keptPort(fs, path, dir), fallback: PORT, hasData: hasPageData(fs, path, dir), listen, ask })'));
+  assert.ok(main.includes('await pickPort({ given, kept: keptPort(fs, path, dir) || portOfData(fs, path, dir), fallback: PORT, hasData: hasPageData(fs, path, dir), listen, ask })'));
   assert.ok(main.includes("buttons: ['Try again', 'Quit']") && main.includes('if (port && !given) keepPort(fs, path, dir, port);') && main.includes('if (!port) { app.quit(); return; }'));
   assert.ok(!main.includes('port < PORT + 10'), 'no silent move to the next port');
+});
+
+test('an install from before the port was saved, whose data the old code put one port up, opens on that port and not on an empty 8893', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fbport-'));
+  try {
+    assert.equal(portOfData(fs, path, dir), 0, 'nothing kept: no port');
+    fs.mkdirSync(path.join(dir, 'IndexedDB', 'http_127.0.0.1_8894.indexeddb.leveldb'), { recursive: true });
+    assert.equal(portOfData(fs, path, dir), 8894);
+    const t = taken(8893);
+    assert.equal(await pickPort({ kept: keptPort(fs, path, dir) || portOfData(fs, path, dir), fallback: 8893, hasData: hasPageData(fs, path, dir), listen: t.listen, ask: async () => assert.fail('8894 is free') }), 8894);
+    assert.deepEqual(t.tried, [8894], 'the port its data is under, not the usual one');
+    const old = path.join(dir, 'IndexedDB', 'http_127.0.0.1_8893.indexeddb.leveldb'); fs.mkdirSync(old); fs.utimesSync(old, new Date(2020, 1, 1), new Date(2020, 1, 1));
+    assert.equal(portOfData(fs, path, dir), 8894, 'with two, the one written last');
+    keepPort(fs, path, dir, 8893); assert.equal(keptPort(fs, path, dir) || portOfData(fs, path, dir), 8893, 'a saved port comes first');
+    const ls = fs.mkdtempSync(path.join(os.tmpdir(), 'fbport-')); fs.mkdirSync(path.join(ls, 'Local Storage', 'leveldb'), { recursive: true });
+    fs.writeFileSync(path.join(ls, 'Local Storage', 'leveldb', '000003.log'), Buffer.from('\x00META:http://127.0.0.1:8895\x00_http://127.0.0.1:8895\x00\x01eodb', 'latin1'));
+    assert.equal(portOfData(fs, path, ls), 8895, 'Local Storage alone names it too'); fs.rmSync(ls, { recursive: true, force: true });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

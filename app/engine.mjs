@@ -2709,7 +2709,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return { ended: true, waiting: false };
     },
     /** when the link `share()` last gave stops letting people in (an ISO date), or null */
-    get shareEnds() { const now = new Date().toISOString(); const d = !guest && share && (share.doors || []).find((x) => x.kind === 'share' && x.asked === null && x.until > now); return d ? d.until : null; },
+    get shareEnds() { const now = new Date().toISOString(); const d = !guest && share && (share.doors || []).filter((x) => (x.kind === 'share' || x.kind === 'edit') && x.asked === null && x.until > now).sort((a, b) => (a.until < b.until ? 1 : -1))[0]; return d ? d.until : null; },   // the Sharing card's link may be either kind (shareSpace makes an 'edit' one)
     /** what this device has handed out, by capability id only — the account reads it to record who and when, so the
      *  pocket never holds a name. A capability that is gone from here has been revoked: the journal says so. */
     grants() {
