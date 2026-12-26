@@ -40,11 +40,13 @@ function feedShown() {
 const feedFind = (key) => feedItems().find((i) => i.key === key) || (feedSaved()[key] ? { ...feedSaved()[key], key } : null);
 
 function vFeeds() {
+  if (feedShowOf(U.feed)) return feedShowPage(feedShowOf(U.feed));
   if (U.feed) { const i = feedFind(U.feed); if (i) return feedArticle(i); U.feed = null; }
   feedsFresh(false);
   const read = feedRead(), list = feedShown(), bad = D.feeds.filter((f) => (FEEDS.got.get(f.id) || {}).err), wait = D.feeds.some((f) => !FEEDS.got.has(f.id));
   let h = '<h1>Feeds</h1><nav class="kindbar" aria-label="What to show">' + [['all', 'All'], ['unread', 'Unread'], ['podcasts', 'Podcasts'], ['saved', 'Saved']].map(([k, n]) => '<button' + (FEEDS.show === k ? ' class="on" aria-current="page"' : '') + ' onclick="FEEDS.show=\'' + k + '\';render()">' + n + '</button>').join('') + (D.feeds.length ? '<button onclick="feedManage()">Following</button>' : '') + '</nav>';
   if (!D.feeds.length && FEEDS.show !== 'saved') return h + '<div class="empty tight">' + (ENGINE.mirror ? '<p class="note">No feeds yet.</p>' : '<button class="b p" onclick="feedFollow()">' + ic('plus') + ' Follow a feed</button>') + '</div>';
+  if (FEEDS.show === 'podcasts') return h + feedShows(read, wait);
   if (bad.length) h += '<div class="alert">' + ic('warning') + ' Could not read ' + esc(bad.map((f) => f.title).join(', ')) + ' <button class="b" onclick="feedsFresh(true)">Try again</button></div>';
   if (!list.length) return h + '<p class="note u-p8">' + (wait ? 'Reading…' : 'Nothing here.') + '</p>';
   return h + '<div class="feeds">' + list.map((i) => '<button class="fitem' + (read.has(i.key) ? '' : ' unread') + '" data-k="' + esc(i.key) + '" onclick="feedOpen(this.dataset.k)"><i aria-hidden="true"></i><span><b>' + esc(i.title) + '</b><small>' + esc(i.feed) + (i.date ? ' · ' + esc(whenText(i.date)) : '') + '</small></span>' + (i.audio ? ic('play') : '') + '</button>').join('') + '</div>';
@@ -52,7 +54,7 @@ function vFeeds() {
 function feedOpen(key) { feedMarkRead(key); U.feed = key; render(); window.scrollTo(0, 0); }
 function feedArticle(i) {
   const k = ' data-k="' + esc(i.key) + '"', saved = !!feedSaved()[i.key];
-  return '<div class="vfile mail"><div class="vhead"><button class="b g back" onclick="U.feed=null;render()" aria-label="Back">&#8249;</button><span class="nm">' + esc(i.feed) + '</span></div>' +
+  return '<div class="vfile mail"><div class="vhead"><button class="b g back" onclick="feedBack()" aria-label="Back">&#8249;</button><span class="nm">' + esc(i.feed) + '</span></div>' +
     '<article class="fart"><h2>' + esc(i.title) + '</h2>' + (i.date ? '<p class="note">' + esc(whenText(i.date)) + '</p>' : '') + (i.audio ? '<audio controls preload="none" src="' + esc(i.audio) + '"></audio>' : '') + '<div class="fwords">' + esc(i.text || '') + '</div></article>' +
     '<div class="factions"><button' + k + ' onclick="feedSave(this.dataset.k)" aria-pressed="' + saved + '">' + ic('star') + (saved ? 'Saved' : 'Save') + '</button>' + (ENGINE.mirror ? '' : '<button' + k + ' onclick="feedNote(this.dataset.k)">' + ic('note-pencil') + 'Keep as note</button>') +
     (i.link ? '<a href="' + esc(i.link) + '" target="_blank" rel="noopener noreferrer">' + ic('globe') + 'Original</a>' : '') + '</div></div>';
@@ -69,6 +71,67 @@ async function feedNote(key) {
   for (const x of [...i.text.split('\n').filter((l) => l.trim()).slice(0, 400), i.link].filter(Boolean)) { const b = uid('b') + Date.now().toString(36); await appendQ('blk+', { doc: id, id: b, after, t: 'p', x }); after = b; }
   D = fold(); render(); snack('Kept in Notes');
 }
+
+/* ---- podcasts: a level of shows, each opening to its episodes ---- */
+const feedShowOf = (k) => (typeof k === 'string' && k.startsWith('show:') ? k.slice(5) : '');
+const feedOrderNow = () => { try { return localStorage.getItem('eodb-feed-order') === 'name' ? 'name' : 'last'; } catch (e) { return 'last'; } };
+function feedOrder(o) { try { localStorage.setItem('eodb-feed-order', o === 'name' ? 'name' : 'last'); } catch (e) { /* kept for this visit only */ } render(); }
+const feedShowList = (read, order) => EODB_FEEDS.podcastShows(D.feeds, FEEDS.got, read, order);
+function feedShowOpen(id) { U.feed = 'show:' + id; render(); window.scrollTo(0, 0); }
+/** the page's own arrow, Escape: an episode goes back to its show when it was opened there, and a show to the list */
+function feedBack() {
+  const was = TRAIL.length ? JSON.parse(TRAIL[TRAIL.length - 1]) : null;
+  U.feed = !feedShowOf(U.feed) && was && was.sel === 'feeds' && feedShowOf(was.feed) ? was.feed : null; render(); window.scrollTo(0, 0);
+}
+function feedRetry(id) { const f = D.feeds.find((x) => x.id === id); if (f) { feedLoad(f); render(); } }
+const feedRetryButton = (s) => (FEEDS.busy.has(s.id) ? '<button class="b" disabled>Reading…</button>' : '<button class="b" data-f="' + esc(s.id) + '" onclick="feedRetry(this.dataset.f)">Try again</button>');
+function feedShows(read, wait) {
+  const order = feedOrderNow(), shows = feedShowList(read, order);
+  if (!shows.length) return '<p class="note u-p8">' + (wait ? 'Reading…' : 'No podcasts yet.') + '</p>';
+  return '<div class="fsort"><select aria-label="Order" onchange="feedOrder(this.value)"><option value="last"' + (order === 'last' ? ' selected' : '') + '>Latest</option><option value="name"' + (order === 'name' ? ' selected' : '') + '>Name</option></select></div><div class="feeds">' + shows.map((s) => {
+    const said = [s.fresh ? s.fresh + ' new' : '', s.last ? whenText(s.last) : ''].filter(Boolean).join(' · '), body = feedPicHtml(s) + '<span><b>' + esc(s.title) + '</b>' + (said ? '<small>' + esc(said) + '</small>' : '') + (s.err ? '<small class="fserr">' + esc(s.err) + '</small>' : '') + '</span>';
+    return '<div class="fshow' + (s.fresh ? ' unread' : '') + (s.err ? ' bad' : '') + '">' + (s.episodes.length ? '<button class="fsopen" data-f="' + esc(s.id) + '" onclick="feedShowOpen(this.dataset.f)">' + body + '</button>' : '<div class="fsopen">' + body + '</div>') + (s.err ? feedRetryButton(s) : '') + '</div>';
+  }).join('') + '</div>';
+}
+function feedShowPage(id) {
+  feedsFresh(false);
+  const read = feedRead(), s = feedShowList(read, 'last').find((x) => x.id === id);
+  if (!s) { U.feed = null; return vFeeds(); }
+  return '<div class="vfile mail"><div class="vhead"><button class="b g back" onclick="feedBack()" aria-label="Back">&#8249;</button><span class="nm">' + esc(s.title) + '</span></div>' +
+    (s.err ? '<div class="fshow bad"><div class="fsopen"><span><small class="fserr">' + esc(s.err) + '</small></span></div>' + feedRetryButton(s) + '</div>' : '') +
+    '<div class="feeds">' + s.episodes.map((i) => '<button class="fitem' + (read.has(i.key) ? '' : ' unread') + '" data-k="' + esc(i.key) + '" onclick="feedOpen(this.dataset.k)"><i aria-hidden="true"></i><span><b>' + esc(i.title) + '</b>' + (i.date ? '<small>' + esc(whenText(i.date)) + '</small>' : '') + '</span>' + ic('play') + '</button>').join('') + '</div></div>';
+}
+/* a show's picture is read the way its feed is: over the sealed line in a browser, so the site never sees this person's address */
+const FEED_PICS = new Map();   // address -> blob address, '' for none, or a promise while it comes
+function feedPicHtml(s) {
+  const src = feedPic(s.image), first = [...String(s.title).trim()][0] || '';
+  return '<span class="fpic" aria-hidden="true"' + (s.image ? ' data-pic="' + esc(s.image) + '"' : '') + '>' + (src ? '<img alt="" src="' + esc(src) + '">' : esc(first.toUpperCase())) + '</span>';
+}
+function feedPic(url) {
+  if (!url) return ''; const had = FEED_PICS.get(url); if (typeof had === 'string') return had; if (had) return '';
+  if (hostFetch()) { FEED_PICS.set(url, url); return url; }   // the desktop app asks sites itself
+  FEED_PICS.set(url, feedPicGet(url).then((b) => URL.createObjectURL(b), () => '').then((src) => {
+    FEED_PICS.set(url, src); if (src) for (const e of document.querySelectorAll('.fpic[data-pic]')) if (e.dataset.pic === url) e.innerHTML = '<img alt="" src="' + esc(src) + '">';
+  }));
+  return '';
+}
+async function feedPicGet(url) {
+  if (navigator.onLine === false) throw new Error('No internet.');
+  const r = window.EODB_PIPE_WIDE ? await feedTurn(async () => {
+    const line = await EODB_SEALED.siteSession();
+    try { let at = url, res; for (let n = 0; n < 4; n++) { res = await line.get(at, { accept: 'image/*' }); const to = res.status >= 300 && res.status < 400 && res.headers.get('location'); if (!to) break; at = new URL(to, at).href; } return { ok: res.ok, type: res.headers.get('content-type') || '', blob: await new Response(res.body).blob() }; }
+    finally { line.close(); }
+  }) : await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) }).then(async (x) => ({ ok: x.ok, type: x.headers.get('content-type') || '', blob: await x.blob() }));
+  const type = r.type.split(';')[0].trim().toLowerCase();
+  if (!r.ok || !['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'].includes(type) || r.blob.size > 3e6) throw new Error('No picture.');
+  return new Blob([r.blob], { type });
+}
+if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented || typeof U === 'undefined' || U.sel !== 'feeds' || !U.feed) return;
+  const m = document.getElementById('modal'); if (m && m.classList.contains('on')) return;
+  if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+  e.preventDefault(); feedBack();
+});
 
 /* ---- following ---- */
 function feedFollow() {
