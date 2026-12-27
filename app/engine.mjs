@@ -1879,7 +1879,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (!laneOpen() || share.key !== key || !syncState.policy) return;   // no pass has run yet: the first one reads
     const had = entryIds(), got = await C.fetch(h, T.union(wired.map((r) => r.carrier)), { policy: syncState.policy, known: syncState.known });
     if (got.segments) laneTook++;
-    if (got.entries) { if (!mirror) { for (const id of entryIds()) if (!had.has(id)) carried.add(id); await keepIds('carried', carried); } recompute(); await openOwnerFields(); changed(); status(); }
+    if (got.entries) { if (!mirror) { for (const id of entryIds()) if (!had.has(id)) carried.add(id); await keepIds('carried', carried); } recompute(); await openOwn(); await openOwnerFields(); changed(); status(); }
   }) : Promise.resolve());
   async function laneWork(r) {
     const key = share.key, id = keyId(key), names = await r.carrier.list(), stands = `${lastList.get(r.uri)?.word} ${logStamp()} ${id} ${blobApiRef ? blobApiRef.all().length : 0} ${wanted.size}`;
@@ -1892,7 +1892,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (!syncState.policy) syncState.policy = admission(gate(h, { roots }), h, function () { return kept; }, roots, addressed);
     const known = syncState.known, got = await C.fetch(h, readAhead(names.filter((n) => { const p = C.parseName(n); return p && p.writer !== h.writer && !known.has(n); }), { list: () => names, get: carrier.get }), { policy: syncState.policy, known: { has: (n) => known.has(n), add: (n) => { known.add(n); if (share.key === key) laneRead.push([key, n]); } } });
     if (got.segments) laneTook++;
-    if (got.entries) { recompute(); await openOwnerFields(); changed(); status(); }
+    if (got.entries) { recompute(); await openOwn(); await openOwnerFields(); changed(); status(); }
     let failed = null;
     try { same(); const hold = undelivered() ? await peersFirstHold(await lanePlaces()) : null; await deliver(witness.tap({ ...r, carrier }, id), hold); } catch (e) { failed = e; }
     if (!failed) laneDone.set(r.uri, stands);
