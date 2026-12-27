@@ -159,13 +159,14 @@ test('the share screen says a person who opens the link sees everything, before 
 });
 
 test('a link made on Shared is one for other people: a week, shown there with its last day, and never the ten-minute device link', async () => {
-  const calls = [], said = [], mk = (over = {}) => { const s = shell(); Object.assign(s.ctx, { alert: (m) => said.push(m), linkBase: () => 'https://x', NO_LINK: 'no', DEFAULT_ROUTES: [], mailShareOk: () => true, guard: () => false, joinUrl: (l) => 'https://x/#join=' + l, render() {}, storebar() {}, ...over }); s.ctx.window.__EODB_BOOT = { endsOf: () => '2999-01-05T12:00:00.000Z' };
+  const calls = [], said = [], mk = (over = {}) => { const s = shell(); Object.assign(s.ctx, { alert: (m) => said.push(m), linkBase: () => 'https://x', NO_LINK: 'no', DEFAULT_ROUTES: [], mailShareOk: () => true, guard: () => false, confirm: () => true, joinUrl: (l) => 'https://x/#join=' + l, render() {}, storebar() {}, ...over }); s.ctx.window.__EODB_BOOT = { endsOf: () => '2999-01-05T12:00:00.000Z' };
     Object.assign(s.ctx.ENGINE, { name: 'one', share: async (o) => { calls.push(['share', o.edit]); return 'E'; }, mirrorLink: async () => { calls.push(['mirror']); return 'V'; }, deviceLink: async () => { calls.push(['device']); return 'D'; } }); return s; };
   const s = mk(); assert.match(text(s.run('vShared()')), /A link lasts a week/);
   await vm.runInContext('shareInvite(false)', s.ctx); assert.ok(s.run('vShared()').includes('#join=E') && /stops letting people in on .*January/.test(text(s.run('vShared()'))));
   await vm.runInContext('shareInvite(true)', s.ctx); assert.ok(s.run('vShared()').includes('#join=V')); assert.deepEqual(calls, [['share', true], ['mirror']]);
   s.ctx.ENGINE.name = 'two'; assert.ok(!s.run('vShared()').includes('#join='), 'never shown as the link of another Foldbase');
   const mail = mk({ mailShareOk: () => false }); await vm.runInContext('shareInvite(false)', mail.ctx); assert.equal(calls.length, 2, 'mail here, and the person said no');
+  const no = mk({ confirm: () => false }); await vm.runInContext('shareInvite(false)', no.ctx); assert.equal(calls.length, 2, 'told it gives everything, and the person said no');
   const at = mk(); at.ctx.ENGINE.share = async () => { throw new Error('This Foldbase holds your copy of an Airtable base.'); }; await vm.runInContext('shareInvite(false)', at.ctx); assert.match(said.pop(), /not made: This Foldbase holds your copy/); assert.ok(!at.run('vShared()').includes('#join='));
 });
 

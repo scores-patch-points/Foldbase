@@ -55,7 +55,7 @@ test('the choices a person sees: a dead drop or a device that stays on, and the 
 test('the last screen says in plain words what is set up and how it stands, and offers to add someone', () => {
   const s = summary({ places: [relay, { ...store, role: 'personal' }], nodes: [{ id: 'a', nodeId: 'WXYZ-5678', self: true, role: 'server', name: 'amber fox' }] });
   const t = text(wizardHtml({ step: 'done', who: 'me', meet: ['relay'] }, s));
-  assert.match(t, /All set/); assert.match(t, /r\.example/); assert.match(t, /Dead drop/); assert.match(t, /Fastmail/); assert.match(t, /Personal storage/); assert.match(t, /amber fox/); assert.match(t, /Server/); assert.match(t, /Everyone can stay in sync/); assert.match(t, /Add a device or person/);   // regex-ok: reading our own rendered copy
+  assert.match(t, /All set/); assert.match(t, /r\.example/); assert.match(t, /Dead drop/); assert.match(t, /Fastmail/); assert.match(t, /Personal storage/); assert.match(t, /amber fox/); assert.match(t, /Server/); assert.match(t, /Everyone can stay in sync/); assert.match(t, /Share everything by link/);   // regex-ok: reading our own rendered copy
   assert.ok(!/dead-drop|personal\b/.test(t.replace(/Personal storage/g, '')), 'the raw role names never show');   // regex-ok: reading our own rendered copy
   assert.match(text(wizardHtml({ step: 'done', who: 'me', meet: [] }, summary({ places: [], nodes: [] }))), /Nothing is set up yet/);   // regex-ok: reading our own rendered copy
 });
@@ -64,7 +64,7 @@ test('the badge shows the short device ID and how things stand, and the window s
   const b = badgeHtml(summary()); assert.match(b, /class="netbadge nb-ok"/); assert.ok(b.includes('>WXYZ<')); assert.ok(b.includes('WXYZ-5678'), 'the full node ID is in its tip'); assert.match(b, /openNetwork\(event\)/);   // regex-ok: reading our own rendered markup
   assert.match(badgeHtml(summary({ places: [], nodes: [], plan: plan({ linked: false }) })), /nb-solo/); assert.match(badgeHtml(summary({ places: [{ ...relay, role: 'personal' }], plan: plan({ places: [{ ...relay, role: 'personal' }], linked: true }) })), /nb-warn/);   // regex-ok: same
   const d = text(detailsHtml(summary({ nodes: [{ id: 'a', nodeId: 'WXYZ-5678', self: true, role: 'node', name: 'amber fox' }, { id: 'b', nodeId: 'QQQQ-9999', self: false, role: 'server', name: 'office mac' }] }), { link: 'https://app.example/#join=abc' }));
-  for (const w of ['This network', 'ABCD-1234', 'WXYZ-5678', 'amber fox', 'This device', 'QQQQ-9999', 'office mac', 'Server', 'Where it is kept', 'r.example', 'Dead drop', 'Working', 'Add a device or person', 'Copy link']) assert.ok(d.includes(w), w);
+  for (const w of ['This network', 'ABCD-1234', 'WXYZ-5678', 'amber fox', 'This device', 'QQQQ-9999', 'office mac', 'Server', 'Where it is kept', 'r.example', 'Dead drop', 'Working', 'Share everything by link', 'Copy link']) assert.ok(d.includes(w), w);
   assert.ok(detailsHtml(summary(), { link: 'https://app.example/#join=abc' }).includes('value="https://app.example/#join=abc"'), 'the link is in a box to copy');
   assert.match(d, /share it only with people you trust/);   // regex-ok: reading our own rendered copy
   assert.match(detailsHtml(summary(), {}), /netMakeLink\(\)/, 'with no link yet there is a button to make one');   // regex-ok: reading our own rendered markup

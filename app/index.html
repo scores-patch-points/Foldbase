@@ -1033,14 +1033,14 @@ function vStorage(){
  return h;}
 function vNetwork(){
   const linked=!!ENGINE.report().share;
-  let h='<div class="phead"><h1>Connection details</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="addDeviceSheet()">'+ic('plus')+' Add a device</button>')+' <a class="tool" href="./offline.html" title="Pass a note or a file by flashing codes or by sound, with no network">Send without a network</a></span></div>';
+  let h='<div class="phead"><h1>Connection details</h1><span class="pact">'+(ENGINE.mirror?'':'<button class="tool solid wide-only" onclick="addDeviceSheet()">'+ic('plus')+' Add my device</button>')+' <a class="tool" href="./offline.html" title="Pass a note or a file by flashing codes or by sound, with no network">Send without a network</a></span></div>';
   h+=ownCard();
   h+=devMapBox();
   h+=stuckList();
   h+=booksCard();
   try{if(SM&&ENGINE.syncMap().devices.length>1)h+=devMapFold(ENGINE.syncMap().devices.length,'Sync, device by device',SM.syncCard(ENGINE.syncMap(),{esc,ic,ago}));}catch(e){console.warn('sync map:',e&&e.message||e);}
   h+=RM.viewing?rmTopHtml():rmKnocksHtml()+rmPoolHtml()+devMapFold(devCount(),'Open a device',rmCardsHtml());   // device cards (a tap opens that screen) or the live session
-  if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="addDeviceSheet()">'+ic('plus')+' Add a device</button>';
+  if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="addDeviceSheet()">'+ic('plus')+' Add my device</button>';
   h+='<button class="b nadd" onclick="openStorage()">'+ic('hard-drives')+' Storage and resources</button>';
   const top=h;h='';
   try{h+=accountCard();}catch(e){console.warn('my devices:',e&&e.message||e);}
@@ -1482,6 +1482,7 @@ function shareOne(doc){SHARE_ONE=(doc?D.docs.filter(d=>d.kind!=='sheet'&&!d.arch
   +(SHARE_ONE.length?'<div class="stlinks" style="max-height:60vh;overflow:auto">'+SHARE_ONE.map((x,i)=>'<button class="srow" onclick="closeM();'+(doc?'docLinkCopy':'shareFile')+'(SHARE_ONE['+i+'].id)">'+ic(doc?'file-text':'archive')+'<span>'+esc(x.name)+'</span>'+ic('link')+'</button>').join('')+'</div>':'<div class="note u-mt8">'+(doc?'No documents yet.':'No files yet.')+'</div>'));}
 /** a link for other people, shown on this page. It ends after a week (engine.mjs, doorFor). ENGINE.share and mirrorLink, never deviceLink: those are what refuse to hand on an Airtable copy (airtable-ui.js) */
 async function shareInvite(view){if(!window.EODB_SHELL&&!linkBase()){alert(NO_LINK);return;}if(!mailShareOk())return;
+ if(!confirm('Whoever opens this link gets everything here. Just to chat, use Invite in Messages. Make the link?'))return;
  if(guard('ask')&&!confirm('Make the link? Whoever opens it can '+(view?'see':'see and change')+' everything in this Foldbase, '+OLDTOO+'.'))return;
  try{const l=view?await ENGINE.mirrorLink({routes:DEFAULT_ROUTES}):await ENGINE.share({routes:DEFAULT_ROUTES,edit:true});U.invite={url:joinUrl(l),view:!!view,ends:window.__EODB_BOOT.endsOf(l),of:ENGINE.name};}catch(e){alert('The link was not made: '+(e&&e.message||e));return;}render();storebar();}
 /** the link just made, until it ends or another Foldbase is opened */
@@ -3296,7 +3297,7 @@ function vDevices(){if(ENGINE.role!=='founder')return '';const L=ENGINE.devices(
 function copyLink(){ENGINE.linkHandedOut?.();try{navigator.clipboard.writeText(U.shareLink);}catch(e){}}
 /* ---- sending links to people: the OS share sheet (messages, mail, AirDrop, contacts) with a clipboard fallback ---- */
 /* 'shared', 'copied' (no share sheet here, as in the Android app), or false */
-async function sendShare(title,url){if(navigator.share){try{await navigator.share({title,url});return 'shared';}catch(e){if(e&&e.name==='AbortError')return 'shared';}}try{await navigator.clipboard.writeText(url);return 'copied';}catch(e){return false;}}
+async function sendShare(title,url,text){if(navigator.share){try{await navigator.share(text?{title,text,url}:{title,url});return 'shared';}catch(e){if(e&&e.name==='AbortError')return 'shared';}}try{await navigator.clipboard.writeText(url);return 'copied';}catch(e){return false;}}
 const sentSaid=r=>{if(r==='copied')snack('Link copied');else if(!r)snack('Not copied. Select the link and copy it.');};
 async function sendSpace(){ENGINE.linkHandedOut?.();sentSaid(await sendShare(spaceLabel(),U.shareLink));}
 async function shareFileLink(hash,bytes){if(window.EODB_SHELL)throw new Error('A link to one file cannot be made in the Android app yet.');if(!linkBase())throw new Error(NO_LINK);const f=D.files.find(x=>x.hash===hash);const link=await ENGINE.shareFile(hash,{name:f&&f.name,...(bytes?{bytes}:{})});return linkBase()+'#file='+encodeURIComponent(link);}
@@ -3314,7 +3315,7 @@ async function openSharedFile(link){
   document.body.innerHTML='<div style="max-width:560px;margin:10vh auto;font:15px/1.5 system-ui;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px"><div style="display:flex;align-items:center;gap:12px"><span style="font-size:36px">'+ic('file')+'</span><div><h2 class="u-m0">'+esc(f.name||'Shared file')+'</h2><div style="color:var(--mut)">'+fmtSize(f.bytes.length)+' · '+esc(f.type||'unknown type')+'</div></div></div><p style="color:var(--mut)">Fetched and decrypted on this device, then verified against its fingerprint. The person who shared it cannot see whether you opened it.</p><a class="b p" style="text-decoration:none;margin-top:8px" href="'+url+'" download="'+esc(f.name||'file')+'">'+ic('download-simple')+' Download</a></div>';
  }catch(e){fail(String(e&&e.message||e));}
 }
-async function showSignIn(mirror){if(guard('ask')&&!confirm('Make the link? Whoever opens it can read and change everything in this Foldbase.'))return;var nm=(await askFor('Who or what is it for? They will see this name too, for example \u201cMy phone\u201d.','')||'').trim();if(!nm)return;var l=await makeSignInLink(mirror,nm);if(!l)return;U.codeFor=nm;U.shareLink=joinUrl(l);
+async function showSignIn(mirror){if(!confirm('For my own device only. Whoever opens this link '+(mirror?'can see':'gets')+' everything here. Make it?'))return;var nm=(await askFor('Who or what is it for? They will see this name too, for example \u201cMy phone\u201d.','')||'').trim();if(!nm)return;var l=await makeSignInLink(mirror,nm);if(!l)return;U.codeFor=nm;U.shareLink=joinUrl(l);
  // it opens everything, so it is never drawn as a picture: only text, to be copied to the device it is for
  // the app has no server to leave a one-time code on: the code is the link itself, read from this screen by the other phone (the screen says so)
  if(window.EODB_SHELL||U.shareLink.startsWith('https://foldbase.org/'))U.codeLink=U.shareLink;else try{U.codeLink=linkBase()+'#p='+await EODB_LINK.offerCode(l,relayAt(new URL(linkBase()).origin),await ENGINE.relayHeaders(relayAt(new URL(linkBase()).origin)));}catch(e){alert(e.message);return;}U.qr=true;render();storebar();}
@@ -3329,15 +3330,15 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  const P={};let h='';
  h+='<div class="gt">NAME OF THIS FOLDBASE</div><div class="card"><div style="display:flex;gap:8px"><input id="setname" type="text" style="flex:1;min-width:0;font:inherit;font-size:16px;color:var(--ink);background:var(--s2);border:1px solid var(--line2);border-radius:8px;padding:8px 12px" value="'+esc(spaceLabel())+'" onkeydown="if(event.key===\'Enter\')saveSpaceName(this.value)"><button class="b p" onclick="saveSpaceName(document.getElementById(\'setname\').value)">Save</button></div></div>';
  P.name=h;h='';
- h+='<div class="gt">ADD A DEVICE</div><div class="card">';
+ h+='<div class="gt">MY DEVICES</div><div class="card mine">';
  if(r.share&&r.share.pin&&r.share.pin.state!=='verified')h+='<div class="note u-mb8" id="pinnote"><b>Waiting to confirm this Foldbase.</b> This device has not yet been shown the history its link was made from ('+esc(r.share.pin.state)+'), so it will not change anything or share it on until it has. Leave it open to finish syncing. If it stays like this, the link or a place it reads from may not be genuine.</div>';
  if(r.share&&r.share.alone)h+='<div class="note u-mb8"><b>Nothing from the first device has arrived here.</b> Open the app there. If it has removed a device since this one last synced, link this one again.</div>';
  if(ENGINE.mirror)h+='<div class="note">This device can view everything here and change nothing.</div>';
- else if(role==='guest')h+='<div class="note" id="notmaker">'+'Show a code here and scan it there. Only the device that made this Foldbase can remove devices.</div><button class="b p u-mt8" onclick="addDeviceSheet()">'+ic('link')+' Add a device</button>';
+ else if(role==='guest')h+='<div class="note" id="notmaker">'+'Show a code here and scan it there. Only the device that made this Foldbase can remove devices.</div><button class="b p u-mt8" onclick="addDeviceSheet()">'+ic('device-mobile')+' Add my device</button>';
  else if(U.qr)h+='<div><div><div class="note"><b>'+(U.codeKind==='mirror'?'View-only link for ':'Link for ')+esc(U.codeFor||'this device')+'.'+'</b> <b>Whoever opens it '+(U.codeKind==='mirror'?'can see':'can see and change')+' everything in this Foldbase.</b> '+'Open it on that device within ten minutes. Show it to nobody else.'+'</div><input readonly class="u-mt8 u-wide" value="'+esc(U.codeLink)+'" onclick="this.select()"><div class="fh u-mt8"><button class="b p" onclick="navigator.clipboard.writeText(U.codeLink)">Copy link</button><button class="b" onclick="showSignIn(U.codeKind===\'mirror\')">New link</button><button class="b" onclick="stopSharing()">Stop sharing</button></div></div></div>';
- else h+='<div class="note" style="margin:0 0 10px">Show a code here and scan it there.</div><button class="b p" onclick="addDeviceSheet()">'+ic('link')+' Add a device</button>';
+ else h+='<div class="note" style="margin:0 0 10px">Show a code here and scan it there.</div><button class="b p" onclick="addDeviceSheet()">'+ic('device-mobile')+' Add my device</button>';
  // the one way in is "Add a device"; the rest are folded away
- h+='<details class="u-mt10"><summary class="note" style="cursor:pointer">More ways to add a device</summary>';
+ h+='<details class="u-mt10"><summary class="note" style="cursor:pointer">More ways to add my device</summary>';
  h+='<div class="u-mt10"><button class="b" onclick="moreWays()">Other ways</button> <button class="b" onclick="cxNewPassword()">'+ic('key')+' Foldbase password</button></div>';
  if(role!=='guest')h+='<div class="u-mt10"><button class="b" onclick="showSignIn(true)">'+ic('eye')+' Link a view-only device</button></div><div class="note">It sees everything here, and can change nothing.</div>';
  if(role!=='guest'&&!guard('ask'))h+='<div class="u-mt10"><button class="b" onclick="emailSheet()">'+ic('envelope')+' Email a password-locked link</button></div>';
@@ -4223,7 +4224,7 @@ function moreWays(){besideStop();
  const link=linkBase(),guest=ENGINE.role==='guest';
  const way=(ok,icon,name,line,go)=>'<button class="b'+(ok?'':' g')+'" style="width:100%;justify-content:flex-start;margin-top:8px" '+(ok?'onclick="closeM();'+go+'"':'disabled')+'>'+ic(icon)+' '+esc(name)+'</button><div class="note" style="margin:0 0 6px 2px">'+esc(line)+'</div>';
  openSheet('<div class="fh u-mb6"><h2>Other ways</h2><button class="b g u-push" aria-label="Close" onclick="closeM()">'+ic('x')+'</button></div>'
-  +way(true,'key','Enter a code','The other device shows it.','joinOpen()')
+  +way(true,'key','Enter my device’s code','The other device shows it.','joinOpen()')
   +(window.EODB_VIDEO&&!window.EODB_SHELL?way(true,'device-mobile','By screen, no network','Everything, as a moving code. It asks for a password.','videoOpen()'):'')
   +(guest?'':way(!!link,'link','With a link',link?'Whoever has the link gets everything. For your own device only.':'Off here: another device could not open its links.',"U.setsec='devices';U.sel='profile';render();showSignIn()"))
   +way(true,'upload-simple','By file','One sealed file, opened there.',"U.setsec='backup';U.sel='profile';render()"));
@@ -4231,6 +4232,7 @@ function moreWays(){besideStop();
 async function besideReply(text){
   const C=EODB_NETUI.COPY.beside,h=BESIDE;if(!h)return false;
   const t=text!==undefined?text:((document.getElementById('besidein')||{}).value||'');
+  if(t.includes('#i=')){besideSay('That is an invite from a person, not your device’s code.',true);return false;}
   try{besideSay(C.connecting);await h.reply(t);return true;}catch(e){besideSay(e&&e.message||String(e),true);return false;}
 }
 async function besideScan(){
@@ -4238,7 +4240,7 @@ async function besideScan(){
   if(BESIDE_CAM){BESIDE_CAM.stop();BESIDE_CAM=null;cam.hidden=true;btn.textContent=C.scan;return;}
   try{
     cam.hidden=false;btn.textContent=C.stopScan;
-    BESIDE_CAM=await EODB_SCAN.startScan(video,async text=>{if(!/^FBH1\./.test(text.trim())){besideSay(C.notOurs,true);return false;}const ok=await besideReply(text);if(ok){cam.hidden=true;btn.textContent=C.scan;BESIDE_CAM=null;}return ok;});   // regex-ok: the prefix of our own code
+    BESIDE_CAM=await EODB_SCAN.startScan(video,async text=>{if(text.includes('#i=')){await besideReply(text);return false;}if(!/^FBH1\./.test(text.trim())){besideSay(C.notOurs,true);return false;}const ok=await besideReply(text);if(ok){cam.hidden=true;btn.textContent=C.scan;BESIDE_CAM=null;}return ok;});   // regex-ok: the prefix of our own code
   }catch(e){cam.hidden=true;btn.textContent=C.scan;besideSay(e&&e.name==='NotAllowedError'?C.cameraRefused:C.noCamera,true);}
 }
 /* tap and chirp: other ways to carry the beside code (beside-carry.mjs). A tap writes the whole invite when it fits the tag; a chirp plays only the SAS short code, so the other device checks it without anyone reading aloud. */
@@ -4304,7 +4306,8 @@ function joinStop(){if(JOIN_CAM){JOIN_CAM.stop();JOIN_CAM=null;}listenStop();}
 function joinClose(){joinStop();closeM();}
 function joinSay(t){const e=document.getElementById('joinsays');if(e)e.innerHTML='<div class="note wwarn">'+esc(t)+'</div>';}
 function joinOpen(){openSheet(EODB_NETUI.joinHtml({canScan:EODB_SCAN.canScan(),canListen:canCapture()&&!!(window.AudioContext||window.webkitAudioContext)},{esc,ic}));window.KEEP_CLOSE=joinStop;const b=document.getElementById('joinin');if(b&&b.focus)b.focus();try{if(canCapture()&&(window.AudioContext||window.webkitAudioContext))joinListen();}catch{}}
-function joinGo(text){const t=text!==undefined?text:((document.getElementById('joinin')||{}).value||'');if(!usePasted(t)){joinSay(EODB_NETUI.COPY.join.notOurs);return false;}joinStop();return true;}
+function joinGo(text){const t=text!==undefined?text:((document.getElementById('joinin')||{}).value||'');
+ if(t.includes('#i=')){const e=document.getElementById('joinsays');if(e){MSG.pasted=t;e.innerHTML='<div class="note wwarn">That is an invite from a person, not your device’s code.</div><button class="b u-mt8" type="button" onclick="joinStop();closeM();usePasted(MSG.pasted)">Open the invite</button>';}return false;}if(!usePasted(t)){joinSay(EODB_NETUI.COPY.join.notOurs);return false;}joinStop();return true;}
 async function joinScan(){
   const C=EODB_NETUI.COPY.join,cam=document.getElementById('joincam'),video=document.getElementById('joinvideo'),btn=document.getElementById('joinscan');if(!video)return;
   if(JOIN_CAM){JOIN_CAM.stop();JOIN_CAM=null;cam.hidden=true;btn.textContent=C.scan;return;}
