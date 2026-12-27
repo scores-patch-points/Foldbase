@@ -12,7 +12,8 @@ import { makeConnect, GUESSES, GUESSES_DAY } from '../connect.mjs';
 install();
 const cells = JSON.parse(fs.readFileSync(new URL('../vendor/pharos/cells.json', import.meta.url), 'utf8')), opened = [], relays = [], PW = 'made up words here';
 const open = async (o = {}) => { const s = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, rtc: { pollMs: 30, listenMs: 0, answerMs: 3000, callMs: 1500, waits: [0, 100, 300] }, ...o }); opened.push(s); return s; };
-test.after(async () => { for (const s of opened) s.close(); for (const r of relays) await r.close(); });
+const made = []; test.afterEach(() => { for (const C of made.splice(0)) C.close(); for (const s of opened.splice(0)) s.close(); });   // what one test leaves looking slows the next
+test.after(async () => { for (const r of relays) await r.close(); });
 const relay = await startRelay({ port: 0 }); relays.push(relay); const routes = [`relay:${relay.url}`];
 const sync = async (...all) => { for (let i = 0; i < 3; i++) for (const s of all) { await s.settle(); await s.syncOnce(); } };
 /** a device: its own Foldbase, and its links, each in a store of its own */
@@ -20,7 +21,7 @@ async function device(o = {}, now = () => Date.now()) {
   const main = await open(o), kept = new Map(), stores = new Map(); let state = null;
   const openLink = async (name, more = {}) => { if (!stores.has(name)) stores.set(name, { backend: B.memoryBackend(), blobBackend: B.memoryBackend() }); const { pass, ...rest } = more; return open({ name, ...stores.get(name), ...rest }); };
   const C = makeConnect({ main, openLink, routes, now, waitMs: 120_000, lookMs: 60, keep: { get: async () => state, set: async (v) => { state = JSON.parse(JSON.stringify(v)); } } });
-  return { main, C, kept, stores };
+  made.push(C); return { main, C, kept, stores };
 }
 async function linked(a, b, o = {}) { const shown = await a.C.show(o), took = b.C.take(shown.code, { shown: (t) => shown.reply(t).catch(() => {}) }); const [mine, theirs] = await Promise.all([shown.done, took]); return { a: mine, b: theirs, shown }; }
 const titles = (s) => s.view().filter((e) => e.op === 'doc+' && e.ok).map((e) => e.body.title);
