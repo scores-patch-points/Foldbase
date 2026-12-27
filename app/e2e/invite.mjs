@@ -20,17 +20,19 @@ async function device(name, url, { width = 390, agent = '' } = {}) {
 }
 try {
   const a = await device('the inviter', S.base); await S.begin(a);
-  await a.ev(`goSection('messages'); 1`); await a.press('Invite someone'); await has(a, 'For another person'); await a.shot('invite-1-sheet');
-  await a.ev(`document.getElementById('ivto').value = 'Bea'; document.getElementById('ivme').value = 'Ada'; inviteMake(); 1`);
+  // one field, then the chat: nothing is made until the first message, and nobody types their own name
+  const first = async (who_, words) => { await a.ev(`draftChat(${JSON.stringify(who_)}, ''); 1`); await waitFor('the empty chat', () => a.ev('!!document.getElementById("msgq")')); await a.ev(`document.getElementById('msgq').value = ${JSON.stringify(words)}; msgSend(); 1`); };
+  await a.ev(`goSection('messages'); 1`); await a.press('New message'); await has(a, 'My own device?'); ok('one field asks who', (await a.ev(`document.querySelectorAll('#sheet input').length`)) === 1); await a.shot('invite-1-sheet');
+  await a.ev(`closeM(); keepMyName('Ada'); 1`); await first('Bea', 'lunch friday?');
   await waitFor('the ways to send', () => a.ev('!!MSG.sending')); await has(a, 'For one person'); await a.shot('invite-2-send');
   const link = (await a.ev('MSG.sending.link')).replace(/^https?:\/\/[^/]+\//, S.base);
   ok('the words go with a shared link', (await a.ev('MSG.sending.words')) === 'Ada invited you to chat');
   await close(a); await a.go('about:blank');   // the inviter is away
   // ---- somebody who has never opened Foldbase
-  const b = await device('the invited', link); await has(b, 'Ada invited you to chat'); await b.shot('invite-3-opened');
+  const b = await device('the invited', link); await has(b, 'lunch friday?'); await b.shot('invite-3-opened');
   ok('one name and one button, no sign-up', (await page(b)).includes('No sign-up') && (await b.ev(`document.querySelectorAll('#main input').length`)) === 1);
-  await b.ev(`document.getElementById('ivme').value = 'Bea'; askYes(); 1`); await waitFor('the chat', () => b.ev('!!document.getElementById("msgq")'));
-  await b.ev(`document.getElementById('msgq').value = 'hi Ada'; msgSend(); 1`); await waitFor('it is left for her', () => b.ev(`MSG.talks.pairs[0].messages.some((m) => m.mine && m.n >= 0)`)); await b.shot('invite-4-replied');
+  await b.ev(`document.getElementById('askq').value = 'hi Ada'; askYes(); 1`); await waitFor('the chat', () => b.ev('!!document.getElementById("msgq")'));
+  await waitFor('it is left for her', () => b.ev(`MSG.talks.pairs[0].messages.some((m) => m.mine && m.n >= 0)`)); await b.shot('invite-4-replied');
   await b.go('about:blank'); await b.go(S.base); await waitFor('back in the chats', () => b.ev(`typeof U !== 'undefined' && U.sel === 'messages'`), 60000); ok('somebody who only chats comes back to Messages', true);
   await b.go(link); await waitFor('the chat again', () => b.ev(`typeof MSG !== 'undefined' && !MSG.ask && !!document.getElementById('msgq') && document.getElementById('main').innerText.includes('hi Ada')`)); ok('the same link tapped again opens the chat, not "used"', true); await b.shot('invite-5-again');
   await a.go(S.base); await a.ready(); await waitFor('the reply', async () => { await beat(a); return a.ev(`(MSG.talks.pairs[0]?.messages || []).some((m) => m.x === 'hi Ada')`); }); ok('what was sent while the inviter was away arrives', true);
@@ -38,8 +40,8 @@ try {
   const c = await device('a third', link); await has(c, 'This invite was used'); await has(c, 'Ask them for a new one'); ok('a used link says so, and what to do', true); await c.shot('invite-6-used');
   await c.go('about:blank'); await c.go(link.slice(0, -20)); await has(c, 'This invite is not complete'); ok('a cut link says so', true);
   await c.go('about:blank'); await c.go(S.base + 'link.html#i='); await has(c, 'This invite is not complete'); ok('an empty one too', true);
-  await a.ev(`goSection('messages'); inviteGo('Cy', 'Ada', null, ''); 1`); await waitFor('a second invite', () => a.ev(`MSG.sending && MSG.sending.link && MSG.talks.invites.length === 1`)); const link2 = (await a.ev('MSG.sending.link')).replace(/^https?:\/\/[^/]+\//, S.base); await close(a);
-  await c.go('about:blank'); await c.go(link2 + ').'); await has(c, 'Ada invited you to chat'); ok('punctuation after a link is dropped', true);
+  await a.ev('MSG.sending = null; 1'); await a.ev(`goSection('messages'); 1`); await first('Cy', 'are you there?'); await waitFor('a second invite', () => a.ev(`!!MSG.sending && MSG.talks.invites.length === 1`)); const link2 = (await a.ev('MSG.sending.link')).replace(/^https?:\/\/[^/]+\//, S.base); await close(a);
+  await c.go('about:blank'); await c.go(link2 + ').'); await has(c, 'are you there?'); ok('punctuation after a link is dropped', true);
   // ---- inside another app
   const w = await device('in another app', link2, { agent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0 Mobile Safari/537.36 Instagram 300.0' });
   await has(w, 'inside another app'); ok('a browser inside another app is told to open its own', (await page(w)).includes('Copy link') && !(await page(w)).includes('Open in app')); await w.shot('invite-7-in-app');
@@ -66,7 +68,7 @@ try {
   await a.press('Done'); const c2 = await S.showCode(a), mine = await device('my phone', c2.url); await mine.press('This is mine too'); await has(a, 'Is that your own device?', 90000); await has(a, 'It gets everything here'); await a.shot('device-8-confirm');
   // ---- a computer
   const desk = await device('a computer', S.base, { width: 1200 }); await S.begin(desk);
-  await desk.ev(`goSection('messages'); inviteSheet(); 1`); await has(desk, 'For another person'); await desk.shot('desk-1-invite');
+  await desk.ev(`goSection('messages'); inviteSheet(); 1`); await has(desk, 'My own device?'); await desk.shot('desk-1-invite');
   await desk.ev(`closeM(); goSection('shared'); 1`); await has(desk, 'MY DEVICES'); await desk.shot('desk-2-shared');
   await S.showCode(desk); await has(desk, 'Gets everything'); await desk.shot('desk-3-my-device');
   ok('no page errors', !S.errors.length, S.errors.slice(0, 3).join(' | '));

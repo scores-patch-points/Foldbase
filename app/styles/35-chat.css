@@ -791,3 +791,7 @@ button.icard { cursor: pointer; }
 }
 /* beside the word panel (wordat.js) there is room for the talk alone; the list is back when the panel closes */
 @media (max-width:1400px) { body.ex-open .inbox.open { display: block; } body.ex-open .inbox.open .ilist { display: none; } body.ex-open .inbox.open .ipane { padding-left: 0; border-left: 0; } }
+
+/* before somebody has joined: resend or take it back; and the message on the screen an invite opens */
+.iwait { display: flex; gap: 8px; justify-content: center; }
+.iask .iask-msg { align-self: center; max-width: 100%; text-align: left; }
