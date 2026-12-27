@@ -7,7 +7,7 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { KEEPING } from './hyphae/pieces.mjs';
+import { KEEPING, roomOf } from './hyphae/pieces.mjs';
 import { makeNest } from './flux-nest.mjs';
 import { makeProof } from './flux-proof.mjs';
 import page from './flux-page.mjs';
@@ -39,7 +39,7 @@ export async function makeFlux(drive, { lock = null } = {}) {
   const prove = (line, t, file, ms) => { if (proof?.of !== state) proof = { of: state, ...makeProof(state, drive.prove) }; return proof.step(line, t, file, ms); };
   /** the bytes there are now, and what each way of keeping would hold beside them. Asked again when something was done, or after a minute: some of the past is let go by its age */
   const pastOf = () => {
-    if (kept && kept.of === state && kept.turn === state.turn && Date.now() - kept.at < 60e3) return kept; const bytes = (u) => { let n = 0; for (const i of u) if (!state.pieces[i].freed) n += state.pieces[i].size; return n; }, now = bytes(state.used());
+    if (kept && kept.of === state && kept.turn === state.turn && Date.now() - kept.at < 60e3) return kept; const bytes = (u) => { let n = 0; for (const i of u) if (!state.pieces[i].freed) n += roomOf(state.pieces[i]); return n; }, now = bytes(state.used());
     return kept = { of: state, turn: state.turn, at: Date.now(), now, modes: Object.fromEntries(Object.keys(KEEPING).map((k) => [k, bytes(state.wanted(k)) - now])) };
   };
   const time = (v) => { if (v === undefined || v === null || v === 'now') return null; const t = Number(v); if (!Number.isFinite(t)) throw bad(400, 'no such time'); return t; };

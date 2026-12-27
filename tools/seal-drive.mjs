@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, execFileSync, spawn } from 'node:child_process';
+import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { makeLive, turns } from '../app/hyphae/live.mjs';
@@ -27,7 +28,7 @@ import { ask, drives, nameFor, always, recall, offerToKeep } from './devices.mjs
 import { openSpace } from '../app/engine.mjs';
 import { fsBackend } from '../app/fs-backend.mjs';
 import { runs } from '../app/bulk-places.mjs';
-import { makePieces, cutAt, MAX } from '../app/hyphae/pieces.mjs';
+import { makePieces, cutAt, MAX, roomOf } from '../app/hyphae/pieces.mjs';
 import { better, misses } from '../app/hyphae/paths.mjs';
 import { firstWay } from '../app/hyphae/ways.mjs';
 import { LANES } from '../app/limits.mjs';
@@ -125,6 +126,13 @@ function* walk(root, errors, rel = '') {
 }
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('base64');
+// compression, piece by piece, before the drive is sealed. Deflate, because every Node that can open a drive has it. Typed gaps: the first 64 KB stand for the rest, and it is kept compressed only when a sixteenth or more comes off
+const SAMPLE = 64 * 1024, worth = (small, all) => small <= all - all / 16, deflate = (b) => zlib.deflateRawSync(b, { level: 1 });
+/** the bytes compressed, or null when that gives too little */
+const shrink = (b) => { if (!b.length || !worth(deflate(b.subarray(0, SAMPLE)).length, Math.min(b.length, SAMPLE))) return null; const out = deflate(b); return worth(out.length, b.length) ? out : null; };
+const grow = (b, size) => { const out = zlib.inflateRawSync(b, { maxOutputLength: size }); if (out.length !== size) throw new Error('a piece is not as long as it was'); return out; };
+/** false: new pieces are written as they are and left for a sleep (tests) */
+export const shrinking = { on: true };
 const nameOf = (kind, n) => `${kind}/${String(n).padStart(8, '0')}`;
 const inMemory = (p, b) => ({ path: p, file: { size: b.length, lastModified: 0, type: '', slice: (a, z) => ({ async arrayBuffer() { return new Uint8Array(b.subarray(a, z)).buffer; } }) } });
 
@@ -153,6 +161,10 @@ async function openStore(space, id) {
   let packs = Math.max(state.top, numbers('pack').at(-1) || 0), segments = logs.length, open = [], full = 0, said = [], writing = Promise.resolve();
   let waiting = new Map(), flying = { pack: 0, at: new Map() };   // pieces not on the drive yet, by where they will lie
   const put = (e) => { state.apply(e); said.push(e); }, sayOn = (id, e) => { if (['made', 'gone', 'named'].includes(e[0]) && state.on !== id) put(['on', id]); put(e); }, say = (e) => sayOn('', e);   // names are always said on the line they belong to
+  /** a piece as it was, whole, wherever and however it lies */
+  const grown = new Map(), load = async (p, pack = p.pack, at = p.at) => { const raw = await read(nameOf('pack', pack), at, at + roomOf(p)); return p.stored ? grow(raw, p.size) : raw; };
+  const opened = async (p) => { const k = `${p.pack}/${p.at}`; let b = grown.get(k); if (!b) { b = await load(p); if (grown.size >= 8) grown.delete(grown.keys().next().value); grown.set(k, b); } return b; };
+  let toolLeft = false;
   const store = {
     state, say,
     /** the same store, written to and seen on one line of time */
@@ -161,7 +173,8 @@ async function openStore(space, id) {
     async keep(b) {
       const hash = sha(b), had = state.find(hash);
       if (had !== undefined && !state.lost.has(had)) return had;
-      say(had !== undefined ? ['moved', [[had, packs + 1, full]]] : ['piece', hash, packs + 1, full, b.length]); const own = Buffer.from(b); open.push(own); waiting.set(full, own); full += b.length;
+      const own = Buffer.from(b), lay = (shrinking.on && shrink(own)) || own;
+      say(had !== undefined ? ['repacked', [[had, packs + 1, full, lay.length]]] : shrinking.on ? ['packed', hash, packs + 1, full, own.length, lay.length] : ['piece', hash, packs + 1, full, own.length]); open.push(lay); waiting.set(full, own); full += lay.length;
       const n = had ?? state.pieces.length - 1;
       if (full >= PACK) await store.send();
       return n;
@@ -169,6 +182,7 @@ async function openStore(space, id) {
     /** begin writing what is gathered, once the write before it is done: one pack fills while one is written, never more. A write that failed is said here, and nothing is written after it */
     async send() {
       await writing;
+      if (said.length && !toolLeft) { toolLeft = true; if (!sameLog(space.out)) leaveTool(space.out); }   // the tool beside the drive must be able to read what is written now
       const b = full ? Buffer.concat(open) : null, p = b ? ++packs : 0, l = said.length ? JSON.stringify(said) : null, s = l ? ++segments : 0;
       open = []; full = 0; said = []; if (b) flying = { pack: p, at: waiting }; waiting = new Map();
       writing = (async () => { if (b) await write(nameOf('pack', p), b); if (l) await write(nameOf('log', s), Buffer.from(l)); })();
@@ -179,7 +193,7 @@ async function openStore(space, id) {
     idle: () => writing.catch(() => {}),
     get waiting() { return said.length; },
     /** bytes [from, to) of a thing, made from its pieces */
-    async* bytes(m, from, to, seen = () => {}) { for (const { piece, from: a, to: b } of state.parts(m, from, to)) { seen(piece.n); const soon = piece.pack === packs + 1 ? waiting.get(piece.at) : piece.pack === flying.pack ? flying.at.get(piece.at) : null; yield soon ? soon.subarray(a, b) : read(nameOf('pack', piece.pack), piece.at + a, piece.at + b); } },
+    async* bytes(m, from, to, seen = () => {}) { for (const { piece, from: a, to: b } of state.parts(m, from, to)) { seen(piece.n); const soon = piece.pack === packs + 1 ? waiting.get(piece.at) : piece.pack === flying.pack ? flying.at.get(piece.at) : null; yield soon ? soon.subarray(a, b) : piece.stored ? (await opened(piece)).subarray(a, b) : read(nameOf('pack', piece.pack), piece.at + a, piece.at + b); } },
     /** read packs back: every piece against its hash -> the pieces that are wrong */
     async check(all, tell, awake = () => false) {
       const by = new Map(), bad = [], good = [], found = [];
@@ -188,7 +202,7 @@ async function openStore(space, id) {
       for (const [pack, list] of by) {
         if (awake()) break;
         const was = bad.length;
-        for (const p of list) try { if (sha(await read(nameOf('pack', pack), p.at, p.at + p.size)) !== p.hash) bad.push(p); else if (state.lost.has(p.n)) found.push([p.n, p.pack, p.at]); } catch { bad.push(p); }
+        for (const p of list) try { if (sha(await load(p)) !== p.hash) bad.push(p); else if (state.lost.has(p.n)) found.push([p.n, p.pack, p.at]); } catch { bad.push(p); }
         if (bad.length === was && !state.checked.has(pack)) good.push(pack);
         n += list.length; tell(n, held.length);
       }
@@ -209,26 +223,50 @@ async function openStore(space, id) {
       let moved = 0;
       for (let i = 0; i < list.length && !awake();) {
         const parts = [], at = []; let size = 0; const lost = [];
-        for (; i < list.length && size < PACK; i++) { const p = list[i]; let b = null; try { b = await read(nameOf('pack', p.pack), p.at, p.at + p.size); } catch { /* said below */ } if (!b || sha(b) !== p.hash) { lost.push(p.n); continue; } at.push([p.n, packs + 1, size, p]); parts.push(Buffer.from(b)); size += p.size; }
+        for (; i < list.length && size < PACK; i++) { const p = list[i]; let b = null; try { b = await read(nameOf('pack', p.pack), p.at, p.at + roomOf(p)); if (sha(p.stored ? grow(b, p.size) : b) !== p.hash) b = null; } catch { b = null; } if (!b) { lost.push(p.n); continue; } at.push([p.n, packs + 1, size, p]); parts.push(Buffer.from(b)); size += roomOf(p); }
         if (lost.length) say(['lost', lost]);
         if (size) {
           const name = nameOf('pack', packs + 1); space.place.direct = true; try { await write(name, Buffer.concat(parts, size)); } finally { space.place.direct = false; } packs++;
-          for (const [, , a, p] of at) if (sha(await read(name, a, a + p.size)) !== p.hash) throw new Error('what was moved did not come back as it was: it stays where it is');
+          for (const [, , a, p] of at) if (sha(await load(p, packs, a)) !== p.hash) throw new Error('what was moved did not come back as it was: it stays where it is');
           say(['moved', at.map(([n, pack, a]) => [n, pack, a])]); say(['checked', [packs]]); moved += size;
         }
         await store.flush();
       }
       return moved;
     },
+    /** compress what was written before there was compression, a pack at a time: written anew, read back, named there, and the old pack given back. -> bytes saved */
+    async squeeze(awake = () => false, room = Infinity) {
+      const by = new Map(); let saved = 0, left = [];
+      for (const p of state.held()) (by.get(p.pack) || by.set(p.pack, []).get(p.pack)).push(p);
+      const sayLeft = () => { if (left.length) say(['tried', left]); left = []; };
+      for (const [pack, list] of by) {
+        if (awake() || room < PACK) break;
+        const fresh = list.filter((p) => !p.tried && !state.lost.has(p.n)); if (!fresh.length) continue;
+        const small = new Map(); let gain = 0, unread = false;
+        for (const p of fresh) try { const head = await read(nameOf('pack', pack), p.at, p.at + Math.min(SAMPLE, p.size)); if (!worth(deflate(head).length, head.length)) continue; const b = await load(p), s = sha(b) === p.hash && shrink(b); if (s) { small.set(p.n, s); gain += p.size - s.length; } } catch { unread = true; }
+        if (unread) continue;   // a pack that does not read back is for `check` to say
+        if (!worth(list.reduce((n, p) => n + roomOf(p), 0) - gain, list.reduce((n, p) => n + roomOf(p), 0))) { left.push(...fresh.map((p) => p.n)); if (left.length >= 4096) sayLeft(); continue; }
+        const parts = [], at = []; let size = 0, whole = true;
+        for (const p of list) { let b = small.get(p.n); if (!b) try { b = Buffer.from(await read(nameOf('pack', pack), p.at, p.at + roomOf(p))); if (sha(p.stored ? grow(b, p.size) : b) !== p.hash) whole = false; } catch { whole = false; } if (!whole) break; at.push([p.n, packs + 1, size, b.length, p]); parts.push(b); size += b.length; }
+        if (!whole) continue;
+        const name = nameOf('pack', packs + 1); space.place.direct = true; try { await write(name, Buffer.concat(parts, size)); } finally { space.place.direct = false; } packs++;
+        for (const [, , a, len, p] of at) { const b = await read(name, a, a + len); if (sha(len < p.size ? grow(b, p.size) : b) !== p.hash) throw new Error('what was compressed did not come back as it was: it stays as it is'); }
+        say(['repacked', at.map(([n, k, a, len]) => [n, k, a, len])]); say(['checked', [packs]]); await store.flush(); saved += gain;
+        if (!awake()) await store.drop();
+      }
+      sayLeft(); await store.flush();
+      return saved;
+    },
     /** look after it: check, lay together, give back. `awake()` true: someone is reading, so stop. `room`: bytes it may take meanwhile */
     async rest({ awake = () => false, room = Infinity, all = false, tell = () => {} } = {}) {
       await store.flush(); let dropped = await store.drop();
-      const { bad } = await store.check(all, tell, awake), P = state.pieces, bytes = (l) => l.reduce((n, p) => n + p.size, 0);
+      const { bad } = await store.check(all, tell, awake), P = state.pieces, bytes = (l) => l.reduce((n, p) => n + roomOf(p), 0);
       // what neither the present nor the past that is kept (pieces.mjs `KEEPING`) is made of is let go, for good. Only once the last backup finished and was whole: before that, pieces without a name may be ones it is still to name
       const used = state.wanted(), idle = state.passed && !awake() ? state.held().filter((p) => !used.has(p.n)) : [];
       if (idle.length) { leaveTool(space.out); say(['freed', idle.map((p) => p.n)]); await store.flush(); dropped += await store.drop(); }   // the tool first: the one beside the backup must be able to read what is written now
+      const squeezed = await store.squeeze(awake, room);
       const blocks = (pack, at, size) => { const out = []; for (let b = Math.floor(at / CHUNK); b * CHUNK < at + size; b++) out.push(`${pack}/${b}`); return out; };
-      const cost = (front, reads) => { const to = new Map(); let o = 0; for (const n of front) { to.set(n, blocks('new', o, P[n].size)); o += P[n].size; } return misses(reads, (n) => to.get(n) || blocks(P[n].pack, P[n].at, P[n].size), HELD); };
+      const cost = (front, reads) => { const to = new Map(); let o = 0; for (const n of front) { to.set(n, blocks('new', o, roomOf(P[n]))); o += roomOf(P[n]); } return misses(reads, (n) => to.get(n) || blocks(P[n].pack, P[n].at, roomOf(P[n])), HELD); };
       const best = awake() ? null : better(state.reads.filter((n) => !P[n].freed), { cost, moving: (front) => 2 * bytes(front.map((n) => P[n])) / CHUNK });
       const front = (best?.front || []).map((n) => P[n]).filter((p) => !state.lost.has(p.n)), fits = bytes(front) <= room, list = fits ? front : [], moving = new Set(list), left = new Map();
       for (const p of state.held()) if (!moving.has(p)) (left.get(p.pack) || left.set(p.pack, []).get(p.pack)).push(p);
@@ -237,7 +275,7 @@ async function openStore(space, id) {
       let taken = bytes(list), full = !fits; for (const x of packed) if (taken + x.size <= room) { list.push(...x.l); taken += x.size; } else full = true;
       space.place.plainly = 0; const moved = list.length ? await store.move(list, awake) : 0;
       const stopped = awake(); if (!stopped) say(['slept', new Date().toISOString()]); await store.flush();
-      return { freed: bytes(idle), bad: state.lost.size, found: bad.length, way: best?.way || null, moved, dropped, stopped, noRoom: full, fromDrive: space.place.plainly === 0 };   // fromDrive false: what was moved was read back, but perhaps from this computer's memory
+      return { squeezed, freed: bytes(idle), bad: state.lost.size, found: bad.length, way: best?.way || null, moved, dropped, stopped, noRoom: full, fromDrive: space.place.plainly === 0 };   // fromDrive false: what was moved was read back, but perhaps from this computer's memory
     },
   };
   return store;
@@ -359,7 +397,7 @@ export async function show(out, at, passphrase, { mounting = mount, quiet = QUIE
     const id = space.bigFolders.all()[0]?.id; if (!id) throw new Error('this drive is empty');
     const store = await openStore(space, id);
     if (asOf === null && !sameLog(out)) leaveTool(out);   // the tool on the drive must be able to read what is written from here on
-    let last = Date.now(), seen = [], resting = null, closing = false, unchecked = store.state.held().some((p) => !store.state.checked.has(p.pack)), tidy = false;
+    let last = Date.now(), seen = [], resting = null, closing = false, unchecked = store.state.held().some((p) => !p.tried || !store.state.checked.has(p.pack)), tidy = false;
     const disk = () => { const d = fs.statfsSync(out); return { size: d.blocks * d.bsize, free: d.bavail * d.bsize }; };
     const saw = (n) => { last = Date.now(); if (seen.at(-1) !== n) seen.push(n); if (seen.length > 2 * ENTRIES) seen = seen.slice(-ENTRIES); };
     const living = { room: () => disk().free, touch: () => { last = Date.now(); unchecked = true; }, saw, tell, inStore: turns(), ...how }, live = asOf !== null ? null : makeLive(store, living);
@@ -542,7 +580,7 @@ async function main(args) {
   if (cmd === 'sleep' && a) {
     const r = await sleep(a, ask('Passphrase for this drive'));
     if (r.bad) throw new Error(`${r.bad} pieces are damaged. Run keep again from the folder they came from to put them right.`);
-    console.log(`all pieces whole. ${r.freed ? `${(r.freed / 1e9).toFixed(2)} GB of deleted files let go. ` : ''}${r.moved ? `${(r.moved / 1e9).toFixed(2)} GB laid together` : r.noRoom ? 'No room to move anything' : 'Nothing worth moving'}.${r.moved && !r.fromDrive ? ' It was read back, but this computer cannot say whether from the drive or from its own memory.' : ''}`); return;
+    console.log(`all pieces whole. ${r.squeezed ? `${(r.squeezed / 1e9).toFixed(2)} GB saved by compressing. ` : ''}${r.freed ? `${(r.freed / 1e9).toFixed(2)} GB of deleted files let go. ` : ''}${r.moved ? `${(r.moved / 1e9).toFixed(2)} GB laid together` : r.noRoom ? 'No room to move anything' : 'Nothing worth moving'}.${r.moved && !r.fromDrive ? ' It was read back, but this computer cannot say whether from the drive or from its own memory.' : ''}`); return;
   }
   if (!['backup', 'restore', 'mount', 'open'].includes(cmd) || !a || !b) throw new Error('use: seal-drive.mjs keep <folder> <out>, restore <out> <folder> [part], open <out> <folder>, mount <out> <folder>, sleep <out>, watch, or always on|off. --at "2026-12-26 14:00": restore, open or mount it as it was then. --flux: open Flux Capacitor too');
   const inside = path.relative(path.resolve(a), path.resolve(b));

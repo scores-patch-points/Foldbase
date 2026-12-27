@@ -4,6 +4,7 @@
 //   by where they split off: a line that has lines of its own says how many are inside; they are drawn too while there is room
 //   by when: lines side by side that do not fit are put together with their neighbours in time, as evenly as they go, and so on inside, so n lines are log(n) steps deep
 // Before that, the ones somebody may be looking for get a row of their own: the way to the chosen line, and the latest that hold changes not brought back. What is put together is counted, never left out.
+import { roomOf } from './hyphae/pieces.mjs';
 import { compare } from './hyphae/lines.mjs';
 export const ROWS = 12;   // typed gap: how many rows a picture has
 const PICKS = 5;   // typed gap: how many of them go to single lines at least when the rest is put together
@@ -32,7 +33,7 @@ export function makeNest(state) {
   const ownOf = (L) => {
     if (!L.parent || L.parent.closed !== null) return null; if (owns.has(L.id)) return owns.get(L.id); const c = compare(L, L.parent), names = [...c.brings, ...c.clashes].filter((x) => x.t !== 'd'), mine = new Set(); let bytes = 0;
     if (names.length) { let theirs = usedBy.get(L.parent.id); if (!theirs) { theirs = new Set(); for (const m of L.parent.made.fresh(new Set())) for (const n of m.recipe) theirs.add(n); usedBy.set(L.parent.id, theirs); } for (const { name } of names) for (const n of L.made.get(name)?.recipe || []) if (!theirs.has(n)) mine.add(n); }
-    for (const n of mine) bytes += state.pieces[n].size; const o = { files: names.length, bytes }; owns.set(L.id, o); return o;
+    for (const n of mine) bytes += roomOf(state.pieces[n]); const o = { files: names.length, bytes }; owns.set(L.id, o); return o;
   };
   const nameOf = (L) => L.name || 'main';
   return {
