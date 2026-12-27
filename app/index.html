@@ -3436,6 +3436,7 @@ function vConnections(){
       +'</details>';
     return (say?'<div class="note" role="status">'+esc(say)+'</div>':'')
       +(cards.length?cards.join(''):'<div class="note">No service is connected on this device.</div>')
+      +ocShareHtml()
       +'<div class="mrow u-mt10">'+ic('envelope')+'<span>Read your email in Foldbase</span><button class="b" onclick="goSection(\'mail\')">Open Mail</button></div>'
       +more;
   }catch(e){return '<div class="note">Could not show connections: '+esc(e&&e.message||e)+'</div>';}
@@ -5435,6 +5436,19 @@ let HERE=null,SHARE_SAID='';   // HERE: can this device answer by itself (null: 
 const farSaved=()=>{try{return localStorage.getItem('eodb-chat-model')||'';}catch{return'';}};
 function farPick(v){try{localStorage.setItem('eodb-chat-model',v);}catch{}render();}
 async function farShare(on){SHARE_SAID=on?'Looking for a model on this computer…':'';render();SHARE_SAID=await EODB_FAR.share(ENGINE,on);render();}
+/* ---- OpenCode on this computer, shared with the space (remote-chat.mjs shareOpencode): my other devices chat with it through this Foldbase ---- */
+let OC_SHARE_SAID='';
+const ocShareOn=()=>{try{return localStorage.getItem('eodb-share-opencode')==='1';}catch(e){return false;}};
+function ocShareCfg(){try{if(CM){const aid=CM.activeChat(localStorage)||(CM.readConnection(localStorage,'opencode')?'opencode':null);if(aid){const c=CM.readConnection(localStorage,aid);if(c&&c.url)return {url:c.url,password:c.password||c.token||c.access_token||'',username:c.username||'opencode',cwd:c.cwd||'',bridge:!!c.bridge||/\/oc\/?$/.test(String(c.url)),...(c.bridge?{bridge:true}:{}),...(c.pocket?{pocket:c.pocket}:{})};}}}catch(e){}
+ try{const s=JSON.parse(localStorage.getItem('eodb-opencode')||'null');if(s&&s.url)return s;}catch(e){}
+ return {url:'/oc',bridge:true,password:'',username:'opencode',cwd:''};}
+async function ocShareToggle(on){try{localStorage.setItem('eodb-share-opencode',on?'1':'0');}catch(e){}OC_SHARE_SAID=on?'Checking OpenCode…':'';render();
+ const said=await EODB_FAR.shareOpencode(ENGINE,on,ocShareCfg());OC_SHARE_SAID=said;
+ if(on&&said){try{localStorage.setItem('eodb-share-opencode','0');}catch(e){}}   // not reached: not kept as on
+ render();}
+function ocShareTick(){if(!window.EODB_FAR||!ENGINE||!ocShareOn()||EODB_FAR.sharingOpencode())return;EODB_FAR.shareOpencode(ENGINE,true,ocShareCfg()).then(said=>{if(said){OC_SHARE_SAID=said;if(U.sel==='profile'&&U.setsec==='conn')render();}}).catch(()=>{});}
+function ocShareHtml(){if(!window.EODB_FAR||!ENGINE)return '';
+ return '<div class="gt">OPENCODE ON THIS COMPUTER</div><div class="card"><label class="kchk"><input type="checkbox" '+(EODB_FAR.sharingOpencode()?'checked':'')+' onchange="ocShareToggle(this.checked)"> Let my other devices chat with OpenCode here (this computer runs it, through this Foldbase, while this page is open)</label><div class="note u-mt6">'+(OC_SHARE_SAID?esc(OC_SHARE_SAID):'OpenCode runs the turn on this computer; the question, what it reads and the answer are entries of this Foldbase, sealed to the two devices.')+'</div></div>';}
 function farBar(){if(!window.EODB_FAR||!ENGINE)return'';
  if(ENGINE.mirror)return '<div class="note" style="padding:4px 12px">This device can only look, so it cannot send a question. The owner of this Foldbase can add it under Devices.</div>';
  READER.available().then(v=>{if(!!v!==HERE){HERE=!!v;if(U.sel==='chat')render();}});
@@ -5450,7 +5464,7 @@ async function ask(q,att,c,onChunk){
  const gap=(text)=>{if(onChunk)onChunk(text);return {answer:text,cites:[],checks:[],account:{mode:'tell',asked:'person',parts:[{text,standing:'gap'}],refused:[]}};};
  const local=await READER.available(),far=window.EODB_FAR&&EODB_FAR.chosen(EODB_FAR.offers(ENGINE),farSaved(),local,EODB_FAR.ownOffers(ENGINE));
  if(far){if(onChunk)onChunk('Asking '+far+' on a connected device…');
-  try{const answer=await EODB_FAR.chatFar(ENGINE,{model:far,history:c&&c.msgs,q,files:att&&att.length?attachFacts(att):[]});
+  try{const answer=await EODB_FAR.chatFar(ENGINE,{model:far,history:c&&c.msgs,q,files:att&&att.length?attachFacts(att):[],...(far===EODB_FAR.OPENCODE?{waitMs:330000}:{})});
    return {answer,cites:[],checks:[],account:Chat.follows(answer,[],'answered by '+far+' on a connected device')};}
   catch(e){return gap('The other device did not answer: '+String(e&&e.message||e));}}
  if(!local)return gap(window.EODB_FAR&&EODB_FAR.offers(ENGINE).length?'Choose which connected device\'s model should answer, above the chat.':'The chat is not running on this device, and no connected device is offering a model.');
@@ -5522,7 +5536,7 @@ function storebar(){let b=document.getElementById('storebar');const r=ENGINE.rep
  if(!b){b=document.createElement('div');b.id='storebar';document.body.appendChild(b);}
  b.className='bad';b.textContent=bad?('Not saved: '+(r.lastError||(r.damaged+' damaged, '+r.gaps+' missing'))+(pending?' ('+pending+' waiting)':'')):('Saving… '+pending+' pending');}
 (async()=>{waitBoot().then(startUpdates);await boot();if(!D)return;   // a link screen (password, pairing code, shared file) stands in place of the app
- render();storebar();setInterval(storebar,1000);setInterval(()=>{if(!document.hidden)statusTick();},1000);setInterval(startServing,5000);startServing();ocAutoRedeem();newerSeen();setInterval(newerSeen,5000);wireBack();laterOpenAddress();nameControls(document.body);
+  render();storebar();setInterval(storebar,1000);setInterval(()=>{if(!document.hidden)statusTick();},1000);setInterval(startServing,5000);startServing();setInterval(ocShareTick,5000);ocShareTick();ocAutoRedeem();newerSeen();setInterval(newerSeen,5000);wireBack();laterOpenAddress();nameControls(document.body);
  // a tab is also a worker peer: every N seconds, fold the log and run any due poll/schedule trigger (while the tab is open).
  // The headless node / server run the same loop always-on; the log's claims keep them from double-running.
  // everything, if the person said linked devices may run automations here; otherwise only what was switched on from this device

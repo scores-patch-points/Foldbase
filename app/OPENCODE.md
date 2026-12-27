@@ -35,6 +35,16 @@ Put a copy there once with `node app/vendor/opencode/install.mjs --from <path or
 The page then uses `/oc`: same origin, the password kept on the server, no CORS at all. Open `/pair/bridge` once in each browser
 to give it the server's key.
 
+## OpenCode on this computer, shared with the space (chat and coding from a phone)
+
+The chat in the page and the space's own connection meet here: a computer with an OpenCode server offers it to the other devices of the space the way it offers a model (`app/remote-chat.mjs`: `opencodeGenerate`, `shareOpencode`; the carrier is `app/infer.mjs`, sealed request and reply, nothing dialed).
+
+1. On the computer: the page is served by `app/serve.mjs` (or the desktop app), which finds the OpenCode server (`oc-local.mjs`) and proxies it at `/oc`.
+2. Settings, Connected apps: tick **Let my other devices chat with OpenCode here**. The page writes an `infer-node=` entry for the model named `opencode` (the OpenCode agent, running whichever model its own server is set to) and answers requests over the log; the tick is remembered and starts again when the page is reopened.
+3. On another device of the same Foldbase whose own chat cannot answer there (a phone: no Elinor), the AI Chat asks `opencode` once it has synced: one sealed `infer+` entry, the computer claims it, runs one OpenCode session per ask in the workspace of the server it is connected to (files and shell included) and writes the answer sealed back (`infer-done+`).
+
+Limits: the OpenCode server works on the computer, so what it reads and changes is there; the page must be open; no streaming (the answer arrives whole); one OpenCode session per ask, so the conversation is carried in the request and nothing of it is kept server-side between asks; a long turn can outlast the asker's wait (the page waits about five minutes for `opencode`); only devices this person trusts are asked (`infer.mjs pick`).
+
 ## The space's shared models in OpenCode, and in any agent tool
 
 A device that holds a model serves it to the space (`--infer`). On the computer where the agent runs, one headless node is the door:
