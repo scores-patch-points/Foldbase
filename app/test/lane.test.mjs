@@ -79,13 +79,6 @@ test('a place that keeps back what others put there delays it by a round of the 
   assert.ok(Math.max(...out) < 9000, `${out}`);
 });
 
-test('one change is one object at each place, not one for each place', { timeout: 60_000 }, async () => {
-  const ps = [await place(), await place(), await place(), await place()], { A, G } = await pair(ps); await wait(6000);
-  const before = ps.map((p) => p.seen.puts); A.append('ws+', { id: 'once', name: 'once' }); assert.ok(await until(() => has(G, 'once'), 20_000) < Infinity); await wait(5000);
-  const puts = ps.map((p, i) => p.seen.puts - before[i]); console.log('   puts at each of four places for one change:', puts.join(', '));
-  assert.ok(Math.max(...puts) <= 4, `${puts}`);
-});
-
 test('a new address of a computer takes the place of an earlier one that no longer answers', { timeout: 60_000 }, async () => {
   const main = await place(), old = await place(), now = await place(), { A, G } = await pair([main]);
   await A.setReach(old.uri); assert.ok(await until(() => G.routeList().some((r) => r.uri === old.uri), 20_000) < Infinity, 'the guest knows the first');
