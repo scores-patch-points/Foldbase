@@ -1,6 +1,9 @@
 // pieces.mjs: things made of pieces, each piece kept once. Pure: it knows names, hashes and recipes, never files or places.
 // THE LOG is a list of transformations; what there is now is the fold of it (`makePieces().apply` in order). Nothing in it is changed or taken out.
 //   ['piece', hash, pack, at, size]                    these bytes are kept, once, there. Its number is its place in the order of pieces
+//   ['packed', hash, pack, at, size, stored]           the same, weighed for compression: with stored < size the bytes there are these, compressed (deflate)
+//   ['repacked', [[number, pack, at, stored]]]         these pieces lie there now, compressed if stored < size
+//   ['tried', [number]]                                weighed, and left as they are: compressing would give too little
 //   ['made', name, { size, hash, recipe, note }]       this name is these pieces (by number), in this order; hash is of the whole
 //                                                      with `same: k`, the first k pieces are those it had before
 //   ['gone', name]
@@ -29,6 +32,8 @@ export const KEEPING = {
   thin: (age, when) => (age < DAY ? 'each' : age < 7 * DAY ? `h${Math.floor(when / HOUR)}` : age < 30 * DAY ? `d${Math.floor(when / DAY)}` : `w${Math.floor(when / (7 * DAY))}`),
   now: () => null,
 };
+/** the room a piece takes on the drive: less than its size when it lies there compressed */
+export const roomOf = (p) => p.stored ?? p.size;
 const READS = 20000;   // typed gap: how much of what was read is weighed
 const MASK = (2 ** 20 - 1) << 12;
 let x = 0x9e3779b9;
@@ -119,7 +124,10 @@ export function makePieces() {
     find: (hash) => byHash.get(hash),
     apply(e) {
       turn++;
-      if (e[0] === 'piece') { if (byHash.has(e[1])) throw new Error('a piece is in the log twice'); byHash.set(e[1], pieces.length); pieces.push({ when, n: pieces.length, hash: e[1], pack: e[2], at: e[3], size: e[4] }); top = Math.max(top, e[2]); if (!live) passed = null; }   // a backup is under way: until it passes, a piece without a name may be one it is still to name
+      if (e[0] === 'packed') { s.apply(['piece', e[1], e[2], e[3], e[4]]); const p = pieces.at(-1); p.tried = true; if (e[5] < e[4]) p.stored = e[5]; }
+      else if (e[0] === 'repacked') for (const [n, pack, at, stored] of e[1]) { const p = pieces[n]; Object.assign(p, { pack, at, tried: true }); if (stored < p.size) p.stored = stored; else delete p.stored; lost.delete(n); top = Math.max(top, pack); }
+      else if (e[0] === 'tried') for (const n of e[1]) pieces[n].tried = true;
+      else if (e[0] === 'piece') { if (byHash.has(e[1])) throw new Error('a piece is in the log twice'); byHash.set(e[1], pieces.length); pieces.push({ when, n: pieces.length, hash: e[1], pack: e[2], at: e[3], size: e[4] }); top = Math.max(top, e[2]); if (!live) passed = null; }   // a backup is under way: until it passes, a piece without a name may be one it is still to name
       else if (e[0] === 'made') {
         let m = e[2]; if (m.same) { const was = on.made.get(e[1]); if (!was || was.recipe.length < m.same) throw new Error('a recipe goes on from one that is not in the log'); const { same, ...rest } = m; m = { ...rest, recipe: was.recipe.slice(0, same).concat(m.recipe) }; }
         if (m.recipe.some((n) => !pieces[n] || pieces[n].freed)) throw new Error('a recipe names a piece that is not in the log'); set(e[1], m);
@@ -155,7 +163,7 @@ export function makePieces() {
       return out;
     },
     /** { things: bytes as named, kept: bytes as stored } */
-    sizes: () => ({ things: [...made.values()].reduce((n, m) => n + m.size, 0), kept: pieces.reduce((n, p) => n + (p.freed ? 0 : p.size), 0) }),
+    sizes: () => ({ things: [...made.values()].reduce((n, m) => n + m.size, 0), kept: pieces.reduce((n, p) => n + (p.freed ? 0 : roomOf(p)), 0) }),
   };
   return s;
 }

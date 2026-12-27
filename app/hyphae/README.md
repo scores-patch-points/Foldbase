@@ -111,3 +111,5 @@ Limits, said plainly:
 - `keptThrough` is the revoker's word; with two revokers the smaller is used. That a node's entries up to that number are the ones the revoker saw is the per-writer hash chain's job, not read here.
 - A device label is an opaque string the caller sealed. Hyphae does not seal or open it.
 - Nothing here has run on two real devices.
+
+**Compression** (`tools/seal-drive.mjs`): each new piece is compressed (deflate) before it is sealed, and kept that way only when a sixteenth or more comes off, judged first by its first 64 KB. Sleep does the same for pieces written before this, a pack at a time: written anew, read back, then the old one given back. A break leaves the old pieces in use. Pieces kept once are unchanged by it: a piece is known by the hash of its bytes as they were. Typed gaps: deflate level 1, the 64 KB and the sixteenth. A drive with compressed pieces needs this version of the tool, which is put beside it before the first is written.
