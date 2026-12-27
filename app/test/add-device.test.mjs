@@ -1,5 +1,4 @@
-// add-device.test.mjs: adding a device is read-write by default, with chosen databases as the deliberate second choice.
-// The whole space is pre-selected; a mirror is an explicit opt-in (never the nudge), and the page names what the code keeps.
+// add-device.test.mjs: the other ways to let a device in. A code that is scanned only connects (connect.test.mjs); a link that lets someone into all of it is text, a deliberate choice, and names what it keeps.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,9 +8,9 @@ import { fileURLToPath } from 'node:url';
 const html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
 const ui = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scope-ui.js'), 'utf8');
 
-test('adding a device defaults to the whole space, read-write', () => {
-  assert.ok(html.includes('Add a device'), 'the one way in is named');
-  assert.ok(html.includes('Sign-in code for '), 'the code says whose device it is for');
+test('letting a person into all of it says what it is', () => {
+  assert.ok(html.includes('Let a person into all of it'), 'the heading says it is everything');
+  assert.ok(html.includes('Whoever opens it '), 'the link says what it gives, and it is not a picture');
   assert.ok(!html.includes('Mirror code (view only)'), 'no mirror-first copy');
 });
 

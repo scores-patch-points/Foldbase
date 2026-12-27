@@ -242,8 +242,9 @@ test('a device of the owner\'s publishes once the owner has marked it as theirs,
   assert.equal(site(owner).domain, 'garden.example', 'the domain typed on the phone too');
 
   const later = await join();
-  assert.ok(isUp(later), 'a device added later builds the same site');
-  assert.equal(site(later).domain, 'garden.example');
+  assert.ok(!isUp(later), 'another member\'s device is not told the phone is the owner\'s (CONNECT-MERGE-2026-12-26.md), so what only the phone approved does not count there');
+  assert.equal(await owner.verifyMember(later.devicePub, await later.myCode()), true); await owner.markMine(later.devicePub); await sync();
+  assert.ok(isUp(later), 'one of the owner\'s added later builds the same site'); assert.equal(site(later).domain, 'garden.example'); await owner.markMine(later.devicePub, false); await sync();
   assert.equal(later.owner().here, false);
 
   owner.markMine(phone.devicePub, false);
@@ -259,10 +260,10 @@ test('a guest cannot bring back a mark the owner took away from a device', async
   assert.equal(await owner.verifyMember(phone.devicePub, await phone.myCode()), true);
   owner.markMine(phone.devicePub);
   await owner.settle();
-  const unmark = owner.markMine(phone.devicePub, false);
+  await owner.markMine(phone.devicePub, false);
   await sync();
   assert.deepEqual(site(owner).files, []);
-  guest.append('retract', { of: unmark.id, why: 'undo' });
+  for (const e of guest.raw().filter((x) => x.kind === 'own')) guest.append('retract', { of: e.id, why: 'undo' });
   await sync();
   assert.deepEqual(site(owner).files, []);
   assert.equal(owner.owner().here, true);

@@ -39,14 +39,15 @@ test('a mirror is listed, unmarked until the founder marks it, and the mark can 
   assert.equal(m().alwaysOn, false);
   owner.markAlwaysOn(m().pub, true);
   assert.equal(m().alwaysOn, true);
-  assert.ok(entry.id);
+  await entry; assert.ok(!owner.view().some((e) => e.op === 'dev='), 'the mark is under seal, not in the clear');
 });
 
-test('a retracted mark no longer counts', async () => {
-  const { owner, m } = await family();
-  const entry = owner.markAlwaysOn(m().pub, true);
-  owner.append('retract', { of: entry.id, why: 'undo' });
-  assert.equal(m().alwaysOn, false);
+test('a retract of the sealed mark by somebody else changes nothing: only the maker takes it back', async () => {
+  const { owner, editor, m } = await family();
+  await owner.markAlwaysOn(m().pub, true); await round(owner, editor);
+  for (const e of editor.raw().filter((x) => x.kind === 'own')) editor.append('retract', { of: e.id, why: 'undo' });
+  await round(editor, owner); assert.equal(m().alwaysOn, true);
+  await owner.markAlwaysOn(m().pub, false); assert.equal(m().alwaysOn, false);
 });
 
 test('the mark is still there when the founder opens the space again', async () => {

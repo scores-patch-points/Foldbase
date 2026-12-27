@@ -3,6 +3,7 @@
 // Bringing in copies: each thing becomes new entries in the account's log, marked with where it came from (`origin` on a thing, `src` on every entry), so a run
 // that stopped part way goes on where it stopped and a second run adds nothing. Nothing is taken out of where it came from, and a thing deleted there is not brought.
 import { bigOf } from './bulk-lane.mjs';
+import { HYPHAE_KINDS } from './hyphae/kinds.mjs';
 
 /** the account's way in: the same one on every device, whenever it asks and whatever is in them. The one whose Foldbase key (`rootOf`) sorts first.
  *  Two devices that each kept a new one at the same moment both come to the same one (google-ui.js googleSettle). */
@@ -28,7 +29,7 @@ export function whose(S, roots = [], { account = '', known = {} } = {}) {
 }
 
 // what is gone: deleted for good (tomb+), or withdrawn, newest first so that withdrawing a withdrawal brings a thing back (as the page's fold reads it)
-function deadOf(L) {
+export function deadOf(L) {
   const dead = new Set();
   for (const e of L) if (e.op === 'tomb+' && e.body) dead.add(e.body.of);
   for (let i = L.length - 1; i >= 0; i--) if (L[i].op === 'retract' && !dead.has(L[i].id)) dead.add(L[i].body.of);
@@ -124,6 +125,8 @@ async function bringOnce(T, S, { uid = randomId } = {}) {
         if (t && t.fresh) { await put('feed+', { ...b, id: t.id, origin: key }, e); n.feeds++; } break;
       }
       case 'feed=': { const id = feed.get(b.id); if (live.has(id)) await put('feed=', { ...b, id }, e); break; }
+      case 'dm-pair+': case 'dm-pair=': case 'dm-in+': case 'dm-out+': case 'dm-done+': case 'ct+': case 'ct-out+':
+        if (S.owner && S.owner().wrote(e)) await put(e.op, { ...b }, e); break;   // talks and contacts: the person's own word only, never what the other end of a link put there
       default:
         if (TABLE_PART.has(e.op)) {
           const t = tb.get(b.tb); if (!live.has(t)) break;
@@ -145,6 +148,9 @@ async function bringOnce(T, S, { uid = randomId } = {}) {
   }
   return n;
 }
+const BROUGHT = new Set(['ws+', 'ws=', 'project+', 'tb+', 'tb=', 'form+', 'form=', 'doc+', 'doc=', 'file+', 'feed+', 'feed=', 'dm-pair+', 'dm-pair=', 'dm-in+', 'dm-out+', 'dm-done+', 'ct+', 'ct-out+', 'retract', ...DOC_PART, ...TABLE_PART]), NOTHING = new Set(HYPHAE_KINDS.map((k) => k.op));
+/** is there anything in S that bringIn does not take along? Then the old one is kept */
+export function leavesBehind(S) { const L = S.view(), dead = deadOf(L), mine = S.owner ? S.owner() : null; return L.some((e) => !dead.has(e.id) && ((!BROUGHT.has(e.op) && !NOTHING.has(e.op)) || (e.op.startsWith('dm-') && !(mine && mine.wrote(e))) || (e.op === 'dm-invite+') || (e.op === 'file+' && e.body && bigOf(e.body)))); }
 /** add one bring-in's counts to another's */
 export function addCounts(into, c) { for (const [k, v] of Object.entries(c)) into[k] = (into[k] || 0) + v; return into; }
 /** what was brought, in one line; '' when nothing was. `left`: { locked, later }: Foldbases locked with a password not kept here, and ones that could not be read now (tried again next time) */

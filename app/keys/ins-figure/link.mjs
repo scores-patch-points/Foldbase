@@ -36,7 +36,7 @@ export async function offerCode(link, base, headers = {}) {   // headers: ENGINE
 export async function takeCode(code, base) {
   const { id, key } = await codeParts(dec(code));
   const r = await fetch(`${base}/pair/${id}`, { cache: 'no-store' });
-  if (r.status === 404) throw new Error('This code was already used or is more than ten minutes old. Make a new one on your other device.');
+  if (r.status === 404) throw new Error('This code was already used or is more than ten minutes old. Make a new one on the other device.');
   if (!r.ok) throw new Error(`The relay did not answer (${r.status}). Try again.`);
   return td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: IV }, key, await r.arrayBuffer()));
 }

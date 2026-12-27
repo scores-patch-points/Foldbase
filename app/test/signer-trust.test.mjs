@@ -274,7 +274,7 @@ test('a device the owner said is no longer theirs stays that way until the owner
   const { owner, link, sync, join } = await household(), phone = await join();
   await theirs(owner, phone);
   await sync();
-  const no = owner.markMine(phone.devicePub, false);
+  await owner.markMine(phone.devicePub, false); const no = owner.raw().filter((e) => e.kind === 'own').at(-1);
   await sync();
   const mine = () => owner.members().find((m) => m.pub === phone.devicePub).mine;
   assert.equal(mine(), false);

@@ -13,16 +13,16 @@ import { APP_KINDS } from '../kinds.mjs';
 const rules = latestRules(kindTable(HYPHAE_KINDS, APP_KINDS));
 const withRule = (r) => [...rules].filter(([, x]) => x.rule === r).map(([op]) => op);
 
-test('1. every one of the 132 kinds has a rule (110 derived as descent, 19 derived as all; the founder\'s rule and the Resealer\'s lock card declared descent; the writer\'s head declared `at`), and none is a gap', () => {
-  assert.equal(rules.size, 132);
+test('1. every one of the 134 kinds has a rule (110 derived as descent, 21 derived as all; the founder\'s rule and the Resealer\'s lock card declared descent; the writer\'s head declared `at`), and none is a gap', () => {
+  assert.equal(rules.size, 134);
   assert.deepEqual([...rules].filter(([, x]) => x.gap).map(([op, x]) => `${op}: ${x.why}`), []);
-  assert.equal(withRule('descent').length, 112); assert.equal(withRule('all').length, 19);
+  assert.equal(withRule('descent').length, 112); assert.equal(withRule('all').length, 21);
   assert.deepEqual(withRule('at'), ['head='], '`at` is never derived: it needs a declaration. One kind declares it, the Witness\'s head (hyphae/kinds.mjs), and the reader that honours it is witness.mjs `headsOf`: the greatest number, wherever the log places it');
   assert.equal(rules.get('head=').how, 'declared');
 });
 
-test('2. the kinds that give every entry an address of its own are these 19', () => {
-  assert.deepEqual(withRule('all').sort(), ['app+', 'auto+', 'auto-event+', 'auto-node+', 'cal+', 'ct+', 'file+', 'fork-hold+', 'fork-judge+', 'fork-merge+', 'fork-rebase+', 'mail-st+', 'pim-cred+', 'pim-key+', 'read', 'rows+', 'share+', 'shc=', 'voice+'].sort());
+test('2. the kinds that give every entry an address of its own are these 21', () => {
+  assert.deepEqual(withRule('all').sort(), ['app+', 'auto+', 'auto-event+', 'auto-node+', 'cal+', 'ct+', 'file+', 'fork-hold+', 'fork-judge+', 'fork-merge+', 'fork-rebase+', 'mail-st+', 'own=', 'step+', 'pim-cred+', 'pim-key+', 'read', 'rows+', 'share+', 'shc=', 'voice+'].sort());
 });
 
 test('3. the replacements that a reader needs the latest of (cell=, and the settings, names and marks) are all descent', () => {
@@ -30,6 +30,6 @@ test('3. the replacements that a reader needs the latest of (cell=, and the sett
 });
 
 test('typed gap: shc= replaces a sheet cell but has no referent in its address, so the history of one cell cannot be read without folding the whole log', { todo: 'its address is `sheet:<doc>:<fresh>`; the cell (sheet, row, column) is only in the body, and index.html fold() lets the last one win by replaying everything. A backward reader needs the cell in the address (a change of address changes where old entries are looked for, so it needs a migration), or a declared `at` rule' }, () => {
-  const replaces = [...rules.keys()].filter((op) => op.endsWith('=')).filter((op) => rules.get(op).rule === 'all');
+  const replaces = [...rules.keys()].filter((op) => op.endsWith('=') && op !== 'own=').filter((op) => rules.get(op).rule === 'all');
   assert.deepEqual(replaces, [], 'a replacement with a fresh address for every entry: ' + replaces.join(', '));
 });

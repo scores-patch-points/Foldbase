@@ -93,6 +93,8 @@ Said by the owner, in their words: devices; nodes (one per network per device); 
 
 **The name for a room.** It is the unit where accounts share data, so it should say "shared by people" and not "a place in a building". Candidates, in plain words: *table* (people sit at it; two at a table is a conversation), *circle* (who is in it is the whole point), *common* (what the accounts have in common). To be chosen by the owner.
 
+**2026-12-26, built since.** Connect, then merge (CONNECT-MERGE-2026-12-26.md). A person's nodes are told apart from others' by a list only those nodes can open, so a third party cannot see which nodes are one person's. Each person they connect with sees one identity, made for that connection, whichever node answers. This is the owner's "nodes attached to an account make up what an account is", with the attaching done by the password or the recovery key, never by a code alone.
+
 ## 8. Someone with a copy of this device: adding a password (built 2026-12-14)
 
 **What was wrong.** A space saved without a password (the default: the first thing kept is kept without asking) seals everything under a random device key kept in the same browser storage, beside the data. The browser will not hand that key to a page, but that does not keep its bytes off the disk: on 2026-12-14 (exploratory, one run, Chromium) its raw bytes were read from the profile's IndexedDB files. So a copy of the browser profile opened the space. A password could be chosen only when a space was made.

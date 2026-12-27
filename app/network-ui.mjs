@@ -21,9 +21,6 @@ export const COPY = {
     remove: 'Remove', removeAsk: (name) => `Remove ${name || 'this device'} from your devices? It stops working in every network you share, and this cannot be undone.`,
     add: 'Add another of my devices', open: 'Open my devices',
     addHelp: 'Open this on the other device, then compare its short code here and mark it as yours. Nothing else to do.',
-    addScan: 'Scan this picture with the other device, or open the link below on it. Then compare its short code here and mark it as yours. Nothing else to do.',
-    addPicture: 'A square picture. Scan it with the other device to add it to your devices. The same link is written out below it.',
-    addNoPicture: 'No picture could be made here, so use the link below.',
     addCare: 'Only show this to your own device: anyone who opens it can join.',
     joinHelp: 'Paste the link from your other device.', joinGo: 'Add this device',
     count: (n) => (n === 1 ? '1 device' : `${n} devices`),
@@ -72,7 +69,7 @@ export const COPY = {
   },
   // adding a device that is beside this one, with two codes and nothing in between. Plain words: "a code", "straight to each other"; never a link, a server or a key.
   beside: {
-    button: 'Add a device beside you', buttonLine: 'Show a code on this screen and point the other device\u2019s camera at it.', title: 'Add a device beside you',
+    button: 'Add a device', buttonLine: 'Show a code on this screen and point the other device\u2019s camera at it.', title: 'Scan this code',
     steps: ['On the other device, open Foldbase and choose \u201cEnter a code\u201d.', 'Scan the code below with it, or paste it there.', 'It will show a code of its own. Scan that one here.'],
     fine: 'The two devices connect straight to each other, so they need to be near each other, on the same Wi-Fi. Nothing goes through anyone else. While they are connected they can see each other\u2019s network address.',
     stuck: 'Check that both devices are online, or on the same Wi-Fi, and try again.',
@@ -81,7 +78,7 @@ export const COPY = {
     notOurs: 'That is not a code made by this app.', noCamera: 'This browser cannot read a code with the camera. Paste it instead.', cameraRefused: 'The camera was not allowed. Paste the code instead.',
     copy: 'Copy the code', copied: 'Copied.', close: 'Close', making: 'Making the code\u2026',
     shortLine: 'Point the other device’s camera at this.', offline: 'No internet?',
-    shortFine: 'The code works once, for ten minutes. Your devices connect straight to each other when they can, and sync online, locked, when they can\u2019t.',
+    shortFine: 'The code works once, for ten minutes. It connects. It shares nothing.',
     expired: 'This code is more than ten minutes old. Close this and open it again for a new one.',
     sending: 'Connecting to your other device…', sendingLine: 'This can take a few seconds.',
     sasLabel: 'If asked, read these sixteen letters aloud:',
@@ -106,7 +103,7 @@ export const COPY = {
   people: {
     title: 'Check a device', intro: 'Before you start a private conversation with someone, check that the device is really theirs. A name does not prove it: anyone who runs the network can add a device and call it by someone\u2019s name.',
     checked: 'Checked', notChecked: 'Not checked', changed: 'Changed since you checked it', check: 'Check', again: 'Check again', unnamed: 'A device with no name', admin: 'Administrator', none: 'No one else is in this network yet.',
-    mine: 'Yours', makeMine: 'This is mine', notMine: 'Not mine', mineHelp: 'A device you mark as yours can approve the helpers that keep your mail. Check its code first, so a link that leaked cannot pass for it.',
+    mine: 'Yours', makeMine: 'This is mine', notMine: 'Not mine', mineHelp: 'A device you mark as yours gets your connections, and can approve the helpers that keep your mail. Check its code first, so a link that leaked cannot pass for it.',
   },
   check: {
     title: 'Check a device', device: (name, id = '') => `${name || 'A device with no name'}${id ? ` \u00b7 ${id}` : ''}`,
@@ -216,7 +213,7 @@ export function detailsHtml(summary, { link = '', invites = [], extra = null } =
 }
 
 /** the first device's sheet: its code (a picture, set by the page), a way to read the other's code back, and what happens. `canScan`: this browser can read a code with the camera. `canNfc`, `canChirp`: this browser can write a tag, play the short code aloud. */
-export function besideHtml({ video = false, short = false, canScan = false, canNfc = false, canChirp = false } = {}, h) {
+export function besideHtml({ short = false, canScan = false, canNfc = false, canChirp = false } = {}, h) {
   const { esc, ic } = H(h), C = COPY.beside;
   const head = `<div class="fh u-mb6"><h2>${esc(C.title)}</h2><button class="b g u-push" type="button" aria-label="${esc(C.close)}" onclick="besideClose()">${ic('x')}</button></div>`;
   // the long way: the whole code on the screen and a second one read back. It needs no internet, so it is the whole sheet when no short code could be made and a fold when one was
@@ -232,23 +229,15 @@ export function besideHtml({ video = false, short = false, canScan = false, canN
     + `<div class="note u-mt8">${esc(C.paste)}</div><div style="display:flex;gap:8px;margin-top:4px"><input id="besidein" class="txt mono" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(C.pastePlaceholder)}" aria-label="${esc(C.theirs)}" onkeydown="if(event.key==='Enter')besideReply()"><button class="b" type="button" onclick="besideReply()">${esc(C.connect)}</button></div>`;
   const says = `<div id="besidesays" role="status" aria-live="polite" class="u-mt10"${short ? ' style="text-align:center"' : ''}><div class="note">${esc(C.waiting)}</div></div>`;
   const fine = `<div class="note u-mt12">${esc(short ? C.shortFine : C.fine)}</div>`;
-  if (!short && video) return head
-    + `<div style="display:flex;justify-content:center"><canvas id="videoqr" role="img" aria-label="${esc(C.title)}" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></canvas></div>`
-    + `<p style="text-align:center;margin:12px 0 6px">Open it with the phone's camera.</p><div class="note" id="videosays" role="status" style="text-align:center"></div>` + says
-    + `<details class="u-mt12"><summary class="note" style="cursor:pointer">Same Wi-Fi</summary><div class="u-mt8">${long}</div></details>`;
-  if (!short) return head + long + says + fine;
+  const other = `<div class="u-mt10" style="text-align:center"><button class="b g" type="button" onclick="moreWays()">Other ways</button></div>`;
+  if (!short) return head + long + says + fine + other;
   return head
     + `<div style="display:flex;justify-content:center"><img id="besideshort" alt="${esc(C.title)}" style="width:min(280px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>`
     + `<p style="text-align:center;margin:12px 0 10px">${esc(C.shortLine)}</p>`
     + `<div style="display:flex;justify-content:center"><button class="b" type="button" onclick="besideCopy('short')">${esc(C.copy)}</button></div>`
     + says
     + `<details class="u-mt12"><summary class="note" style="cursor:pointer">${esc(C.offline)}</summary><div class="u-mt8">${long}</div></details>`
-    + fine;
-}
-/** the new device, when its answer goes back by itself: nothing to show and nothing to press */
-export function besideSendingHtml(h) {
-  const { esc } = H(h), C = COPY.beside;
-  return `<div class="bootwrap"><div class="bootcard"><span class="spin"></span><h2>${esc(C.sending)}</h2><p class="sub">${esc(C.sendingLine)}</p></div></div>`;
+    + fine + other;
 }
 /** the new device's first screen: a box for the link or code, the camera if this browser can use it, and an ear if it can hear the short code. */
 export function joinHtml({ canScan = false, canListen = false } = {}, h) {
@@ -324,19 +313,12 @@ export function accountHtml(view, h) {
   return out + `<button class="b nadd" onclick="accountAdd()">${ic('plus')} ${esc(A.add)}</button> <button class="b nadd" onclick="accountOpen()">${ic('broadcast')} ${esc(A.open)}</button>`;
 }
 /**
- * the sheet that shows how to add another of the person's own devices: a picture of the link to scan with the new device, and the same link as text.
- * The link is a BEARER SECRET (whoever holds it can join), so it goes only to what this person reads: the picture is drawn here, on this device, by `h.qr` (the page's own picture-maker, handed in like `esc`
- * and `ic`; async), which is given the link as it is (never the escaped copy: that would scan as a different link) and nothing else; it is never logged, put in an address or sent. `h.qr` must give back
- * a picture to show IN the page (a `data:image/` source): anything else, an error, or no `h.qr`, leaves no picture, and the sheet says so; the text link is there either way.
- * A refusal is not logged: its message could carry the link. Typed gap: how large a picture a phone can still read is not measured here: a link that fits is drawn, one the generator refuses is not.
+ * the link that adds another of the person's own devices to their list, as text and only as text: whoever holds it can join, so it is never a picture that a camera could take (CONNECT-MERGE-2026-12-26.md). It is not logged, put in
+ * an address or sent.
  */
 export async function accountAddHtml(link, h) {
-  const { esc } = H(h), A = COPY.account, qr = h && h.qr;
-  let src = '';
-  try { src = qr ? await qr(link) : ''; } catch (e) { src = ''; }   // no picture: said on the sheet below, never logged
-  const pic = typeof src === 'string' && src.startsWith('data:image/') ? src : '';
-  return `<div class="gt">${esc(A.add)}</div><div class="note u-mb8">${esc(pic ? A.addScan : A.addHelp)}</div>`
-    + (pic ? `<div style="display:flex;justify-content:center"><img alt="${esc(A.addPicture)}" src="${esc(pic)}" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>` : `<div class="note u-mb8">${esc(A.addNoPicture)}</div>`)
+  const { esc } = H(h), A = COPY.account;
+  return `<div class="gt">${esc(A.add)}</div><div class="note u-mb8">${esc(A.addHelp)}</div>`
     + `<div class="note u-my8">${esc(A.addCare)}</div><textarea readonly rows="4" class="u-wide" onclick="this.select()">${esc(link)}</textarea>`;
 }
 export function allWords() {

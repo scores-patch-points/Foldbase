@@ -315,7 +315,7 @@ export function peerLinks({ self, members, verify, intro, holds, held: heldFor =
      * connected while its grant is not here (`pending`), so that its first writes can arrive over the link; what it writes is checked like anything else, by its signature and by the space's own rules.
      * `offer` resolves to the bytes to show, `reply(bytes)` takes what the other device shows back (and says at once why it will not), `done` settles with the other device's id when the link is open.
      */
-    inviteBeside(secret, { waitMs = 600_000 } = {}) {
+    inviteBeside(secret, { waitMs = 600_000, gatherMs } = {}) {
       if (over) throw new Error('closed');
       if (typeof secret !== 'string' || !HEX16.test(secret)) throw new Error('a one-time secret is 32 hex characters');
       const born = era, nonce = rand(), ctl = { cancelled: false };
@@ -335,7 +335,7 @@ export function peerLinks({ self, members, verify, intro, holds, held: heldFor =
           throw new Error(ctl.cancelled ? 'cancelled' : 'no reply');
         },
       };
-      const done = webrtcChannel({ signaler, initiator: true, config: { iceServers: ice() }, openMs: waitMs * 2, signal: stop.signal })
+      const done = webrtcChannel({ signaler, initiator: true, config: { iceServers: ice() }, openMs: waitMs * 2, signal: stop.signal, gatherMs })
         .then((ch) => { pending.set(who.id, { pub: who.pub, at: Date.now() }); attach(who.id, theirTab, ch, me, born); return who.id; }, (e) => { note(`the code for a new device ended: ${e && e.message ? e.message : e}`); throw e; });
       done.catch(() => {});
       return {

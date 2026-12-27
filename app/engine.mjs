@@ -40,6 +40,8 @@ import * as N from './net.mjs';
 import { paying } from './relay-work.mjs';
 import * as V from './veil.mjs';
 import { keepEras, readEras } from './keys/rec-pattern/eras.mjs';
+import { approvals } from './pim-trust.mjs';
+import * as OwnList from './keys/con-figure/own-list.mjs';
 import { fileRecords } from './keys/seg-figure/file-record.mjs';
 import { deadSet } from './history.mjs';
 import { ownerFields } from './owner-fields.mjs';
@@ -157,6 +159,7 @@ function unpackV2(t, grant) {
   return { v: 2, space, routes, key, root, invite: inviteOf(space, seed, pub, typeof until === 'string' && until ? { ...grant, until } : grant), ...(typeof ends === 'string' && ends ? { ends } : {}), ...(Array.isArray(keys) && (keys.length || !ends) ? { keys } : {}), ...(Array.isArray(eras) && (eras.length || !ends) ? { eras } : {}), ...(typeof name === 'string' && name ? { name } : {}), ...(typeof pin === 'string' && pin.length === 43 ? (() => { try { const by = b64uBytes(pin); return by.length === 32 ? { pin: hexOf(by) } : {}; } catch (e) { return {}; } })() : {}) };   // the pin travels as 43 base64url characters in this layout (32 bytes), and is hex everywhere else
 }
 /** a share link: where the relay is, the key that seals the space's segments, the account key to trust, and a pharos invite for a guest device */
+const IDENTITY = ['root-seed', 'device-seed', 'box-xw1', 'device-name', 'share', 'dm', 'space-key'];   // what a device is in a space (openSpace `adopt`)
 const KEY_RING = 32;   // typed gap: a hand-set most of earlier network keys a link or a device keeps; a longer history of rotations drops the oldest
 export function parseJoin(link) {
   const m = /^eodb-join:([123]):([A-Za-z0-9_-]+)$/.exec(String(link).trim()); if (!m) throw new core.PharosError('BAD_JOIN', 'not a share link');
@@ -343,7 +346,7 @@ export function admission(inner, h, keptFn, roots = {}, addrOf = null) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, push = true, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null, shelf = {}, google = null, pieces = true } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, push = true, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null, shelf = {}, google = null, adopt = null, as = null, pieces = true } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // a kind's `scope` hook (kinds.mjs): whether an entry is a database, and which address prefixes it puts in a link made for chosen databases
@@ -372,6 +375,16 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // (The root seed sits next to the device seed for now, so one stolen unlocked profile holds both; recovery and device-only storage are later work.)
   const seedOf = async (label) => { let s = await store.getSecret(label); let key; if (s) key = I.keyFromSeed(hex(s)); else { key = I.generateKey(); await store.putSecret(label, unhex(key.priv.slice(0, 64))); } return key; };
   const te = new TextEncoder(), td = new TextDecoder();
+  // ONE IDENTITY ON SEVERAL OF A PERSON'S DEVICES (`adopt`: exportIdentity's answer, from the sealed list): this store is given the keys another of their devices has in this space, so whoever is at the other end sees one device
+  // whichever of them answers. Only into an empty store. Until what the space holds has arrived, a restart goes on waiting for it instead of starting a second history under the same keys.
+  if (adopt) {
+    if (store.list().length || await store.getSecret('device-seed') || !adopt.secrets || !adopt.secrets.share) { store.close(); blobStore.close(); throw new core.PharosError('BAD_JOIN', 'these keys can only be put into an empty space'); }
+    for (const [k, v] of Object.entries(adopt.secrets)) if (IDENTITY.includes(k)) await store.putSecret(k, b64uBytes(v));
+    await store.putSecret('adopting', new Uint8Array([1]));
+  }
+  // `as`: { device, box }, 32 bytes each in hex, for a join: two of a person's devices that take the same way in, worked out from the same secret, come in as one device and not as two (connect.mjs)
+  if (as && join && !(await store.getSecret('device-seed'))) { await store.putSecret('device-seed', unhex(as.device)); await store.putSecret('box-xw1', unhex(as.box)); }
+  const adopting = !!(await store.getSecret('adopting').catch(() => null))?.[0];
   let share = null; const savedShare = await store.getSecret('share'); if (savedShare) share = JSON.parse(td.decode(savedShare));
   // the address behind a route that is a relay with boxes (box.mjs), else null
   const boxedBase = (uri) => { const i = uri.indexOf(':'), scheme = uri.slice(0, i), rest = uri.slice(i + 1); return scheme === 'relay' || scheme === 'http' ? rest : scheme === 'lora' ? rest.split('?')[0] : null; };
@@ -387,7 +400,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   let googleIn = null; try { const v = await store.getSecret('google-signin'); if (v && v.length) googleIn = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
   if (google) { googleIn = { id: google.id, address: google.address, ...(google.oauth ? { oauth: true } : { pass: google.pass }) }; await store.putSecret('google-signin', te.encode(JSON.stringify(googleIn))); if (!localRoutes.includes(`gmail:${google.id}`)) { localRoutes.push(`gmail:${google.id}`); await store.putSecret('local-routes', te.encode(JSON.stringify(localRoutes))); } }
   // what this device is (a node, or a server that stays on and keeps a full copy) and what the places only this device has are for: kept with this device's secrets
-  let nodeRole = 'node'; try { const v = await store.getSecret('node-role'); if (v && td.decode(v) === 'server') nodeRole = 'server'; } catch (e) { /* none */ }
+  let nodeRole = 'node', roleSaid = false; try { const v = await store.getSecret('node-role'); if (v && v.length) { roleSaid = true; if (td.decode(v) === 'server') nodeRole = 'server'; } } catch (e) { /* none */ }
   let localRoles = {}; try { const v = await store.getSecret('place-roles'); if (v) { const o = JSON.parse(td.decode(v)); for (const [u, r] of Object.entries(o)) if (r === 'dead-drop' || r === 'personal') localRoles[u] = r; } } catch (e) { /* none */ }
   // what this device keeps of the space: null is the whole space (the default; nothing changes). Set once, when joining on a narrowed link.
   let kept = null;
@@ -454,10 +467,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // The log's name is part of what every entry is verified against, so a guest must open the log under the FOUNDER's name, which the link carries
   // (`space`). Where it is stored on this device (`name`) is the caller's choice, so joining a space called "Work" never collides with a local "Work".
   // A link made before the name was carried has no `space`: the guest falls back to its own name, as before.
-  const logName = (guest && share.space) || name;
-  const h = core.open(logName, { writer, store, frame: !guest });
+  const logName = (guest && share.space) || (share && share.logName) || name;   // logName: the founder's own keys on another of their devices (adopt)
+  const h = core.open(logName, { writer, store, frame: !guest && !adopting });
   const first = !guest && !core.entries(h).some((e) => e.kind === 'capability');
-  if (!guest) {
+  if (!guest && !adopting) {
     I.ensureKinds(h); A.ensureKinds(h);
     const have = new Set(core.entries(h).filter((e) => e.kind === 'kind' && e.body).map((e) => e.body.name));
     for (const [op, [kind, cell]] of Object.entries(OPS)) if (kind !== 'retract' && !have.has(kind)) core.weave(h, { cell: 'DEF·Figure', kind: 'kind', addr: `kind:${kind}`, body: { name: kind, cell } });
@@ -500,10 +513,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     return ids.length;
   };
   // a device marked as the owner's after a field was sealed is not among its readers: an owner's device that can read it writes it again, to everyone who is one now
-  let resealedAt = -1;
+  let resealedAt = '';
   const resealOwnerFields = async () => {
     if (!spaceMade) return 0;
-    const held = core.trail(h).length; if (held === resealedAt) return 0;
+    const held = `${core.trail(h).length}:${ownRev}`; if (held === resealedAt) return 0;
     resealedAt = held;
     const who = space.owner(); if (!who.here || mirror) return 0;
     const { keys } = ownerState(), now = new Set([dev.pub]);
@@ -514,7 +527,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     for (const e of newest.values()) {
       const raw = graphOf().get(e.id), body = readable.get(e.id);
       if (!raw || !body || !who.wrote(e)) continue;
-      if (![...now].some((pub) => OF.readers(e.op, raw.body).some((set) => !set.has(pub)))) continue;
+      if (![...now].some((pub) => OF.seals(e.op, raw.body).some((seal) => !(OwnList.isSaid(seal) ? sealedTo.get(seal.box) || now : new Set(Object.keys(seal))).has(pub)))) continue;
       await space.appendSealed(OF.again(e.op), body); n++;
     }
     return n;
@@ -545,6 +558,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     let woven = false;
     for (const c of doorGrants(v.caps, root.pub)) {
       const lasting = (x) => x.subject === c.subject && x.grantedBy === root.pub && !x.from && !x.until;
+      if (ownDoors().has(c.grantedBy) && !(share.ownDevs || []).includes(c.subject)) { share.ownDevs = [...(share.ownDevs || []), c.subject]; store.putSecret('share', te.encode(JSON.stringify(share))).catch(() => {}); }
       if (v.caps.some(lasting)) continue;
       // one taken back before cannot be given again word for word (a revocation is of the grant, not the entry): each new one says '*' once more
       const before = core.entries(h).filter((e) => e.kind === 'capability' && e.body && lasting(e.body)).length;
@@ -602,7 +616,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const wake = () => { if (!autosync || shut || !share || wakeTimer) return; wakeTimer = setTimeout(() => { wakeTimer = null; if (!shut) syncOnce(pulse ? { devices: true, auto: true } : { auto: true }).catch(() => {}); }, 50); if (wakeTimer.unref) wakeTimer.unref(); };   // hiding: a write goes at once to devices and direct links, and to the places on their next tick
   let big = null;   // the lane large files go by (bulk-lane.mjs): a change made here goes before what is under way there
   const soon = () => { if (big) big.small(); if (wakeIdle) wakeIdle(); if (timer) return; timer = setTimeout(() => { timer = null; signNow(); status(); wake(); }, 120); };
-  store.watch(() => { recompute(); changed(); openOwnerFields().then((n) => { if (n) changed(); }, () => {}); });                  // another tab wrote: re-verify and tell the page
+  store.watch(() => { recompute(); changed(); openOwn().then((n) => { if (n) changed(); }, () => {}); openOwnerFields().then((n) => { if (n) changed(); }, () => {}); });                  // another tab wrote: re-verify and tell the page
   const stopListen = store.listen();
 
   // ---- connection: the user is never asked how. A space has ROUTES (blind relays and the rest below); the share link carries the first ones, the log carries
@@ -1528,7 +1542,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   }
   /** what the founder has said about devices, newest last: that a mirror is always on, that a device is an administrator (it may read what administrators read: see oversight.mjs), that a device is theirs. A yes that anybody takes back is off; a no is turned round only by a later yes of the founder's. */
   function deviceMarks() {
-    const all = core.entries(h), made = byMaker(), takenBack = new Set(all.filter((e) => e.kind === 'retract' && !refused.has(e.id)).flatMap((e) => e.of || [])), out = { alwaysOn: new Map(), admin: new Map(), mine: new Map() };
+    const all = core.entries(h), made = byMaker(), takenBack = new Set(all.filter((e) => e.kind === 'retract' && !refused.has(e.id)).flatMap((e) => e.of || [])), out = { alwaysOn: new Map(), admin: new Map(), mine: new Map(), ours: new Map() };   // ours: which devices came in by the maker's codes for its own (ownDevices); read only where this side already knows the Foldbase is the person's
     for (const e of all) {
       if (e.kind !== 'device-set' || !plain(e.body) || !made(e)) continue;
       for (const [k, m] of Object.entries(out)) if (k in e.body) m.set(e.body.device, e.body[k] === true && !takenBack.has(e.id));
@@ -1536,10 +1550,62 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     return out;
   }
   /** the owner's keys (each with the writer names it speaks under) and which entries they signed, for `owner()`. Kept until the log or the grants change. */
+  /* THE SEALED LIST (keys/con-figure/own-list.mjs): which devices are the person's, and what those keep for each other, written so that only they read it. `ownVals`: what this device reads there now, by its signers.
+     A list from before (dev= marks in the clear) is read only until there is a sealed one, which takes it over (tendOwn). */
+  const ownOpened = new Map(); let ownVals = new Map(), ownRev = 0, ownBusy = Promise.resolve(), ownSeen = -1, ownThere = false;
+  const makerKeys = () => { const account = root ? root.pub : share && share.root; return new Set(capsNow.filter((c) => c.grantedBy === account && !String(c.writer).startsWith('guest.')).map((c) => c.subject)); };
+  async function openOwn() {
+    if (!spaceMade || !boxSecret || !(root || share)) return false;
+    const trail = core.trail(h).length; if (trail === ownSeen) return false; ownSeen = trail;
+    const makers = makerKeys(), list = core.entries(h).filter((e) => e.kind === 'own' && plain(e.body)); ownThere = list.some((e) => space.authors(e).some((k) => makers.has(k)));
+    for (const e of list) if (!ownOpened.has(e.id)) ownOpened.set(e.id, await OwnList.openSaid(e.body, boxSecret, space.rootPub));
+    const next = OwnList.readSaid(list.filter((e) => ownOpened.get(e.id)).map((e) => ({ id: e.id, by: space.authors(e), said: ownOpened.get(e.id) })), makers);
+    for (const [k, v] of ownVals) if (v.waiting && !(next.get(k) && next.get(k).at >= v.at)) next.set(k, v);   // said here a moment ago, still being written
+    const was = JSON.stringify([...ownVals]); ownVals = next; if (JSON.stringify([...next]) === was) return false; ownRev++; return true;
+  }
+  /** the person's devices as this one knows them: { own, mine, alwaysOn } as sets, and `listed`: they come from a sealed list */
+  function nodeMarks() {
+    const v = ownVals.get('nodes')?.v; if (v) return { listed: true, own: new Set(v.own || []), mine: new Set(v.mine || []), alwaysOn: new Set(v.alwaysOn || []) };
+    if (ownThere) return { listed: false, own: new Set(), mine: new Set(), alwaysOn: new Set() };   // there is a list and it is not for this device
+    const m = deviceMarks(), on = (x) => new Set([...x].filter(([, yes]) => yes).map(([pub]) => pub)); return { listed: false, own: on(m.ours), mine: on(m.mine), alwaysOn: on(m.alwaysOn) };
+  }
+  function ownBoxes(more = []) { const own = new Set([...makerKeys(), ...nodeMarks().own, ...nodeMarks().mine, ...more]), out = boxPub ? { [dev.pub]: boxPub } : {}; for (const e of core.entries(h)) if (e.kind === 'box-key' && e.body && own.has(e.body.device) && capsNow.some((c) => c.subject === e.body.device) && boxKeyValid(h.name, e.body)) out[e.body.device] = e.body.box; return out; }
+  /** who can read `k`: the person's devices. Who is on the list (`nodes`), and nothing else of it, also goes to a helper one of them approved to keep the mail (pim-trust.mjs): it has to know whose approval counts.
+   *  One told once goes on being told, or it would go on believing an old list */
+  function readersOf(k) {
+    if (k !== 'nodes' || guest || !share) return ownBoxes();
+    const m = nodeMarks(), now = [...approvals(space.view(), { owned: new Set([...makerKeys(), ...m.own, ...m.mine]), authors: (e) => space.authors(e) }).keys()].filter((p) => !(share.helpers || []).includes(p));
+    if (now.length) { share.helpers = [...(share.helpers || []), ...now]; saveShare().catch(() => {}); }
+    return ownBoxes(share.helpers || []);
+  }
+  /** the devices whose word is the owner's, by the box keys they published: what is sealed for them */
+  function ownerBoxes() { const { keys } = ownerState(), out = {}; for (const e of core.entries(h)) if (e.kind === 'box-key' && e.body && keys.has(e.body.device) && boxKeyValid(h.name, e.body)) out[e.body.device] = e.body.box; if (boxPub) out[dev.pub] = boxPub; return out; }
+  const sealedTo = new Map();   // a seal this device opened -> the devices it was made for
+  /** the maker's word on a device, into the sealed list. A mark in the clear from before is taken back in the clear too, for a device still on an older version */
+  function putMark(what, pub, on) {
+    const m = nodeMarks(), v = { own: [...m.own], mine: [...m.mine], alwaysOn: [...m.alwaysOn] }; v[what] = [...new Set([...v[what].filter((p) => p !== pub), ...(on ? [pub] : [])])].sort();
+    if (!on && deviceMarks()[what].get(pub) === true) space.append('dev=', { device: pub, [what]: false });
+    const done = saySealed('nodes', v); done.catch(() => {}); return done;
+  }
+  function saySealed(k, v) {   // known here at once, written in turn
+    const at = Math.max(Date.now(), (ownVals.get(k)?.at || 0) + 1), said = { k, at, v }; ownVals.set(k, { ...said, waiting: true }); ownRev++;
+    const done = ownBusy.then(async () => { const body = await OwnList.sealSaid(said, readersOf(k), space.rootPub), [kind, cell] = OPS['own='], e = core.weave(h, { cell, kind, addr: K.addr('own=', body), body }); mineIds.add(e.id); ownOpened.set(e.id, { ...said, for: Object.keys(readersOf(k)).sort() }); ownSeen = -1; soon(); });
+    ownBusy = done.catch(() => {}); return done;
+  }
+  /** the device that made the Foldbase keeps the list: who is on it, and that each can read what was put by before they came. Runs after a pass; writes only what changed */
+  async function tendOwn() {
+    if (!spaceMade || guest || mirror || !share || dead || share.removed || dmState) return false;
+    const marks = nodeMarks(), here = new Set(capsNow.map((c) => c.subject)), keep = (set) => [...set].filter((p) => here.has(p) && p !== dev.pub).sort();
+    const want = { own: keep(new Set([...space.ownDevices().own, ...marks.own])), mine: keep(marks.mine), alwaysOn: keep(marks.alwaysOn) }, was = ownVals.get('nodes');
+    if (!was && !want.own.length && !want.mine.length && !want.alwaysOn.length) return false;
+    let wrote = false; if (!was || JSON.stringify(was.v) !== JSON.stringify(want)) { await saySealed('nodes', want); wrote = true; }
+    for (const [k, x] of [...ownVals]) if (!x.waiting && x.v !== null && (x.for || []).join() !== Object.keys(readersOf(k)).sort().join()) { await saySealed(k, x.v); wrote = true; }
+    return wrote;
+  }
   let ownerKept = { n: -1, caps: null };
   function ownerState() {
     const all = core.entries(h), stamp = logStamp();
-    if (ownerKept.n === stamp && ownerKept.caps === capsNow) return ownerKept;
+    if (ownerKept.n === stamp && ownerKept.caps === capsNow && ownerKept.rev === ownRev) return ownerKept;
     const account = root ? root.pub : share.root, keys = new Map(), writes = new Set(), signed = new Map();
     for (const c of capsNow) {
       if (!c.rights.includes('write')) continue;
@@ -1561,11 +1627,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!(ks ? ks.some((k) => by.startsWith(keys.get(k))) : keys.has(dev.pub) && mineIds.has(e.id) && !sigOf.has(e.id) && by.startsWith(keys.get(dev.pub)))) continue;
       marked.set(e.body.device, e.body.mine === true && !takenBack.has(e.id));
     }
+    if (ownVals.has('nodes') || ownThere) { marked.clear(); for (const pub of nodeMarks().mine) marked.set(pub, true); }   // the sealed list has taken those over
     const others = new Map();
     for (const [pub, on] of marked) if (on && writes.has(pub) && !keys.has(pub)) others.set(pub, `guest.${pub.slice(0, 8)}.`);
     read(others);
     for (const [pub, name] of others) keys.set(pub, name);
-    return (ownerKept = { n: stamp, caps: capsNow, keys, signed });
+    return (ownerKept = { n: stamp, caps: capsNow, rev: ownRev, keys, signed });
   }
   /** the conversation closes once every device it was made for is in: the invitation is taken back, and each device that joined keeps a grant of its own */
   async function closeDm() {
@@ -1691,7 +1758,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const wired = rs.filter((r) => r.direct);
       const all = T.union(rs.filter((r) => !r.direct).map((r) => r.carrier), { minOk: 1 }); if (!syncState.policy) syncState.policy = admission(gate(h, { roots }), h, function () { return kept; }, roots, addressed);
       for (const n of share.skip || []) syncState.known.add(n);
-      ensureBox(); signNow(); await store.flush();
+      ensureBox(); await ownBusy; signNow(); await store.flush();
       await era.before(rs);
       await rewrapRecords(rs);
       await handOver(rs);
@@ -1728,12 +1795,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       // what came from connected browsers is let go from memory once it is on disk; if it cannot be saved yet it is kept
       if (wired.length) { try { await store.flush(); if (blobApiRef) await blobApiRef.settled(); const here = new Set(await holds()); for (const r of wired) r.raw.letGo(here); } catch (e) { /* kept */ } }
       // what was taken in is judged whatever happens next: a pass that fails below would otherwise leave it unjudged, and nothing fetches it a second time
-      if (got.entries) { recompute(); await openOwnerFields(); changed(); }
+      if (got.entries) { recompute(); await openOwn(); await openOwnerFields(); changed(); }
       else if (forgetNow()) { keptAll.stale(); changed(); }   // what this pass put at a place, and the heads it passed, may now be let go from memory
       if (!everyRs.some((r) => routeHealth.get(r.uri) && routeHealth.get(r.uri).ok)) throw new Error('every route failed');   // judged on EVERY route's last answer: a paced pass that happened to visit only a dead one has not found that all are
       syncState.last = Date.now(); syncState.error = null; syncState.quarantined = got.quarantined;
       if (arrivalsNew) { arrivalsNew = false; await store.putSecret('arrivals', te.encode(JSON.stringify(arrivals))).catch(() => { arrivalsNew = true; }); }
       if (syncState.idler) syncState.idler.pass({ found: got.entries > 0 });   // a pass that failed (above) says nothing about quiet and is not counted
+      if (await openOwn()) changed(); if (await tendOwn()) { await openOwn(); signNow(); queueMicrotask(() => { syncOnce(); }); }
       if (await resealOwnerFields()) changed();
       if (suspects) suspects.close({ h, roots });   // what this pass's places served is settled against what the log says of it (suspect.mjs)
       if (dmState && !dmState.closed && !guest) await closeDm().catch(() => {});
@@ -1797,6 +1865,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   try {
   if (guest && core.entries(h).some((e) => e.kind === 'frame') && core.fold(h).entries.some((e) => e.kind === 'capability' && e.body && e.body.subject === dev.pub)) {
     setTimeout(() => { syncOnce(); }, 0);
+  } else if (adopting && !guest) {
+    let wrong = null;
+    for (let i = 0; i < 20 && !core.entries(h).some((e) => e.kind === 'frame'); i++) { const r = await syncOnce(); wrong = r && r.error; if (!core.entries(h).some((e) => e.kind === 'frame')) await new Promise((res) => setTimeout(res, 400)); }   // typed gap: how long is hand-set
+    if (!core.entries(h).some((e) => e.kind === 'frame')) throw new core.PharosError('NO_ROUTE', `what this space holds has not arrived yet${wrong ? `: ${wrong}` : ''}`);
+    signNow(); recompute(); await store.flush(); await store.putSecret('adopting', new Uint8Array(0));
   } else if (guest) {
     // receive the founder's frame, kinds and grants first; then take this device's own grant from the invite key.
     // Another device may not have published, or the relay may lag a moment, so retry a few times before giving up.
@@ -2226,7 +2299,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.invite, pin: share.pin, keys: share.oldKeys || [], eras: era.forLink() });
       }
       await setUp(rs);
-      if (!share.own) { const inv = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*' }); share.own = { invite: inv.link, entry: inv.entryId, loose: !refreshable }; await saveShare(); signNow(); await syncOnce(); }
+      if (!share.own) { const inv = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*' }); share.own = { invite: inv.link, entry: inv.entryId, loose: !refreshable }; ownDoor(A.parseInvite(inv.link).pub); await saveShare(); signNow(); await syncOnce(); }
       else if (!refreshable && share.own.loose === false) { share.own.loose = true; await saveShare(); }
       if (!refreshable) await copySaved();   // the new copy is this one
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.own.invite, pin: share.own.entry, keys: share.oldKeys || [], eras: era.forLink() });
@@ -2470,14 +2543,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       await rememberCode(own, nm);
       // One QR code holds only so much: the first few ways in travel in it, and the new device learns the rest from the log (makeShare announces them).
       const link = joinLink({ space: logName, routes: codeRoutes(3), key: share.key, root: share.root, invite: own.link, ...(nm ? { name: nm } : {}), pin: own.entryId, keys: share.oldKeys || [], eras: era.forLink() });
-      if (!directOn()) await space.setDirect(true);
+      if (!directOn()) await space.setDirect(true, { sync: false });   // a look round every place first is what kept a person waiting two minutes for the code: one that does not answer is waited for in full
+      const meets = share.routes.some((r) => !isHand(r) && !isDirect(r));
       const peers = direct(); if (!peers) throw new core.PharosError('DIRECT_OFF', 'this browser cannot make direct connections');
-      const secret = hex(globalThis.crypto.getRandomValues(new Uint8Array(16))), inv = peers.inviteBeside(secret), offer = await inv.offer;
+      const secret = hex(globalThis.crypto.getRandomValues(new Uint8Array(16))), inv = peers.inviteBeside(secret, meets ? { gatherMs: 1500 } : {}), offer = await inv.offer;   // typed gap: how long an address server is waited for before the code is drawn. With a place where both can meet, the straight way is only the quicker one
       const code = Beside.inviteText({ link, secret, offer });
       // `done` is "the new device is in". Connected straight is one way; where the network has a place both can reach, the grant the new device signs for itself arriving from there is the other, and a straight
       // connection that fails is then not the end of it.
       let done = inv.done, stop = () => {};
-      if (share.routes.some((r) => !isHand(r) && !isDirect(r))) {
+      if (meets) {
         const had = new Set(members().map((m) => m.pub));
         done = new Promise((ok, no) => {
           let over = false, why = null;
@@ -2507,13 +2581,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** has the person turned direct connections on here? (false until they do, and where the browser has none) */
     get directOn() { return directOn(); },
     /** turn direct connections on, or off, on this device. This is the only thing that sets it. */
-    async setDirect(on) {
+    async setDirect(on, { sync = true } = {}) {
       if (!share) return;
       if (on && torOnly) throw new core.PharosError('TOR_ONLY', 'Tor only: browser to browser connections are refused, because they show each side the other\'s network address');
       chosenAt++; chosen = !!on; saidOff = false; directAuto = false; if (!on) hangUp();   // off takes effect at once, before it is saved
       const saved = choiceSaved.then(() => store.putSecret('direct', te.encode(on ? 'on' : 'off')));
       choiceSaved = saved.catch(() => { saidOff = !on; });   // an "off" that could not be saved still holds in this window
-      await saved; if (on) await syncOnce();
+      await saved; if (on && sync) await syncOnce(); else if (on) syncOnce().catch(() => {});
     },
     /**
      * FORAGE: keep more than one way to reach this space, without being asked. `routes` are the app's OWN trusted defaults (the page's list, or config.js): nothing read from the log, a link, a relay
@@ -2647,10 +2721,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     ids() { return networkIds({ rootPub: space.rootPub, devicePub: dev.pub }); },
     /** what this device is: 'node', or 'server' (it stays on and keeps a full copy) */
     nodeRole() { return nodeRole; },
+    /** has the person ever chosen it here? A 'node' they chose is a 'no' to keeping everything */
+    get roleSaid() { return roleSaid; },
     /** say what this device is. A server keeps every file from now on; the others hear of it from the log (a device that cannot write, or an older network that does not allow it, keeps it to itself: `announced` says which). */
     async setNodeRole(role) {
       if (role !== 'node' && role !== 'server') throw new core.PharosError('BAD_ROLE', 'a device is a node or a server');
-      nodeRole = role; holdAll = holdEverything || role === 'server';
+      nodeRole = role; roleSaid = true; holdAll = holdEverything || role === 'server';
       await store.putSecret('node-role', te.encode(role));
       let announced = false;
       if (share && !mirror) { try { Loc.announce(h, { scope: 'node', uri: `node:${devId}`, caps: { role } }); signNow(); announced = true; } catch (e) { /* kept on this device */ } }
@@ -2846,7 +2922,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** a device this person has reason to send their words to: this one, the maker's own (the account granted it as itself), one the maker said is theirs, or one whose code was compared here */
     trustsDevice(pub) {
       const account = root ? root.pub : share.root;
-      return pub === dev.pub || capsNow.some((g) => g.subject === pub && g.grantedBy === account && !String(g.writer).startsWith('guest.')) || deviceMarks().mine.get(pub) === true || !!verifiedMembers[pub];
+      return pub === dev.pub || capsNow.some((g) => g.subject === pub && g.grantedBy === account && !String(g.writer).startsWith('guest.')) || nodeMarks().mine.has(pub) || !!verifiedMembers[pub];
     },
     /**
      * whose word decides what leaves this space for the public or for outside people: the website (publish-site.mjs), a document's link (doc-link.mjs), a portal (portal.mjs).
@@ -2873,15 +2949,32 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async sealFor(boxHex, text) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!PQ.isWrapKey(boxHex)) throw new core.PharosError('BAD_BOX', 'that is not a device key'); return wrapKey(boxHex, hex(new TextEncoder().encode(String(text))), sealAad(boxHex)); },
     async openSealed(w) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); if (!boxSecret) throw new core.PharosError('NO_BOX', 'this device cannot open sealed messages'); return new TextDecoder().decode(unhex(await openWrap(w, sealAad(boxPub)))); },
     /** `text` sealed to this device and to each of the owner's devices that has published a box key, as { [device key]: wrap }: for what goes in the log and is not for every member to read (a document link's keys, doc-link.mjs) */
-    async sealForOwners(text) {
-      const { keys } = ownerState(), to = new Map(), out = {};
-      for (const e of core.entries(h)) if (e.kind === 'box-key' && e.body && keys.has(e.body.device) && boxKeyValid(h.name, e.body)) to.set(e.body.device, e.body.box);
-      if (boxPub) to.set(dev.pub, boxPub);
-      for (const [pub, box] of to) out[pub] = await space.sealFor(box, text);
-      return out;
-    },
+    async sealForOwners(text) { return OwnList.sealSaid({ k: 'text', at: 0, v: String(text) }, ownerBoxes(), space.rootPub); },
     /** what sealForOwners sealed to this device, or null: nothing was, or it does not open here */
-    async openForMe(wraps) { try { const w = wraps && wraps[dev.pub]; return w ? await space.openSealed(w) : null; } catch (e) { return null; } },
+    async openForMe(wraps) {
+      try {
+        if (OwnList.isSaid(wraps)) { const said = await OwnList.openSaid(wraps, boxSecret, space.rootPub); if (!said || said.k !== 'text') return null; sealedTo.set(wraps.box, new Set(said.for)); return said.v; }
+        const w = wraps && wraps[dev.pub]; return w ? await space.openSealed(w) : null;   // from before: one wrap for each device, by its key
+      } catch (e) { return null; }
+    },
+    /** the devices that can open what sealForOwners sealed: for one of them to ask. [] where this device cannot open it */
+    async sealReaders(wraps) { if (!OwnList.isSaid(wraps)) return Object.keys(wraps || {}); await space.openForMe(wraps); return [...(sealedTo.get(wraps.box) || [])]; },
+    /** the person's own devices, this one included, as the sealed list has them; [] on a device that is not on it */
+    ownNodes() { const m = nodeMarks(), makers = [...makerKeys()], on = !guest || m.own.has(dev.pub) || m.mine.has(dev.pub); return on ? [...new Set([...makers, dev.pub, ...m.own, ...m.mine])] : []; },
+    /** this device's keys in this space, for the person's own other devices to be the same one here (openSpace `adopt`). It is everything this device is here: it goes in the sealed list and nowhere else */
+    async exportIdentity() { const secrets = {}; await saveShare(); for (const k of IDENTITY) { const v = await store.getSecret(k); if (v && v.length) secrets[k] = bytesB64u(k === 'share' ? te.encode(JSON.stringify({ ...share, logName })) : v); } return { v: 1, secrets }; },
+    /** a small thing this device keeps for itself, sealed in its own store like its keys: never in the log, never sent (connect.mjs's list of links) */
+    async heldNote(name) { try { const v = await store.getSecret(`note:${name}`); return v && v.length ? JSON.parse(td.decode(v)) : null; } catch (e) { return null; } },
+    async holdNote(name, value) { await store.putSecret(`note:${name}`, te.encode(JSON.stringify(value))); },
+    /** what the person's devices put by for each other (own-list.mjs): Map name -> value */
+    ownRead() { return new Map([...ownVals].filter(([k, x]) => k !== 'nodes' && x.v !== null).map(([k, x]) => [k, x.v])); },
+    /** put a thing by for the person's other devices, or take it away (null). A device that joined may only while nobody else is in: that it writes one says it is the person's */
+    async ownSay(k, v) {
+      mustWrite(); if (typeof k !== 'string' || !k || k === 'nodes') throw new core.PharosError('BAD_NAME', 'that is not a name for a thing put by');
+      if (guest && !space.ownNodes().length) throw new core.PharosError('NOT_OWN', 'only one of your own devices can do that');
+      if (guest && space.ownDevices().others.length) throw new core.PharosError('OTHERS', 'other people are in this Foldbase: do that on the device that made it');
+      await saySealed(k, v === undefined ? null : v); signNow(); changed();
+    },
     /** the lock ids this device can open, from the `lock=` cards in the log: Map<lockId hex, CryptoKey>, for reading a locked object off a route. Rebuilt when asked (lock cards are rare). */
     async lockRing() {
       const cards = core.entries(h).filter((e) => e.kind === 'lock' && plain(e.body)).map((e) => e.body);
@@ -2935,7 +3028,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     markAlwaysOn(pub, on) {
       if (guest) throw new core.PharosError('NOT_FOUNDER', 'only the device that made the space can mark a mirror');
       if (!space.devices().some((d) => d.pub === pub && d.mirror)) throw new core.PharosError('NOT_A_MIRROR', 'that device is not a linked mirror');
-      return space.append('dev=', { device: pub, alwaysOn: !!on });
+      return putMark('alwaysOn', pub, on);
     },
     /** the relays this space syncs through: address, how the last try went and when, and whether it is a Cloudflare Worker */
     relays() {
@@ -2961,7 +3054,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** the devices that hold a grant here, other than this one: { id, pub, mirror, ready (can receive a new key), name, device, alwaysOn } */
     /** every device that has published a key to be written to with, and is part of this network (any member may ask): { pub, id, box, name, admin, self }. Whoever made the network is in it too. */
     members() {
-      const names = new Map(space.people().map((p) => [p.id, p])), { admin, mine } = deviceMarks(), out = new Map(), madeHere = new Set();
+      const names = new Map(space.people().map((p) => [p.id, p])), { admin } = deviceMarks(), { mine } = nodeMarks(), out = new Map(), madeHere = new Set();
       // WHOSE A KEY IS comes from the account's grants, never from the name its entry was written under. A box-key entry is let in on the signature inside its body
       // alone (admission), and that does not cover the name: anyone who reaches the space chooses it. The account grants a name that is no guest's only to the
       // device that made the network, so that grant is what makes a device the maker's without being named.
@@ -2974,7 +3067,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         const id = pub.slice(0, 8), m = { pub, id, box: e.body.box, name: (names.get(id) || {}).name || (names.get(id) || {}).device || '', admin: admin.get(pub) === true, self: pub === dev.pub };
         const changed = !!verifiedMembers[pub] && !stillVerified(verifiedMembers[pub], m);
         // MINE: the maker, or a device the maker named after its code was compared (markMine). A device whose key changed since is not named again until it is compared again.
-        out.set(pub, { ...m, verified: pub === dev.pub || stillVerified(verifiedMembers[pub], m), changed, mine: madeHere.has(pub) || (mine.get(pub) === true && !changed) });
+        out.set(pub, { ...m, verified: pub === dev.pub || stillVerified(verifiedMembers[pub], m), changed, mine: madeHere.has(pub) || (mine.has(pub) && !changed) });
       }
       return [...out.values()];
     },
@@ -3048,7 +3141,32 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const m = space.members().find((x) => x.pub === pub);
       if (!m || m.self) throw new core.PharosError('NO_SUCH_MEMBER', 'that device has not published a key, or it is this one');
       if (on && (!m.verified || m.changed)) throw Object.assign(new core.PharosError('UNVERIFIED', m.changed ? 'that device now has a different key from the one that was checked: compare its code again' : 'compare that device\u2019s code with the one it shows before you say it is yours'), { gap: 'unverified' });
-      return space.append('dev=', { device: pub, mine: !!on });
+      return putMark('mine', pub, on);
+    },
+    /**
+     * which devices here are the person's own, for sharing by itself (own-share.mjs), never from a name, a link's word or what a device says of itself: on the device that made the space, those that came in by
+     * an invitation it made for the person's own (the standing way in, a one-device code) and those on the sealed list; on another device, the maker's and those on the list. The last two say something only
+     * where this side already knows the Foldbase is the person's, which is the caller's to establish on a device that joined (`maker` false). `others`: every other device that holds a grant here.
+     */
+    ownDevices() {
+      const out = { maker: !guest, own: [], others: [] };
+      if (!share) return out;
+      const now = new Date().toISOString(), doors = guest ? new Set() : ownDoors(), marks = nodeMarks(), makers = makerKeys(), kept = new Set([...(guest ? [] : share.ownDevs || []), ...marks.own, ...marks.mine]), seen = new Set([dev.pub]);
+      for (const c of capsNow) {
+        const m = /^(?:guest\.)?([0-9a-f]{8})\.\*$/.exec(String(c.writer)); if (!m || seen.has(c.subject) || !String(c.subject).startsWith(m[1]) || (c.until && c.until < now)) continue;   // regex-ok: writer format
+        seen.add(c.subject);
+        ((guest && makers.has(c.subject)) || kept.has(c.subject) || capsNow.some((x) => x.subject === c.subject && doors.has(x.grantedBy)) ? out.own : out.others).push(c.subject);
+      }
+      return out;
+    },
+    /** does the sealed list, which only the person's devices open, name this device? The one that made the Foldbase keeps it */
+    onOwnList() { if (!guest) return true; const m = nodeMarks(); return m.listed && (m.own.has(dev.pub) || m.mine.has(dev.pub)); },
+    /** was this entry signed by one of these devices, under that device's own name? A writer's name alone proves nothing */
+    signedByOne(entryId, pubs) {
+      const all = core.entries(h), e = all.find((x) => x.id === entryId); if (!e) return false;
+      const who = String(e.by).split('.'), id = who[0] === 'guest' ? who[1] : who[0];
+      return all.some((s) => s.kind === 'signature' && s.body && Array.isArray(s.body.ids) && s.body.ids.includes(entryId) && pubs.includes(s.body.key) && String(s.body.key).startsWith(id)
+        && I.verifyBytes(s.body.key, enc8.encode(`pharos-sig/1\n${h.name}\n${[...s.body.ids].sort().join('\n')}`), s.body.sig));
     },
     /** the founder grants a member a scoped, time-bounded lease: read (and optionally write and grant) on an area, until a date. The Steward primitive: a device that may lock an area and hand on narrower rights inside it, and nothing else. Only a device whose code was compared: the lease names a key that was checked. A lease never widens: the member's other grants are untouched, and what the lease stops covering stays open under them. Nothing here re-locks; the sweep does that when the lease ends. */
     async leaseTo(pub, { scope, rights = ['read'], until = null } = {}) {
@@ -3078,8 +3196,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         if (c.rights.includes('write')) x.mirror = false; out.set(c.subject, x);
       }
       // the newest always-on mark the founder has not retracted; a device that can edit may write the entry, and it is not counted
-      const { alwaysOn: marked, admin } = deviceMarks();
-      return [...out.values()].map((x) => ({ ...x, alwaysOn: x.mirror && marked.get(x.pub) === true, admin: admin.get(x.pub) === true }));
+      const { admin } = deviceMarks(), { alwaysOn: marked } = nodeMarks();
+      return [...out.values()].map((x) => ({ ...x, alwaysOn: x.mirror && marked.has(x.pub), admin: admin.get(x.pub) === true }));
     },
     /** figure out what re-locking the excluded devices out takes, without writing anything: for each head whose readers would change, open it, re-lock it for the rest, and hold the new card and object for applyRelock. Reads the log as it is when called (before revokes for a removal, so the excluded still count as readers); writes nothing. */
     async planRelock({ except = [], cover = null } = {}) {
@@ -3389,6 +3507,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       try { return space.append('keep=', { hash, nodes: nodes ? [...new Set(nodes)] : null }); }
       catch (e) { if (e && e.code === 'UNDECLARED_KIND') throw new core.PharosError('OLD_SPACE', 'the device that made this space needs the updated app before you can choose where a file is stored'); throw e; }
     },
+    /** ask for several at once: one pass for all of them, and nothing written */
+    async wantFiles(hashes) { for (const h of hashes) wanted.add(h); const units = new Set(hashes.flatMap((h) => blobApi.units(h))); for (const [k, x] of stuck) if (units.has(x.hash)) stuck.delete(k); if (hashes.length) await syncOnce(); return hashes.filter((h) => blobApi.has(h)); },
     /** fetch a file that is not stored on this device. True once it is here. */
     async fetchFile(hash) { wanted.add(hash); const units = new Set(blobApi.units(hash)); for (const [k, x] of stuck) if (units.has(x.hash)) stuck.delete(k); await syncOnce(); return blobApi.has(hash); },
     fileProblems, fileTrail, fileStates,
@@ -3504,7 +3624,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return e;
     },
     /** wait until everything so far is signed and saved; rejects with the real error if saving failed */
-    async settle() { clearTimeout(timer); timer = null; signNow(); try { await store.flush(); await blobApi.settled(); await blobStore.flush(); } finally { status(); } },
+    async settle() { clearTimeout(timer); timer = null; await ownBusy; signNow(); try { await store.flush(); await blobApi.settled(); await blobStore.flush(); } finally { status(); } },
     verify() { recompute(); return { counted: okSet.size, uncounted: A.verifyAccess(h, { roots }).uncounted }; },
     report() { const r = store.report(), b = blobStore.report(); const pin = pinNow(); const dmReport = dmState ? { expect: dmState.expect, closed: dmState.closed } : null; const rt = [...routeHealth.values()]; const unsigned = core.entries(h).filter((e) => e.by === writer && !INFRA.has(e.kind) && !okSet.has(e.id) && !waitingNow.has(e.id)).length; return { newer: strange.size + SEAL.newerSeen(), dm: dmReport, repaired: repaired.size, backend: r.backend, encrypted: r.encrypted, keymode: r.keymode, blobKeymode: b.keymode, unpersisted: r.unpersisted + b.unpersisted + failedWrites.size, unsigned, damaged: r.damaged.length + b.damaged.length, gaps: r.gaps.length + b.gaps.length, lastError: r.lastError || b.lastError || ([...failedWrites.values()][0] || null), entries: core.entries(h).length, share: share ? { role: share.role, routes: rt.length, routesUp: rt.filter((x) => x.ok).length, last: syncState.last, error: syncState.error, quarantined: syncState.quarantined, pending: share.removed ? 0 : undelivered(), unsynced: new Set(fileProblems().map((p) => p.hash)).size, removed: !!share.removed, ...(pin ? { pin } : {}), ...(handOnly() ? { byHand: true } : {}), ...(syncState.alone && !share.removed ? { alone: true } : {}) } : null }; },
     /**
@@ -3763,7 +3883,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   /** the maker's device acts on it by itself, at the start of a pass and so before anything more is sent under the key the link carries. It takes in what is at the places first: whoever came in on a link that is still good
    *  has to be known to be given the new key. One window at a time, where the browser can say so. */
   async function endOver() {
-    if (guest || dead || mirror || !share || share.removed) return;
+    if (!spaceMade || guest || dead || mirror || !share || share.removed) return;
     const due = () => { const now = new Date().toISOString(); return endedIn(capsNow, now).due || !!share.closing || doorsEnded(now).length > 0; };
     if (!due()) return;
     const work = async () => {
@@ -3863,10 +3983,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   }
   /** a link is going out now, under the key of now: what openLinks goes by */
   async function handOut(d) { const key = keyId(share.key); if (d && d.key !== key) { d.key = key; await saveShare(); } return d; }
+  function ownDoor(pub) { share.ownDoors = [...new Set([...(share.ownDoors || []), pub])]; }
+  /** the invitations the maker made for the person's own devices: the standing way in and the one-device codes. Never the link for other people */
+  function ownDoors() { return new Set([...(share.ownDoors || []), ...Object.keys(share.named || {}), ...(share.codes || []).map((x) => x.pub), ...(share.own ? [A.parseInvite(share.own.invite).pub] : [])]); }   // functions: the first look at the grants comes while the space is still opening
   /** a code for one device, good for ten minutes: what the device that comes in by it is called here, and that the code is out */
   async function rememberCode(inv, name, write = true) {
     const until = soonFromNow(), now = new Date().toISOString(); if (name) share.named = { ...share.named, [inv.pub]: name };
-    share.codes = [...(share.codes || []).filter((x) => x.until > now), { pub: inv.pub, entry: inv.entryId, name, until, write, key: keyId(share.key) }]; await saveShare();
+    share.codes = [...(share.codes || []).filter((x) => x.until > now), { pub: inv.pub, entry: inv.entryId, name, until, write, key: keyId(share.key) }]; ownDoor(inv.pub); await saveShare();
   }
   /* LINKS TO ONE FILE (shareFile). share.fileLinks: [{ id, of, hash, uri, box, name, kept, at, ended }]; `box` is the secret that opens the copy's own box, kept on this device and never in the link. */
   const namesOf = (hash) => space.viewAll().filter((e) => !e.br && e.body && BK.named(e) === hash);
@@ -4137,7 +4260,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   iceSet = () => space.iceServers();
   for (const add of extend) add(space);   // what the app adds to a finished space: Foldbase's tables and automations (space-app.mjs) unless the caller gives its own
   if (file) { try { await space.importFile(file); } catch (e) { space.close(); throw e; } }   // the files in it, now that there is somewhere to keep them
-  await openOwnerFields();
+  await openOwn(); await openOwnerFields();
   await finishTurn(); await finishRemoval();   // a change of key cut off part way (turnKey, takeOut)
   if (share && autosync) startSync(syncMs);
   return space;

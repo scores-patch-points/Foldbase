@@ -361,7 +361,7 @@ async function advertise(space, { models, def, windows = {} }) {
  * one pass of a serving node: say what it serves, take what is pending that it can answer, run it, write it back. The model on this computer works on
  * one request at a time. `generate` is { models(), generate(), def } (see ollama() / openaiCompatible()).
  */
-export async function serveOnce(space, { generate, signal = null } = {}) {
+export async function serveOnce(space, { generate, signal = null, from = null } = {}) {
   const out = { advertised: false, served: [], skipped: [], errors: [] };
   await syncQuietly(space);
   let offer;
@@ -371,7 +371,7 @@ export async function serveOnce(space, { generate, signal = null } = {}) {
   if (out.advertised) await syncQuietly(space);   // said out loud now: whoever asks next looks for it before it writes anything
   if (!offer.models.length) return out;
   const me = deviceOf(space.writer), key = ownKey(space);
-  const waiting = pending(space, (q) => (!q.seal || q.to === me) && (!q.model || offer.models.includes(q.model)));
+  const waiting = pending(space, (q) => (!q.seal || q.to === me) && (!q.model || offer.models.includes(q.model)) && (!from || from(q)));   // `from`: a node that serves only some askers leaves the rest alone
   const inOrder = turns(waiting);
   for (const r of enforced() ? inTurn(inOrder, books(space), answerHealth(space)) : inOrder) {
     let opened = null, ctx = null;
@@ -413,15 +413,15 @@ export async function serveOnce(space, { generate, signal = null } = {}) {
 }
 
 /** keep serving: a pass every `passMs`, never two at once. Returns a function that stops it. */
-export function serve(space, { generate, passMs = T.passMs, onPass = () => {}, onError = () => {} } = {}) {
+export function serve(space, { generate, from = null, passMs = T.passMs, onPass = () => {}, onError = () => {} } = {}) {
   let stopped = false, busy = false;
   const pass = async () => {
     if (busy || stopped) return; busy = true;
-    try { onPass(await serveOnce(space, { generate })); } catch (e) { onError(e); } finally { busy = false; }
+    try { onPass(await serveOnce(space, { generate, from })); } catch (e) { onError(e); } finally { busy = false; }
   };
   pass();
   const timer = setInterval(pass, passMs);
-  return () => { stopped = true; clearInterval(timer); };
+  return () => { stopped = true; clearInterval(timer); };   // a pass under way ends by itself
 }
 
 // ---- runtimes on this computer ---------------------------------------------------------------------------------------------------------------
