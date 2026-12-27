@@ -10,7 +10,7 @@ final class Site {
     static final String ORIGIN = "https://" + HOST;
     static final String HOME = ORIGIN + "/index.html";
 
-    private static final Pattern LINK = Pattern.compile("join=eodb-join:[123]:[A-Za-z0-9_-]+|pjoin=[A-Za-z0-9_-]+");   // regex-ok: link format
+    private static final Pattern LINK = Pattern.compile("join=eodb-join:[123]:[A-Za-z0-9_-]+|pjoin=[A-Za-z0-9_-]+|i=[A-Za-z0-9_-]{40,1200}");   // regex-ok: link format
 
     /**
      * the file of the app a path names, or null for nothing. No service worker: it exists to open the web app without a network, and the files are already here.
@@ -58,7 +58,7 @@ final class Site {
         return "foldbase".equals(scheme) && "link".equals(host) || "https".equals(scheme) && "foldbase.org".equals(host) && "/link.html".equals(path);
     }
 
-    /** the page to open for a foldbase://link#... address, given the part after #; null unless it is a link to join a space */
+    /** the page to open for a foldbase://link#... address, given the part after #; null unless it is a link to join a space, or an invite from a person (i=, pairs.mjs) */
     static String linkPage(String fragment) {
         return fragment != null && LINK.matcher(fragment).matches() ? HOME + "#" + fragment : null;
     }
