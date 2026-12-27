@@ -4,10 +4,12 @@
 //
 // A folder called "workspace" under the origin's storage is the workspace. The same folder opened in another tab sees the same files,
 // which is what makes a chat and an editor in this app look at one workspace rather than two.
+import { inVault, folderKept } from './vault-page.mjs';
 export const ROOT = 'workspace';
 
 /** this browser's workspace, or a named one under it */
 export async function opfsFs(root = ROOT) {
+  if (inVault()) return folderKept(inVault().ask, root);
   if (typeof navigator === 'undefined' || !navigator.storage?.getDirectory) {
     throw new Error('this browser has no origin-private file system, so the agent has no workspace here. It needs https or localhost (not file:), and a browser with OPFS.');
   }

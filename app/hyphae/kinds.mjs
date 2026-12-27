@@ -63,6 +63,8 @@ export const HYPHAE_KINDS = [
   // capability by id only — the name lives here, the scope there — so neither log alone puts a person beside an area.
   // ONE row per capability, and one revocation: the address says which, so a repeated write is the same record.
   { op: 'acct-journal+', kind: 'acct-journal', cell: 'INS·Figure', addr: (b) => `acct-journal:${b.revokes || b.capId}:${b.revokes ? 'revoke' : 'grant'}` },
+  // what an AI was shown (ai-journal.mjs): counts and names of doors, never what was said. In the account's own log only.
+  { op: 'acct-ai+', kind: 'acct-ai', cell: 'INS·Figure', addr: (b) => `acct-ai:${b.id}` },
   // two founders' agreement to join their pockets (splice.mjs): the whole record, both signed, one per pair of pockets (the address is the pair's two roots, so writing it again is the same record)
   { op: 'splice+', kind: 'splice', cell: 'SYN·Ground', addr: (b) => `splice:${[b.parties?.[0]?.root, b.parties?.[1]?.root].sort().join(':')}` },
   // one device of another pocket being given a way to read this one, after the agreement (app/splice-keys.mjs): a view-only link sealed to that device and signed by the founder who gave it. One per device and invitation.

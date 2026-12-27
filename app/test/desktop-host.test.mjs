@@ -47,7 +47,7 @@ test('the host object the page is given has every method the Browser screen call
   const sent = new Map([...pre.matchAll(/([px]?)call\('(\w+)'/g)].map((m) => [`${chan[m[1]]}:${m[2]}`, 1]));   // regex-ok: our own source
   const answered = new Set([...main.matchAll(/ipcMain\.handle\(([HPX]) \+ '(\w+)'/g)].map((m) => `${m[1]}:${m[2]}`));   // regex-ok: our own source
   assert.deepEqual([...sent.keys()].filter((n) => !answered.has(n)), [], 'every message the preload sends is answered'); assert.deepEqual([...answered].filter((n) => !sent.has(n)), [], 'and every handler is used');
-  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
+  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio, disk })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
   for (const f of ['tabs', 'private', 'find', 'zoom', 'downloads', 'print', 'bookmarks', 'clear']) assert.ok(pre.includes(`'${f}'`), `feature ${f}`);
 });
 
@@ -55,7 +55,7 @@ test('the window shows Foldbase and only Foldbase; a link meant for elsewhere go
   const main = read('desktop/main.cjs'), host = read('desktop/browser-host.cjs'), pre = read('desktop/preload.cjs');
   assert.ok(main.includes("wc.on('will-navigate', (e, url) => { if (new URL(url).origin !== origin)") && main.includes('shell.openExternal(url)') && main.includes('isWebUrl(url)'));
   assert.ok(main.includes('contextIsolation: true') && main.includes('sandbox: true') && main.includes('nodeIntegration: false') && main.includes('webviewTag: false'), 'the window is sandboxed'); assert.ok(host.includes('sandbox: true') && host.includes('nodeIntegration: false') && host.includes("setWebRTCIPHandlingPolicy('default_public_interface_only')"), 'and so is each tab');
-  assert.ok(main.includes("httpOnly: true, sameSite: 'strict'") && main.includes("const PATHS = ['/oc', '/mail', '/panini', '/elinor', '/search', '/canon', '/prepare', '/vlc']"), 'the key is a cookie for the bridges\' own addresses only');
+  assert.ok(main.includes("httpOnly: true, sameSite: 'strict'") && main.includes("const PATHS = ['/oc', '/mail', '/panini', '/elinor', '/search', '/canon', '/prepare', '/vlc', '/ai-record']"), 'the key is a cookie for the bridges\' own addresses only');
   assert.ok(main.includes("server.listen(port, '127.0.0.1')"), 'the server answers this computer only'); assert.ok(!/https?:\/\/(?!127\.0\.0\.1)[a-z]/i.test(main.replace(/\/\/.*$/gm, '')), 'no address of anyone else is loaded');   // regex-ok: our own source
   assert.ok(!/nodeIntegration:\s*true|webSecurity:\s*false|allowRunningInsecureContent/.test(main + host), 'nothing that weakens the page sandbox'); assert.ok(!/require\('node:/.test(pre), 'the preload reaches no Node module');   // regex-ok: our own source
   // A sign-in page refuses the plain browser user agent from an embedded Chromium; Electron's own is what it accepts. Only its sign-in hosts get it back.
@@ -74,14 +74,17 @@ test('the package is its own small project (Electron is installed only here, nev
 test('the renderer surface is exactly the allowlist, and any new channel fails here until it is deliberately added', () => {
   const pre = read('desktop/preload.cjs'), main = read('desktop/main.cjs');
   const m = pre.match(/exposeInMainWorld\('foldbaseHost', \{([^}]*)\}\)/); assert.ok(m, 'one surface object');
-  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['browser', 'cloud', 'extensions', 'gmail', 'passwords', 'places', 'radio', 'reach', 'system', 'update'], 'no shell, no fs, no processes: a terminal in the renderer gets exactly this');
+  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['browser', 'cloud', 'disk', 'extensions', 'gmail', 'passwords', 'places', 'radio', 'reach', 'system', 'update'], 'no shell, no fs, no processes: a terminal in the renderer gets exactly this');
+  assert.deepEqual([...pre.matchAll(/exposeInMainWorld\('(\w+)'/g)].map((x) => x[1]), ['foldbaseKeep', 'foldbaseHost'], 'two surfaces, and no third');   // regex-ok: our own source
+  assert.ok(pre.includes("if (kept) contextBridge.exposeInMainWorld('foldbaseKeep', { set: (k, v) => ipcRenderer.send('foldbase:keep:set', k, v), ask: (op, name, body, fresh) => invoke('foldbase:keep', op, name, body, fresh) });"), 'only when Foldbase is kept in the vault: the vault, and nothing else');
   assert.ok(read('desktop/radio.cjs').includes("if (!own(e.senderFrame ? e.senderFrame.url : '')) throw new Error('not for this page')"), 'radio (radio.cjs): status and switches, answered for the app\u2019s own page only');
+  assert.ok(main.includes("if (!win || e.sender !== win.webContents || !e.senderFrame.url.startsWith(`${origin}/`)) throw new Error('not for this page'); return disks[what](...a);") && main.includes('await systemPreferences.promptTouchID('), 'project disks: answered for the app\u2019s own window only, and opened only after Touch ID asked by the main process');
   assert.ok(pre.includes("const places = { add: (kind, secret) => rask('add', kind, secret) };"), 'a place is chosen in the system\u2019s own dialog: the page never names a folder (reach.cjs; its five channels are held in desktop-reach.test.mjs)');
   assert.deepEqual([...main.matchAll(/ipcMain\.handle\('([^']+)'/g)].map((x) => x[1]), ['foldbase:system', 'foldbase:update'], 'the two channels outside a prefix take nothing from the page: system is read-only (processor, memory and disk); update only asks the updater to look now, and answers the app\u2019s own window only');
   assert.ok(main.includes("ipcMain.handle('foldbase:update', (e) => { if (!win || e.sender !== win.webContents) throw"), 'update answers only the app\u2019s own window');
   assert.deepEqual([...pre.matchAll(/require\('([^']+)'\)/g)].map((x) => x[1]), ['electron'], 'the preload reaches nothing but the bridge');
   const prefixes = new Set([...main.matchAll(/ipcMain\.handle\((\w) \+/g)].map((x) => x[1]));
-  assert.deepEqual([...prefixes].sort(), ['H', 'P', 'X'], 'a new channel prefix (a future shell channel would be one) fails here until the allowlist above names it');
+  assert.deepEqual([...prefixes].sort(), ['H', 'K', 'P', 'X'], 'a new channel prefix (a future shell channel would be one) fails here until the allowlist above names it');
 });
 
 // "My cloud": one channel, registered by claim-run.cjs, not by a prefix in main.cjs, so it is held here

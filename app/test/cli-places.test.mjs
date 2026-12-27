@@ -5,11 +5,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { run } from '../connect/cli.mjs';
+import { ask } from './_words.mjs';
 import { startRelay } from '../relay.mjs';
 
 const relays = [], dir = fs.mkdtempSync(path.join(os.tmpdir(), 'places-'));
 after(async () => { for (const r of relays) await r.close().catch(() => {}); fs.rmSync(dir, { recursive: true, force: true }); });
-const cli = async (...argv) => { let got; await run([...argv, '--dir', dir], { env: {}, out: (v) => { got = v; } }); return got; };
+const cli = async (...argv) => { let got; await run([...argv, '--dir', dir], { env: {}, ask, out: (v) => { got = v; } }); return got; };
 const routes = (v) => v.places.map((p) => p.route);
 
 test('add a second place, see both answer, lose the first, drop it, and never drop the last', async () => {
@@ -32,7 +33,7 @@ test('adding a place without --write is refused', async () => {
 
 test('add-place refuses what is not a place, drop-place one it does not have, and places prints no token', async () => {
   const one = await startRelay({ port: 0 }); relays.push(one);
-  const d = fs.mkdtempSync(path.join(dir, 'p2-')), c = async (...argv) => { let got; await run([...argv, '--dir', d], { env: {}, out: (v) => { got = v; } }); return got; };
+  const d = fs.mkdtempSync(path.join(dir, 'p2-')), c = async (...argv) => { let got; await run([...argv, '--dir', d], { env: {}, ask, out: (v) => { got = v; } }); return got; };
   await c('create', '--name', 'p', '--relay', one.url, '--write');
   await assert.rejects(c('add-place', 'garbage', '--write'), /not a place/);
   await assert.rejects(c('add-place', 'relay:notaurl', '--write'), /not a place/);

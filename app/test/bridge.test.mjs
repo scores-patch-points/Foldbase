@@ -83,7 +83,7 @@ test('a browser given the key once uses both bridges as before, and what they fo
   assert.equal(at('say').textContent, 'This browser can now use mail and OpenCode here.');
   assert.equal(shown, '/pair/bridge', 'the key does not stay in the address');
   assert.equal(at('go').hidden, false);
-  assert.deepEqual(jar.map((c) => c.split('; ')[1]).filter((p) => p !== 'Path=/prepare'), ['Path=/oc', 'Path=/mail', 'Path=/tts', 'Path=/panini', 'Path=/elinor', 'Path=/search', 'Path=/canon', 'Path=/scan', 'Path=/vlc'], 'the key is sent only with the bridges\' own addresses, the voice among them');
+  assert.deepEqual(jar.map((c) => c.split('; ')[1]).filter((p) => p !== 'Path=/prepare'), ['Path=/oc', 'Path=/mail', 'Path=/tts', 'Path=/panini', 'Path=/elinor', 'Path=/search', 'Path=/canon', 'Path=/scan', 'Path=/vlc', 'Path=/ai-record'], 'the key is sent only with the bridges\' own addresses, the voice among them');
   for (const c of jar) assert.ok(c.includes('; HttpOnly; SameSite=Strict') && !c.includes('Secure'), c);
 
   // what the browser then sends by itself
@@ -199,4 +199,15 @@ test('server.mjs, foldbase serve and the headless worker hand an email automatio
   const p = await program([path.join(app, 'headless.mjs'), '--dir', await space('headless', { type: 'poll', intervalMs: 3600000 }), '--passphrase', 'pw-for-this-test', '--worker'], (s) => s.includes('"pass"'));
   handed();
   p.child.kill('SIGKILL');
+});
+
+test('/ai-record: only with the key, only rows in, and locked is an answer', async () => {
+  const body = JSON.stringify({ rows: [{ id: 'a', agent: 'm:1', door: 'chat' }] }), post = (headers, b = body) => ask(port, '/ai-record', { method: 'POST', headers: { host, ...headers }, body: b });
+  assert.equal((await post({})).status, 401); assert.equal((await post({ cookie: 'foldbase-bridge=guess' })).status, 401);
+  assert.equal((await ask(port, '/ai-record', { headers: { host, ...withKey() } })).status, 405); assert.equal((await post(withKey(), 'x')).status, 400);
+  const shut = await post(withKey()); assert.equal(shut.status, 503); assert.match(shut.text, /foldbase unlock/);
+  const dir = path.join(home, '.foldbase', 'spaces', 'default'); fs.mkdirSync(dir, { recursive: true });
+  const got = [], { doorOf } = await import('../connect/keeper.mjs'), at = doorOf(dir); fs.mkdirSync(path.dirname(at), { recursive: true });
+  const k = net.createServer((c) => { c.on('data', (d) => { got.push(JSON.parse(d)); c.write('{"id":1,"result":{"kept":1}}\n'); }); }); await new Promise((r) => k.listen(at, r)); closers.push(() => new Promise((r) => k.close(r)));
+  const ok = await post(withKey()); assert.equal(ok.status, 200); assert.equal(got[0].op, 'app'); assert.equal(got[0].rows[0].id, 'a');
 });

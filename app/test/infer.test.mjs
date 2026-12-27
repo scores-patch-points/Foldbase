@@ -11,6 +11,8 @@ import { actions } from '../history.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import { ask, serve, serveOnce, pending, serving, nodesFor, answerOf, remoteAskModel, ollama, openaiCompatible, deviceOf, read, T, askable, answerHealth } from '../infer.mjs';
 import { sealRequest } from '../infer-seal.mjs';
+import { recordAsks } from '../infer.mjs';
+const ASKED = []; recordAsks((r) => ASKED.push(r));   // nothing is asked unless it is written down first
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -265,19 +267,20 @@ test('the person\'s list of what they did does not carry the machinery, and a ti
 test('the runtimes: Ollama and an OpenAI-style server are called as they expect, and read back whole', async () => {
   const calls = [];
   const f = (reply) => async (url, init = {}) => { calls.push({ url, init, body: init.body ? JSON.parse(init.body) : null }); return { ok: true, status: 200, json: async () => reply(url) }; };
-  const o = ollama({ url: 'http://h:11434///', model: 'a', fetch: f((u) => (u.endsWith('/api/tags') ? { models: [{ name: 'a' }, { model: 'b' }] } : { message: { content: ' hi ' } })) });
+  const o = ollama({ url: 'http://127.0.0.1:11434///', model: 'a', fetch: f((u) => (u.endsWith('/api/tags') ? { models: [{ name: 'a' }, { model: 'b' }] } : { message: { content: ' hi ' } })) });
   assert.deepEqual(await o.models(), ['a', 'b']);
   assert.deepEqual(await o.generate({ prompt: 'p', system: 's', model: 'a', temperature: 0.5, maxTokens: 9 }), { text: 'hi', model: 'a' });
-  const chat = calls.find((c) => c.url === 'http://h:11434/api/chat');
+  const chat = calls.find((c) => c.url === 'http://127.0.0.1:11434/api/chat');
   assert.deepEqual(chat.body, { model: 'a', stream: false, messages: [{ role: 'system', content: 's' }, { role: 'user', content: 'p' }], options: { temperature: 0.5, num_predict: 9 } });
 
   calls.length = 0;
-  const c = openaiCompatible({ url: 'http://h:8080/v1', key: 'k', fetch: f((u) => (u.endsWith('/models') ? { data: [{ id: 'x' }] } : { choices: [{ message: { content: 'yo' } }] })) });
+  const c = openaiCompatible({ url: 'http://127.0.0.1:8080/v1', key: 'k', fetch: f((u) => (u.endsWith('/models') ? { data: [{ id: 'x' }] } : { choices: [{ message: { content: 'yo' } }] })) });
   assert.deepEqual(await c.models(), ['x']);
   assert.deepEqual(await c.generate({ prompt: 'p', model: 'x', temperature: 0, maxTokens: 5 }), { text: 'yo', model: 'x' });
   assert.equal(calls[0].init.headers.Authorization, 'Bearer k');
   assert.deepEqual(calls[1].body, { model: 'x', stream: false, messages: [{ role: 'user', content: 'p' }], temperature: 0, max_tokens: 5 });
 
+  for (const make of [ollama, openaiCompatible]) assert.throws(() => make({ url: 'http://elsewhere.example:1' }), /not on this computer/);
   const down = ollama({ fetch: async () => ({ ok: false, status: 503, json: async () => ({}) }) });
   await assert.rejects(down.models(), /503/);
 });

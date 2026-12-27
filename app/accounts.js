@@ -7,7 +7,11 @@
 // A LOCKED account is walled off by encryption. Accounts that are unlocked at the same time are only separated by the app's own code, because they share
 // one web address and their keys are in memory.
 (function () {
-  const real = { local: window.localStorage, session: window.sessionStorage, idb: window.indexedDB };
+  // kept in the Mac's vault (desktop/vault/): this window's storage is memory only, and each setting written is written there as well. A page framed in it uses the same one
+  const keep = (() => { try { return window.foldbaseKeep || (window.top !== window && window.top.EODB_KEEP) || null; } catch (e) { return null; } })();
+  if (keep) window.EODB_KEEP = { ask: (...a) => keep.ask(...a), set: (...a) => keep.set(...a), account: () => prefix() };
+  const both = (under) => ({ getItem: (k) => under.getItem(k), setItem: (k, v) => { under.setItem(k, v); keep.set(String(k), String(v)); }, removeItem: (k) => { under.removeItem(k); keep.set(String(k), null); }, key: (i) => under.key(i), get length() { return under.length; } });
+  const real = { local: keep ? both(window.localStorage) : window.localStorage, session: window.sessionStorage, idb: window.indexedDB };
   const DEVICE = new Set(['eodb-space', 'eodb-spaces', 'eodb-space-tags', 'eodb-joined', 'eodb-drop', 'eodb-first', 'eodb-labels', 'eodb-theme', 'eodb-lock', 'eodb-ask', 'eodb-askpw', 'eodb-private', 'eodb-level', 'eodb-menu', 'eodb-section-order', 'eodb-section-shut', 'eodb-nlgd', 'foldbase-device-account', 'foldbase-account-approve', 'eodb-portable-space', 'eodb-signin-answer', 'eodb-bring', 'eodb-theirs', 'eodb-brought', 'eodb-space-roots', 'eodb-space-account', 'eodb-google-start', 'eodb-google-token', 'eodb-link-key']);   // eodb-nlgd: the "no lifeguard on duty" strip someone closed. What a browser lacks is about the device, and it is read before any account opens.
   const framed = new URLSearchParams(location.search).get('framed');
   const list = () => { try { return JSON.parse(real.local.getItem('eodb-spaces') || '[]'); } catch (e) { return []; } };

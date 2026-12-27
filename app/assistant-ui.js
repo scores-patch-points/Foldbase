@@ -1,78 +1,60 @@
-// assistant-ui.js: "Connect an assistant" under Settings. It hands out a link made for assistants (view only unless asked), the text to paste into Claude
-// or another MCP client, and the way to cut one off. What the text starts is app/connect/mcp.mjs. Uses the page's ENGINE, U, render(), ic() and esc().
+// assistant-ui.js: "Connect an assistant" under Settings. An assistant gets a lease and what the gate lets out (app/connect/keeper.mjs), never a link: a link opens
+// everything. So this page gives the three things to type on the computer the assistant runs on, and the way to cut off assistants connected the old way.
+// Uses the page's ENGINE, U, render(), ic() and esc().
 (function () {
-  const ARGS = ['-y', '-p', 'github:scores-patch-points/Foldbase', 'foldbase-mcp'];
-  const A = { write: false, text: null, tab: 'apps', busy: false, problem: '', copied: false, space: null };
+  const ARGS = ['-y', '-p', 'github:scores-patch-points/Foldbase', 'foldbase-mcp'], CLI = 'npx -y -p github:scores-patch-points/Foldbase foldbase ';
+  const A = { tab: 'apps', copied: false, problem: '' };
 
-  /** what to paste: for apps that read a settings file, and for Claude Code */
-  function setupText(link, write) {
-    const env = { FOLDBASE_LINK: link, ...(write ? { FOLDBASE_WRITE: '1' } : {}) };
+  /** what to type at the terminal, and what to paste into the assistant's own settings. `LEASE` stands where the lease goes. */
+  function setupText(lease) {
+    const env = { FOLDBASE_LEASE_TOKEN: lease || 'LEASE' };
     return {
+      person: [CLI + 'join', CLI + 'unlock', CLI + 'lease --agent Claude --for 2h'].join('\n'),
       apps: ['{', '  "mcpServers": {', '    "foldbase": {', '      "command": "npx",', '      "args": [' + ARGS.map((a) => JSON.stringify(a)).join(', ') + '],', '      "env": ' + JSON.stringify(env), '    }', '  }', '}'].join('\n'),
       code: 'claude mcp add foldbase ' + Object.entries(env).map(([k, v]) => '-e ' + k + '=' + v).join(' ') + ' -- npx ' + ARGS.join(' '),
     };
   }
   window.assistantSetupText = setupText;
-
-  const relayHost = () => { const uri = DEFAULT_ROUTES[0] || ''; try { return new URL(uri.slice(uri.indexOf(':') + 1)).host; } catch (e) { return 'the relay'; } };
-  const TABS = [['apps', 'Claude Desktop and other apps', 'In Claude Desktop: Settings, Developer, Edit Config. Paste this, save, and restart Claude. Other apps that speak MCP take the same lines.'], ['code', 'Claude Code', 'Run this in a terminal. Your shell history will keep it.']];
+  const TABS = [['apps', 'Claude Desktop and other apps', 'Settings, Developer, Edit Config.'], ['code', 'Claude Code', 'In a terminal.']];
+  const box = (id, text, rows) => '<textarea id="' + id + '" readonly spellcheck="false" aria-label="Setup text" rows="' + rows + '" style="width:100%;box-sizing:border-box;font:12px/1.45 ui-monospace,Menlo,monospace;color:var(--ink);background:var(--s2);border:1px solid var(--line2);border-radius:8px;padding:8px;word-break:break-all" onclick="this.select()">' + esc(text) + '</textarea>';
 
   window.vAssistant = function () {
-    if (window.EODB_SHELL) return '';   // the Android app's links only reach a phone beside it
-    if (A.space !== ENGINE.rootPub && !A.busy) Object.assign(A, { space: ENGINE.rootPub, text: null, problem: '', write: false });   // another space: nothing of the last one's
+    if (window.EODB_SHELL) return '';   // the Android app has no terminal
     let h = '<div class="gt">CONNECT AN ASSISTANT</div><div class="card" id="assistantcard">';
     if (ENGINE.mirror || ENGINE.role === 'guest') return h + '<div class="note">Only the device that made this Foldbase can connect an assistant to it.</div></div>';
-    if (ENGINE.byHandOnly) return h + '<div class="note">This Foldbase only moves by file, so an assistant has no way to reach it. Share it by a link first.</div></div>';
-    h += '<div class="note">Let Claude, or another app that speaks MCP, answer from this Foldbase: its databases, notes, documents, files and forms.</div>' +
-      '<div class="note u-mt6"><b>It can see everything in this Foldbase</b>, including any mail, calendar or contacts kept here. What it reads goes to that assistant\'s AI service as part of your conversation.' +
-      (ENGINE.report().share ? '' : ' Making the text puts an encrypted copy of this Foldbase on ' + esc(relayHost()) + ', so that the assistant can reach it.') + '</div>';
-    if (!A.text) {
-      h += '<label class="mrow u-mt8">' + ic('note-pencil') + '<span>Let it add and change things<div class="note">It can change or empty values in your tables, but it cannot delete rows, notes or files. The text will then hold a link that can edit this Foldbase, and whoever gets hold of that link can change or delete anything.</div></span><input type="checkbox" id="astwrite"' + (A.write ? ' checked' : '') + ' onchange="assistantWrite(this.checked)"></label>' +
-        '<div class="u-mt10"><button class="b p" id="astmake" onclick="assistantMake()"' + (A.busy ? ' disabled' : '') + '>' + ic('plus') + (A.busy ? ' Making it…' : ' Show the setup text') + '</button></div>';
-    } else {
-      const tab = TABS.find((t) => t[0] === A.tab);
-      h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">' + TABS.map((t) => '<button class="b' + (t[0] === A.tab ? ' p' : '') + '" onclick="assistantTab(\'' + t[0] + '\')">' + t[1] + '</button>').join('') + '</div>' +
-        '<div class="note u-my8">' + tab[2] + ' It needs Node and git on that computer. The first start takes longer, while it downloads.</div>' +
-        '<textarea id="asttext" readonly spellcheck="false" aria-label="Setup text" rows="' + (A.tab === 'apps' ? 10 : 5) + '" style="width:100%;box-sizing:border-box;font:12px/1.45 ui-monospace,Menlo,monospace;color:var(--ink);background:var(--s2);border:1px solid var(--line2);border-radius:8px;padding:8px;' + (A.tab === 'apps' ? 'white-space:pre;overflow-wrap:normal' : 'word-break:break-all') + '" onclick="this.select()">' + esc(A.text[A.tab]) + '</textarea>' +
-        '<div class="fh u-mt8"><button class="b p" onclick="assistantCopy()">' + (A.copied ? 'Copied' : 'Copy') + '</button><button class="b" onclick="assistantHide()">Hide</button></div>' +
-        '<div class="note u-mt6">This text holds a key to your Foldbase (' + (A.write ? '<b>it can change things</b>' : 'view only') + '). Keep it as you would a password: do not post it or send it to anyone.</div>';
-    }
+    const text = setupText(), tab = TABS.find((t) => t[0] === A.tab);
+    h += '<div class="note">An assistant sees numbers and dates. Names, words and addresses reach it as stand-ins, secrets not at all. Every look is written down: <b>foldbase audit</b>.</div>' +
+      '<div class="note u-mt8"><b>1.</b> In a terminal. The first line asks for a view-only link: Devices, "Link a view-only device". Give it to no assistant.</div>' + box('astperson', text.person, 4) +
+      '<div class="note u-mt8"><b>2.</b> Put the lease it prints where it says LEASE.</div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + TABS.map((t) => '<button class="b' + (t[0] === A.tab ? ' p' : '') + '" onclick="assistantTab(\'' + t[0] + '\')">' + t[1] + '</button>').join('') + '</div>' +
+      '<div class="note u-my8">' + tab[2] + '</div>' + box('asttext', text[A.tab], A.tab === 'apps' ? 10 : 4) +
+      '<div class="fh u-mt8"><button class="b p" onclick="assistantCopy()">' + (A.copied ? 'Copied' : 'Copy') + '</button></div>';
     if (A.problem) h += '<div class="alert">' + ic('warning') + ' ' + esc(A.problem) + '</div>';
     const here = ENGINE.devices().filter((d) => d.assistant);
     if (U.removing) h += '<div class="note u-mt10">Changing the keys…</div>';
-    if (here.length) h += '<div class="gt">CONNECTED</div>' + here.map((d) => '<div class="mrow">' + ic(d.mirror ? 'eye' : 'note-pencil') + '<span><b>' + esc(personName(d)) + '</b><div class="note">' + (d.mirror ? 'View only' : 'Can add and change') + '</div></span><button class="b" onclick="assistantCutOff(\'' + esc(d.pub) + '\')">Cut off</button></div>').join('');
-    else if (ENGINE.assistantOffered) h += '<div class="note u-mt10">No assistant has connected yet. <button class="b g" onclick="assistantCutOff()">Cancel the setup text</button></div>';
+    if (here.length) h += '<div class="gt">CONNECTED THE OLD WAY</div><div class="note">These hold a key to everything here. Cut them off.</div>' + here.map((d) => '<div class="mrow">' + ic(d.mirror ? 'eye' : 'note-pencil') + '<span><b>' + esc(personName(d)) + '</b><div class="note">' + (d.mirror ? 'View only' : 'Can add and change') + '</div></span><button class="b" onclick="assistantCutOff(\'' + esc(d.pub) + '\')">Cut off</button></div>').join('');
+    else if (ENGINE.assistantOffered) h += '<div class="note u-mt10">An old setup text still opens everything here. <button class="b g" onclick="assistantCutOff()">Cancel it</button></div>';
     return h + '</div>';
   };
 
-  window.assistantWrite = (on) => { A.write = on; };
-  window.assistantTab = (tab) => { A.tab = tab; A.copied = false; render(); };
-  window.assistantHide = () => { Object.assign(A, { text: null, problem: '' }); render(); };
-  window.assistantMake = async function () {
-    if (A.busy || !mailShareOk()) return;
-    const write = A.write;
-    Object.assign(A, { busy: true, problem: '', copied: false }); render();
-    try {
-      const link = await ENGINE.assistantLink({ routes: DEFAULT_ROUTES, write });
-      await ENGINE.settle();
-      Object.assign(A, { text: setupText(link, write), space: ENGINE.rootPub });   // saving for the first time swaps the engine under us
-      const r = ENGINE.report().share;
-      if (r && r.error) A.problem = 'The relay has not taken this Foldbase yet (' + r.error + '). The assistant cannot get in until it does.';
-    } catch (e) { A.problem = 'Could not make it: ' + (e && e.message || e); }
-    A.busy = false; refreshLog(); render(); storebar();
+  /** above the person's name in the sidebar for as long as something from before leases can still open everything */
+  window.assistantOldWay = function () {
+    let n = 0, link = false; try { if (ENGINE.mirror || ENGINE.role === 'guest') return ''; n = ENGINE.devices().filter((d) => d.assistant).length; link = ENGINE.assistantOffered; } catch (e) { return ''; }
+    return n || link ? '<button class="alert" role="status" style="text-align:left;width:100%" onclick="U.setsec=\'more\';goSection(\'profile\')">' + ic('warning') + ' ' + (n ? 'An assistant connected the old way can read everything. Cut it off.' : 'An old assistant link still opens everything. Cancel it.') + '</button>' : '';
   };
+  window.assistantTab = (tab) => { A.tab = tab; A.copied = false; render(); };
   window.assistantCopy = async function () {
-    try { await navigator.clipboard.writeText(A.text[A.tab]); A.copied = true; render(); }
-    catch (e) { const box = document.getElementById('asttext'); if (box) { box.focus(); box.select(); } }
+    try { await navigator.clipboard.writeText(setupText()[A.tab]); A.copied = true; render(); }
+    catch (e) { const b = document.getElementById('asttext'); if (b) { b.focus(); b.select(); } }
   };
   // cutting off changes the space's key: the only way something that holds the old one stops receiving
   window.assistantCutOff = async function (pub) {
     if (U.removing) return;
     const also = ENGINE.devices().filter((d) => !d.ready && d.pub !== pub);
-    if (!confirm((pub ? 'Cut off this assistant? It gets nothing new and nothing it sends is accepted. It keeps what it already has.' : 'Cancel the setup text? Its link stops working.') +
+    if (!confirm((pub ? 'Cut off this assistant? It gets nothing new and nothing it sends is accepted. It keeps what it already has.' : 'Cancel the old setup text? Its link stops working.') +
       ' Other codes and links made before stop working too; your other linked devices stay.' + (also.length ? '\n\nAlso cut off, because they have not opened the updated app yet: ' + also.map(personName).join(', ') : '') + nearbyRemovalNote())) return;
     U.removing = true; render();
-    try { await ENGINE.removeDevices(pub ? [pub] : []); Object.assign(A, { text: null, problem: '' }); U.shareLink = null; U.codeLink = null; U.qr = false; }
+    try { await ENGINE.removeDevices(pub ? [pub] : []); A.problem = ''; U.shareLink = null; U.codeLink = null; U.qr = false; }
     catch (e) { A.problem = 'Could not cut it off: ' + (e && e.message || e); }
     U.removing = false; refreshLog(); D = fold(); render();
   };

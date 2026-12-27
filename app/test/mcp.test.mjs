@@ -192,12 +192,12 @@ test('an assistant drives the app from nothing: space, tables, rows, notes, file
   assert.ok(joiner.stray.some((m) => m.error?.code === -32700));
   assert.equal(await joiner.close(), 0, 'ends when its input ends');
 
-  /* ---- a restart finds the space where it was left, and a passphrase is kept only for a space made or joined without a link in the settings ---- */
+  /* ---- a restart finds the space where it was left, and no key lies open beside any of them ---- */
   assert.equal(await maker.close(), 0);
-  assert.ok(fs.existsSync(path.join(tmp, 'maker', 'passphrase')));
-  assert.equal(fs.statSync(path.join(tmp, 'maker', 'passphrase')).mode & 0o077, 0, 'readable only by its owner');
+  assert.ok(!fs.existsSync(path.join(tmp, 'maker', 'passphrase')));
+  assert.equal(fs.statSync(path.join(tmp, 'maker', 'passphrase.locked')).mode & 0o077, 0, 'readable only by its owner');
   const linkHomes = fs.readdirSync(path.join(tmp, '.foldbase', 'spaces'));
-  assert.ok(linkHomes.length >= 2 && linkHomes.every((d) => !fs.existsSync(path.join(tmp, '.foldbase', 'spaces', d, 'passphrase'))));
+  assert.ok(linkHomes.length >= 2 && linkHomes.every((d) => !fs.existsSync(path.join(tmp, '.foldbase', 'spaces', d, 'passphrase')) && fs.existsSync(path.join(tmp, '.foldbase', 'spaces', d, 'passphrase.locked'))));
   const back = client({ FOLDBASE_DIR: path.join(tmp, 'maker') });
   await back.open();
   assert.ok(!(await back.tools()).includes('create_space'));

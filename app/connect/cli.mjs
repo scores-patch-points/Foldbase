@@ -7,11 +7,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Session, yes, toRoute } from './session.mjs';
+import { makeKeeper, doorOf, askKeeper, judgeFrom, journalOf, journalFile } from './keeper.mjs';
+import { pick } from '../hyphae/ai-journal.mjs';
+import { aiDoor } from '../local/ai-login.mjs';
 import { callTool, TOOLS } from './tools.mjs';
 import { Refused, addFile } from './data.mjs';
 import { apiServer, apiOptions } from './api.mjs';
 import { bridgeTokenFor } from './guard.mjs';
 import { buildSite } from '../publish-site.mjs';
+import { recordAsks } from '../infer.mjs';
 import { stay } from '../local/stay.mjs';
 import { vetRoute, hostsOf } from '../route-policy.mjs';
 import { failed } from '../cli-start.mjs';
@@ -21,7 +25,7 @@ const HELP = `foldbase: a Foldbase space from the command line.
   foldbase status                          what is here
   foldbase create [--name N] [--relay URL] --write
                                            a new space (with a relay, other devices can open it)
-  foldbase join [LINK]                     open an existing one (or FOLDBASE_LINK)
+  foldbase join                            open an existing one: asks for words, then the link
   foldbase link [--edit] --write           a link that opens it elsewhere (view only unless --edit)
   foldbase tools                           the operations and what each takes
   foldbase call TOOL ['{json}' | -]        run one (- reads the JSON from standard input); changes need --write
@@ -34,13 +38,9 @@ const HELP = `foldbase: a Foldbase space from the command line.
   foldbase add-place ROUTE --write         add another, such as relay:https://relay.example (maker only). Devices already
                                            linked learn it from the log, unless it is a private or local address
   foldbase drop-place ROUTE --write        stop using one (never the last)
-  foldbase serve [--port 8852] [--host 127.0.0.1] [--write] [--relay URL] [--no-auth] [--allow-host NAME] [--allow-origin URL]
-                                           [--webdav] [--no-update]
-                                           the HTTP API (token in <folder>/api-token; description at /openapi.json).
+  foldbase serve [--port 8852] [--host 127.0.0.1] [--write] [--relay URL] [--allow-host NAME] [--allow-origin URL] [--no-update]
+                                           the HTTP API, for callers with a lease (description at /openapi.json).
                                            Webhooks are taken only with --write
-                                           --webdav also serves the space files as a mountable volume:
-                                           Finder > Go > Connect to Server with the printed URL, then any
-                                           program opens them; reads stream, saves weave new versions (needs --write).
                                            (it keeps itself at the newest version; --no-update stays on this one)
   foldbase safety [--copies N] [--horizon DAYS]
                                            am I safe to go offline: per-file copies, what is held where, why anything is at risk
@@ -49,12 +49,29 @@ const HELP = `foldbase: a Foldbase space from the command line.
   foldbase shred FILE --write              true deletion of a file (its id, exact name or hash): tombstone everywhere,
                                            destroy keys and copies here, audit what the log still names
 
+AIs see only what a lease and the gate let out, and each look is written down first:
+  foldbase unlock [--idle MINUTES]         open this Foldbase to leased AIs; it locks after 15 minutes unasked, or Ctrl-C
+  foldbase lock                            close it now
+  foldbase lease --agent NAME --for 2h [--purpose WORDS] [--mode gated|sealed] [--open-field Table.Field, or Database.Table.Field]
+                                           a lease for one AI. Shown once
+  foldbase leases                          the leases
+  foldbase end-lease NAME|ID               end one now
+  foldbase audit [--assistant NAME] [--since DAY] [--until DAY] [--json] [--check]
+                                           what each AI was shown, and whether the record is whole. What was asked in the app
+                                           shows once the app has been open here while this is unlocked
+  foldbase audit --set-aside               start a new record beside a damaged one
+  foldbase protect                         lock a folder made before this, with words of yours
+  foldbase reader install|remove           the name reader free text needs before an AI sees any of it (about 560 MB)
+  foldbase ai run -- COMMAND               start an AI tool that cannot open Foldbase's folders (macOS)
+  foldbase ai login [--remove] [--dry-run] give AIs a login of their own (macOS). --vault: also the vault, where this copy has it
+
   --dir FOLDER   where this computer keeps the space (default ~/.foldbase/spaces/default, or one per FOLDBASE_LINK)
   --write        allow changes (or FOLDBASE_WRITE=1)
-Secrets come from the environment: FOLDBASE_LINK, FOLDBASE_PASSPHRASE, FOLDBASE_RELAY_KEY, FOLDBASE_INBOX_TOKEN, FOLDBASE_TOKEN.`;
+Anything that shows what is in the space asks for your words at the terminal, each time.
+Secrets come from the environment: FOLDBASE_LINK, FOLDBASE_RELAY_KEY, FOLDBASE_INBOX_TOKEN, and FOLDBASE_PASSPHRASE for a server nobody sits at.`;
 
-const SWITCHES = new Set(['write', 'edit', 'no-auth', 'no-webhooks', 'webhook-any-path', 'help', 'webdav', 'evict', 'prune', 'no-update']);
-const VALUES = new Set(['name', 'relay', 'dir', 'database', 'port', 'host', 'allow-host', 'allow-origin', 'webhook-secret', 'copies', 'horizon']);
+const SWITCHES = new Set(['write', 'edit', 'no-auth', 'no-webhooks', 'webhook-any-path', 'help', 'evict', 'prune', 'no-update', 'json', 'check', 'set-aside', 'remove', 'dry-run', 'yes', 'vault']);
+const VALUES = new Set(['name', 'relay', 'dir', 'database', 'port', 'host', 'allow-host', 'allow-origin', 'webhook-secret', 'copies', 'horizon', 'agent', 'for', 'purpose', 'mode', 'open-field', 'assistant', 'since', 'until', 'idle', 'login']);
 function parse(argv) {
   const flags = {}, words = [];
   for (let i = 0; i < argv.length; i++) {
@@ -63,7 +80,7 @@ function parse(argv) {
     if (!a.startsWith('--')) { words.push(a); continue; }
     const k = a.slice(2);
     if (SWITCHES.has(k)) flags[k] = true;
-    else if (VALUES.has(k)) { const v = argv[i + 1]; if (v === undefined || (v.startsWith('--') && (SWITCHES.has(v.slice(2)) || VALUES.has(v.slice(2))))) throw new Refused(`--${k} needs a value`); flags[k] = argv[++i]; }
+    else if (VALUES.has(k)) { const v = argv[i + 1]; if (v === undefined || (v.startsWith('--') && (SWITCHES.has(v.slice(2)) || VALUES.has(v.slice(2))))) throw new Refused(`--${k} needs a value`); ++i; if (k === 'open-field') (flags[k] ||= []).push(v); else flags[k] = v; }
     else throw new Refused(`there is no option --${k}. \`foldbase help\` lists them`);
   }
   return { flags, words };
@@ -98,11 +115,15 @@ function writeSite(site, folder) {
   return { folder: dir, domain: site.domain || null, pages: site.pages.map((p) => ({ title: p.title, file: p.file })), removed: site.remove, held_back: site.left, ...kept, ...(also.length ? { also_in_folder: also } : {}) };
 }
 
-export async function run(argv, { env = process.env, out = (v) => process.stdout.write(`${typeof v === 'string' ? v : JSON.stringify(v, null, 2)}\n`) } = {}) {
-  const { flags, words } = parse(argv), [command = 'help', ...rest] = words;
+export async function run(argv, { env = process.env, out = (v) => process.stdout.write(`${typeof v === 'string' ? v : JSON.stringify(v, null, 2)}\n`), ask = askWords } = {}) {
+  const split = argv[0] === 'ai' ? argv.indexOf('--') : -1, after = split >= 0 ? argv.slice(split + 1) : [];
+  const { flags, words } = parse(split >= 0 ? argv.slice(0, split) : argv), [command = 'help', ...rest] = words;
   if (flags.help || command === 'help') return out(HELP);
   if (command === 'serve' && flags.port !== undefined && !(/^\d+$/.test(flags.port) && Number(flags.port) <= 65535)) throw new Refused('--port takes a number from 0 to 65535');   // regex-ok: a port number
   if (command === 'tools') return out(TOOLS.map((t) => ({ name: t.name, changes: !!t.write, description: t.description, takes: Object.keys(t.inputSchema.properties), needs: t.inputSchema.required || [] })));
+
+  if (command === 'reader') return reader(rest[0], { env, out });
+  if (command === 'ai') return (await import('./ai-run.mjs')).aiCommand(rest, after, flags, { env, out });
 
   const write = !!flags.write || yes(env.FOLDBASE_WRITE);
   // a server left running keeps the files too, as server.mjs does; an assistant or a one-off command fetches what it reads
@@ -110,8 +131,15 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
   if (command === 'serve') {
     // left running, it keeps itself at the newest version (local/stay.mjs); --no-update keeps this one
     if (!flags['no-update'] && env === process.env) { fs.mkdirSync(session.dir, { recursive: true, mode: 0o700 }); await stay({ script: 'connect/cli.mjs', root: path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..'), dir: session.dir }); }
+    if (session.keeping() === 'locked') await person(session, ask);
     return serve(session, flags, env, out);
   }
+  if (['lock', 'lease', 'leases', 'end-lease'].includes(command)) return keeping(command, rest, flags, session, { out, ask });
+  // everything below shows what is in the space, or changes it: the person's words, typed now. A key in the environment or in a file is not a person.
+  if (!(command === 'status' && !session.hasSpace())) await person(session, ask, { protecting: command === 'protect' });
+  if (command === 'protect') { await session.close(); return out({ locked: session.dir, note: 'Only your words open it now, and nobody can get them back for you. A backup made before today may still hold the old key.' }); }
+  if (command === 'unlock') return unlock(session, flags, env, out);
+  if (command === 'audit') return audit(session, flags, out);
   const allowed = () => { const no = session.writeRefusal(); if (no) throw new Refused(no, 403); };
   const maker = async () => { const space = await session.fresh(); if (space.role === 'guest') throw new Refused('only the computer or device that made this space manages its devices'); return space; };
   try {
@@ -122,8 +150,8 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
     }
     if (command === 'create') return out(await callTool(session, 'create_space', { name: flags.name }));
     if (command === 'join') {
-      const link = rest[0] || session.o.link;
-      if (!link) throw new Refused('give the link, or set FOLDBASE_LINK');
+      const link = rest[0] || session.o.link || String(await ask('Paste the link')).trim();   // typed here, it is in no shell history
+      if (!link) throw new Refused('give the link');
       // a link from the settings opens its own folder; one typed here goes where the space would be kept
       if (!session.o.link) return out(await callTool(session, 'join_space', { link }));
       return out(await callTool(session, 'space_overview'));
@@ -165,8 +193,6 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
       return out({ ...added, ...(await session.saved()) });
     }
     if (command === 'site') {
-      // not a tool, so callTool never sees it: a lease releases space_overview and query only (leased.mjs), and this would hand out page titles and text
-      if (session.o.leaseFile) throw new Refused('a lease releases space_overview and query only: the public site is the owner\'s to write', 403);
       if (!rest[0]) throw new Refused('which folder?');
       const space = await session.fresh();
       return out(writeSite(buildSite(space.view(), space.owner()), rest[0]));
@@ -208,25 +234,88 @@ export async function run(argv, { env = process.env, out = (v) => process.stdout
   } finally { await session.close(); }
 }
 
+/** the person's words, typed at the terminal and not shown. A program with no terminal gets no further. */
+export async function askWords(prompt) {
+  let fd; try { fd = fs.openSync('/dev/tty', 'r+'); } catch { throw new Refused('this needs a person at the terminal', 401); }
+  const { spawnSync } = await import('node:child_process'), quiet = (on) => spawnSync('/bin/stty', [on ? '-echo' : 'echo'], { stdio: [fd, 'ignore', 'ignore'] });
+  try {
+    fs.writeSync(fd, `${prompt}: `); quiet(true);
+    const got = [], one = Buffer.alloc(1);
+    while (fs.readSync(fd, one, 0, 1, null) === 1 && one[0] !== 10 && one[0] !== 13) got.push(one[0]);
+    fs.writeSync(fd, '\n'); return Buffer.from(got).toString('utf8');
+  } finally { quiet(false); fs.closeSync(fd); }
+}
+const newWords = async (ask) => { const words = await ask('Choose words to lock this Foldbase with'); if (await ask('Once more') !== words) throw new Refused('those were not the same'); return words; };
+async function person(session, ask, { protecting = false } = {}) {
+  const how = session.keeping();
+  if (protecting) return session.protect(await newWords(ask));
+  if (how === 'open') throw new Refused('the key to this Foldbase lies open on this computer. Run `foldbase protect` once: it locks it with words of yours', 401);
+  if (how === 'none') { if (!session.o.passphrase) session.o.words = await newWords(ask); return; }
+  const words = await ask('Your words');
+  if (how === 'given' && !session.o.passphrase) {   // a node's or a server's folder (headless.mjs, server.mjs): its passphrase, typed
+    session.o.passphrase = words; try { await session.get(); return; } catch { throw new Refused('those are not the words', 401); }
+  }
+  if (!session.provedBy(words)) throw new Refused('those are not the words', 401);
+  session.o.words = words;
+}
+const UNIT = { m: 60e3, h: 3600e3, d: 86400e3 };
+const lasting = (s) => { const u = String(s).slice(-1), n = Number(String(s).slice(0, -1)); if (!UNIT[u] || !(n > 0)) throw new Refused('--for takes a length such as 30m, 2h or 7d'); return n * UNIT[u]; };
+async function keeping(command, rest, flags, session, { out, ask }) {
+  const door = doorOf(session.dir);
+  if (command === 'lock') return out(await askKeeper(door, { op: 'lock' }));
+  if (command === 'lease' && !flags.agent) throw new Refused('who is it for? --agent NAME');
+  if (command === 'end-lease' && !rest[0]) throw new Refused('which? `foldbase leases` lists them');
+  const expires = command === 'lease' ? Date.now() + lasting(flags.for) : 0, words = await ask('Your words');
+  if (command === 'leases') return out(await askKeeper(door, { op: 'leases', words }));
+  if (command === 'end-lease') return out({ ended: await askKeeper(door, { op: 'end', words, which: rest[0] }) });
+  return out(await askKeeper(door, { op: 'lease', words, agent: flags.agent, purpose: flags.purpose, mode: flags.mode, expires, fields: flags['open-field'] }));
+}
+const toErr = (s) => process.stderr.write(`foldbase: ${s}\n`);
+async function reader(what, { env, out }) {
+  const { installReader, removeReader, SIZE } = await import('../local/ai-reader.mjs');
+  if (what === 'remove') return out(removeReader({ env }));
+  if (what !== 'install') throw new Refused('foldbase reader install, or foldbase reader remove');
+  toErr(`the name reader: ${SIZE}, from pypi.org and spaCy's releases on GitHub`);
+  try { return out(await installReader({ env })); } catch (e) { throw new Refused(`the name reader is not here: ${e.message}`); }
+}
+async function unlock(session, flags, env, out) {
+  const minutes = flags.idle === undefined ? 15 : Number(flags.idle);
+  if (!(minutes > 0 && minutes <= 24 * 60)) throw new Refused('--idle takes minutes, up to a day');
+  const judge = judgeFrom(env, toErr), keeper = await makeKeeper(session, { judge, log: toErr });
+  return new Promise((done, no) => {
+    const stop = async () => { keeper.close(); await session.close(); out({ locked: true }); done(); };
+    process.once('SIGINT', stop); process.once('SIGTERM', stop);
+    const shared = aiDoor();
+    keeper.listen({ doors: [doorOf(session.dir), ...(shared ? [shared] : [])], idleMs: minutes * 60_000, onIdle: stop, onLock: stop })
+      .then(() => out({ unlocked: session.dir, locks_after_minutes: minutes, free_text: judge ? 'sealed' : 'withheld until there is a name reader: foldbase reader install' })).catch((e) => { keeper.close(); session.close(); no(e); });
+  });
+}
+const day = (s, what) => { if (s === undefined) return undefined; const t = Date.parse(String(s).length === 10 ? `${s}T00:00:00` : s); if (Number.isNaN(t)) throw new Refused(`--${what} takes a day, such as 2027-01-31`); return t; };
+async function audit(session, flags, out) {
+  try {
+    const space = await session.get(), journal = await journalOf(space, session.dir);
+    if (flags['set-aside']) { const to = `${journalFile(session.dir)}.${Date.now()}.damaged`; fs.renameSync(journalFile(session.dir), to); await space.keepAiRecord('ai-audit', ''); return out({ set_aside: to }); }
+    const { rows, problem } = await journal.check(), some = pick(rows, { assistant: flags.assistant, since: day(flags.since, 'since'), until: day(flags.until, 'until') }).sort((a, b) => a.at - b.at);
+    if (flags.check) { out({ rows: rows.length, whole: !problem, ...(problem ? { problem } : {}) }); if (problem) throw new Refused(`the record was changed: ${problem}`); return; }
+    if (flags.json) return out({ whole: !problem, ...(problem ? { problem } : {}), rows: some.map((r) => ({ ...r, at: new Date(r.at).toISOString() })) });
+    for (const r of some) out(`${new Date(r.at).toISOString()}  ${r.agent}  ${r.door}  ${r.tool}  ${r.refused ? `refused: ${r.refused}` : `${r.released} plain, ${r.sealed} sealed, ${r.withheld} withheld${Object.keys(r.kinds).length ? ` (${Object.entries(r.kinds).map(([k, n]) => `${k} ${n}`).join(', ')})` : ''}`}`);
+    out(problem ? `CHANGED: ${problem}` : `${some.length} of ${rows.length} rows. The record is whole.`);
+  } finally { await session.close(); }
+}
+
 async function serve(session, flags, env, out) {
+  if (session.keeping() === 'open') toErr('the key to this Foldbase lies open on this computer: run `foldbase protect` once');
+  const keeper = session.hasSpace() ? await makeKeeper(session, { judge: judgeFrom(env, toErr), log: toErr }) : null;
+  if (keeper) { await keeper.listen({ idleMs: 0 }); recordAsks((row) => keeper.journal.write(row)); }
   // a webhook writes to the space, so here it needs --write like any other change. (server.mjs, which people already run, takes them without.)
-  const api = { ...(await apiOptions(flags, session.dir, env)), webhooksNeedWrite: true, ctx: { bridgeToken: (url) => bridgeTokenFor(url, env) } };
-  // WebDAV hands out the files themselves, past the lease (leased.mjs)
-  if (flags.webdav !== undefined && session.o.leaseFile) throw new Refused('a lease releases space_overview and query only: --webdav would hand out the files', 403);
+  const api = { ...(await apiOptions(flags, session.dir, env)), webhooksNeedWrite: true, ctx: { bridgeToken: (url) => bridgeTokenFor(url, env) }, ask: keeper && ((...a) => keeper.ask(...a, 'http')) };
   const server = apiServer(session, api);
   const port = Number(flags.port || 8852), host = String(flags.host || '127.0.0.1');
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); }).catch((e) => {
     throw e.code === 'EADDRINUSE' ? new Refused(`port ${port} is already in use: stop what is using it, or give another with --port`) : e;
   });
-  out({ listening: `http://${host}:${server.address().port}`, changes_allowed: !!session.o.write, token: api.auth ? api.tokenFile || 'FOLDBASE_TOKEN' : 'NONE: anything that can reach it can use it', description: '/openapi.json', ...(session.hasSpace() ? {} : { space: 'none yet: POST /api/space' }) });
-  if (session.hasSpace()) session.one(() => session.get()).catch((e) => process.stderr.write(`foldbase: ${e.message}\n`));
-  let webdav = null;
-  if (flags.webdav !== undefined && session.hasSpace()) {
-    const space = await session.get();
-    webdav = await space.serveFiles({ port: flags.webdav === true ? 0 : Number(flags.webdav) || 0, readOnly: !session.o.write });
-    out({ webdav: webdav.webdav + '/', mount: 'Finder > Go > Connect to Server with the URL above, then open files from the mounted volume' });
-  }
-  const stop = async () => { server.closeAllConnections(); server.close(); if (webdav) { try { await webdav.close(); } catch (e) {} } await session.close(); process.exit(0); };
+  out({ listening: `http://${host}:${server.address().port}`, changes_allowed: !!session.o.write, callers: 'a lease (foldbase lease)', description: '/openapi.json', ...(session.hasSpace() ? {} : { space: 'none yet: foldbase create --write' }) });
+  const stop = async () => { server.closeAllConnections(); server.close(); keeper?.close(); await session.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
   return server;
 }

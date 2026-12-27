@@ -56,7 +56,7 @@ test('a large file: one piece in memory, the pieces only at the person\'s storag
 test('files are counted together: past the room at the shared places a small one is asked about too, and what is there already does not go on', async () => {
   const r = await relay(); const A = await space({}); await A.share({ routes: [`relay:${r.url}`] });
   const bytes = new Uint8Array(LANES.sharedFile + 1), h = sha(bytes); A.blobs.put(h, bytes, ''); A.append('file+', { ws: 'w', hash: h, name: 'old.bin', size: bytes.length, type: '', at: 'x' });
-  await A.syncOnce(); assert.match(A.fileProblems()[0].why, /too big for the shared network: choose where it should live/); assert.ok(relayBytes(r) < 60_000, 'nothing of it was sent');
+  await A.syncOnce(); assert.match(A.fileProblems()[0].why, /too big for the shared network: choose where it should live/); assert.ok(relayBytes(r) < 65_000, 'nothing of it was sent');   // the log, which carries its recipe of pieces
   for (let i = 0; i < 10; i++) A.append('file+', { ws: 'w', hash: sha(new Uint8Array([i])), name: `p${i}`, size: LANES.sharedFile, type: '', at: 'x' });
   assert.equal(A.big.laneFor(1000), 'big');
 });

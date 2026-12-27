@@ -298,12 +298,12 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     j.page = { title: got.title, url: got.url, blocks: got.blocks }; j.remember = settings().keep && !got.signedIn; j.signedIn = !!got.signedIn;
     const few = got.cut ? { ok: false, why: { title: 'This page is too long', text: 'It is longer than one reading takes, and a part of a page is not read as if it were the whole.', how: '' } } : !got.blocks.length ? { ok: false, why: { title: 'There is no text here to read', text: 'The page has no text in it that can be taken: it may be pictures, or drawn by an app.', how: '' } } : null;
     showLive();
-    const r = few || await LP().elinor(got.blocks, { remember: j.remember, signal: j.stop.signal, onState: (s) => { j.about = s.perK ? s.perK * LP().text(got.blocks).text.length / 1000 : 0; showLive(); } }).catch((e) => ({ ok: false, why: { title: 'Elinor did not read this page', text: String(e?.message || e), how: '' } }));
+    const kept = few || !j.remember ? null : await LP().kept(got.blocks); if (!mineStill()) return;   // read before, and kept sealed in this Foldbase
+    const r = few || (kept ? { ok: true, got: kept, from: 'kept' } : null) || await LP().elinor(got.blocks, { remember: j.remember, signal: j.stop.signal, onState: (s) => { j.about = s.perK ? s.perK * LP().text(got.blocks).text.length / 1000 : 0; showLive(); } }).catch((e) => ({ ok: false, why: { title: 'Elinor did not read this page', text: String(e?.message || e), how: '' } }));
     if (!mineStill()) return;
     if (!r.ok) return end('no', r.why);
-    j.took = r.from === 'kept' ? 0 : r.got.ms; j.read = LP().read(got.blocks, r.got); j.by = 'elinor'; j.picked = null; LP().remember(j); end('ready');
+    j.took = r.from === 'kept' ? 0 : r.got.ms; j.read = LP().read(got.blocks, r.got); j.by = 'elinor'; if (j.remember && !kept) LP().keep(got.blocks, r.got); LP().remember(j); end('ready');
   }
-  const useSimple = (j) => { const x = LP().simple(j.page.blocks); if (!x) return; j.read = x; j.by = 'simple'; j.picked = null; showLive(); };
   /** draw what the active tab's reading has come to; the text is drawn again only when it changed, so where you were in it is kept */
   function showLive() {
     const j = live(), t = tab(); clearInterval(timers.liveClock);
@@ -311,19 +311,18 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     paintLiveButton();
     if (j && !panel) {
       const wait = j.state === 'reading', secs = () => LP().time(Date.now() - j.began);
-      const said = () => (wait ? `Elinor is reading this page on this computer. ${secs()}${j.about ? ` of about ${LP().time(j.about)}` : ''}.` : j.state === 'ready' ? `Read by Elinor${j.took ? ` in ${LP().time(j.took)}` : ''}. ${j.remember ? '' : 'Nothing of it is kept.'}` : j.read ? 'Read by the simple reader, not by Elinor.' : '');
+      const said = () => (wait ? `Elinor is reading this page on this computer. ${secs()}${j.about ? ` of about ${LP().time(j.about)}` : ''}.` : j.state === 'ready' ? `Read by Elinor${j.took ? ` in ${LP().time(j.took)}` : ''}. ${j.remember ? '' : 'Nothing of it is kept.'}` : '');
       const status = el('span', { class: 'bz-mut grow', role: 'status', text: said() });
       if (wait) timers.liveClock = setInterval(() => { status.textContent = said(); }, 1000);
       const box = el('input', { type: 'checkbox', checked: every(), onchange: (e) => { mine.set('bz-live-every', JSON.stringify(e.target.checked)); notice = e.target.checked ? { text: 'Every page you stop on is now read in the background, and the button says when it is ready. Reading works this computer hard, can use 2 to 3 GB of memory while it reads, and drains a battery. Private tabs, and pages where you are signed in, are left out.' } : null; paint(); } });
-      const simple = () => btn('Use the simple reader', 'Use the simple reader', () => useSimple(j), { class: 'btn' });
       liveHead.replaceChildren(btn('Show the page as it was', '\u2039 Show the page', () => command('live'), { class: 'btn' }), status,
-        ...(wait && j.page ? [j.by === 'simple' ? null : simple(), btn('Stop reading', 'Stop', () => { dropLive(t.id); paint(); sync(); }, { class: 'btn' })] : []).filter(Boolean),
+        ...(wait && j.page ? [btn('Stop reading', 'Stop', () => { dropLive(t.id); paint(); sync(); }, { class: 'btn' })] : []),
         el('label', { class: 'bz-every', title: 'Off unless you turn it on: reading takes time, memory and battery' }, box, 'Do this on every page'));
       const again = () => startLive(t.id, { asked: j.signedIn || j.state === 'ask' });
       liveNote.replaceChildren(...(j.state === 'ask' ? [el('h2', { text: 'Read a page you may be signed in on?' }), el('p', { text: `There is a sign-in in this tab, or there was a sign-in page, so ${host_of(j.url)} may be showing you something private. Elinor reads it on this computer, nothing is sent anywhere, and nothing of it is kept after you close it.` }), el('p', {}, btn('Read this page', 'Read this page', again, { class: 'btn' }), btn('Not this one', 'Not this one', () => { dropLive(t.id); paint(); sync(); }, { class: 'btn' }))]
-        : j.state === 'no' && j.why ? [el('h2', { text: j.why.title }), j.why.text ? el('p', { text: j.why.text }) : null, j.why.how ? el('pre', { text: j.why.how }) : null, el('p', {}, t?.private ? null : btn('Try again', 'Try again', again, { class: 'btn' }), j.page?.blocks.length && j.by !== 'simple' ? simple() : null)].filter(Boolean) : []));
+        : j.state === 'no' && j.why ? [el('h2', { text: j.why.title }), j.why.text ? el('p', { text: j.why.text }) : null, j.why.how ? el('pre', { text: j.why.how }) : null, el('p', {}, t?.private ? null : btn('Try again', 'Try again', again, { class: 'btn' }))].filter(Boolean) : []));
       liveNote.hidden = !liveNote.childNodes.length;
-      const now = j.page && j.page.blocks.length ? `${t.id} ${j.began} ${j.by}` : '';
+      const now = j.page && j.page.blocks.length ? `${t.id} ${j.began} ${j.by} ${j.state}` : '';
       if (now !== liveDrawn) { if (now) { LP().show(liveBody, j); liveEl.dataset.id = t.id; liveDrawn = now; } else emptyLive(); }
     } else if (liveDrawn !== null && !j) emptyLive();
   }

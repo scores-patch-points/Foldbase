@@ -1,6 +1,9 @@
 // pageread.js: a page you can click anywhere, the way an encyclopedia page is. Every sentence of the text is clickable; every name the reader found in it is marked; a click opens a panel beside the text with
 // what is known about it: where else on the page it appears, what it appears with, the pages read before that also have it, and what the reader says it cannot yet do.
 //
+// WHO READS. A text opened as a page (openRead), a page in Browse and a word you click anywhere are read by Elinor on this computer (livepage.js), and the card is hers. The functions here that take the vendored reader (prRead,
+// prBegin) are not behind any button: Wikipedia's candidates are compared with its names (wikiprofile.js), and the marks, sayings and map are tested over it.
+//
 // THE READING IS THE READER'S. Sentences, names and referents come from the vendored reader (vendor/khora-text.js, loaded as window.KhoraText), the same one the rest of the suite uses; nothing here decides what a
 // name or a referent is. The reader is careful: it admits a referent only on evidence, and it says what it did not do (pronouns and descriptions are not yet bound to anything). The panel shows both, so a name that
 // is marked but not admitted is shown as "a name seen N times", never as more. This page adds only the aligning of the reader's strings with the text they came from (a plain search for a string the reader gave),
@@ -13,7 +16,6 @@
 // The reading, the marking and the remembering are plain functions of what they are given and are tested without a page; the glue reads the page's own names when called.
 'use strict';
 
-const PR_KEY = 'eodb-reads';
 const PR_ASK = 3;    // typed gap: a hand-set number of the pages read most recently that a question can be asked of
 const PR_NAMES = 12;   // typed gap: a hand-set number of names listed in the panel's first view
 const PR_SENTS = 8;    // typed gap: a hand-set number of sentences listed there
@@ -53,6 +55,7 @@ function prRead(text, K, breaks) {
 }
 /** whether a surface the reader gave is in a sentence, as a whole word or phrase: a plain search, with a letter on either side ruling it out */
 function prAt(sentence, surface, from = 0) {
+  if (!surface) return -1;   // nothing is nowhere: a sign that is no letter has an empty normal form
   for (let i = sentence.indexOf(surface, from); i >= 0; i = sentence.indexOf(surface, i + 1)) {
     const before = sentence[i - 1], after = sentence[i + surface.length], letter = (c) => c !== undefined && c.toLowerCase() !== c.toUpperCase();   // a letter is a character with two cases or a digit
     const digit = (c) => c !== undefined && c >= '0' && c <= '9';
@@ -110,18 +113,22 @@ function prAskPassages() {
   return out;
 }
 /** after a reload: bring back the text of the pages read from outside, from what is kept, so Ask has them again */
-async function prWarm() { for (const p of prStoreRead().filter((x) => x.out && x.id).slice(-PR_ASK)) { if (PR_TEXT.has(p.id)) continue; const text = await webKept('page:' + p.id); if (text) PR_TEXT.set(p.id, { title: p.title, text }); } }
-let PR_MEM = [];
-function prStoreRead() { try { const v = JSON.parse(localStorage.getItem(PR_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return PR_MEM; } }
+async function prWarm() { await prLoad(); for (const p of prStoreRead().filter((x) => x.out && x.id).slice(-PR_ASK)) { if (PR_TEXT.has(p.id)) continue; const text = await webKept('page:' + p.id); if (text) PR_TEXT.set(p.id, { title: p.title, text }); } }
+let PR_MEM = [];   // the pages remembered: kept in this Foldbase's own sealed store (readings.mjs), and only for this page of the app where there is none
+function prStoreRead() { return PR_MEM; }
+const prKept = () => (typeof ENGINE !== 'undefined' && ENGINE && ENGINE.readings) || null;
+function prSave(all) { PR_MEM = all; const k = prKept(); if (k) k.keepNote('pages', all).catch(() => {}); }
+/** bring back what was remembered; the plain copy an older version kept in the browser is removed */
+async function prLoad() { try { localStorage.removeItem('eodb-reads'); localStorage.removeItem('eodb-binds'); } catch (e) { /* no storage */ } const k = prKept(); if (!k) return; const v = await k.note('pages').catch(() => null); if (Array.isArray(v)) PR_MEM = v; if (typeof wpLoad === 'function') await wpLoad(k); if (typeof waPrune === 'function') waPrune(); }
 /** remember a page's names (their normal forms) so another page can say it has them too; the same page again replaces itself, and the oldest go past the cap */
 function prRemember(title, source, read, out = false, url = '') {
   const keys = [...new Set(read.surfaces.map((s) => read.key(s.surface)))], all = prStoreRead().filter((p) => (url ? p.url !== url : !(p.title === title && p.source === source)));
   all.push({ title: String(title).slice(0, 120), source: String(source).slice(0, 120), keys, at: Date.now(), id: prId(title), out: !!out, bound: typeof wpBoundIds === 'function' ? wpBoundIds(keys) : [], ...(url ? { url: String(url) } : {}) }); while (all.length > PR_KEEP) all.shift();
-  PR_MEM = all; try { localStorage.setItem(PR_KEY, JSON.stringify(all)); } catch (e) { /* kept for this page only */ }
+  prSave(all);
 }
 
 /** forget the remembered pages that `which` says yes to */
-function prForget(which) { const all = prStoreRead().filter((p) => !which(p)); PR_MEM = all; try { localStorage.setItem(PR_KEY, JSON.stringify(all)); } catch (e) { /* kept for this page only */ } }
+function prForget(which) { prSave(prStoreRead().filter((p) => !which(p))); }
 
 /* ---- the page ---- */
 let PR = null;   // { title, source, read, picked }
@@ -131,17 +138,22 @@ function prHtml(read) {
     + prMarks(s.text, read.where[i], read.admitted).map((p) => (p.surface ? '<mark class="pr-m' + (read.admitted.has(p.surface) ? ' ref' : '') + '" onclick="event.stopPropagation();prPick(\'n\',this.dataset.n)" data-n="' + prEsc(p.surface) + '">' + prEsc(p.text) + '</mark>' : prEsc(p.text))).join('') + '</span> ').join('');
 }
 function prPanelHtml(pick) {
+  if (PR.live) {   // Elinor's card (livepage.js)
+    if (!pick) return lpOverHtml(PR);
+    if (pick.k === 'w') return lpCardHtml(PR, pick);
+    if (pick.k === 'n') { const at = prPlaceOf(pick.v); return at === null ? lpOverHtml(PR) : lpCardHtml(PR, { k: 'w', v: at }); }
+    return lpCardHtml(PR, { k: 'w', v: PR.read.sentences[pick.v].offset });
+  }
   const R = PR.read, others = prStoreRead().filter((p) => (PR.url ? p.url !== PR.url : !(p.title === PR.title && p.source === PR.source)));
-  if (!pick) return '<h3>' + prEsc(PR.title) + '</h3>' + (PR.page ? '<p class="note">Click any sentence, or a marked name, to see what is known about it.</p>' : prFirstView(R)) + '<p class="note">'+ R.sentences.length + ' sentences, ' + R.surfaces.length + ' names seen.</p>' + (typeof cnButtonHtml === 'function' ? cnButtonHtml(R) : '') + (PR.live ? lpFootHtml(PR) : '') + (typeof pnStatusHtml === 'function' ? pnStatusHtml(PR) : '') + prGaps(R.gaps);
+  if (!pick) return '<h3>' + prEsc(PR.title) + '</h3>' + (PR.page ? '<p class="note">Click any sentence, or a marked name, to see what is known about it.</p>' : prFirstView(R)) + '<p class="note">'+ R.sentences.length + ' sentences, ' + R.surfaces.length + ' names seen.</p>' + (typeof cnButtonHtml === 'function' ? cnButtonHtml(R) : '') + (typeof pnStatusHtml === 'function' ? pnStatusHtml(PR) : '') + prGaps(R.gaps);
   if (pick.k === 's') {
     const i = pick.v, names = R.where[i], s = R.sentences[i];
     return '<h3>Sentence ' + (i + 1) + '</h3><p>' + prEsc(s.text) + '</p>' + (names.length ? '<h4>Names in it</h4>' + names.map((n) => '<button class="b" onclick="prPick(\'n\',this.dataset.n)" data-n="' + prEsc(n) + '">' + prEsc(n) + '</button>').join(' ') : '<p class="note">The reader found no name in this sentence.</p>') + (typeof pnSentenceHtml === 'function' ? pnSentenceHtml(PR, i) : '');
   }
   const P = prProfile(R, pick.v, others, typeof mnApart === 'function' ? mnApart() : new Set());
-  return '<h3>' + prEsc(P.surface) + '</h3><p class="note">' + (P.referent ? (PR.live ? (P.names.some((n) => R.key(n) !== R.key(P.surface)) ? 'Also here as ' + prEsc(P.names.filter((n) => R.key(n) !== R.key(P.surface)).join(', ')) : 'Named on this page') : 'A referent the reader admitted: ' + prEsc(P.names.join(', '))) : 'A name seen ' + P.mentions + (P.mentions === 1 ? ' time' : ' times') + '. The reader has not admitted it as a referent yet.') + '</p>'
+  return '<h3>' + prEsc(P.surface) + '</h3><p class="note">' + (P.referent ? 'A referent the reader admitted: ' + prEsc(P.names.join(', ')) : 'A name seen ' + P.mentions + (P.mentions === 1 ? ' time' : ' times') + '. The reader has not admitted it as a referent yet.') + '</p>'
     + (typeof mnFoldHtml === 'function' ? mnFoldHtml(P, R) : '')
-    + '<h4>On this page (' + P.sentences.length + ')</h4>' + P.sentences.slice(0, PR.all ? undefined : 8).map((i) => '<div class="pr-q" role="button" tabindex="0" onclick="prJump(' + i + ')">' + prEsc(PR.live ? R.sentences[i].text : R.sentences[i].text.slice(0, 160)) + prAddr(i, P.names) + '</div>').join('') + (P.sentences.length > 8 && !PR.all ? '<button class="b" onclick="PR.all=true;prRepaint()">Show all ' + P.sentences.length + '</button>' : '')
-    + (PR.live ? lpNameHtml(P, R) + lpNotesHtml(P) : '')
+    + '<h4>On this page (' + P.sentences.length + ')</h4>' + P.sentences.slice(0, PR.all ? undefined : 8).map((i) => '<div class="pr-q" role="button" tabindex="0" onclick="prJump(' + i + ')">' + prEsc(R.sentences[i].text.slice(0, 160)) + prAddr(i, P.names) + '</div>').join('') + (P.sentences.length > 8 && !PR.all ? '<button class="b" onclick="PR.all=true;prRepaint()">Show all ' + P.sentences.length + '</button>' : '')
     + (P.with.length ? '<h4>Seen with</h4>' + P.with.slice(0, 10).map((w) => '<button class="b" onclick="prPick(\'n\',this.dataset.n)" data-n="' + prEsc(w.name) + '">' + prEsc(w.name) + ' <small>' + w.n + '</small></button>').join(' ') : '')
     + (typeof cnButtonHtml === 'function' ? cnButtonHtml(R) : '')
     + (typeof wpSectionHtml === 'function' ? wpSectionHtml(P, R) : '')
@@ -149,11 +161,16 @@ function prPanelHtml(pick) {
     + (P.elsewhere.length ? '<h4>Also in pages you read before</h4>' + P.elsewhere.map((p) => '<div class="pr-q"' + (p.url ? ' role="button" tabindex="0" data-u="' + prEsc(p.url) + '" onclick="webGo(this.dataset.u)"' : '') + '>' + prEsc(p.title) + ' <small>' + prEsc(p.source) + (p.via === 'confirmed' ? ' \u00b7 same item, as you confirmed' : '') + '</small></div>').join('') : '')
     + prGaps(P.gaps);
 }
+/** where a name the reading marks first stands in the text, or null; and the name marked at a place */
+const prPlaceOf = (name) => { const i = PR.read ? PR.read.spans.findIndex((l) => l.some((x) => x.surface === name)) : -1; return i < 0 ? null : PR.read.sentences[i].offset + PR.read.spans[i].find((x) => x.surface === name).start; };
+const prNameAt = (at) => { if (!PR.read || at === null) return null; const h = lpAt(PR.read, at); return h && h.being.named ? [...PR.read.admitted].find(([, r]) => r === h.being.ref)?.[0] || null : null; };
+/** the name the card is about, whichever way it was picked */
+const prPicked = () => (!PR || !PR.picked ? null : PR.picked.k === 'n' ? PR.picked.v : PR.picked.k === 'w' ? prNameAt(PR.picked.v) : null);
 /** the address of the first mention of any of these names in sentence i, as a small tag (nothing where the sentence has no span): source:start-end in the text it was read from */
 const prAddr = (i, names) => { const m = ((PR && PR.mentions) || []).find((x) => x.sentence === i && (names.includes(x.surface) || (x.inside || []).some((n) => names.includes(n)))); return m && typeof mnAddr === 'function' ? ' <small class="pr-addr">' + prEsc(mnAddr(m)) + '</small>' : ''; };
 const prGaps = (gaps) => (gaps.length ? '<h4>What the reader cannot do yet</h4>' + [...new Set(gaps.map((g) => String(g.reason || '').split('_').join(' ')))].map((g) => '<p class="note">' + prEsc(g) + '</p>').join('') : '');
 /** open the reading of a text as a page. `source` says where the text came from, shown beside the title. */
-/** read a text and make it what the panel is about (PR): the reader, the remembered page, Panini's reading where this computer has it. False when it cannot be read. Both the page view (openRead) and the explore panel (exploreRead) start here. */
+/** read a text and make it what the panel is about (PR): the reader, the remembered page, Panini's reading where this computer has it. False when it cannot be read. It is behind no button: Elinor reads what is opened. */
 function prBegin(title, text, source, { out = false, page = false, id = '', breaks = null } = {}) {
   if (!window.KhoraText) { alert('The reader is not loaded in this page, so nothing can be read.'); return false; }
   let read; try { read = prRead(text, window.KhoraText, breaks); } catch (e) { alert('The reader could not read this: ' + (e && e.message || e)); return false; }
@@ -163,20 +180,27 @@ function prBegin(title, text, source, { out = false, page = false, id = '', brea
   if (out) { PR_TEXT.set(prId(title), { title, text: String(text) }); webKeep('page:' + prId(title), text); }
   return true;
 }
-/** open the reading of a text as a page. `source` says where the text came from, shown beside the title. */
-function openRead(title, text, source, { out = false, id = '' } = {}) {
+/** open a text as a page you can click anywhere, read by Elinor. `source` says where the text came from, shown beside the title; `out`: it came from outside, so it may be looked up there and is remembered. */
+let PR_JOB = null;
+async function openRead(title, text, source, { out = false, id = '', blocks = null, keep = true } = {}) {
   let layer = document.getElementById('pr-layer'); if (!layer) { layer = document.createElement('div'); layer.id = 'pr-layer'; document.body.append(layer); }
-  if (!prBegin(title, text, source, { out, page: true, id })) return;
   layer.hidden = false;
-  layer.innerHTML = '<div class="pr-head"><button class="b g" aria-label="Close" onclick="closeRead()">' + ic('arrow-left') + '</button><b>' + prEsc(title) + '</b><small>' + prEsc(source) + '</small></div><div class="pr-body"><article id="pr-text">' + prHtml(PR.read) + '</article><aside id="pr-panel" aria-live="polite">' + prPanelHtml(null) + '</aside></div>';
+  layer.innerHTML = '<div class="pr-head"><button class="b g" aria-label="Close" onclick="closeRead()">' + ic('arrow-left') + '</button><b>' + prEsc(title) + '</b><small>' + prEsc(source) + '</small></div><div id="pr-hold"></div>';
+  if (out) { PR_TEXT.set(prId(title), { title, text: String(text) }); webKeep('page:' + prId(title), text); }
+  const page = { title, source, out, url: '', id: String(id || prId(title)), blocks: (blocks || String(text).split('\n').map((t) => ({ kind: 'p', text: t.trim() }))).filter((b) => b.text) };
+  const job = PR_JOB = { page, read: null, by: 'elinor', state: 'reading', began: Date.now(), why: null }, draw = () => { const h = document.getElementById('pr-hold'); if (!h || PR_JOB !== job || layer.hidden) return; lpShow(h, job); PR.again = go; };
+  const go = async () => { Object.assign(job, { state: 'reading', began: Date.now(), why: null }); draw(); const r = await waReading(page.blocks, { of: out ? 'web' : page.id, keep }); job.read = r.ok ? r.read : null; job.why = r.why || null; job.state = r.ok ? 'ready' : 'no'; if (out && r.ok) prRemember(title, source, r.read, true); draw(); };
+  return go();
 }
-/** the reading of something clicked in explore mode: no page beside it, only the panel (explore.js draws that, with the id pr-panel so that picking and repainting work as they do here) */
-function exploreRead(title, text, source, id = '', breaks = null) { return prBegin(title, text, source, { id, breaks }); }
+/** the card's own place: beside the page it is of, or in the side panel */
+const prPane = () => (PR && PR.live && !PR.page ? document.querySelector('#ex-panel #pr-panel') : PR && PR.el ? PR.el.querySelector('#pr-panel') : document.getElementById('pr-panel'));
 /** draw the panel again for what is picked: after something asynchronous finishes */
-function prRepaint() { const e = document.getElementById('pr-panel'); if (e && PR) e.innerHTML = prPanelHtml(PR.picked); if (typeof cnSync === 'function') cnSync(); }
-function closeRead() { const l = document.getElementById('pr-layer'); if (l) l.hidden = true; }
-function prPick(kind, v) { if (!PR) return; PR.all = false; PR.picked = { k: kind, v: kind === 's' ? Number(v) : v }; if (PR.job) PR.job.picked = PR.picked; document.getElementById('pr-panel').innerHTML = prPanelHtml(PR.picked); document.querySelectorAll('#pr-text .pr-s.on').forEach((e) => e.classList.remove('on')); if (kind === 's') { const e = document.querySelector('#pr-text .pr-s[data-i="' + v + '"]'); if (e) e.classList.add('on'); } if (typeof mkSync === 'function') mkSync(); if (typeof cnSync === 'function') cnSync(); }
-function prJump(i) { const e = document.querySelector('#pr-text .pr-s[data-i="' + i + '"]'); if (e) { e.scrollIntoView({ block: 'center' }); prPick('s', i); } else prPick('s', i); }   // with no page beside the panel (explore), the sentence is shown in the panel
+function prRepaint() { const e = prPane(); if (e && PR) { const at = e.scrollTop; e.innerHTML = prPanelHtml(PR.picked); e.scrollTop = at; } if (typeof cnSync === 'function') cnSync(); }
+function closeRead() { PR_JOB = null; const l = document.getElementById('pr-layer'); if (l) { l.hidden = true; l.innerHTML = ''; } }
+function prPick(kind, v) { if (!PR) return; PR.all = false; PR.picked = { k: kind, v: kind === 'n' ? v : Number(v) }; if (PR.job) PR.job.picked = PR.picked; const pane = prPane(); if (pane) { pane.innerHTML = prPanelHtml(PR.picked); pane.scrollTop = 0; } document.querySelectorAll('#pr-text .pr-s.on').forEach((e) => e.classList.remove('on')); if (kind === 's') { const e = document.querySelector('#pr-text .pr-s[data-i="' + v + '"]'); if (e) e.classList.add('on'); } if (typeof mkSync === 'function') mkSync(); if (typeof cnSync === 'function') cnSync(); }
+function prJump(i) {
+  if (PR && PR.live) { if (!PR.page) return waJump(i); document.querySelectorAll('#pr-text .pr-s.on').forEach((x) => x.classList.remove('on')); const at = document.querySelector('#pr-text .pr-s[data-i="' + Number(i) + '"]'); if (at) { at.classList.add('on'); at.scrollIntoView({ block: 'center' }); } return; }   // the card stays as it is
+  const e = document.querySelector('#pr-text .pr-s[data-i="' + i + '"]'); if (e) { e.scrollIntoView({ block: 'center' }); prPick('s', i); } else prPick('s', i); }   // with no page beside the panel (explore), the sentence is shown in the panel
 /** the plain text of a Wikipedia article, asked for by title through the cache (the API allows a page to ask: no proxy, nothing else sent) */
 async function prWikipedia(title) {
   const u = 'https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exsectionformat=plain&redirects=1&format=json&origin=*&titles=' + encodeURIComponent(title);

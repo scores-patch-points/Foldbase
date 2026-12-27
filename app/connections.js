@@ -48,11 +48,13 @@ function cnOpen() {
   layer.innerHTML = '<div class="cn-head"><b>' + cnEsc(PR.title) + '</b><small>how its names connect: a tie is sentences two names share</small><button type="button" class="b g" aria-label="Close the map" onclick="cnClose()">' + (typeof ic === 'function' ? ic('x') : 'x') + '</button></div><div class="cn-host"></div>';
   document.body.appendChild(layer); document.body.classList.add('cn-open');
   const map = window.HolodeckMap.mountMap(layer.querySelector('.cn-host'), { legend: true, wheelZoom: true, noun: 'name', sentence: (o) => o.t, onProfile: cnProfile });
-  CN = { map, layer }; map.set(cnData(PR, cnApart(), PR.picked)); return true;
+  CN = { map, layer }; map.set(cnData(PR, cnApart(), cnPicked())); return true;
 }
 function cnClose() { if (!CN) return; try { CN.map.destroy(); } catch (e) { /* already gone */ } CN.layer.remove(); CN = null; if (typeof document !== 'undefined' && document.body) document.body.classList.remove('cn-open'); }
 /** the map's "Open its profile": pick that name in the panel; over a page view (which has no panel beside it) the map is closed so the panel shows */
 function cnProfile(name) { if (typeof prPick === 'function') prPick('n', name); if (typeof PR !== 'undefined' && PR && PR.page) cnClose(); }
 /** after what is picked, or what is folded, changes: the map follows (the cursor moves) */
-function cnSync() { if (CN && typeof PR !== 'undefined' && PR) CN.map.set(cnData(PR, cnApart(), PR.picked)); }
+/** the name the card is about, as a pick of a name */
+const cnPicked = () => { const n = typeof prPicked === 'function' ? prPicked() : null; return n ? { k: 'n', v: n } : PR.picked; };
+function cnSync() { if (CN && typeof PR !== 'undefined' && PR) CN.map.set(cnData(PR, cnApart(), cnPicked())); }
 if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && CN) { e.stopPropagation(); cnClose(); } }, true);

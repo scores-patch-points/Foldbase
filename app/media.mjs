@@ -11,6 +11,7 @@
 // converted, so a file plays where the viewing browser can play it (MP4/H.264 and WebM nearly everywhere).
 // Two networks that cannot reach each other directly need a TURN server, and none is configured: that is reported, never hidden.
 
+import { inVault, mediaKept } from './vault-page.mjs';
 const te = new TextEncoder(), td = new TextDecoder();
 const pipe = async (bytes, s) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(s)).arrayBuffer());
 // an introduction is squeezed to fit a relay's one-time drop (also used by the direct sync route, direct.mjs and peers.mjs)
@@ -200,16 +201,18 @@ const DB = 'foldbase-media';
 const db = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 async function tx(mode, fn) { const d = await db(); try { return await new Promise((res, rej) => { const t = d.transaction('files', mode), q = fn(t.objectStore('files')); t.oncomplete = () => res(q && q.result); t.onerror = t.onabort = () => rej(t.error); }); } finally { d.close(); } }
 /** keep a file for serving: a copy (a File/Blob), or a handle to it where it is */
-export const keep = (id, what) => tx('readwrite', (s) => s.put(what, id));
-export const forget = (id) => tx('readwrite', (s) => s.delete(id));
+const vaulted = () => (inVault() ? mediaKept(inVault().ask) : null);
+export const keep = (id, what) => vaulted()?.keep(id, what) ?? tx('readwrite', (s) => s.put(what, id));
+export const forget = (id) => vaulted()?.forget(id) ?? tx('readwrite', (s) => s.delete(id));
 /** the file for an id, or null. Throws NEEDS_PERMISSION for a folder file the browser wants to be asked about again. */
 export async function fileFor(id) {
+  if (inVault()) return vaulted().fileFor(id);
   const x = await tx('readonly', (s) => s.get(id)); if (!x) return null;
   if (typeof x.getFile !== 'function') return x;
   if (x.queryPermission && await x.queryPermission({ mode: 'read' }) !== 'granted') throw Object.assign(new Error('allow access to the video folder again on the device that has it'), { code: 'NEEDS_PERMISSION' });
   return x.getFile();
 }
-export async function allow(ids) { for (const id of ids) { const x = await tx('readonly', (s) => s.get(id)); if (x && x.requestPermission && await x.queryPermission({ mode: 'read' }) !== 'granted') { if (await x.requestPermission({ mode: 'read' }) !== 'granted') return false; } } return true; }
+export async function allow(ids) { if (inVault()) return true; for (const id of ids) { const x = await tx('readonly', (s) => s.get(id)); if (x && x.requestPermission && await x.queryPermission({ mode: 'read' }) !== 'granted') { if (await x.requestPermission({ mode: 'read' }) !== 'granted') return false; } } return true; }
 export const VIDEO = /\.(mp4|m4v|webm|mov|mkv|ogv)$/i;   // regex-ok: file extension
 
 /** length, shape and a small still, read from the file by this browser. A file it cannot play is said to be so. */

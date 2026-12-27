@@ -110,7 +110,7 @@ test('the page syncs when it is brought back to the foreground, and not when it 
   document.visibilityState = 'visible'; handlers['document.visibilitychange'](); assert.equal(calls.length, 2, 'coming back does');
 });
 
-test('typed gap: editing one byte of a large file sends the whole file again', { todo: 'a new version is a new file with a new hash, and its pieces are named from that hash, so no unchanged piece is recognised (engine.mjs piece names, net.mjs putFile); measured 5,002,971 bytes sent for a 1-byte change to a 5,000,000-byte file' }, async () => {
+test('editing one byte of a large file sends only the piece it is in', async () => {
   const r = await relay(), wa = wire(), A = await open({ adapters: wa.adapters }); await A.share({ routes: [`relay:${r.url}`] });
   const v1 = bytesOf(2_000_000, 7), f1 = add(A, 'data.bin', v1); await rounds(3, A);
   const before = wa.stat.put;

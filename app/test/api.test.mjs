@@ -12,12 +12,15 @@ import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import { createServer } from '../server.mjs';
+import { apiServer } from '../connect/api.mjs';
+import { Session } from '../connect/session.mjs';
+import { WORDS } from './_words.mjs';
 import { startRelay } from '../relay.mjs';
 import { serve as startInbox } from '../inbox/server.mjs';
 import { sealWith, randomHex } from '../forms.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const CLI = path.join(here, '..', 'connect', 'cli.mjs');
+const TYPED = path.join(here, '_typed.mjs');
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-api-'));
 const closers = [];
@@ -41,7 +44,7 @@ async function local(options, ctx) {
   const space = await openSpace({ name: 'eodb', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false });
   closers.push(() => space.close());
   space.landTable({ name: 'Contracts', columns: ['vendor', 'amount'], rows: [{ vendor: 'Acme', amount: 1500 }], ws: 'w1' });
-  const server = createServer(space, ctx, options), port = await listen(server);
+  const server = createServer(space, ctx, { raw: true, ...options }), port = await listen(server);
   return { space, server, port, token: server.apiToken };
 }
 const rows = (space) => space.sql('SELECT vendor FROM Contracts').rows.length;
@@ -119,7 +122,7 @@ test('without --write nothing can be changed, whatever the token; /openapi.json 
   assert.ok(!Object.values(doc.paths).some((item) => item.delete), 'nothing deletes');
 });
 
-test('--no-auth drops the token and nothing else', async () => {
+test('for a program that holds the space itself: without a token, the page and host checks stay', async () => {
   const { port } = await local({ auth: false });
   assert.equal((await ask(port, { path: '/api/tables' })).status, 200);
   assert.equal((await ask(port, { path: '/api/tables', headers: { origin: 'https://evil.example' } })).status, 403);
@@ -163,17 +166,11 @@ test('webhooks: no token, but only a path an automation listens on, never from a
 
 /* ---- the whole run through the real command ---- */
 const env = (more) => ({ PATH: process.env.PATH, HOME: tmp, ...more });
-const cli = (args, more) => new Promise((resolve) => execFile(process.execPath, [CLI, ...args], { env: env(more), timeout: 90000 }, (error, stdout, stderr) => { let json; try { json = JSON.parse(stdout); } catch { /* words */ } resolve({ code: error ? error.code : 0, json, stdout, stderr }); }));
-function serveCommand(args, more) {
-  const child = spawn(process.execPath, [CLI, 'serve', '--port', '0', ...args], { env: env(more), stdio: ['ignore', 'pipe', 'pipe'] });
-  const stop = () => new Promise((r) => { if (child.exitCode !== null) return r(); child.on('exit', r); child.kill('SIGTERM'); });
-  closers.push(stop);
-  return new Promise((resolve, reject) => {
-    let out = '', err = '';
-    child.stderr.on('data', (d) => { err += d; });
-    child.stdout.on('data', (d) => { out += d; let said; try { said = JSON.parse(out); } catch { return; } resolve({ said, port: Number(new URL(said.listening).port), stop }); });
-    child.on('exit', (code) => reject(new Error(`serve ended (${code}): ${err}`)));
-  });
+const cli = (args, more) => new Promise((resolve) => execFile(process.execPath, [TYPED, 'cli', ...args], { env: env(more), timeout: 90000 }, (error, stdout, stderr) => { let json; try { json = JSON.parse(stdout); } catch { /* words */ } resolve({ code: error ? error.code : 0, json, stdout, stderr }); }));
+/** the whole API over a space this program holds: what the app's own code can do with it. `foldbase serve` gives callers only what a lease releases (keeper.test.mjs) */
+async function serveHere(dir, more) {
+  const session = Session.fromEnv({ FOLDBASE_WRITE: '1', ...more }, { dir, words: WORDS, who: 'API' }), server = apiServer(session, { raw: true }), port = await listen(server);
+  return { port, token: server.apiToken, stop: async () => { server.closeAllConnections(); server.close(); await session.close(); } };
 }
 const client = (port, token) => async (method, p, body, headers = {}) => {
   const raw = Buffer.isBuffer(body);
@@ -188,12 +185,8 @@ test('from nothing through the API and the command: space, tables, rows, notes, 
   const inbox = await startInbox({ datadir: path.join(tmp, 'inbox'), operatorToken: 'op-token' }); closers.push(() => inbox.close());
   const inboxUrl = `http://127.0.0.1:${inbox.port}`, dir = path.join(tmp, 'owner');
 
-  const owner = await serveCommand(['--write', '--dir', dir], { FOLDBASE_RELAY: relay.url, FOLDBASE_INBOX_SERVER: inboxUrl, FOLDBASE_INBOX_TOKEN: 'op-token' });
-  assert.equal(owner.said.changes_allowed, true);
-  assert.match(owner.said.space, /none yet/);
-  assert.equal(owner.said.token, path.join(dir, 'api-token'));
-  assert.equal(fs.statSync(owner.said.token).mode & 0o077, 0, 'the token file is its owner\'s only');
-  const api = client(owner.port, fs.readFileSync(owner.said.token, 'utf8').trim());
+  const owner = await serveHere(dir, { FOLDBASE_RELAY: relay.url, FOLDBASE_INBOX_SERVER: inboxUrl, FOLDBASE_INBOX_TOKEN: 'op-token' });
+  const api = client(owner.port, owner.token);
 
   assert.equal((await api('POST', '/api/space', { name: 'Allotment' })).created, 'Allotment');
   await api('POST', '/api/tables', { name: 'Beds', fields: [{ name: 'Bed' }, { name: 'Metres', type: 'number' }] });
@@ -210,11 +203,11 @@ test('from nothing through the API and the command: space, tables, rows, notes, 
   const bytes = Buffer.from([0, 1, 2, 250, 251]);
   const up = await api('POST', '/api/files?name=map.bin', bytes, { 'content-type': 'application/octet-stream' });
   assert.equal(up.size, 5);
-  const down = await ask(owner.port, { path: `/api/files/${up.id}/content`, headers: { authorization: `Bearer ${fs.readFileSync(owner.said.token, 'utf8').trim()}` } });
+  const down = await ask(owner.port, { path: `/api/files/${up.id}/content`, headers: { authorization: `Bearer ${owner.token}` } });
   assert.equal(down.status, 200);
   assert.match(down.headers['content-disposition'], /^attachment; filename="map\.bin"/);
   const named = await api('POST', '/api/files', { name: 'Übersicht "計画".txt', text: 'x' });
-  const header = (await ask(owner.port, { path: `/api/files/${named.id}/content`, headers: { authorization: `Bearer ${fs.readFileSync(owner.said.token, 'utf8').trim()}` } })).headers['content-disposition'];
+  const header = (await ask(owner.port, { path: `/api/files/${named.id}/content`, headers: { authorization: `Bearer ${owner.token}` } })).headers['content-disposition'];
   assert.equal(decodeURIComponent(header.split("filename*=UTF-8''")[1]), 'Übersicht "計画".txt', 'the real name, in any script');
   await api('POST', '/api/files', { name: 'seed list.txt', text: 'leeks\nbeans\n' });
   assert.equal((await api('GET', '/api/files/seed%20list.txt')).text, 'leeks\nbeans\n');
@@ -231,7 +224,7 @@ test('from nothing through the API and the command: space, tables, rows, notes, 
   const view = await api('POST', '/api/links', {});
   assert.equal(view.access, 'view');
   // asking for a link cannot say where the space goes: the relay is only ever the person's own setting
-  const added2 = await ask(owner.port, { method: 'POST', path: '/api/links', headers: { authorization: `Bearer ${fs.readFileSync(owner.said.token, 'utf8').trim()}` }, body: JSON.stringify({ relay: 'https://elsewhere.example' }) });
+  const added2 = await ask(owner.port, { method: 'POST', path: '/api/links', headers: { authorization: `Bearer ${owner.token}` }, body: JSON.stringify({ relay: 'https://elsewhere.example' }) });
   assert.equal(added2.status, 400);
   assert.ok(added2.json.error.includes('has no "relay"'), added2.json.error);
 
@@ -261,7 +254,7 @@ test('from nothing through the API and the command: space, tables, rows, notes, 
   assert.match(afterwards.stderr, /cut this connection off/);
 });
 
-test('server.mjs answers only this computer unless asked, and makes and keeps its token', async () => {
+test('server.mjs answers only this computer unless asked, only a lease, and leaves no token in a file', async () => {
   const dir = path.join(tmp, 'plain-server');
   const child = spawn(process.execPath, [path.join(here, '..', 'server.mjs'), '--dir', dir, '--passphrase', 'pw-for-this-test', '--port', '0'], { env: env({}), stdio: ['ignore', 'pipe', 'pipe'] });
   closers.push(() => new Promise((r) => { if (child.exitCode !== null) return r(); child.on('exit', r); child.kill('SIGTERM'); }));
@@ -269,9 +262,9 @@ test('server.mjs answers only this computer unless asked, and makes and keeps it
   const url = new URL(line.split(' ')[4]);
   assert.equal(url.hostname, '127.0.0.1');
   assert.match(line, /read-only/);
-  const token = fs.readFileSync(path.join(dir, 'api-token'), 'utf8').trim();
+  assert.ok(!fs.existsSync(path.join(dir, 'api-token')));
   assert.equal((await ask(Number(url.port), { path: '/api/tables' })).status, 401);
-  assert.equal((await ask(Number(url.port), { path: '/api/tables', headers: { authorization: `Bearer ${token}` } })).status, 200);
+  assert.equal((await ask(Number(url.port), { path: '/api/tables', headers: { authorization: 'Bearer pw-for-this-test' } })).status, 401, 'nor to the passphrase');
   const outward = Object.values(os.networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal);
   if (outward) await assert.rejects(new Promise((resolve, reject) => { const req = http.request({ host: outward.address, port: Number(url.port), path: '/health', agent: false, timeout: 3000 }, resolve); req.on('error', reject); req.on('timeout', () => req.destroy(new Error('no answer'))); req.end(); }), 'not on the network address');
 });

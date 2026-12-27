@@ -28,11 +28,11 @@ function shell(over = {}) {
 /* ---- places ---- */
 test('the places in this order (Feeds since 25 Dec 2026: the owner missed it on a phone), and Mail only once an email is connected', () => {
   const names = (o) => shell(o).run('placesNow()').map((p) => p[2]);
-  assert.deepEqual(names(), ['Home', 'Shared', 'Chat', 'Messages', 'Browser', 'Feeds']);
+  assert.deepEqual(names(), ['Home', 'Shared', 'AI Chat', 'Messages', 'Browser', 'Feeds']);
   const acct = { PIM: () => ({ accts: new Map([['a', {}]]), mail: [], contacts: [] }) };
-  assert.deepEqual(names({ ctx: acct }), ['Home', 'Shared', 'Chat', 'Messages', 'Mail', 'Browser', 'Feeds']);
-  assert.deepEqual(names({ ctx: { gmailOn: () => true } }), ['Home', 'Shared', 'Chat', 'Messages', 'Mail', 'Browser', 'Feeds'], 'signed in to Gmail counts');
-  assert.deepEqual(names({ ctx: { U: { sel: 'mail' } } }), ['Home', 'Shared', 'Chat', 'Messages', 'Mail', 'Browser', 'Feeds'], 'while Mail is open its place is shown, so the page is never without one');
+  assert.deepEqual(names({ ctx: acct }), ['Home', 'Shared', 'AI Chat', 'Messages', 'Mail', 'Browser', 'Feeds']);
+  assert.deepEqual(names({ ctx: { gmailOn: () => true } }), ['Home', 'Shared', 'AI Chat', 'Messages', 'Mail', 'Browser', 'Feeds'], 'signed in to Gmail counts');
+  assert.deepEqual(names({ ctx: { U: { sel: 'mail' } } }), ['Home', 'Shared', 'AI Chat', 'Messages', 'Mail', 'Browser', 'Feeds'], 'while Mail is open its place is shown, so the page is never without one');
   assert.deepEqual(names({ ctx: acct, off: ['mail', 'chat'] }), ['Home', 'Shared', 'Messages', 'Browser', 'Feeds'], 'what a person hid stays hidden');
 });
 

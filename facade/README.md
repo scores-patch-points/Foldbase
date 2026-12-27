@@ -86,13 +86,13 @@ A directory's store is detected from what is in it. A new directory is `plain` u
 
 The server answers nothing without a key, wherever a request seems to come from (a forwarder on the computer, such as `ssh -R` or a tunnel, makes a stranger look local, so that decides nothing). Three things open it:
 
-- **the server's key**, made once in `<log>.keys/api-token` and kept there. It reads, and does not write.
+- **the link it prints in its terminal**, for your browser. It reads, and does not write; the key in it is made anew at each start and kept nowhere. The `api-token` file it used to keep opens nothing.
 - **an API key** (`eok_...`, from `cli.mjs apikeys issue`): reads, and writes unless it was issued `--readonly`.
 - **a signed challenge** (`--dir D --writer W`): reads and writes.
 
 Only `/health`, `/challenge` and `/pair` need none. The `Host` header must be this computer (`localhost`, an address, or a name given with `--allow-host`), a web page is never answered (there is no CORS), and it listens on `127.0.0.1` unless `--host` says otherwise. It does not do TLS: reach it from elsewhere through Tailscale, WireGuard or a reverse proxy, and name the host.
 
-A **browser** is given the server's key once, at `/pair` (`cli.mjs serve` and `db site serve` print the link in a terminal; a log gets only where the key is kept), and then reads the site. A program sends `Authorization: Bearer <key>`; with `--dir` alone, `cli.mjs` and `mcp.mjs` read the key beside the log when the server is on the same computer.
+A browser opens that link once after each start. A program sends `Authorization: Bearer eok_...`. **`mcp.mjs` is closed:** it gave an AI the whole log, unsealed and unrecorded. An AI reads through `foldbase-mcp`, with a lease ([`../README.md`](../README.md)). An API key or a device key still opens everything unsealed: do not give one to an AI.
 
 ## Two stores
 

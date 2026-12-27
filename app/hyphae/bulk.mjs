@@ -15,6 +15,23 @@
 // and move out with the rest of the app's features (hyphae/SEAM.md).
 const HASH = /^[0-9a-f]{64}$/;   // regex-ok: a hash
 
+/** the recipes an entry carries (pieced.mjs), [hash, [[piece, length]]]; anyone who can write here wrote it, so what could not be one is left out */
+export function partsIn(body) {
+  const p = body && body.parts; if (!p || typeof p !== 'object' || Array.isArray(p)) return [];
+  return Object.entries(p).filter(([h, l]) => HASH.test(h) && Array.isArray(l) && l.length > 1 && l.length <= 8192 && l.every((x) => Array.isArray(x) && HASH.test(x[0]) && Number.isSafeInteger(x[1]) && x[1] > 0 && x[1] <= 4 * 1024 * 1024));
+}
+/** the hashes of bytes an entry holds, by the fields that say so in any kind */
+export function holdsOf(body) {
+  if (!body) return [];
+  return [body.hash, body.textHash, body.part && body.part.h, ...(Array.isArray(body.blobs) ? body.blobs : [])].filter((x) => typeof x === 'string' && HASH.test(x));
+}
+/** file hash -> every piece any entry gives it */
+export function piecesOf(view) {
+  const out = new Map();
+  for (const e of view) for (const [h, l] of partsIn(e.body)) { const s = out.get(h) || out.set(h, new Set()).get(h); for (const [p] of l) s.add(p); }
+  return out;
+}
+
 /** the helpers for one table of kinds */
 export function bulkOf(table) {
   const hook = (op) => { const d = table.descriptor(op); return (d && d.bulk) || null; };
@@ -31,7 +48,7 @@ export function bulkOf(table) {
     for (const e of view) {
       const h = hook(e.op); if (h && h.apart && e.body && h.apart(e.body)) continue;
       if (h && h.scan) walk(e.body);
-      else { const k = keyed(e); if (k) out.add(k); for (const x of sealed(e)) out.add(x); }
+      else { const k = keyed(e); if (k) out.add(k); for (const x of sealed(e)) out.add(x); for (const [, l] of partsIn(e.body)) for (const [x] of l) out.add(x); }
     }
     return out;
   };
@@ -46,10 +63,17 @@ export function bulkOf(table) {
         else if (h && h.placedWith) { const p = h.placedWith(e.body); if (p) (placedWith.get(p.hash) || placedWith.set(p.hash, new Set()).get(p.hash)).add(p.from); }
       }
     }
-    return (hash) => {
+    const stored = (hash) => {
       if (kept.has(hash)) return kept.get(hash);
       if (own.has(hash) || !placedWith.has(hash)) return null;
       const all = new Set(); for (const from of placedWith.get(hash)) { const nodes = kept.get(from); if (!nodes) return null; for (const n of nodes) all.add(n); }
+      return [...all];
+    };
+    // a piece (pieced.mjs) is stored where the files it is part of are, and everywhere when any of them is
+    const wholes = new Map(); for (const [whole, pieces] of piecesOf(view)) for (const p of pieces) (wholes.get(p) || wholes.set(p, []).get(p)).push(whole);
+    return (hash) => {
+      if (!wholes.has(hash) || kept.has(hash)) return stored(hash);
+      const all = new Set(); for (const w of wholes.get(hash)) { const nodes = stored(w); if (!nodes) return null; for (const n of nodes) all.add(n); }
       return [...all];
     };
   };

@@ -14,6 +14,8 @@ import { serve, ask, ollama, serving, T } from '../infer.mjs';
 import { listenProxy } from '../infer-proxy.mjs';
 import { sharedModels, spaceFetch, WHAT_IS_KEPT } from '../agent-door.mjs';
 import { run as runAgent } from '../agent.mjs';
+import { recordAsks } from '../infer.mjs';
+const ASKED = []; recordAsks((r) => ASKED.push(r));   // nothing is asked unless it is written down first
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));

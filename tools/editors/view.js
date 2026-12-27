@@ -11,7 +11,24 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL('./pdf.worker.js', import.meta.url
 const copy = (bytes) => bytes.slice();
 const MAX_ROWS = 5000, MAX_COLS = 200, MAX_UNZIP = 60 * 1024 * 1024;   // typed gap: bounds on what one preview will hold
 
-/** draw a PDF into `el`, a page at a time as it is scrolled to. -> { pages, zoom(factor), destroy() } */
+const MAX_WORD_PAGES = 400;   // typed gap: a hand-set number of pages whose words are taken, as pdf-text.js has
+/** a page's words as blocks of running text: [{ page, text, pieces: [{ i, at, skip }] }]. `i` is the item of the page's own text (the i-th span of the layer drawn over the page), `at` where it begins in the block's text, `skip` how much
+ *  white space was left off its front. A line that follows the one before closely is the same block; a gap larger than a line, or a change of the size of the letters, begins another. */
+function wordsOf(items, page) {
+  const blocks = []; let b = null, y = null, end = null, size = 0;
+  items.filter((it) => 'str' in it).forEach((it, i) => {
+    const s = it.str.replace(/\s+/g, ' '), t = s.trimStart(), h = it.height || Math.abs(it.transform[3]) || size, ny = it.transform[5], x = it.transform[4];   // regex-ok: white space, not language
+    if (!t) return;
+    const line = y !== null && Math.abs(ny - y) > h * 0.5, far = line && (Math.abs(ny - y) > h * 1.9 || ny > y + h || Math.abs(h - size) > size * 0.15);   // typed gap: hand-set bounds on what is a new line and a new block
+    if (!b || far) { b = { page, text: '', pieces: [] }; blocks.push(b); }
+    if (b.text && !b.text.endsWith(' ') && (line || s !== t || (end !== null && x - end > h * 0.12))) b.text += ' ';   // typed gap: columns and words are placed, not spaced
+    b.pieces.push({ i, at: b.text.length, skip: it.str.length - it.str.trimStart().length }); b.text += t; y = ny; end = x + (it.width || 0); size = h;
+  });
+  for (const k of blocks) k.text = k.text.trimEnd();
+  return blocks.filter((k) => k.text);
+}
+
+/** draw a PDF into `el`, a page at a time as it is scrolled to, with its own words over it, unseen, so they can be selected and clicked. -> { pages, zoom(factor), words(), destroy() } */
 export async function pdf(el, bytes) {
   const task = pdfjs.getDocument({ data: copy(bytes), isEvalSupported: false }), doc = await task.promise;
   let scale = 1; const drawn = new Map(), boxes = [];
@@ -23,6 +40,9 @@ export async function pdf(el, bytes) {
     const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.style.width = '100%';
     boxes[i].style.aspectRatio = `${v.width}/${v.height}`; boxes[i].replaceChildren(c);
     await page.render({ canvasContext: c.getContext('2d'), canvas: c, viewport: vp }).promise;
+    const box = boxes[i], layer = document.createElement('div'), seenAt = page.getViewport({ scale: k }); layer.className = 'pdfwords'; layer.dataset.page = i; layer.style.setProperty('--total-scale-factor', k); layer.style.setProperty('--scale-factor', k);
+    const words = new pdfjs.TextLayer({ textContentSource: await page.getTextContent(), container: layer, viewport: seenAt }); await words.render();
+    words.textDivs.forEach((d, n) => { d.dataset.i = n; }); if (box.isConnected && c.isConnected) box.appendChild(layer);
   }
   const seen = new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) draw(+e.target.dataset.i).catch(() => {}); }, { root: el, rootMargin: '600px' });
   function lay() {
@@ -30,7 +50,9 @@ export async function pdf(el, bytes) {
     for (let i = 0; i < doc.numPages; i++) { const d = document.createElement('div'); d.className = 'pdfpage'; d.dataset.i = i; d.style.width = `${width()}px`; d.style.aspectRatio = `${base.width}/${base.height}`; el.appendChild(d); boxes.push(d); seen.observe(d); }
   }
   lay();
-  return { pages: doc.numPages, zoom(f) { scale = Math.max(0.5, Math.min(4, scale * f)); lay(); }, destroy() { seen.disconnect(); task.destroy(); } };
+  /** every page's words, whether it is drawn or not */
+  async function words() { const blocks = []; for (let i = 0; i < Math.min(doc.numPages, MAX_WORD_PAGES); i++) { const page = await doc.getPage(i + 1); blocks.push(...wordsOf((await page.getTextContent()).items, i)); } return { blocks }; }
+  return { pages: doc.numPages, words, zoom(f) { scale = Math.max(0.5, Math.min(4, scale * f)); lay(); }, destroy() { seen.disconnect(); task.destroy(); } };
 }
 
 export async function docx(bytes) { return (await mammoth.convertToHtml({ arrayBuffer: copy(bytes).buffer })).value; }

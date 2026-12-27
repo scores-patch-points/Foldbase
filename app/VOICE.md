@@ -1,18 +1,12 @@
 # Reading answers aloud
 
 A play button on each answer reads it aloud, like Claude. Tap to play, tap again to stop; one thing plays at a time,
-and sending a new question stops it. Played audio is kept in this browser (OPFS, an `audio` workspace keyed by provider, voice
+and sending a new question stops it. Played audio is kept, sealed, in this browser (OPFS, an `audio` workspace keyed by provider, voice
 and words), so a replay is free and offline.
 
 ## Two kinds of voice
 
-**Bring your own: Speechify.** Their cloud voices, your key, their billing. The key lives where serve.mjs runs
-(`EODB_SPEECHIFY_KEY`, from platform.speechify.ai/api-keys — the free tier works),
-never in the page. The page asks `/tts/speak` — same origin, or a pocket device over https with the bridge key — and the server
-calls `api.speechify.ai/v1/audio/speech` with the key. What is spoken leaves the device, over https, billed per character:
-the cache exists partly so a replay costs nothing twice.
-
-Your Speechify *app* subscription does not include this: the API is a separate product with its own key.
+**A cloud voice (Speechify) is refused.** It would hear what is stored here, and that is not sent off your devices (`ai-doors.mjs`).
 
 **Open and on this device: Kokoro and Piper.** No key, no billing, nothing leaves. Kokoro-82M (Apache-2.0) is the quality
 default; Piper (per-voice licenses) is tiny and speaks the most languages. Both run through sherpa-onnx on the machine serve.mjs

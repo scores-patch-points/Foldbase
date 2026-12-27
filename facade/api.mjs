@@ -4,7 +4,8 @@
 // WHO IS ANSWERED (the checks are app/connect/guard.mjs's, the ones the app's own API and serve.mjs's bridges use). Everything needs a key, wherever the
 // request seems to come from: anything on this computer that forwards to the port (ssh -R, a TCP or onion tunnel, a reverse proxy) makes a stranger look
 // local, so where a request comes from decides nothing. Three things open it, and each says who is asking:
-//   - the server's key, made once in <log>.keys/api-token (Authorization: Bearer, or the cookie /pair gives a browser). It reads; it does not write.
+//   - the server's key, made anew at each start and kept only in memory, for the person's browser (/pair). It reads; it does not write. A program is given an API key.
+//     (It was once a file, <log>.keys/api-token, which any program here could read. That file opens nothing now.)
 //   - an API key (Authorization: Bearer eok_…, issued by POST /apikeys): reads, and writes unless it was issued read-only.
 //   - a challenge signature (GET /challenge, sign the nonce with the writer's device key, send x-writer / x-nonce / x-signature): reads and writes.
 // Only /health, /challenge and /pair (the page where a browser is given the key) need none. The Host header must be this computer (localhost), a bare IP
@@ -25,7 +26,7 @@ import { lend, give as giveGrant, revoke, group, permissions, disclose } from '.
 import { renderSiteHtml } from './site.mjs';
 import * as SG from './sign.mjs';
 import * as AK from './apikeys.mjs';
-import { pageGuard, keptToken, same, bearer, shownKeys, pairingCookies, pairingPage, COOKIES } from '../app/connect/guard.mjs';
+import { pageGuard, same, bearer, shownKeys, pairingCookies, pairingPage, COOKIES } from '../app/connect/guard.mjs';
 
 let E = null;
 async function load() { if (!E) ({ E } = await libs()); }
@@ -35,10 +36,10 @@ const NONCE_TTL_MS = 60_000;
 const COOKIE = COOKIES.facade;
 const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
 
-/** what a person is told when a server starts. The link that gives a browser the key goes only to a terminal; a log gets where the key is kept. */
+/** what a person is told when a server starts. The link that gives a browser the key goes only to a terminal. */
 export function startNote(s, host = '127.0.0.1') {
   const at = `http://${host === '0.0.0.0' || host === '::' ? '127.0.0.1' : String(host).includes(':') ? `[${host}]` : host}:${s.port}`;
-  return { listening: at, ...(process.stdout.isTTY ? { pair: `${at}/pair#${encodeURIComponent(s.token)}` } : { key: s.tokenFile, pair: `${at}/pair` }) };
+  return { listening: at, ...(process.stdout.isTTY ? { pair: `${at}/pair#${encodeURIComponent(s.token)}` } : { pair: 'start it in a terminal: it prints the link that lets your browser in' }) };
 }
 
 export async function serve(dir, opts = {}) {
@@ -46,8 +47,7 @@ export async function serve(dir, opts = {}) {
   dir = path.resolve(dir);
   const host = opts.host === undefined ? '127.0.0.1' : opts.host;
   const site = !!opts.site;
-  const tokenFile = path.join(dir + '.keys', 'api-token');
-  const token = opts.token || keptToken(tokenFile);   // the server's key
+  const token = opts.token || crypto.randomBytes(32).toString('base64url');   // the server's key: this run only
   const guard = pageGuard({ allowHosts: opts.allowHosts || list(process.env.FOLDBASE_ALLOW_HOST), sameOrigin: true });
   const nonces = new Map();   // nonce -> expiry (transient, in memory: not the log, not a database)
   const www = opts.www ? path.resolve(opts.www) : null;
@@ -86,7 +86,7 @@ export async function serve(dir, opts = {}) {
       return { ok: true, writer: v.writer, rights: v.rights, via: 'key' };
     }
     const writer = req.headers['x-writer'], nonce = req.headers['x-nonce'], sig = req.headers['x-signature'];
-    if (!writer || !nonce || !sig) return { ok: false, code: 401, message: 'a key is needed: the server key (Authorization: Bearer, from the api-token file in the .keys folder beside the log), an API key (Authorization: Bearer eok_…) or a challenge signature (x-writer, x-nonce, x-signature from /challenge); a browser opens /pair once' };
+    if (!writer || !nonce || !sig) return { ok: false, code: 401, message: 'a key is needed: an API key (Authorization: Bearer eok_…, from cli.mjs apikeys issue) or a challenge signature (x-writer, x-nonce, x-signature from /challenge); a browser opens the link the server prints in its terminal. The old api-token file opens nothing' };
     const exp = nonces.get(String(nonce));
     if (exp === undefined || Date.now() > exp) return { ok: false, code: 401, message: 'nonce is unknown or expired; get a fresh one from /challenge' };
     nonces.delete(String(nonce));   // one-time use
@@ -117,7 +117,7 @@ export async function serve(dir, opts = {}) {
         return send(res, 200, { nonce: n, expiresInMs: NONCE_TTL_MS, sign: `crypto.sign(null, Buffer.from(nonce), devicePrivateKey)` });
       }
       if (url === '/pair') {
-        if (req.method === 'GET') return pairingPage(res, { endpoint: '/pair', title: 'EO///DB', done: 'This browser can now read from this server.', where: 'the api-token file in the .keys folder beside the log', links: [['/', 'Open the server']] });
+        if (req.method === 'GET') return pairingPage(res, { endpoint: '/pair', title: 'EO///DB', done: 'This browser can now read from this server.', where: 'the terminal the server was started in', links: [['/', 'Open the server']] });
         if (req.method !== 'POST') return fail(res, 405, `no route ${req.method} ${url}`);
         if (!same(bearer(req) ?? '', token)) return fail(res, 401, 'that is not the server key');
         res.writeHead(204, { 'Cache-Control': 'no-store', 'Set-Cookie': pairingCookies(req, COOKIE, token) });
@@ -157,7 +157,7 @@ export async function serve(dir, opts = {}) {
           return;
         }
         if (serveStatic(res, url)) return;
-        if (url === '/') return send(res, 200, { routes: ['GET /health /formats /dialects /views /catalog /who /challenge /permissions /disclose /apikeys', 'POST /query /compile /say /forget /view /share /revoke /group /apikeys /apikeys/revoke'], auth: ['the server key: Authorization: Bearer <the api-token file beside the log>, reads only', 'API key: Authorization: Bearer eok_…', 'challenge-signature: x-writer + x-nonce + x-signature'] });
+        if (url === '/') return send(res, 200, { routes: ['GET /health /formats /dialects /views /catalog /who /challenge /permissions /disclose /apikeys', 'POST /query /compile /say /forget /view /share /revoke /group /apikeys /apikeys/revoke'], auth: ['a browser: the link printed in the server\'s terminal, reads only', 'API key: Authorization: Bearer eok_…', 'challenge-signature: x-writer + x-nonce + x-signature'] });
         if (url === '/formats') return send(res, 200, E.formats());
         if (url === '/dialects') return send(res, 200, E.dialects());
         if (url === '/views') { const h = openRead(dir); try { return send(res, 200, E.views.list(h)); } finally { E.close(h); } }
@@ -257,7 +257,7 @@ export async function serve(dir, opts = {}) {
     server.once('error', (e) => reject(e));
     server.listen(opts.port || 0, host, () => {
       const port = server.address().port;
-      resolve({ port, address: server.address().address, token, tokenFile, close: () => new Promise((r) => { server.close(() => r()); if (server.closeAllConnections) server.closeAllConnections(); }) });
+      resolve({ port, address: server.address().address, token, close: () => new Promise((r) => { server.close(() => r()); if (server.closeAllConnections) server.closeAllConnections(); }) });
     });
   });
 }

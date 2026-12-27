@@ -18,6 +18,8 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 <script src="./typed.js"></script>
 <script src="./viewing.js"></script>
 <script src="./fileedit.js"></script>
+<script src="./past.js"></script>
+<script src="./disk-ui.js"></script>
 <script src="./people.js"></script>
 <script src="./messages-ui.js"></script>
 <script src="./gmail-ui.js"></script>
@@ -51,6 +53,7 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 <script src="./setuppaths.js"></script>
 <script src="./scope-ui.js"></script>
 <script src="./explore.js"></script>
+<script src="./wordat.js"></script>
 <script src="./vlc.js"></script>
 <script src="./capture.js"></script>
 <script src="./sources.js"></script>
@@ -91,8 +94,8 @@ import * as Paths from './paths.mjs';window.EODB_PATHS=Paths;
 import * as Versions from './versions.mjs';window.EODB_VERSIONS=Versions;
 import * as Keeping from './keeping.mjs';window.EODB_KEEPING=Keeping;
 import * as Screen from './screen.mjs';window.EODB_SCREEN=Screen;
-import * as Doors from './ai-doors.mjs';window.EODB_DOORS=Doors;
-import * as Far from './remote-chat.mjs';window.EODB_FAR=Far;
+import * as Doors from './ai-doors.mjs';window.EODB_DOORS=Doors;import {aiRow,fromLog} from './hyphae/ai-journal.mjs';window.EODB_AI_ROW=aiRow;window.EODB_AI_LOG=fromLog;
+import * as Far from './remote-chat.mjs';window.EODB_FAR=Far;import {recordAsks} from './infer.mjs';recordAsks(r=>aiNoted(r.door,r.agent));
 import * as Infer from './infer.mjs';window.EODB_INFER=Infer;
 import * as Outlook from './outlook.mjs';window.EODB_OUTLOOK=Outlook;
 import * as Jmap from './jmap.mjs';window.EODB_JMAP=Jmap;
@@ -106,7 +109,7 @@ import * as Chat from './chat.mjs';window.Chat=Chat;
 import * as AskReader from './vendor/chat/reader-client.mjs';window.READER=AskReader.makeReaderAsk();
 import * as Web from './vendor/foldchat/web.mjs';window.Web=Web;
 const HOLODECK_PROXY='https://holodeck-proxy.prometheoid.workers.dev'; // the fold's own no-record relay (same as the door's FOLD_RELAY); research fetches through it, never a live browser
-import * as B from './vendor/pharos/browser-store.mjs';
+import * as Browser from './vendor/pharos/browser-store.mjs';import * as VaultPage from './vault-page.mjs';const B=VaultPage.inVault()?{...Browser,autoBackend:VaultPage.autoBackend}:Browser;   // kept in the Mac's vault, where there is one
 const cells=await (await fetch('./vendor/pharos/cells.json')).json();
 const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[]);
 let join=new URLSearchParams(location.hash.slice(1)).get('join')||undefined;
@@ -121,6 +124,7 @@ const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
    try{await new Promise(r=>{const q=indexedDB.deleteDatabase(idb);q.onsuccess=q.onerror=q.onblocked=()=>r();});}catch{}
   try{await (await navigator.storage.getDirectory()).removeEntry('pharos-'+db,{recursive:true});}catch{}}
  for(const n of drop)try{await (await (await navigator.storage.getDirectory()).getDirectoryHandle('foldbase-big')).removeEntry(encodeURIComponent(n),{recursive:true});}catch{}   // large files this device kept for it (bulk-places.mjs privateFolder)
+ if(VaultPage.inVault())for(const n of drop)await VaultPage.dropSpace(n);
  for(const n of drop)try{await window.EODB_PURGE(n);}catch{}
  try{for(const n of drop)localStorage.removeItem('eodb-passkey:'+n);localStorage.removeItem('eodb-drop');}catch{}}
 // spaces are host-level: each is its own pharos with its own keys and its own IndexedDB store, encrypted separately.
@@ -1190,7 +1194,7 @@ function render0(){
 function fab(){if(!D)return;let f=document.getElementById('fab');if(!f){f=document.createElement('button');f.id='fab';f.type='button';f.setAttribute('aria-label','New');f.innerHTML=ic('plus');document.body.appendChild(f);f.onclick=()=>{if(U.sel==='videos')document.getElementById('vadd').click();else if(U.sel==='sheets')newSheetDoc();else if(U.sel==='mail')compose();else if(U.sel==='calendar')newEvent();else if(U.sel==='contacts')newContact();else if(U.sel==='feeds')feedFollow();else newSheet();};}
  const on=['home','notes','files','docs','ws','videos','audio','sheets','mail','calendar','contacts','feeds'].includes(U.sel)&&!(U.sel==='feeds'&&U.feed);f.style.display=on&&!NAVOPEN&&!U.view&&ENGINE&&!ENGINE.mirror?'':'none';f.setAttribute('aria-label',TB(U.sel)?'New record':'New');}
 function tabbar(){const t=document.getElementById('tabbar');if(!t)return;try{refreshInvites();}catch(e){}
- t.innerHTML=placesNow().map(([k,i,n,go])=>{const on=!NAVOPEN&&placeHere(k),ask=k==='shared'&&NETINV.length>0?'a private conversation is waiting':'';
+ t.innerHTML=placesNow().map(([k,i,n,go])=>{const on=!NAVOPEN&&placeHere(k),ask=k==='shared'&&NETINV.length>0?'a private conversation is waiting':k==='messages'&&window.msgUnread&&msgUnread()?'new messages':'';
   return '<button class="t'+(on?' on':'')+'"'+(on?' aria-current="page"':'')+(ask?' aria-label="'+n+', '+ask+'"':'')+' onclick="'+go+'">'+ic(i)+(ask?'<i class="tdot" aria-hidden="true"></i>':'')+'<span>'+n+'</span></button>';}).join('');}
 function listSpaces(){try{return JSON.parse(localStorage.getItem('eodb-spaces')||'[]');}catch{return [];}}
 // the space THIS tab has open: never another tab's, or removing and renaming would act on a space the person is not looking at
@@ -1253,7 +1257,7 @@ function renameSpace(){document.querySelectorAll('#side .menu.on').forEach(x=>x.
  document.getElementById('modal').classList.add('on');focusId('rsn');}
 function renameDone(){const v=document.getElementById('rsn').value;closeM();saveSpaceName(v);}
 /* ---- which sections the menus show: a choice made on each device ---- */
-const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Tables'],['chat','chat-circle-text','Chat'],['messages','chat-text','Messages'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts'],['browser','globe','Browser'],['feeds','rss','Feeds']];
+const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Tables'],['chat','chat-circle-text','AI Chat'],['messages','chat-text','Messages'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts'],['browser','globe','Browser'],['feeds','rss','Feeds']];
 function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,messages:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true,feeds:true},p);}   // Settings > Appearance can hide one on this device
 const shows=k=>menuPrefs()[k];
 function setShown(k,on){const p=menuPrefs();p[k]=on;localStorage.setItem('eodb-menu',JSON.stringify(p));render();}
@@ -1261,7 +1265,7 @@ function goSection(k){U.feed=null;if(k==='logins'){k='profile';U.setsec='conn';}
 /* the profile button always opens Settings. With nothing saved yet, signing in is the first thing there (signInCard) */
 function openProfile(){openSettings();}
 const signInCard=()=>UNSAVED?'<div class="card u-mb12"><div class="mrow">'+ic('key')+'<span><b>Already use Foldbase?</b></span><button class="b p" id="openmine" onclick="keepNow(\'mine\')">Open mine</button></div></div>':'';   // a new person needs no sign-in: what they make is kept here from the first thing they make
-function newSheet(){NAVOPEN=false;render();const items=[['note','note-pencil','Note','notes'],['list','list-checks','List','notes'],['scribble','sparkle','Snap','notes'],['file','upload-simple','Upload file','files'],['doc','file-text','Document','docs'],['sheet','grid-nine','Spreadsheet','sheets'],['table','table','Table','tables'],['database','database','Database','tables'],['chat','chat-circle-text','Chat','chat'],['voice','microphone','Voice note','notes'],['audio','file-audio','Audio file','notes'],['event','calendar-blank','Event','calendar'],['contact','users-three','Contact','contacts']].filter(x=>shows(x[3])&&(x[0]!=='voice'||canCapture())).concat(ENGINE.mirror?[]:[['folder','folder-plus','Folder'],['project','folder-open','Project']]);
+function newSheet(){NAVOPEN=false;render();const items=[['note','note-pencil','Note','notes'],['list','list-checks','List','notes'],['scribble','sparkle','Snap','notes'],['file','upload-simple','Upload file','files'],['doc','file-text','Document','docs'],['sheet','grid-nine','Spreadsheet','sheets'],['table','table','Table','tables'],['database','database','Database','tables'],['chat','chat-circle-text','AI Chat','chat'],['voice','microphone','Voice note','notes'],['audio','file-audio','Audio file','notes'],['event','calendar-blank','Event','calendar'],['contact','users-three','Contact','contacts']].filter(x=>shows(x[3])&&(x[0]!=='voice'||canCapture())).concat(ENGINE.mirror?[]:[['folder','folder-plus','Folder'],['project','folder-open','Project']]);
  openCenter('<div class="fh u-mb10"><h2>New</h2><button class="b g u-push" aria-label="Close" onclick="closeM()">'+ic('x')+'</button></div><div class="newgrid">'+items.map(x=>'<button class="b" onclick="closeM();newItem(\''+x[0]+'\')">'+ic(x[1])+' '+x[2]+'</button>').join('')+(ENGINE.mirror?'':'<button class="b" onclick="closeM();openPortals()">'+ic('user')+' Portal</button>')+'<button class="b" onclick="closeM();widgetSheet()">'+ic('square')+' Widget</button></div>');}
 function topH(){const t=document.querySelector('.topwrap');document.documentElement.style.setProperty('--topH',(t?t.offsetHeight:0)+'px');}
 addEventListener('resize',topH);
@@ -1293,7 +1297,7 @@ function crumbSegs(){
  else if(/^(portals|seat)(:|$)/.test(U.sel))push('Portals',"openPortals()");
  else if(/^site(:|$)/.test(U.sel)){const d=DOC(U.sel.slice(5));if(d){push('Documents',"U.sel='docs';render()");push(d.title,"U.sel='doc:"+d.id+"';render()");}push('Website');}
  else if(U.sel==='notes')push('Notes');
- else if(U.sel==='chat'){push('Chat',"U.sel='chat';render()");const c=curChat();if(c)push(c.title||'New chat');}
+ else if(U.sel==='chat'){push('AI Chat',"U.sel='chat';render()");const c=curChat();if(c)push(c.title||'New chat');}
  else if(U.sel==='browser')push('Browser');
  else if(U.sel==='messages')push('Messages');
  else if(String(U.sel).startsWith('fork:'))push('Merge');
@@ -1390,7 +1394,7 @@ function spaceHead(){let init='';try{const p=ENGINE.profile();init=String(p.user
 /* ---- the simple shell: five places, the kinds of thing as filters on Home, one status line under the person's name, and Shared. Everything else is a part of Settings. ---- */
 const mailOn=()=>{if(U.sel==='mail')return true;try{const P=PIM();return P.accts.size>0||P.mail.length>0||(typeof gmailOn==='function'&&!!gmailOn());}catch(e){return false;}};   // Mail is a place once there is mail to read; until then it is set up from Settings, Connected apps
 /** the places, as [key, icon, name, what a tap does]; the sidebar and the phone's bottom bar both draw this list */
-function placesNow(){return [['home','house','Home',"goSection('home')"],['shared','users-three','Shared',"goSection('shared')"],['chat','chat-circle-text','Chat',"goSection('chat')"],['messages','chat-text','Messages',"goSection('messages')"],['mail','envelope','Mail',"U.mid=null;goSection('mail')"],['browser','globe','Browser','openBrowser()'],['feeds','rss','Feeds',"goSection('feeds')"]]
+function placesNow(){return [['home','house','Home',"goSection('home')"],['shared','users-three','Shared',"goSection('shared')"],['chat','chat-circle-text','AI Chat',"goSection('chat')"],['messages','chat-text','Messages',"goSection('messages')"],['mail','envelope','Mail',"U.mid=null;goSection('mail')"],['browser','globe','Browser','openBrowser()'],['feeds','rss','Feeds',"goSection('feeds')"]]
  .filter(([k])=>k==='home'||k==='shared'||(k==='mail'?shows('mail')&&mailOn():shows(k)));}
 const HOME_KINDS=[['home','Everything'],['notes','Notes'],['docs','Documents'],['tables','Tables'],['sheets','Spreadsheets'],['files','Files'],['videos','Videos'],['audio','Audio']];
 /** which filter the open page belongs to, or null when it is not one of Home's */
@@ -1427,7 +1431,7 @@ function statusNow(){try{const k=LOG.length+':'+Math.floor(Date.now()/30000),r=E
 function statusTick(){const s=statusNow();for(const e of document.querySelectorAll('.mestat')){if(e.textContent!==s.say)e.textContent=s.say;e.className='mestat '+s.tone;}}
 /** the person at the foot of the sidebar: their picture, their name, and the one status line. A tap opens Settings, or the way in while nothing is saved. */
 function meRow(){let p={};try{p=ENGINE.profile()||{};}catch(e){}const name=String(p.username||'').trim(),s=statusNow(),pic=photoSrc(p.photo);
- return '<button class="me'+(U.sel==='profile'?' on':'')+'" onclick="openProfile()" aria-label="'+esc((name||'You')+'. Settings')+'"><span class="mepic">'+(pic?'<img alt="" src="'+esc(pic)+'">':name?esc(name.charAt(0).toUpperCase()):ic('user'))+'</span><span class="mewho"><b>'+esc(name||'You')+'</b><span class="mestat '+s.tone+'">'+esc(s.say)+'</span></span>'+ic('sliders-horizontal')+'</button>';}
+ return (window.assistantOldWay?assistantOldWay():'')+'<button class="me'+(U.sel==='profile'?' on':'')+'" onclick="openProfile()" aria-label="'+esc((name||'You')+'. Settings')+'"><span class="mepic">'+(pic?'<img alt="" src="'+esc(pic)+'">':name?esc(name.charAt(0).toUpperCase()):ic('user'))+'</span><span class="mewho"><b>'+esc(name||'You')+'</b><span class="mestat '+s.tone+'">'+esc(s.say)+'</span></span>'+ic('sliders-horizontal')+'</button>';}
 /* what used to have rows of its own in the menu, as one list in Settings */
 const TOOLS=[['calendar','calendar-blank','Calendar',''],['contacts','users-three','Contacts',''],['mail','envelope','Mail','Read and send your email here'],['auto','git-branch','Automations','Steps that run by themselves'],['portals','user','Portals','Give one person a page of their own records'],['sql','code','SQL','Ask your tables questions'],
  ['storage','hard-drives','Storage','How much there is, and where it is kept'],['cloud','cloud','My cloud',''],['bin','trash','Recycle bin','What you deleted'],['actions','clock-counter-clockwise','Actions','What was done, and undo'],['branches','git-branch','Branches','Try changes without touching the original'],['log','list','Activity log','Every change, in order']];
@@ -1486,7 +1490,7 @@ async function inviteSend(copy){const i=inviteNow();if(!i)return;ENGINE.linkHand
 /* ---- end of the simple shell ---- */
 function newMenu(){const mi=(k,i,l)=>'<div class="mi" onclick="newItem(\''+k+'\')">'+ic(i)+'<span>'+l+'</span></div>';
  return '<div class="newwrap"><button class="newbtn" onclick="menuToggle(\'newmenu\',event)">'+ic('plus')+' New '+ic('caret-down')+'</button><div class="menu" id="newmenu" onclick="event.stopPropagation()">'
-  +(shows('notes')?mi('note','note-pencil','Note')+mi('list','list-checks','List')+mi('scribble','sparkle','Snap')+(canCapture()?mi('voice','microphone','Voice note'):''):'')+(shows('files')?mi('file','upload-simple','Upload file'):'')+(shows('docs')?mi('doc','file-text','Document'):'')+(shows('sheets')?mi('sheet','grid-nine','Spreadsheet'):'')+(shows('chat')?mi('chat','chat-circle-text','Chat'):'')+'<div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));widgetSheet()">'+ic('square')+'<span>Widget</span></div>'+(shows('tables')?mi('table','table','Table')+'<div class="ms"></div>'+mi('database','database','Database'):'')+(shows('calendar')?mi('event','calendar-blank','Event'):'')+(shows('contacts')?mi('contact','users-three','Contact'):'')+(ENGINE.mirror?'':'<div class="ms"></div>'+mi('folder','folder-plus','Folder')+mi('project','folder-open','Project'))+'</div></div>';}
+  +(shows('notes')?mi('note','note-pencil','Note')+mi('list','list-checks','List')+mi('scribble','sparkle','Snap')+(canCapture()?mi('voice','microphone','Voice note'):''):'')+(shows('files')?mi('file','upload-simple','Upload file'):'')+(shows('docs')?mi('doc','file-text','Document'):'')+(shows('sheets')?mi('sheet','grid-nine','Spreadsheet'):'')+(shows('chat')?mi('chat','chat-circle-text','AI Chat'):'')+'<div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));widgetSheet()">'+ic('square')+'<span>Widget</span></div>'+(shows('tables')?mi('table','table','Table')+'<div class="ms"></div>'+mi('database','database','Database'):'')+(shows('calendar')?mi('event','calendar-blank','Event'):'')+(shows('contacts')?mi('contact','users-three','Contact'):'')+(ENGINE.mirror?'':'<div class="ms"></div>'+mi('folder','folder-plus','Folder')+mi('project','folder-open','Project'))+'</div></div>';}
 function menuToggle(id,ev){if(ev)ev.stopPropagation();
  if(matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches&&!NAVOPEN){NAVOPEN=true;narrowNav();}   // on a phone the collapsed bar would clip the menu: open the panel first
  const m=document.getElementById(id),was=m&&m.classList.contains('on');
@@ -1519,14 +1523,15 @@ function jumpItems(){const J=[];const add=(icon,label,hint,run)=>J.push({icon,la
  add('house','Home','',()=>goSection('home'));add('users-three','Shared: who has access','',()=>goSection('shared'));add('table','Tables','Data',()=>{U.sel='ws';render();});
  for(const [k,i,n] of [['sheets','grid-nine','Spreadsheets'],['videos','film-slate','Videos'],['audio','file-audio','Audio']])add(i,n,'Library',()=>goSection(k));
  for(const [k,i,n] of TOOLS)if(!['auto','sql','cloud','storage'].includes(k))add(i,n,'Settings',()=>goSection(k));
- add('chat-circle-text','Chat','Tools',()=>{U.sel='chat';render();});add('globe','Browser','Tools',()=>{openBrowser();});add('eye','Explore: click into anything','Mode',()=>{toggleExplore();});add('globe','Browser settings: home page and search engine','Browser',async()=>{await openBrowser();if(BZ)BZ.command('panel','settings');});add('git-branch','Automations','Tools',()=>{U.sel='auto';render();});add('code','SQL','Tools',()=>{U.sel='sql';render();});
+ add('chat-circle-text','AI Chat','Tools',()=>{U.sel='chat';render();});add('globe','Browser','Tools',()=>{openBrowser();});add('eye','Explore: click any word (or Alt-click one, any time)','Mode',()=>{toggleExplore();});add('globe','Browser settings: home page and search engine','Browser',async()=>{await openBrowser();if(BZ)BZ.command('panel','settings');});add('git-branch','Automations','Tools',()=>{U.sel='auto';render();});add('code','SQL','Tools',()=>{U.sel='sql';render();});
  add('hard-drives','My cloud','',()=>{U.sel='cloud';render();});add('broadcast','Devices','Settings',()=>{U.setsec='devices';goSection('profile');});add('broadcast','Connection details: how your devices reach each other','Settings',()=>goSection('net'));add('key','Recovery key','Settings',()=>{U.setsec='recovery';goSection('profile');});add('hard-drives','Storage and resources','',()=>{openStorage();});add('sliders-horizontal','Settings','',()=>{openSettings();});
+ if(shows('messages')){add('chat-text','Messages','',()=>goSection('messages'));if(window.msgJumps)for(const m of msgJumps())add(m.icon,m.label,m.hint,m.run);}
  add('plug','Connected apps: log into other services','Settings',()=>{U.sel='profile';U.setsec='conn';render();});
  for(const w of D.ws){add('database',w.name,'Database',()=>goWs(w.id));
   for(const t of wsTables(w.id))add('table',t.name,w.name,()=>goTbIn(w.id,t.id));
   for(const d of wsDocs(w.id))add(d.kind==='note'?'note-pencil':'file-text',d.title,w.name,()=>{U.ws=w.id;U.sel='doc:'+d.id;render();});
   for(const f of wsFiles(w.id))add('archive',f.name,w.name,()=>{U.ws=w.id;U.sel='files';U.open=f.hash;render();});}
- const off={Files:'files',Documents:'docs',Notes:'notes',Tables:'tables',Spreadsheets:'sheets',Videos:'videos',Audio:'audio',Chat:'chat',Browser:'browser'};
+ const off={Files:'files',Documents:'docs',Notes:'notes',Tables:'tables',Spreadsheets:'sheets',Videos:'videos',Audio:'audio','AI Chat':'chat',Messages:'messages',Browser:'browser'};
  return J.filter(i=>!(i.hint==='Library'||i.hint==='Tools'||i.hint==='Data'||i.hint==='')||!off[i.label]||shows(off[i.label]));}
 function jumpMatches(q){const all=jumpItems(),x=String(q||'').trim().toLowerCase();return x?all.filter(i=>i.label.toLowerCase().includes(x)||String(i.hint).toLowerCase().includes(x)):all;}   // the palette's own list, also the first lane of the search page
 function jumpList(q){
@@ -1568,7 +1573,7 @@ function side(){
  const nav=(on,go,icon,label,n,extra,cls)=>'<div class="it ni'+(on?' on':'')+(cls?' '+cls:'')+'" onclick="'+go+'">'+ic(icon)+'<span class="lb">'+label+'</span>'+(n?'<span class="n">'+n+'</span>':'')+(extra||'')+'</div>';
  try{refreshInvites();}catch(e){}
  let h=spaceHead()+'<button class="searchbox" onclick="openJump()">'+ic('magnifying-glass')+'<span>Search or enter URL</span><kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318K':'Ctrl K')+'</kbd></button>'+newMenu();
- h+='<div class="navpin">'+placesNow().map(([k,i,n,go])=>nav(placeHere(k),go,i,n,k==='mail'?PIM().mail.filter(m=>m.box==='in').length:'',k==='shared'&&NETINV.length?'<i class="setdot ask" role="img" aria-label="A private conversation is waiting"></i>':'')).join('')+'</div><div class="navscroll">';   // the places never scroll out of view; what is below them scrolls
+ h+='<div class="navpin">'+placesNow().map(([k,i,n,go])=>nav(placeHere(k),go,i,n,k==='mail'?PIM().mail.filter(m=>m.box==='in').length:'',k==='shared'&&NETINV.length?'<i class="setdot ask" role="img" aria-label="A private conversation is waiting"></i>':k==='messages'&&window.msgUnread&&msgUnread()?'<i class="setdot ask" role="img" aria-label="New messages"></i>':'')).join('')+'</div><div class="navscroll">';   // the places never scroll out of view; what is below them scrolls
  if(D.projects.length||!ENGINE.mirror)h+='<div class="nsec nhead"><span>Projects</span>'+(ENGINE.mirror?'':'<button class="nsecadd" aria-label="New project" onclick="newProjectHere()">+</button>')+'</div><div class="nkids">'+D.projects.map(p=>nav(U.sel==='project'&&U.project===p.id,"openProject('"+p.id+"')",'folder-open',esc(p.name),'')).join('')+'</div>';
  // while Tables is open its databases are listed here too, to go between tables
  if(shows('tables')&&(U.sel==='ws'||TB(U.sel))){h+='<div class="nsec nhead"><span>Tables</span>'+(ENGINE.mirror?'':'<button class="nsecadd" aria-label="New database" onclick="openNewDialog(\'database\')">'+ic('plus')+'</button>')+'</div>';
@@ -1628,7 +1633,7 @@ function vData(t,rows,vals,spec){if(!vals){const all=computeTable(t);vals=new Ma
  let no=0;const open=r=>'<button aria-label="Open record" title="Open record" onclick="recordSheet(\''+t.id+'\',\''+r.id+'\')">'+ic('arrows-out-simple')+'</button>';
  const line=r=>'<tr><td class="rn"><span>'+(++no)+'</span>'+open(r)+'</td>'+t.f.map((f,ci)=>{const ed=U.edit&&U.edit.rid===r.id&&U.edit.fid===f.id;
   if(ed)return '<td class="editing"><input id="ed" type="text" aria-label="'+esc(f.n)+'" value="'+esc(r.v[f.id]==null?'':r.v[f.id])+'" onkeydown="if(event.key===\'Enter\')commit(this.value,\''+r.id+'\',\''+f.id+'\',\''+f.t+'\',\''+t.id+'\');if(event.key===\'Escape\'){U.edit=null;render()}" onblur="commit(this.value,\''+r.id+'\',\''+f.id+'\',\''+f.t+'\',\''+t.id+'\')"></td>';
-  return '<td class="'+(EDITABLE(f)&&!ro?'cellp':'')+'" '+(EDITABLE(f)&&!ro?'onclick="startEdit(\''+r.id+'\',\''+f.id+'\',\''+f.t+'\',\''+t.id+'\')"':'')+'>'+cell(f,vals.get(r.id)[ci])+'</td>';}).join('')+(ro?'':'<td></td>')+'</tr>';
+  return '<td class="'+(EDITABLE(f)&&!ro?'cellp':'ro')+'" data-c="'+esc(t.id+'|'+r.id+'|'+f.id)+'" '+(EDITABLE(f)&&!ro?'onclick="startEdit(\''+r.id+'\',\''+f.id+'\',\''+f.t+'\',\''+t.id+'\')"':'')+'>'+cell(f,vals.get(r.id)[ci])+'</td>';}).join('')+(ro?'':'<td></td>')+'</tr>';
  if(pin){no++;h+='<tr class="tvpinrow tvpinnote"><td colspan="'+span+'">'+tvPinHead(t,vals,spec)+'</td></tr><tr class="tvpinrow" data-pin="'+esc(pin.id)+'"><td class="rn">'+open(pin)+'</td>'+t.f.map((f,ci)=>'<td>'+(tvEd(f)?tvInput(f,tvShown(pin,f),' data-pf="'+esc(f.id)+'"',tvOptions(t,f)):cell(f,vals.get(pin.id)[ci]))+'</td>').join('')+(ro?'':'<td></td>')+'</tr>';}
  const g=spec&&spec.group&&t.f.find(f=>f.id===spec.group);
  h+=g?TV.groups(t,g,rows,vals).filter(x=>x.rows.length).map(x=>'<tr class="tvgrow"><th colspan="'+span+'">'+esc(x.label)+' <span class="note">'+x.rows.length+'</span></th></tr>'+x.rows.map(line).join('')).join(''):rows.map(line).join('');
@@ -2633,7 +2638,7 @@ function openFromDrive(id){
    The link holds the key, and any app may claim foldbase:, so it goes only to Android's intent naming this app's package; elsewhere the app is only opened, and the code is pasted or scanned there */
 const appHref=link=>/Android/.test(navigator.userAgent)?'intent://link#join='+link+'#Intent;scheme=foldbase;package=app.foldbase;end':'foldbase://link';   // regex-ok: which system this browser is on
 function openInApp(link){if(window.EODB_SHELL||window.foldbaseHost||!/Android|Macintosh/.test(navigator.userAgent))return;   // regex-ok: which system this browser is on
- const a=document.createElement('a');a.id='openinapp';a.className='b';a.textContent='Open in app';a.href=appHref(link);a.style.cssText='position:fixed;right:10px;bottom:10px;z-index:2147482000';a.onclick=()=>setTimeout(()=>a.remove(),500);document.documentElement.appendChild(a);setTimeout(()=>a.remove(),20000);}
+ const a=document.createElement('a');a.id='openinapp';a.className='b';a.textContent='Open in app';a.href=appHref(link);a.style.cssText='position:fixed;right:10px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:2147482000;font-family:'+getComputedStyle(document.body).fontFamily;a.onclick=()=>setTimeout(()=>a.remove(),500);document.documentElement.appendChild(a);setTimeout(()=>a.remove(),20000);}
 function goJoin(link){history.replaceState(null,'',location.pathname+location.search+'#join='+link);location.reload();}
 function openSealedLink(token){
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Link this device</h2><p class="sub">Enter the password you chose when you made this link.</p><input id="lpw" type="password" placeholder="Link password" autocomplete="off"><div class="berr" id="lerr" style="display:none"></div><button class="b p u-mt10" id="lgo">Link this device</button></div></div>');
@@ -3081,6 +3086,7 @@ function voiceClean(text){return String(text||'').replace(/```[\s\S]*?```/g,' (c
 const ub64=s=>Uint8Array.from(atob(String(s)),c=>c.charCodeAt(0));
 const b64=b=>{const u=new Uint8Array(b);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s);};
 async function voiceFetch(cfg,text){
+ if(cfg.provider==='speechify')throw new Error('Speechify reads in its own cloud, and what is stored here is not sent off your devices. Choose Kokoro or Piper.');
  const at=String(cfg.url||'/tts').replace(/\/+$/,'');
  const r=await fetch(at+'/speak',{method:'POST',headers:{'content-type':'application/json',...(cfg.key?{authorization:'Bearer '+cfg.key}:{})},body:JSON.stringify({provider:cfg.provider,voice:cfg.voice,text})});
  if(!r.ok){let why='HTTP '+r.status;try{const b=await r.json();why=(b&&b.error)||why;}catch(e){}throw new Error(why);}
@@ -3096,7 +3102,7 @@ async function speakVoice(text,btn){
  stopVoice();
  if(btn){btn.classList.add('on');btn.innerHTML=ic('stop-circle');}
  try{
-  const h=await sha(key),ext=cfg.provider==='speechify'?'mp3':'wav',fs=await window.AgentFs.opfsFs('audio');
+  const h=await sha(key),ext=cfg.provider==='speechify'?'mp3':'wav',fs=await agentSealedFs('audio');
   let bytes=null;try{bytes=ub64(await fs.read(h+'.'+ext));}catch(e){}   // heard before: replay free and offline
   if(!bytes){const r=await voiceFetch(cfg,cleaned);bytes=r.buf;try{await fs.write(h+'.'+ext,b64(bytes));}catch(e){}}
   const url=URL.createObjectURL(new Blob([bytes],{type:ext==='mp3'?'audio/mpeg':'audio/wav'}));
@@ -3128,8 +3134,8 @@ function voiceChip(){const c=voiceCfg();const names={speechify:'Speechify',kokor
  return '<button class="chipb voicechip" title="Voice that reads answers aloud: '+(names[c.provider]||c.provider)+'" onclick="openVoicePanel()">'+ic('play')+' '+(names[c.provider]||'Voice')+'</button>';}
 function voicePanel(){const c=voiceCfg();
  let h='<div class="fh"><h2>Voice</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>';
- h+='<p class="note">A play button on each answer reads it aloud, like Claude. Bring your Speechify key (their cloud voices, billed per character, the words leave this device), or use an installed open voice (Kokoro for quality, Piper for tiny and many tongues: spoken on this machine, nothing leaves).</p>';
- h+='<div class="field"><label class="note">Voice</label><select id="vprov"><option value="kokoro"'+(c.provider==='kokoro'?' selected':'')+'>Kokoro — open, on this device</option><option value="piper"'+(c.provider==='piper'?' selected':'')+'>Piper — open, tiny, on this device</option><option value="speechify"'+(c.provider==='speechify'?' selected':'')+'>Speechify — your key, their cloud</option></select></div>';
+ h+='<p class="note">A play button on each answer reads it aloud, like Claude. It uses an open voice on this machine: Kokoro for quality, Piper for tiny and many tongues.</p>';
+ h+='<div class="field"><label class="note">Voice</label><select id="vprov"><option value="kokoro"'+(c.provider==='kokoro'?' selected':'')+'>Kokoro — open, on this device</option><option value="piper"'+(c.provider==='piper'?' selected':'')+'>Piper — open, tiny, on this device</option><option value="speechify"'+(c.provider==='speechify'?' selected':'')+' disabled>Speechify — off: their cloud would hear your words</option></select></div>';
  h+='<div class="field"><label class="note">Which voice (Kokoro number, Piper name, or Speechify voice)</label><input id="vvoice" value="'+esc(c.voice||'')+'" placeholder="kokoro 6 · piper lessac · speechify george"></div>';
  h+='<div class="field"><label class="note">Spoken where (this server, or a pocket device over https)</label><input id="vurl" value="'+esc(c.url||'/tts')+'" placeholder="/tts"></div>';
  h+='<div class="field"><label class="note">Key (only for a pocket device — the bridge key)</label><input id="vkey" type="password" value="'+esc(c.key||'')+'"></div>';
@@ -3158,7 +3164,7 @@ async function askAgent(q,att,onChunk){
  let fs;try{fs=await agentSealedFs(cfg.root||'workspace');}
  catch(e){return no('The agent cannot open its workspace here: '+String(e&&e.message||e));}
  try{
-  if(!cfg.space)EODB_DOORS.refuseOffDevice(cfg.url,{base:location.href});
+  if(!cfg.space){EODB_DOORS.refuseOffDevice(cfg.url,{base:location.href,model:cfg.model});aiNoted('agent',cfg.model);}   // one from the space is written down as it is asked (infer.mjs)
   // a model from the space is asked through the log (agent-door.mjs), folded; the address is a stand-in nothing is sent to
   const provider=cfg.space?{url:'https://space.invalid',model:cfg.model,stream:false}:{url:cfg.url,key:cfg.key,model:cfg.model,stream:true};
   const r=await window.Agent.run({provider,...(cfg.space?{fetchImpl:window.AgentDoor.spaceFetch(ENGINE)}:{}),fs,task:q,maxSteps:20,
@@ -3220,7 +3226,7 @@ let OC_SESSIONS={};try{OC_SESSIONS=window.OcSession?window.OcSession.load(window
 const ocRemember=(chatId,sid)=>{try{if(window.OcSession)window.OcSession.save(window.localStorage,window.OcSession.remember(OC_SESSIONS,chatId,sid));}catch(e){}};
 async function askOpencode(q,c,onChunk){const cfg=ocConfig();if(!cfg)return {answer:'OpenCode is not connected. Use the OpenCode button in the header to connect it.',mech:true,oc:true};
  const O=window.Opencode,chatId=c&&c.id;
- const runOnce=(sid)=>O.chat(cfg,sid,q,{onDelta:(t)=>{if(onChunk)onChunk(t);},onTool:()=>{}});
+ const runOnce=(sid)=>{aiNoted('opencode','OpenCode');return O.chat(cfg,sid,q,{onDelta:(t)=>{if(onChunk)onChunk(t);},onTool:()=>{}});};
  const finish=(r)=>({answer:r.text||'(no text — see activity)',mech:true,oc:true,tools:r.tools||[]});
  const start=async()=>{const s=await O.createSession(cfg,{cwd:cfg.cwd});ocRemember(chatId,s.id);return s.id;};
  let sid=chatId?(window.OcSession?window.OcSession.sessionFor(OC_SESSIONS,chatId):null):null;
@@ -3375,7 +3381,7 @@ function vProfile(){const r=ENGINE.report(),role=ENGINE.role,peers=ENGINE.peers(
  const nav='<nav class="setlist" aria-label="Settings sections">'+SECS.filter(([k])=>k!=='who').map(([k,l,i])=>'<button class="'+(sec===k?'on':'')+'"'+(sec===k&&U.setsec?' aria-current="page"':'')+' onclick="setSec(\''+k+'\')">'+ic(i)+'<span>'+l+'<small'+(k==='devices'?' class="mestat '+st.tone+'"':'')+'>'+esc(SHORT[k])+'</small></span><i>'+ic('caret-right')+'</i></button>').join('')+'</nav>';
  const conn=P.nearby+P.direct+P.video;   // the other ways devices reach each other: not what most people look for first
  P.state='<div class="card"><div class="mrow">'+ic('broadcast')+'<span><b class="mestat '+st.tone+'">'+esc(st.say)+'</b></span><button class="b" onclick="goSection(\'net\')">Connection details</button></div></div>';
-const body={profile:P.you+P.access+P.passkey+P.name+spacesCard(),conn:vLogins()+(window.EODB_SHELL?'':'<div class="gt">SERVICES</div>'+vConnections()),devices:P.state+P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.journal+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),recovery:vRecoveryKey()+recoveryCard(),security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,backup:keepingCard()+(typeof outliveCard==='function'?outliveCard():'')+P.routes+bigCard()+vBridge()+vRadio()+vSharing()+P.byfile,tools:toolsHtml(),more:P.assistant+P.voice+P.cover+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():''),who:vWhoSees()}[sec]||'';
+const body={profile:P.you+P.access+P.passkey+P.name+spacesCard(),conn:vLogins()+(window.msgSettingsCard?msgSettingsCard():'')+(window.EODB_SHELL?'':'<div class="gt">SERVICES</div>'+vConnections()),devices:P.state+P.device+P.link+(typeof setupHtml==='function'?setupHtml():'')+P.devices+P.journal+P.people+(conn?'<details class="setmore"><summary>More ways devices connect</summary>'+conn+'</details>':''),recovery:vRecoveryKey()+recoveryCard(),security:(typeof engineCardHtml==='function'?engineCardHtml():'')+vBrowser()+P.security+P.moreSecurity+vGuide(),look:vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu,backup:keepingCard()+(typeof outliveCard==='function'?outliveCard():'')+P.routes+bigCard()+vBridge()+vRadio()+vSharing()+P.byfile,tools:toolsHtml(),more:P.assistant+P.voice+P.cover+P.version+(P.ext||'')+(typeof vlcCardHtml==='function'?vlcCardHtml():''),who:vWhoSees()}[sec]||'';
   const LEAD={profile:'Who you are here, and how you sign in.',conn:'Where you are signed in on this device. A sign-in here stays on this device.',devices:'Your devices, how to add one, and how to remove one.',recovery:'It opens your Foldbase when nothing else can. Keep it somewhere private.',security:'What protects this Foldbase, and what this browser can do.',look:'How Foldbase looks, and what the menus show.',backup:'Where copies are kept, and how to save or open one as a file.',tools:'Everything that is not a place of its own.',more:'Assistants, voice notes, the app version and the extension.',who:'Who can read, change or keep what is here, in plain words.'}[sec];
   return '<h1>Settings</h1>'+signInCard()+'<div class="setwrap'+(U.setsec?' open':'')+'">'+nav+'<section class="setpane"><button class="setback" onclick="setBack()">'+ic('arrow-left')+' Settings</button><h2 class="settitle">'+SECS.find(x=>x[0]===sec)[1]+'</h2>'+(LEAD?'<p class="note setlead">'+LEAD+'</p>':'')+body+'</section></div>';}
 /* this Foldbase among the others on this device. With several, the switcher at the top of the sidebar does the same; with one, this is where another is made or opened. */
@@ -3938,7 +3944,7 @@ async function startConversation(pub){
     await E.beDm(1);const routes=ENGINE.shareRoutes();if(!routes.length)throw new Error('this network has no place to meet yet');
     const link=await E.share({routes,until:null});await ENGINE.sealInvite(pub,link,'dm');
     try{await E.append('space=',{name:label});}catch(e){/* the name is only a label */}
-    NETC={};if(window.chatAdd)chatAdd(name);openSheet(EODB_NETUI.conversationStartedHtml(m.name,name,{esc,ic}));
+    NETC={};openSheet(EODB_NETUI.conversationStartedHtml(m.name,name,{esc,ic}));
   }catch(e){convForget(name);try{host.closeAccountFrame(name);}catch(x){/* gone */}alert(V.failed+': '+(e&&e.message||e));}
 }
 /* my own devices as one account (app/keys/ins-pattern/account-store.mjs). The account's list of devices lives in a network of its own that only my devices are in, opened in a frame the way a conversation is: it is saved and shared between my devices by the sync a network already has. */
@@ -3995,7 +4001,20 @@ async function accountTick(){const n=acctName();if(!n||!window.EODB_ACCOUNT||!wi
   if(sig!==ACCT_SIG){ACCT_SIG=sig;if(U.sel==='net')render();}}
 /* what this device handed out is recorded on the account, by capability id: who and when live there, never in the pocket.
    Idempotent: a row exists once per capability, and a capability that is gone gets one revocation row. */
-async function journalTick(){const E=acctEngine();if(!E||!window.ENGINE||!window.EODB_ACCESS||ENGINE.mirror)return;const J=window.EODB_ACCESS;
+/* every question to a model in the app is written down before it is asked: which model and by which door, never the words. Kept in the person's own account log;
+   until there is one, in this browser. If it cannot be written the question is not asked. */
+const AI_ROWS='foldbase-ai-rows';
+function aiNoted(door,model){const rows=JSON.parse(localStorage.getItem(AI_ROWS)||'[]');rows.push({id:crypto.randomUUID(),...EODB_AI_ROW({agent:model||'a model',door,tool:'ask',mode:'device',released:1})});localStorage.setItem(AI_ROWS,JSON.stringify(rows));aiFlush();}
+function aiFlush(){const E=acctEngine();if(!E)return;let rows=[];try{rows=JSON.parse(localStorage.getItem(AI_ROWS)||'[]');}catch(e){return;}
+  while(rows.length){try{E.append('acct-ai+',rows[0]);}catch(e){console.warn('AI record:',e&&e.message||e);return;}rows.shift();localStorage.setItem(AI_ROWS,JSON.stringify(rows));}}
+/* and told to the Foldbase unlocked on this computer, when there is one, so that `foldbase audit` shows them as well (serve.mjs /ai-record). Each row once. */
+let AI_TELL=0;const AI_TOLD='foldbase-ai-told';
+async function aiTell(){if(FRAMED||window.EODB_SHELL||Date.now()<AI_TELL||!['localhost','127.0.0.1','[::1]'].includes(location.hostname))return;
+  try{const E=acctEngine(),told=new Set(JSON.parse(localStorage.getItem(AI_TOLD)||'[]')),rows=[...(E?EODB_AI_LOG(E.view()):[]),...JSON.parse(localStorage.getItem(AI_ROWS)||'[]')].filter(r=>r.id&&!told.has(r.id)).slice(0,500);
+    if(!rows.length)return;const r=await fetch('./ai-record',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({rows})});
+    if(r.ok){for(const x of rows)told.add(x.id);localStorage.setItem(AI_TOLD,JSON.stringify([...told]));}else AI_TELL=Date.now()+(r.status===503?6e4:36e5);}   // locked: again in a minute. No key here: not this hour
+  catch(e){AI_TELL=Date.now()+6e4;}}
+async function journalTick(){aiFlush();aiTell();const E=acctEngine();if(!E||!window.ENGINE||!window.EODB_ACCESS||ENGINE.mirror)return;const J=window.EODB_ACCESS;
   let live,rows;try{live=new Map(ENGINE.grants().map(g=>[g.capId,g]));rows=J.current(E.view());}catch(e){return;}
   const known=new Set(rows.map(x=>x.capId)),today=new Date().toISOString().slice(0,10);
   for(const [capId,g] of live)if(!known.has(capId)){try{E.append('acct-journal+',J.granted({capId,space:spaceLabel(),name:g.label,scope:g.scope,purpose:g.purpose,via:g.via,at:today}));}catch(e){console.warn('access journal:',e&&e.message||e);}}
@@ -4104,7 +4123,7 @@ async function acceptConversation(id){
     // the space takes the name its founder gave it, made unique on this device (joinTarget, at boot): the frame is given that very name, and nothing is registered ahead of it, or it would find the name taken
     const B=await waitBoot(),base=(B.spaceOf&&B.spaceOf(inv.link))||'Shared';let name=base,i=1;
     while(listSpaces().includes(name)||(await B.keymodeFor(name))!=null)name=base+(i++===1?' (shared)':' (shared '+i+')');
-    closeM();if(window.chatAdd)chatAdd(name);accountsHost().openAccountFrame(name,'#join='+inv.link,true);
+    closeM();accountsHost().openAccountFrame(name,'#join='+inv.link,true);
     const taken=convTaken();taken.push(id);localStorage.setItem(CONV_TAKEN,JSON.stringify(taken));NETINV=NETINV.filter(x=>x.id!==id);NETC={};
   }catch(e){alert(V.acceptFailed+': '+(e&&e.message||e));}
 }
@@ -4820,7 +4839,7 @@ async function newProjectHere(){const id=uid('p');await act('project+',{id,name:
 /* a rename is the old entry taken back and the same project said again, so what is in it stays in it */
 async function renameProject(id,name){const p=PROJ(id);name=String(name||'').trim().slice(0,80);if(!p||!name||name===p.name)return;await appendQ('retract',{of:p.eid});await act('project+',{id,name});}
 async function deleteProject(id){const p=PROJ(id);if(!p)return;closeM();const r=await act('retract',{of:p.eid});if(U.sel==='project'&&U.project===id){U.sel='home';render();}if(r&&r.id)snack('Project deleted. Its things are still in this Foldbase.','Undo',()=>act('retract',{of:r.id,why:'undo'}));}
-function projectMenu(id){const p=PROJ(id);if(p&&!ENGINE.mirror)bottomSheet(p.name,srow('arrow-right','Open','closeM();openProject(\''+id+'\')')+srow('trash','Delete project','deleteProject(\''+id+'\')',' danger'));}
+function projectMenu(id){const p=PROJ(id);if(p&&!ENGINE.mirror)bottomSheet(p.name,srow('arrow-right','Open','closeM();openProject(\''+id+'\')')+(window.foldbaseHost&&window.foldbaseHost.disk?srow('hard-drives','Disk','diskProject(\''+id+'\')'):'')+srow('trash','Delete project','deleteProject(\''+id+'\')',' danger'));}
 /* ---- between projects: move, clone, or entangle. A clone is a separate copy. An entanglement is the same thing listed in a second project: there is only one of it,
    so a change made from either side is a change on both. It is one more "in=" entry, under "ent:" and the project's id. ---- */
 const entsOf=key=>(D.projects||[]).filter(p=>DRV().place.get('ent:'+p.id+'|'+key)===p.id).map(p=>p.id);
@@ -4878,11 +4897,11 @@ function vProject(){const p=PROJ(U.project);if(!p){U.sel='home';return vHome();}
  const folders=cur?kidsOf('home',cur):DRV().folders.filter(f=>f.sec==='home'&&folderProject(f.id)===p.id&&!(f.parent&&folderProject(f.parent)===p.id));
  const chats=cur?[]:D.chats.filter(c=>isIn(c.id,c.projectId,p.id));
  const rows=folders.map(g=>folderRow(g,'goProjectFolder(\''+g.id+'\')')).join('')
-  +chats.map(c=>listRow('','chat-circle-text',c.title||'New chat','Chat','','openChat(\''+c.id+'\')',dotsBtn(c.title||'chat','projectSheet(\''+c.id+'\')'),isEntangled(c.id,c.projectId))).join('')
+  +chats.map(c=>listRow('','chat-circle-text',c.title||'New chat','AI Chat','','openChat(\''+c.id+'\')',dotsBtn(c.title||'chat','projectSheet(\''+c.id+'\')'),isEntangled(c.id,c.projectId))).join('')
   +HS.map((x,i)=>itemRow(x,i,false)).join('');
  const trail=cur?pathOf('home',cur).filter(f=>folderProject(f.id)===p.id):[];
  const upTo=trail.length>1?trail[trail.length-2].id:'';
-  return '<h1>'+esc(p.name)+'</h1><div class="pjhead"><button class="tool tback" aria-label="Back" title="Back" onclick="'+(cur?'goProjectFolder(\''+upTo+'\')':'goSection(\'home\')')+'">'+ic('arrow-left')+'</button><input class="pjname" aria-label="Project name" value="'+esc(p.name)+'"'+(ENGINE.mirror?' readonly':'')+' onchange="renameProject(\''+p.id+'\',this.value)">'
+  return '<h1>'+esc(p.name)+'</h1><div class="pjhead"><button class="tool tback" aria-label="Back" title="Back" onclick="'+(cur?'goProjectFolder(\''+upTo+'\')':'goSection(\'home\')')+'">'+ic('arrow-left')+'</button><input class="pjname" aria-label="Project name" value="'+esc(p.name)+'"'+(ENGINE.mirror?' readonly':'')+' onchange="renameProject(\''+p.id+'\',this.value)">'+(window.foldbaseHost&&window.foldbaseHost.disk?'<button class="tool" aria-label="Disk" title="Disk" onclick="diskProject(\''+p.id+'\')">'+ic('hard-drives')+'</button>':'')
   +(ENGINE.mirror?'':'<details class="kedmore"><summary class="ibtn" title="More" aria-label="More">'+ic('dots')+'</summary><div class="kedmenulist"><button class="srow danger" onclick="deleteProject(\''+p.id+'\')">'+ic('trash')+'<span>Delete project</span></button></div></details>')+'</div>'
   +(cur?'<div class="dbar"><nav class="dpath" aria-label="Folders"><button onclick="goProjectFolder(\'\')">'+esc(p.name)+'</button>'+trail.map((g,i)=>'<i>'+ic('caret-right')+'</i>'+(i===trail.length-1?'<b>'+esc(g.name)+'</b>':'<button onclick="goProjectFolder(\''+g.id+'\')">'+esc(g.name)+'</button>')).join('')+'</nav></div>':'')
   +(rows?listOf(rows):'<div class="empty"><p>'+(cur?'This folder is empty.':'Nothing in this project yet. What you make with New while you are here goes in it.')+'</p>'+(ENGINE.mirror?'':'<div class="acts"><button class="b p" onclick="newSheet()">'+ic('plus')+' New</button></div>')+'</div>');}
@@ -5143,22 +5162,22 @@ function openItemObj(x){NAVOPEN=false;if(x.k==='note'&&U.sel==='project')return 
 function bottomSheet(title,body){openSheet('<div class="fh u-mb6"><h2 class="shname">'+esc(title)+'</h2><button class="b g u-push" aria-label="Close" onclick="closeM()">'+ic('x')+'</button></div>'+body);document.getElementById('modal').classList.add('on','bottom');}
 const srow=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="'+run+'">'+ic(icon)+'<span>'+label+'</span></button>';
 let PICK=null;
-/** a note or document of yours, as the text of a page: its blocks, one to a line */
-function readItem(x){const d=D.docs.find(y=>y.id===x.key);if(d)openRead(d.title||x.name||'Untitled',d.blocks.map(b=>b.x||'').filter(Boolean).join('\n'),'Your '+(d.kind==='note'?'note':'document'));}
+/** a note, a document or a file of yours, as a page you can click anywhere */
+function readItem(x){const src=waThing((x.k==='file'?'file:':'doc:')+x.key);if(src)openRead(src.title,'','Your '+src.kind.toLowerCase(),{id:src.id,blocks:src.blocks,keep:src.keep});}
 function itemSheet(i){const x=homeShown()[i];if(x)itemMenu(x,'home');}
 /** the actions of any note, document, spreadsheet, table, file, video or recording, from its More button or a right-click or a hold. `sec` is where it sits for Move ('home' on Home; '' for no Move). */
 let PICK_SEC='';
 function itemMenu(x,sec){PICK=x;PICK_SEC=sec;
- bottomSheet(x.name,srow('arrow-right','Open','closeM();openItemObj(PICK)')+(x.k==='file'?srow('git-branch','Compare with…','closeM();compareWith(PICK.key)'):'')+(x.k==='video'||x.k==='audio'?'':srow('clock-counter-clockwise','Change log','closeM();changeLog(PICK.k===\'file\'?\'file\':PICK.k===\'table\'?\'table\':\'doc\',PICK.key,PICK.name)'))+((x.k==='note'||x.k==='doc')&&typeof openRead==='function'?srow('file-text','Read as a page','closeM();readItem(PICK)'):'')+(ENGINE.mirror||!sec?'':srow('folder','Move to a folder','closeM();moveSheet(PICK_SEC,PICK_SEC===\'home\'?\'home:\'+PICK.key:PICK.key)'))+(ENGINE.mirror||x.k==='video'||x.k==='audio'||!(D.projects||[]).length?'':srow('folder-open','Move or copy to a project','closeM();projectSheet(PICK.key)'))+(!ENGINE.mirror&&U.sel==='project'&&entsOf(x.key).includes(U.project)?srow('x','Remove from this project','closeM();setEnt(PICK.key,U.project,false)'):'')+(ENGINE.mirror?'':(x.k==='note'?srow('star','Pin or unpin','closeM();act(\'doc=\',{id:PICK.key,pinned:!DOC(PICK.key).pinned})')+srow('file-text','Make this a document','closeM();keepToDoc(PICK.key)')+srow('archive','Archive or bring back','closeM();archiveNote(PICK.key,!DOC(PICK.key).archived)'):'')+((x.k==='note'||x.k==='doc'||x.k==='sheet')?srow('note-pencil','Rename','renameItem()'):'')+srow('trash',typeof isEntangled==='function'&&isEntangled(x.key,ownOf(x.key))?'Delete everywhere':'Delete','closeM();trash(PICK.eid,PICK.name)',' danger')));}
+ bottomSheet(x.name,srow('arrow-right','Open','closeM();openItemObj(PICK)')+(x.k==='file'?srow('git-branch','Compare with…','closeM();compareWith(PICK.key)'):'')+(x.k==='video'||x.k==='audio'?'':srow('clock-counter-clockwise','Change log','closeM();changeLog(PICK.k===\'file\'?\'file\':PICK.k===\'table\'?\'table\':\'doc\',PICK.key,PICK.name)'))+((x.k==='note'||x.k==='doc'||x.k==='file'&&waThing('file:'+x.key))&&typeof openRead==='function'?srow('file-text','Read as a page','closeM();readItem(PICK)'):'')+(ENGINE.mirror||!sec?'':srow('folder','Move to a folder','closeM();moveSheet(PICK_SEC,PICK_SEC===\'home\'?\'home:\'+PICK.key:PICK.key)'))+(ENGINE.mirror||x.k==='video'||x.k==='audio'||!(D.projects||[]).length?'':srow('folder-open','Move or copy to a project','closeM();projectSheet(PICK.key)'))+(!ENGINE.mirror&&U.sel==='project'&&entsOf(x.key).includes(U.project)?srow('x','Remove from this project','closeM();setEnt(PICK.key,U.project,false)'):'')+(ENGINE.mirror?'':(x.k==='note'?srow('star','Pin or unpin','closeM();act(\'doc=\',{id:PICK.key,pinned:!DOC(PICK.key).pinned})')+srow('file-text','Make this a document','closeM();keepToDoc(PICK.key)')+srow('archive','Archive or bring back','closeM();archiveNote(PICK.key,!DOC(PICK.key).archived)'):'')+((x.k==='note'||x.k==='doc'||x.k==='sheet')?srow('note-pencil','Rename','renameItem()'):'')+srow('trash',typeof isEntangled==='function'&&isEntangled(x.key,ownOf(x.key))?'Delete everywhere':'Delete','closeM();trash(PICK.eid,PICK.name)',' danger')));}
 function renameItem(){bottomSheet('Rename','<input id="rni" class="txt" aria-label="Name" value="'+esc(PICK.name)+'" onkeydown="if(event.key===\'Enter\')renameItemDone()"><button class="b p wide" onclick="renameItemDone()">Save</button>');focusId('rni');}
 async function renameItemDone(){const v=document.getElementById('rni').value.trim();closeM();if(v)await act('doc=',{id:PICK.key,title:v});}
 /* ---- a table on a phone: records as cards, a record as a form (the way a base app does it) ---- */
 const INPUTS={number:'number',currency:'number',percent:'number',rating:'number',date:'date',email:'email',phone:'tel',url:'url'};
 function recordSheet(tb,rid){D=fold();const t=TB(tb),ri=t?t.r.findIndex(r=>r.id===rid):-1;if(ri<0)return;const r=t.r[ri],vals=computeTable(t)[ri];
  const field=(f,i)=>{const v=r.v[f.id]==null?'':r.v[f.id],id='rf-'+i,on='onchange="saveField(\''+tb+'\',\''+rid+'\',\''+f.id+'\',\''+f.t+'\',this)"';
-  if(!EDITABLE(f)||f.t==='link'||ENGINE.mirror)return '<div class="ff"><span class="fl">'+esc(f.n)+'</span><div class="fro">'+(cell(f,vals[i])||'—')+'</div></div>';
+  if(!EDITABLE(f)||f.t==='link'||ENGINE.mirror)return '<div class="ff"><span class="fl">'+esc(f.n)+'</span><div class="fro" data-c="'+esc(tb+'|'+rid+'|'+f.id)+'">'+(cell(f,vals[i])||'—')+'</div></div>';
   if(f.t==='checkbox')return '<label class="ff fck"><span class="fl">'+esc(f.n)+'</span><input type="checkbox" '+(v?'checked ':'')+on+'></label>';
-  return '<label class="ff" for="'+id+'"><span class="fl">'+esc(f.n)+'</span>'+(f.t==='longtext'?'<textarea id="'+id+'" class="txt" rows="4" '+on+'>'+esc(v)+'</textarea>':'<input id="'+id+'" class="txt" type="'+(INPUTS[f.t]||'text')+'"'+(INPUTS[f.t]==='number'?' inputmode="decimal" step="any"':'')+' value="'+esc(v)+'" '+on+'>')+'</label>';};
+  return '<label class="ff" data-c="'+esc(tb+'|'+rid+'|'+f.id)+'" for="'+id+'"><span class="fl">'+esc(f.n)+'</span>'+(f.t==='longtext'?'<textarea id="'+id+'" class="txt" rows="4" '+on+'>'+esc(v)+'</textarea>':'<input id="'+id+'" class="txt" type="'+(INPUTS[f.t]||'text')+'"'+(INPUTS[f.t]==='number'?' inputmode="decimal" step="any"':'')+' value="'+esc(v)+'" '+on+'>')+'</label>';};
  const row=LOG.find(e=>e.id===r.eid);
  bottomSheet(t.name,t.f.map(field).join('')+'<button class="b p wide" onclick="closeM();render()">Done</button>'+(!ENGINE.mirror&&row&&row.op==='row+'?'<button class="srow danger" onclick="closeM();trash(\''+r.eid+'\',\'record\')">'+ic('trash')+'<span>Delete record</span></button>':''));}
 async function saveField(tb,rid,fid,ty,el){if(window.AT&&AT.blocked('cell=',{tb}))return AT.refuse();let v=ty==='checkbox'?el.checked:el.value;if(INPUTS[ty]==='number'&&v!=='')v=Number(v);await appendQ('cell=',{tb,rid,fid,v});D=fold();render();}
@@ -5275,7 +5294,8 @@ function srcPanel(){const p=U.srcp;if(!p)return '';const d=srcChunks(p.addr);if(
   '<div class="srcb">'+(lo>0?'<div class="srcgap">… '+lo+' earlier</div>':'')+d.chunks.slice(lo,hi).map((t,i)=>'<div class="srcc'+(lo+i+1===at?' on':'')+'" onclick="U.srcp.at='+(lo+i+1)+';render()"><span class="srcn">'+(lo+i+1)+'</span>'+hl(t)+'</div>').join('')+(hi<n?'<div class="srcgap">… '+(n-hi)+' later</div>':'')+'</div></div>';}
 function openSrc(a){const i=a.indexOf(':'),k=a.slice(0,i),id=a.slice(i+1);
  if(k==='file'){const f=D.files.find(x=>x.hash===id);if(f){U.ws=f.ws;U.sel='files';U.open=id;U.view=id;}}
- else if(k==='doc'){const d=D.docs.find(x=>x.id===id);if(d){U.ws=d.ws;U.sel=d.kind==='note'?'notes':'doc:'+d.id;if(d.kind==='note'){render();return keepOpen(d.id);}}}
+ else if(k!=='file')U.view=null;   // an open file gives way
+ if(k==='doc'){const d=D.docs.find(x=>x.id===id);if(d){U.ws=d.ws;U.sel=d.kind==='note'?'notes':'doc:'+d.id;if(d.kind==='note'){render();return keepOpen(d.id);}}}
  else if(k==='tb'){const t=D.tb.find(x=>x.id===id);if(t){U.ws=t.ws;U.tab='data';U.sel=t.id;}}
  else if(k==='mail'){U.sel='mail';U.mid=id;}
  else if(k==='cal')U.sel='calendar';
@@ -5315,7 +5335,7 @@ function md(s){if(!s)return'';const codes=[],held=[],hold=h=>'\u0001'+(held.push
  t=t.replace(/((?:^\d+\.\s+.+(?:\n|$))+)/gm,(m)=>{const it=m.trim().split('\n').map(x=>'<li>'+x.replace(/^\d+\.\s+/,'')+'</li>').join('');return '<ol>'+it+'</ol>';});
  t=t.replace(/\u0000(\d+)\u0000/g,(m,i)=>'<pre class="code">'+esc(codes[+i])+'</pre>');
  return t.replace(/\n/g,'<br>').replace(/\u0001(\d+)\u0001/g,(m,i)=>held[+i]||'');}   // regex-ok: our own placeholder
-async function askModel(user,system,onChunk){EODB_DOORS.refuseOffDevice(EODB_MODEL.url,{base:location.href});const r=await fetch(EODB_MODEL.url+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:EODB_MODEL.model,stream:true,messages:[{role:'system',content:system||personaFor(user)},{role:'user',content:user}],options:{temperature:0.2}})});if(!r.ok)throw new Error('local model HTTP '+r.status);const reader=r.body.getReader(),dec=new TextDecoder();let buf='',full='';while(true){const {done,value}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;let j;try{j=JSON.parse(line);}catch(e){continue;}const t=j.message&&j.message.content;if(t){full+=t;if(onChunk)onChunk(t);}if(j.done){const a=full.trim();if(!a)throw new Error('empty model response');return a;}}}const a=full.trim();if(!a)throw new Error('empty model response');return a;}
+async function askModel(user,system,onChunk){EODB_DOORS.refuseOffDevice(EODB_MODEL.url,{base:location.href,model:EODB_MODEL.model});aiNoted('chat',EODB_MODEL.model);const r=await fetch(EODB_MODEL.url+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:EODB_MODEL.model,stream:true,messages:[{role:'system',content:system||personaFor(user)},{role:'user',content:user}],options:{temperature:0.2}})});if(!r.ok)throw new Error('local model HTTP '+r.status);const reader=r.body.getReader(),dec=new TextDecoder();let buf='',full='';while(true){const {done,value}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;let j;try{j=JSON.parse(line);}catch(e){continue;}const t=j.message&&j.message.content;if(t){full+=t;if(onChunk)onChunk(t);}if(j.done){const a=full.trim();if(!a)throw new Error('empty model response');return a;}}}const a=full.trim();if(!a)throw new Error('empty model response');return a;}
 // The judge is The Fold's own falsifier (fold-chat-falsify-answer.js), bundled WITH the real Zenodotus/treebank
 // language priors (multilingual detection). Verdicts -> standings, exactly as the profile does.
 // The judge is 11 MB with its language priors and only a researched answer is graded by it, so it is fetched the first time one is asked for, never at startup. Without it an answer is simply ungraded.
