@@ -14,6 +14,8 @@ import { findInstance, dictionaryGap } from './elinor-bridge.mjs';
 
 const PASSED = ['PATH', 'HOME', 'TMPDIR', 'LANG', 'USER'];
 const IDLE_MS = 30 * 60_000;   // she holds gigabytes; let go of her after half an hour without a word
+const LIBRARY_WAIT_S = 30, STAGE_LIMIT_MS = 9 * 60_000;
+export const STILL = 'I am still working on that. Send another message in a while for the answer.';
 export const STARTING = 'Elinor is starting. Ask again in a minute or two.';
 
 /** the node to run her with: the computer's own, else this program run as node */
@@ -38,7 +40,8 @@ export function replyOf(lines) {
     else if (r.shelf) out.push(shelfText(r.shelf));
     else if (r.offer) continue;   // shown as a button, with the words that would be sent
     else if (r.answer && r.answer.text) out.push(`${r.answer.text}\n\nFrom: ${r.answer.from}`);
-    else if (r.answer || r.note || r.error) out.push(String((r.answer && r.answer.gap) ?? r.note ?? r.error));
+    else if (r.error) out.push('I could not finish that. Ask again.');
+    else if (r.answer || r.note) out.push(String((r.answer && r.answer.gap) ?? r.note ?? ''));
     else if (r.gap) out.push(`I stopped: ${r.gap}`);
     else if (r.text) tale += (tale ? (r.para ? '\n\n' : ' ') : '') + r.text;
   }
@@ -60,7 +63,7 @@ function foundText(F) {
   return out.join('\n\n');
 }
 
-export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn, get = fetch, waitMs = 45_000, idleMs = IDLE_MS } = {}) {
+export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn, get = fetch, waitMs = 45_000, replyMs = 60_000, stopMs = 10 * 60_000, idleMs = IDLE_MS } = {}) {
   let door = null, child = null, idle = null, talk = randomUUID(), last = '';
   let handed = new Set(), desk = null, deskDir = null, offered = null;   // handed: what the page has given to read since it last started over
   const onDesk = new Set();
@@ -73,8 +76,10 @@ export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn,
     const env = { ...Object.fromEntries(PASSED.filter((k) => process.env[k]).map((k) => [k, process.env[k]])), ...node.env, ELINOR_DOOR: inst.env.HL_DOOR };
     // a desk only for an Elinor whose door also asks the library beside it; an older one reads nothing of the space, and says so
     if (fs.existsSync(path.join(inst.home, 'desk.mjs')) && hasDeskLibrary(inst.home)) { dropDesk(); sweep(); deskDir = fs.mkdtempSync(path.join(os.tmpdir(), `${DESK}${process.pid}-`)); Object.assign(env, { ELINOR_DESK: deskDir, ELINOR_DESK_LIBRARY: '1' }); }
+    env.ELINOR_LIBRARY_WAIT = String(LIBRARY_WAIT_S);
+    env.ELINOR_STAGE_LIMIT_MS = String(STAGE_LIMIT_MS);   // on a busy computer a part can take minutes to load; the chat does not wait on it (inTurn)
     const run = (args) => spawn(node.bin, args, { cwd: inst.home, env, stdio: ['ignore', 'ignore', 'pipe'] });
-    const said = (c) => { c.stderr?.on('data', (d) => { last = (last + d).slice(-600); }); return c; };
+    const said = (c) => { c.stderr?.on('data', (d) => { last = (last + d).slice(-600); if (process.env.FOLDBASE_ELINOR_LOG) fs.appendFileSync(process.env.FOLDBASE_ELINOR_LOG, d); }); return c; };
     // her dictionary first: her own start brings it up, on the port her own settings name
     if (await dictionaryGap(inst, get)) {
       const s = said(run(['start.mjs']));
@@ -100,8 +105,10 @@ export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn,
       desk = openDesk({ dir: deskDir, P: Ph, writer: 'foldbase' });
     }
     const want = new Map([...handed].map((t) => [createHash('sha256').update(t).digest('hex'), t]));
+    // what was said from an item that has gone holds its words: any reply not yet taken goes with it
+    if ([...onDesk].some((k) => !want.has(k))) for (const n of fs.readdirSync(path.join(deskDir, 'blobs'))) fs.rmSync(path.join(deskDir, 'blobs', n), { force: true });
     for (const k of onDesk) if (!want.has(k)) { fs.rmSync(path.join(deskDir, 'items', k), { force: true }); desk.say('space.gone', `gone:${randomUUID()}`, { item: k }); onDesk.delete(k); }
-    for (const [k, t] of want) if (!onDesk.has(k)) { fs.writeFileSync(path.join(deskDir, 'items', k), t, { mode: 0o600 }); desk.say('space.item', `item:${randomUUID()}`, { item: k, hash: k, type: 'text', title: t.split('\n')[0].slice(0, 80) }); onDesk.add(k); }
+    for (const [k, t] of want) if (!onDesk.has(k)) { fs.writeFileSync(path.join(deskDir, 'items', k), t, { mode: 0o600 }); desk.say('space.item', `item:${randomUUID()}`, { item: k, hash: k, type: 'text', title: 'item' }); onDesk.add(k); }
   }
   /** a saying left on the desk, and her reply taken off it: the same lines her door would stream */
   async function overDesk(message) {
@@ -110,7 +117,7 @@ export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn,
     for (;;) {
       if (!child || desk !== mine) throw new Error('gone');
       const e = mine.entries().find((x) => x.kind === 'elinor.reply' && x.body.re === id);
-      if (e) { const said = JSON.parse(mine.read(e.body.blob)); fs.rmSync(path.join(dir, 'blobs', e.body.blob), { force: true }); return said.out || [{ note: said.text }]; }
+      if (e) { const said = JSON.parse(mine.read(e.body.blob)); fs.rmSync(path.join(dir, 'blobs', e.body.blob), { force: true }); return said.out || [{ error: said.text }]; }
       touch();
       await new Promise((r) => setTimeout(r, 300));
     }
@@ -128,8 +135,34 @@ export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn,
     if (!r.ok) throw Object.assign(new Error(`Elinor answered ${r.status}.`), { said: true });
     return text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } });
   }
+  // ONE SAYING AT A TIME, AND THE CHAT IS NOT LEFT HANGING: past replyMs she is said to be still at it, and what she answers is given with the next message; past stopMs she is let go
+  let late = null;
+  async function inTurn(message) {
+    let was = null;
+    // what has left the space leaves the desk at once, even while she is busy
+    const found = find();
+    if (desk && !found.gap) { try { await lay(found); } catch (e) { last = `${last}${e.message}\n`.slice(-600); } }
+    if (late) {
+      if (!late.out) return { handled: true, text: `I am still working on “${late.q}”. Send this again in a while.` };
+      was = late; late = null;
+      // an answer that quotes what is no longer in the space is not given
+      if ((was.out.cites || []).some((c) => ![...handed].some((t) => t.includes(c.quote)))) was.out = { handled: true, text: 'Your space changed. Ask again.' };
+      if (was.q === message) return was.out;
+    }
+    const job = { q: message, out: null };
+    const done = one(message).then((out) => (job.out = out), (e) => (job.out = { handled: false, text: `Elinor could not answer: ${e.message}` }));
+    let t; const out = await Promise.race([done, new Promise((ok) => { t = setTimeout(ok, replyMs, null); })]); clearTimeout(t);
+    let reply = out;
+    if (!reply) {
+      late = job;
+      const stop = setTimeout(() => { if (late === job && !job.out) { close(); job.out = { handled: true, text: 'That took too long, so I stopped.' }; } }, stopMs); stop.unref?.();
+      reply = { handled: true, text: STILL };
+    }
+    return was ? { ...reply, text: `To “${was.q}”:\n\n${was.out.text}\n\n---\n\n${reply.text}`, ...(was.out.cites ? { cites: [...was.out.cites, ...(reply.cites || [])] } : {}) } : reply;
+  }
   return {
     close,
+    say: inTurn,
     /** one item of the space, as the page hands it to be read */
     attach(text) { if (text && handed.size < 2000) handed.add(text); },
     offer: () => offered,
@@ -147,7 +180,8 @@ export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn,
       return { ok: true, elinor: true, ready: !!door };
     },
     newTalk() { talk = randomUUID(); handed = new Set(); offered = null; },
-    async say(message) {
+  };
+  async function one(message) {
       const inst = find(); if (inst.gap) return { handled: false, text: `Elinor is not here: ${inst.why}.` };
       if (!door) {
         let timer; const wait = new Promise((r) => { timer = setTimeout(r, waitMs, null); });
@@ -169,8 +203,7 @@ export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn,
       const out = replied(lines);
       if (handed.size && !deskDir) out.text += '\n\nThis Elinor cannot read your space yet.';
       return out;
-    },
-  };
+  }
 }
 
 /** the routes, for serve.mjs: GET /reader/api/state and offer, POST /reader/api/new, /look ({ id }) and /chat ({ message, attached }). True when the request was one of them. */
