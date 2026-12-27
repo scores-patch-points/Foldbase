@@ -257,13 +257,13 @@ test('6. cover is a rolling slot (deleted when two periods old) where the shelf 
 
 // ---- the cargo hook: a canary rides the pulse as two ticks of cargo and adds nothing a fetch would not ----
 test('6b. a place that refuses a real piece for good is tried on a doubling hold, never every tick, and its ticks carry cover meanwhile', SLOW, async () => {
-  const hours = 6, w = await world({ seed: 12, hours, specs: [{}, { del: false, limits: limits({ boxObjects: 24, boxBytes: 64 * 1024 }) }] });   // a box with room for one of this world's two 54 KB base pieces
+  const hours = 6, w = await world({ seed: 12, hours, specs: [{}, { del: false, limits: limits({ boxObjects: 24, boxBytes: 96 * 1024 }) }] });   // a box with room for one of this world's two 62 KB base pieces, and for its cover beside it
   await w.clock.advance(hours * HOUR);
   const refused = w.sh.log.filter((r) => r.op === 'refused'), s2 = w.sh.log.filter((r) => r.who === 'A' && r.shelf === 'S2' && r.op === 'put'), bigAt = s2.filter((r) => r.size > 10_000).length;
   assert.ok(refused.length >= 2, 'the place did refuse it'); assert.equal(refused.length, bigAt);
   assert.ok(bigAt <= 6 * Math.ceil(Math.log2(hours * 60 / PULSE.retryCap)) + hours * 60 / PULSE.retryCap / 2 + 4, `${bigAt} attempts in ${hours} h: a retry on every tick would be ${s2.length}`);
   assert.ok(gaps(s2.map((r) => r.t)).every((x) => x >= BASE_MS && x <= BASE_MS + JITTER_MS), 'one write a tick all the same, none skipped');
-  t_print(`(b) a place that refuses a 54 KB piece for good: ${bigAt} attempts in ${hours} h of ${s2.length} ticks (every tick would be ${s2.length}); the other ticks carried cover`);
+  t_print(`(b) a place that refuses a 62 KB piece for good: ${bigAt} attempts in ${hours} h of ${s2.length} ticks (every tick would be ${s2.length}); the other ticks carried cover`);
 });
 
 test('7. cargo: a canary is the write of one tick and the read of a later one; real data goes first; cover slots and canaries are deleted the same way', async () => {
