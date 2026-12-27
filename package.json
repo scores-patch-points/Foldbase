@@ -4,6 +4,9 @@
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
   "description": "Foldbase from the command line: foldbase-mcp (your space for an AI assistant), foldbase (your space from a shell, and its HTTP API) and foldbase-setup (your own inbox)",
+  "scripts": {
+    "test": "node tools/test.mjs"
+  },
   "bin": {
     "foldbase-setup": "app/setup/wizard.mjs",
     "foldbase-mcp": "app/connect/mcp.mjs",

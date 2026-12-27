@@ -32,7 +32,7 @@ These are carried from the folder this repo lives in, where they apply to every 
 All on your own computer; nothing runs these for you.
 
 - Facade tests (104, both stores): `PHAROS_SRC=<a clone of the pharos repo> DB_STORE=plain|lazy node --test facade/test*.mjs`
-- App, hyphae and extension tests (Node 22 or 24): `node --test --test-timeout=180000 app/test/*.test.mjs app/hyphae/test/*.test.mjs extension/*.test.mjs`
+- App, hyphae and extension tests (Node 22 or 24): `node tools/test.mjs` (name files to run some). It removes what the tests make; bare `node --test` leaves gigabytes behind.
 - Every facade source parses: `for f in facade/*.mjs; do node --check "$f" || break; done`
 - No new reach into another repo: `node .github/independence-guard.mjs`
 - The Cloudflare Worker (the relay, and the copies of the app on workers.dev) is deployed by hand, only when the owner asks: see `cloudflare/DEPLOY.md`
