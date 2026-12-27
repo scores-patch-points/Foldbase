@@ -3,9 +3,12 @@ import { call } from './sys.mjs';
 const c = (fn, ...args) => call({ op: 'fs', fn, args });
 const bytes = (d, o) => (typeof d === 'string' ? Buffer.from(d, typeof o === 'string' ? o : o?.encoding ?? 'utf8') : new Uint8Array(d.buffer, d.byteOffset, d.byteLength).slice());
 const at = (p) => (p instanceof URL ? p.pathname : p);
-export const readFileSync = (p, o) => { const b = c('readFileSync', at(p)), e = typeof o === 'string' ? o : o?.encoding; return e ? b.toString(e) : b; };
+// a large file comes by pieces into one buffer of its own size, so it is never held twice over
+const PIECE = 1 << 21;
+const whole = (p) => { const s = c('statSync', at(p), { throwIfNoEntry: false }); if (!s?.file || s.size <= PIECE) return c('readFileSync', at(p)); const out = Buffer.alloc(s.size), fd = c('openSync', at(p), 'r'); try { for (let n = 0; n < s.size; ) { const got = c('readSync', fd, Math.min(PIECE, s.size - n), n); if (!got.length) return out.subarray(0, n); out.set(got, n); n += got.length; } } finally { c('closeSync', fd); } return out; };
+export const readFileSync = (p, o) => { const b = whole(p), e = typeof o === 'string' ? o : o?.encoding; return e ? b.toString(e) : b; };
 export const existsSync = (p) => c('existsSync', at(p));
-const stats = (s) => s && { isSymbolicLink: () => !!s.link, size: s.size, mtimeMs: 0, mtime: new Date(0), ino: 0, dev: 0, mode: 0o644, nlink: 1, isFile: () => s.file, isDirectory: () => !s.file && !s.link };
+const stats = (s) => s && { isSymbolicLink: () => !!s.link, size: s.size, mtimeMs: s.mtime ?? 0, mtime: new Date(s.mtime ?? 0), ino: 0, dev: 0, mode: 0o644, nlink: 1, isFile: () => s.file, isDirectory: () => !s.file && !s.link };
 export const statSync = (p, o) => stats(c('statSync', at(p), o)), lstatSync = (p, o) => stats(c('lstatSync', at(p), o)), fstatSync = (fd) => (fd < 3 ? { isFIFO: () => true, isSocket: () => false } : statSync(fd));
 export const openSync = (p, f = 'r') => c('openSync', at(p), f), closeSync = (fd) => void c('closeSync', fd);
 export function readSync(fd, buf, off = 0, len, pos) { if (typeof off === 'object') ({ offset: off = 0, length: len, position: pos } = off); len ??= buf.byteLength - off; const k = (S.pos ??= new Map()), from = pos ?? k.get(fd) ?? 0, got = c('readSync', fd, len, from); new Uint8Array(buf.buffer, buf.byteOffset + off, got.length).set(got); if (pos == null) k.set(fd, from + got.length); return got.length; }

@@ -12,7 +12,7 @@ const hubDir = () => { fs.rmSync(path.join(INST, 'run/hub'), { recursive: true, 
 
 // 1. under Node
 async function underNode() {
-  hubDir(); const env = { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, ELINOR_DOOR: door, INSTANCE_ROOT: INST, KHORA_COMPILED_DIR: path.join(tmp, 'compiled') };
+  hubDir(); const env = { PATH: process.env.PATH, HOME: path.join(INST, 'home'), TMPDIR: process.env.TMPDIR, ELINOR_DOOR: door, INSTANCE_ROOT: INST, KHORA_COMPILED_DIR: path.join(INST, 'home/.khora/compiled') }; // what is compiled from the files is made once, here, and comes with them
   const d = spawn('node', [path.join(INST, 'parts/janus/native/organs/hyperlexicon/door.mjs'), '--bin', path.join(INST, 'data/hyperlexicon'), '--layer', path.join(INST, 'wiktionary/layer.jsonl'), '--port', PORT], { env, stdio: 'ignore' });
   for (let i = 0; i < 100 && !(await fetch(door + '/v1/hyperlexicon').then((r) => r.ok).catch(() => false)); i++) await new Promise((r) => setTimeout(r, 100));
   const c = spawn('node', [path.join(INST, 'chat.mjs'), '--turns'], { env, stdio: ['pipe', 'pipe', 'inherit'] }), replies = []; let i = 0, cur = [];
@@ -21,8 +21,8 @@ async function underNode() {
 }
 
 // 2. the files, served as they are but for the names a browser cannot follow
-const manifest = {};
-const walk = (d) => { for (const e of fs.readdirSync(path.join(INST, d), { withFileTypes: true })) { const p = d ? `${d}/${e.name}` : e.name; if (e.name === '.git' || /^(parts\/Zenodotus\/\d\d-|data\/library-index|data\/reads|run\/hub|was|next)/.test(p)) continue; if (e.isDirectory()) walk(p); else if (e.isFile()) manifest['/inst/' + p] = fs.statSync(path.join(INST, p)).size; } };
+const manifest = {}, times = {};
+const walk = (d) => { for (const e of fs.readdirSync(path.join(INST, d), { withFileTypes: true })) { const p = d ? `${d}/${e.name}` : e.name; if (e.name === '.git' || /^(parts\/Zenodotus\/\d\d-|data\/library-index|data\/reads|run\/hub|was|next)/.test(p)) continue; if (e.isDirectory()) walk(p); else if (e.isFile()) { const st = fs.statSync(path.join(INST, p)); manifest['/inst/' + p] = st.size; times['/inst/' + p] = st.mtimeMs; } } };
 const NODE = { 'dns/promises': 'dns', fs: 'rfs', 'fs/promises': 'fsp', worker_threads: 'worker_threads', util: 'util', perf_hooks: 'perf_hooks', net: 'net', path: 'path', url: 'url', os: 'os', crypto: 'crypto', zlib: 'rzlib', child_process: 'rchild', readline: 'readline', http: 'http', module: 'module', events: 'events' };
 const rewrite = (src, p) => src.replace(/^#![^\n]*/, '')
   .replace(/(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])(?:node:)?(dns\/promises|fs\/promises|fs|path|url|os|crypto|zlib|child_process|readline|http|module|events|worker_threads|util|perf_hooks|net)\2/g, (_, a, q, m) => `${a}${q}/native/node/${NODE[m]}.mjs${q}`)
@@ -31,6 +31,7 @@ const rewrite = (src, p) => src.replace(/^#![^\n]*/, '')
 const serve = (req, res) => {
   const u = new URL(req.url, 'http://x'), p = decodeURIComponent(u.pathname), head = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cache-control': 'no-store' };
   if (p === '/') return res.writeHead(200, { ...head, 'content-type': 'text/html' }).end('<!doctype html><meta name="viewport" content="width=device-width">');
+  if (p === '/times.json') return res.writeHead(200, { ...head, 'content-type': 'application/json' }).end(JSON.stringify(times));
   if (p === '/manifest.json') return res.writeHead(200, { ...head, 'content-type': 'application/json' }).end(JSON.stringify(manifest));
   const ours = p.startsWith('/native/') || p.startsWith('/vendor/'), file = ours ? path.join(APP, path.normalize(p)) : p in manifest ? INST + p.slice(5) : null;
   if (!file || !fs.existsSync(file)) { if (process.env.DEBUG) console.error('404', p); return res.writeHead(404, head).end(); }
@@ -53,18 +54,21 @@ try {
   chrome = await launch(path.join(tmp, 'profile'));
   const cdp = await connect(chrome.version.webSocketDebuggerUrl), tab = await openTab(cdp);
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true }, tab);
+  // twice: the first start also fetches what it reads, the second finds it on the device
+  let peak = 0, replies; const js = (expression) => cdp.send('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression }, tab).then((r) => r.result.value);
+  for (const which of ['first', 'second']) {
+  peak = 0; replies = [];
   await cdp.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` }, tab);
   await new Promise((r) => setTimeout(r, 500));
-  let peak = 0; const watch = setInterval(() => { for (const l of execSync('ps -axo rss=,command=', { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\n')) if (l.includes(tmp) && l.includes('--type=renderer')) peak = Math.max(peak, parseInt(l, 10) / 1024); }, 250);
-  const js = (expression) => cdp.send('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression }, tab).then((r) => r.result.value);
+  const watch = setInterval(() => { for (const l of execSync('ps -axo rss=,command=', { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\n')) if (l.includes(tmp) && l.includes('--type=renderer')) { const mb = parseInt(l, 10) / 1024; peak = Math.max(peak, mb); if (process.env.TIMELINE) process.stderr.write(`rss ${mb.toFixed(0)}\n`); } }, 250);
   const t0 = Date.now();
   await js(`(async () => {
     const manifest = await (await fetch('/manifest.json')).json();
-    const kernel = new Worker('/native/kernel.mjs', { type: 'module' }); kernel.postMessage({ manifest });
+    const kernel = new Worker('/native/kernel.mjs', { type: 'module' }); kernel.postMessage({ manifest, times: await (await fetch('/times.json')).json() });
     globalThis.lines = []; globalThis.errs = []; let buf = '';
     const start = (argv, env) => { const ch = new MessageChannel(), w = new Worker('/native/boot.mjs', { type: 'module' }); kernel.postMessage({ port: ch.port1 }, [ch.port1]); w.postMessage({ port: ch.port2, env, argv }, [ch.port2]);
       w.onmessage = ({ data: m }) => { if (m.t === 'out') { buf += m.s; for (let i; (i = buf.indexOf('\\n')) >= 0; buf = buf.slice(i + 1)) lines.push(buf.slice(0, i)); } else if (m.t === 'err') errs.push(m.s); else if (m.t === 'crash') errs.push('CRASH ' + m.why); else if (m.t === 'exit') errs.push('EXIT ' + m.code); }; w.onerror = (e) => errs.push('CRASH ' + e.message); return w; };
-    const env = { PATH: '/bin', HOME: '/inst/home', ELINOR_DOOR: '${door}', INSTANCE_ROOT: '/inst', KHORA_COMPILED_DIR: '/inst/run/compiled' };
+    const env = { PATH: '/bin', HOME: '/inst/home', ELINOR_DOOR: '${door}', INSTANCE_ROOT: '/inst', KHORA_COMPILED_DIR: '/inst/home/.khora/compiled' };
     globalThis.door = start(['node', '/inst/parts/janus/native/organs/hyperlexicon/door.mjs', '--bin', '/inst/data/hyperlexicon', '--layer', '/inst/wiktionary/layer.jsonl', '--port', '${PORT}'].map(String), env);
     globalThis.startChat = () => (globalThis.chat = start(['node', '/inst/chat.mjs', '--turns'], env));
   })()`);
@@ -72,15 +76,16 @@ try {
   await new Promise((r) => setTimeout(r, 3000)); await js('startChat(), 1');
   await wait((s) => (s.lines.some((l) => l.includes('"ready"')) ? true : undefined), 90000, 'ready');
   console.log(`ready in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-  const replies = [];
   for (const text of EVERYDAY) {
     const from = await js('lines.length'), t = Date.now();
     await js(`chat.postMessage({ t: 'in', s: ${JSON.stringify(JSON.stringify({ id: 'm', text }) + '\n')} }), 1`);
     const got = await wait((s) => (s.lines.slice(from).some((l) => l === '{"end":true}') ? s.lines.slice(from).map((l) => JSON.parse(l)).filter((x) => !x.end && !x.looking && !x.reading) : undefined), 150000, text);
-    replies.push(got); console.log(`  ${((Date.now() - t) / 1000).toFixed(1)} s  ${text}  ${JSON.stringify(got[0] ?? null).slice(0, 110)}`);
+    replies.push(got); console.log(`  [peak ${peak.toFixed(0)}] ${((Date.now() - t) / 1000).toFixed(1)} s  ${text}  ${JSON.stringify(got[0] ?? null).slice(0, 110)}`);
   }
-  clearInterval(watch);
+  if (process.env.MEMORY) console.log(await js(`performance.measureUserAgentSpecificMemory().then((m) => m.breakdown.filter((b) => b.bytes > 5e6).map((b) => (b.bytes / 1e6).toFixed(0) + ' MB ' + b.types.join('+') + ' ' + b.attribution.map((a) => a.url.replace(location.origin, '') + ' ' + (a.scope ?? '')).join()).join('\\n') + '\\ntotal ' + (m.bytes / 1e6).toFixed(0), (e) => String(e))`));
   if (process.env.DEBUG) console.log((await js('errs.join("")')).slice(0, 4000));
+  clearInterval(watch); console.log(`${which} start: renderer peak ${peak.toFixed(0)} MB`); hubDir(); await cdp.send('Page.navigate', { url: 'about:blank' }, tab); await new Promise((r) => setTimeout(r, 1500));
+  }
   const same = replies.filter((r, i) => JSON.stringify(r) === JSON.stringify(native[i])).length;
   console.log(`same as Node: ${same}/${EVERYDAY.length}, renderer peak ${peak.toFixed(0)} MB`);
   replies.forEach((r, i) => { if (JSON.stringify(r) !== JSON.stringify(native[i])) console.log(' differs:', EVERYDAY[i], JSON.stringify(r).slice(0, 400), '\n   node:', JSON.stringify(native[i]).slice(0, 400)); });
