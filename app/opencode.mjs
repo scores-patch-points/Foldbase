@@ -76,17 +76,26 @@ export function stream(config, onEvent, onError) {
   return () => ctl.abort();
 }
 
-/** one prompt→response: opens the stream, sends the prompt, collects text deltas + tool calls for this session, resolves on idle. */
-export async function chat(config, sessionId, text, { onDelta, onTool, timeoutMs = 300000 } = {}) {
+/** one prompt→response: opens the stream, sends the prompt, collects text deltas + tool calls for this session, resolves on idle. `signal` stops waiting (the stream is closed). */
+export async function chat(config, sessionId, text, { onDelta, onTool, timeoutMs = 300000, signal } = {}) {
   let full = ''; const tools = [];
+  if (signal && signal.aborted) throw Object.assign(new Error('opencode: stopped'), { name: 'AbortError' });
   const done = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { stop(); reject(new Error('opencode: timed out waiting for the session to go idle')); }, timeoutMs);
-    const stop = stream(config, (type, data) => {
+    let over = false, stop = () => {}, timer = null, onAbort = null;
+    const finish = (fn, v) => {
+      if (over) return; over = true;
+      clearTimeout(timer); stop(); if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+      fn(v);
+    };
+    timer = setTimeout(() => finish(reject, new Error('opencode: timed out waiting for the session to go idle')), timeoutMs);
+    onAbort = () => finish(reject, Object.assign(new Error('opencode: stopped'), { name: 'AbortError' }));
+    stop = stream(config, (type, data) => {
       if (data.sessionID !== sessionId) return;
       if (type === 'session.text.delta' && data.delta) { full += data.delta; if (onDelta) onDelta(data.delta); }
       else if (type === 'session.tool.called') { const t = data.tool || data.name || {}; tools.push(typeof t === 'string' ? t : (t.name || t.id || 'tool')); if (onTool) onTool(data); }
-      else if (type === 'session.idle') { stop(); clearTimeout(timer); resolve({ text: full, tools, sessionId }); }
-    }, (e) => { clearTimeout(timer); reject(e); });
+      else if (type === 'session.idle') finish(resolve, { text: full, tools, sessionId });
+    }, (e) => finish(reject, e));
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
   });
   await prompt(config, sessionId, text);   // sent after the stream is established, so no delta is missed
   return done;
