@@ -455,6 +455,7 @@ async function seedStart(){CNT=100;SEEDING=true;try{await appendQ('ws+',{id:'w1'
 let U={dpanel:null,hist:null,share:false,cur:null,cb:null,focus:null,recmsg:'',open:null,view:null,qr:false,collapsed:{},chatId:null,draft:null,showAll:false,att:[],ws:'w1',sel:'home',tab:'data',mtab:'match',src:null,adding:null,edit:null,tt:null,virt:null,msg:'',pickCol:null,pickRel:'close',drop:'',fpanel:null,fhist:null,chatBackend:'model',oc:null};
 // which answerer the chat uses is kept: it is a choice about this browser, and it should survive a reload
 try{const b=localStorage.getItem('eodb-backend');if(b==='agent'||b==='opencode'||b==='model'||b==='code')U.chatBackend=b;}catch{}
+U.chatBackend='model';   // the chat screen has no switch for another backend, so none is carried over
 const W=()=>D.ws.find(w=>w.id===U.ws);
 const TB=id=>D.tb.find(t=>t.id===id);
 const wsTables=w=>D.tb.filter(t=>t.ws===w);
@@ -3053,7 +3054,7 @@ const voiceCfg=()=>{try{const s=JSON.parse(localStorage.getItem('eodb-voice')||'
  return {provider:'kokoro',voice:'',url:'/tts',key:''};};
 function voiceSet(c){try{localStorage.setItem('eodb-voice',JSON.stringify(c));}catch{}}
 let VOICE_AUDIO=null,VOICE_TEXT='',VOICE_BTN=null;
-function stopVoice(){try{if(VOICE_AUDIO)VOICE_AUDIO.pause();}catch(e){}VOICE_AUDIO=null;VOICE_TEXT='';VOICE_BTN=null;
+function stopVoice(){try{window.speechSynthesis&&window.speechSynthesis.cancel();}catch(e){}try{if(VOICE_AUDIO)VOICE_AUDIO.pause();}catch(e){}VOICE_AUDIO=null;VOICE_TEXT='';VOICE_BTN=null;
  document.querySelectorAll('.voiceplay.on').forEach(b=>{b.classList.remove('on');b.innerHTML=ic('play');});}
 /** plain words for reading aloud: code is named, not spelled out (the server cleans again; the cache keys on this form) */
 function voiceClean(text){return String(text||'').replace(/```[\s\S]*?```/g,' (code omitted) ').replace(/`([^`]+)`/g,'$1').replace(/^#{1,6}\s+/gm,'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[ \t]{2,}/g,' ').trim().slice(0,5000);}
@@ -3066,26 +3067,20 @@ async function voiceFetch(cfg,text){
  const buf=new Uint8Array(await r.arrayBuffer());if(!buf.length)throw new Error('the voice answered with no audio');
  return {buf,ext:(r.headers.get('content-type')||'').includes('mpeg')?'mp3':'wav'};
 }
-/** speak text through the chosen voice, caching the audio in this browser by provider, voice and words */
+/** a play button and nothing to set up: the system's own voices, spoken on this device (never a voice that is asked over the network) */
 async function speakVoice(text,btn){
- const cfg=voiceCfg(),cleaned=voiceClean(text);
- if(!cleaned)throw new Error('there is nothing to read aloud');
- const key=cfg.provider+'|'+(cfg.voice||'')+'|'+cleaned;
- if(VOICE_AUDIO&&VOICE_TEXT===key){stopVoice();return 'stopped';}
- stopVoice();
+ const cleaned=voiceClean(text),say=window.speechSynthesis;
+ if(!cleaned||!say)return;
+ if(VOICE_TEXT===cleaned){stopVoice();return 'stopped';}
+ stopVoice();VOICE_TEXT=cleaned;VOICE_BTN=btn||null;
  if(btn){btn.classList.add('on');btn.innerHTML=ic('stop-circle');}
- try{
-  const h=await sha(key),ext=cfg.provider==='speechify'?'mp3':'wav',fs=await window.AgentFs.opfsFs('audio');
-  let bytes=null;try{bytes=ub64(await fs.read(h+'.'+ext));}catch(e){}   // heard before: replay free and offline
-  if(!bytes){const r=await voiceFetch(cfg,cleaned);bytes=r.buf;try{await fs.write(h+'.'+ext,b64(bytes));}catch(e){}}
-  const url=URL.createObjectURL(new Blob([bytes],{type:ext==='mp3'?'audio/mpeg':'audio/wav'}));
-  const a=new Audio(url);VOICE_AUDIO=a;VOICE_TEXT=key;VOICE_BTN=btn||null;
-  a.onended=()=>{stopVoice();URL.revokeObjectURL(url);};
-  a.onerror=()=>{stopVoice();};
-  await a.play();
- }catch(e){stopVoice();throw e;}
+ let all=say.getVoices();if(!all.length){await new Promise(r=>{say.addEventListener('voiceschanged',r,{once:true});setTimeout(r,1500);});all=say.getVoices();}
+ const near=all.filter(v=>v.localService),lang=(navigator.language||'en').slice(0,2),mine=near.filter(v=>v.lang.startsWith(lang));
+ const u=new SpeechSynthesisUtterance(cleaned),v=mine.find(v=>v.default)||mine[0]||near[0];
+ if(!v){stopVoice();return;}
+ u.voice=v;u.onend=u.onerror=()=>{if(VOICE_TEXT===cleaned)stopVoice();};say.speak(u);
 }
-async function speakBubble(btn,text){try{await speakVoice(text,btn);}catch(e){U.voiceSays=String(e&&e.message||e);openVoicePanel();}}
+async function speakBubble(btn,text){try{await speakVoice(text,btn);}catch(e){stopVoice();console.error('voice',e);}}
 window.speakBubble=speakBubble;window.stopVoice=stopVoice;
 /** play buttons on the answers on screen: DOM nodes carry no ids, but the shown ones are the tail of the log, in order */
 function voiceButtons(){
@@ -5452,8 +5447,8 @@ function chatList(show){if(show&&chatNarrow()&&!(history.state&&history.state.cl
 function chatListLeft(){U.clist=false;if(history.state&&history.state.clist)history.back();}
 addEventListener('popstate',()=>{if(U.sel==='chat'&&U.clist&&!(history.state&&history.state.clist)){U.clist=false;render();}});
 function vChat(){const c=curChat();
- const hd='<div class="chead"><button class="cicon sm cback" title="Conversations" aria-label="Conversations" onclick="chatList(true)">'+ic('arrow-left')+'</button><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+(c?'<button class="cicon sm" title="New thread here" aria-label="New thread" onclick="newThread()">'+ic('chat-text')+'</button>':'')+'<span class="copts">'+(c&&D.projects.length&&!ENGINE.mirror?'<button class="chipb" onclick="projectSheet(\''+c.id+'\')">'+ic('folder-open')+' Project</button>':'')+talkToggle()+codeChip()+voiceChip()+siteToggle()+'</span><button class="cicon sm cmore" title="Chat options" aria-label="Chat options" onclick="this.closest(\'.chead\').classList.toggle(\'opts\')">'+ic('dots')+'</button></span></div>';
- return '<div class="cwrap'+(U.clist?' listing':'')+'"><nav class="clist" aria-label="Conversations"><div class="clhead"><button class="b p" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" onclick="newProject()">'+ic('folder-open')+' Project</button></div><div class="corg">'+chatListHtml()+'</div></nav><div class="cmain">'+farBar()+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+'</div>'+srcPanel()+'</div>';}
+ const hd='<div class="chead"><button class="cicon sm cback" title="Conversations" aria-label="Conversations" onclick="chatList(true)">'+ic('arrow-left')+'</button><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+'</span></div>';
+ return '<div class="cwrap'+(U.clist?' listing':'')+'"><nav class="clist" aria-label="Conversations"><div class="clhead"><button class="b p" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" onclick="newProject()">'+ic('folder-open')+' Project</button></div><div class="corg">'+chatListHtml()+'</div></nav><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}
 function cqKey(e){if(e.key==='Enter'&&!e.shiftKey){if(e.isComposing||e.keyCode===229)return;e.preventDefault();askSend();}}
