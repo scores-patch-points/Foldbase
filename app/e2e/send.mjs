@@ -33,10 +33,10 @@ try {
   await a.ev(`(async () => { const tb = uid('t'), f = uid('f'); await appendQ('tb+', { id: tb, ws: 'w1', name: 'Guests' }); await appendQ('fld+', { tb, id: f, n: 'Name', t: 'text' }); await appendQ('row+', { tb, id: uid('r'), v: { [f]: 'Cy' } }); D = fold(); return 1; })()`);
   await a.ev(`take([${fileIn('holiday.png', 40000, 'image/png')}]).then(() => 1)`);
   // ---- connected
-  await a.ev(`goSection('messages'); 1`); await a.press('Connect with a user'); await has(a, 'They get only what you send'); await a.shot('send-1-connect');
-  await a.ev(`document.getElementById('ivto').value = 'Bea'; document.getElementById('ivme').value = 'Ada'; inviteMake(); 1`); await waitFor('the ways to send', () => a.ev('!!MSG.sending'));
+  await a.ev(`goSection('messages'); 1`); await a.press('Connect with a user'); await has(a, 'Add a device I control'); await a.shot('send-1-connect');
+  await a.ev(`closeM(); keepMyName('Ada'); draftChat('Bea', ''); 1`); await waitFor('the empty chat', () => a.ev('!!document.getElementById("msgq")')); await a.ev(`document.getElementById('msgq').value = 'hi Bea'; msgSend(); 1`); await waitFor('the ways to send', () => a.ev('!!MSG.sending'));
   const link = (await a.ev('MSG.sending.link')).replace(/^https?:\/\/[^/]+\//, S.base); await a.ev('closeM(); 1');
-  const b = await device('Bea'); await b.go(link); await has(b, 'Ada invited you to chat'); await b.ev(`document.getElementById('ivme').value = 'Bea'; askYes(); 1`); await waitFor('the chat', () => b.ev('!!document.getElementById("msgq")'));
+  const b = await device('Bea'); await b.go(link); await has(b, 'hi Bea'); await b.ev(`askYes(); 1`); await waitFor('the chat', () => b.ev('!!document.getElementById("msgq")'));
   await waitFor('connected for Ada', async () => { await beat(a); return a.ev('MSG.talks.pairs.length === 1'); }); await b.shut();
   // ---- Bea is away. From the chat: a note
   await chat(a); await waitFor('the + in the chat', () => a.ev(`!!document.querySelector('.msg-foot [aria-label="Send a file, photo or note"]')`)); await a.shot('send-2-chat');
@@ -57,7 +57,7 @@ try {
   await a.ev(`(async () => { CX.pick = { pair: ${JSON.stringify(pair)} }; await sendFile(${fileIn('huge.mp4', 25 * MB + 1, 'video/mp4')}); return 1; })()`);
   await has(a, 'Over 25 MB'); ok('over 25 MB is refused, in words', (await a.ev('MSG.talks.pairs[0].messages.filter((m) => m.mine && m.card && m.card.k === "thing").length')) === 4 && !(await a.ev(`D.files.some((f) => f.name === 'huge.mp4')`))); await a.shot('send-7-too-big'); await a.ev('closeM(); 1');
   const sent = { photo: await fileSum(a, 'holiday.png'), film: await fileSum(a, 'film.mp4') };
-  await chat(a); await a.shot('send-8-sent'); await waitFor('all of it left', () => a.ev('MSG.talks.pairs[0].messages.every((m) => !m.mine || m.n >= 0)'), 60000);
+  await chat(a); await a.shot('send-8-sent'); await waitFor('all of it left', () => a.ev('MSG.talks.pairs[0].messages.every((m) => !m.mine || m.got || m.n >= 0)'), 60000);
   // ---- Ada closes; Bea opens
   await a.shut(); await b.back(); await chat(b);
   for (const t of ['Recipe', 'Guests', 'holiday.png', 'film.mp4']) await arrives(b, t);

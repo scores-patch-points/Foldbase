@@ -149,16 +149,16 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   /** put, where the same name already being there is as good */
   const put = async (box, name, bytes) => { try { await box.putNew(name, bytes); } catch (e) { if (e.status !== 409) throw e; } };
 
-  async function invite({ name, me, card = null, ct = '' }) {   // `ct`: the contact it is for, so that two people of one name stay two
+  async function invite({ name, me, card = null, ct = '', x = '' }) {   // `x`: the first message, which goes inside the invite   // `ct`: the contact it is for, so that two people of one name stay two
     mine();
     const relays = relaysOf(routes()); if (!relays.length) throw new PairError('place');
     const secret = hex(random(32)), k = await newKeys(), until = now() + INVITE_MS, id = newId();
-    const offer = await seal(await keyFrom(secret), 'offer', { v: 1, name: short(me), card: cleanCard(card), box: pubOf(k).b, g: k.g, until });
+    const offer = await seal(await keyFrom(secret), 'offer', { v: 1, name: short(me), x: String(x || '').slice(0, TEXT_MAX), card: cleanCard(card), box: pubOf(k).b, g: k.g, until });
     let at = null;
     for (const r of relays) { try { await (await inviteBox(r, secret)).putNew('key/offer', offer); at = r; break; } catch { /* the next one */ } }
     if (!at) throw new PairError('offline');
     const meet = [at, ...relays.filter((r) => r !== at)];
-    await space.appendSealed('dm-invite+', { id, name: short(name) || 'Someone', me: short(me), title: card ? short(card.title, 200) : '', ...(card ? { card: cleanCard(card) } : {}), ...(ct ? { ct } : {}), relays: meet, until, s: JSON.stringify({ secret, ...k }) });
+    await space.appendSealed('dm-invite+', { id, name: short(name) || 'Someone', me: short(me), title: card ? short(card.title, 200) : '', ...(card ? { card: cleanCard(card) } : {}), ...(ct ? { ct } : {}), ...(x ? { x: String(x).slice(0, TEXT_MAX) } : {}), at: now(), relays: meet, until, s: JSON.stringify({ secret, ...k }) });
     await wrote(); return { id, link: inviteLink({ relays: meet, secret }, base()), until };
   }
   /** what an invite says, before anything is answered */
@@ -172,7 +172,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     if (!bytes) throw new PairError(names.includes('accept') ? 'used' : 'ended');
     const o = await unseal(await keyFrom(i.secret), 'offer', bytes); if (!o || o.v !== 1) throw new PairError('bad');
     if (!(o.until > now())) throw new PairError('ended');
-    return { ...i, name: short(o.name) || 'Someone', card: cleanCard(o.card), box: o.box, g: o.g, until: o.until };
+    return { ...i, name: short(o.name) || 'Someone', x: String(o.x || '').slice(0, TEXT_MAX), card: cleanCard(o.card), box: o.box, g: o.g, until: o.until };
   }
   /** `seen`: what look() gave. Asked again after a broken connection, the same answer is sent, so it is not taken for somebody else's */
   async function accept(seen, { me, name, via }) {
@@ -182,7 +182,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     try { await box.putNew('accept', seen.answer); } catch (e) { throw new PairError(e.status === 409 ? 'used' : 'offline'); }
     const s = await pairSecret(seen.secret, seen.r), id = await pairId(s);
     await space.appendSealed('dm-pair+', { id, name: short(name) || seen.name, me: short(me), side: 'b', relays: seen.relays, at: now(), inv: await fromInvite(seen.secret), ...(via ? { via } : {}), s, k: JSON.stringify({ ...seen.k, ...toldBoth({ b: seen.box, g: seen.g }) }) });
-    if (seen.card) await space.append('dm-in+', { id: id, pair: id, x: '', at: now(), card: seen.card });
+    if (seen.card || seen.x) await space.append('dm-in+', { id: id, pair: id, x: seen.x || '', at: now(), ...(seen.card ? { card: seen.card } : {}) });
     await box.del('key/offer').catch(() => {});   // read once: the inviter's device removes it too
     await wrote(); return id;
   }
@@ -222,7 +222,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
       if (r && isHex(r, 64)) {
         const s = await pairSecret(secret, r), id = await pairId(s);
         await space.appendSealed('dm-pair+', { id, name: i.name === 'Someone' ? short(a.name) : i.name, said: short(a.name), me: i.me, side: 'a', relays: i.relays, at: now(), inv: await fromInvite(secret), ...(i.ct ? { ct: i.ct } : {}), s, k: JSON.stringify({ ...(k.sign ? k : await newKeys({ secret: unhex(one) })), ...toldBoth(a) }) });
-        if (i.card) { await space.append('dm-out+', { id, pair: id, x: '', at: now(), card: i.card }); await space.append('dm-done+', { of: id, pair: id, st: 'got' }); }   // it went with the invite
+        if (i.card || i.x) { await space.append('dm-out+', { id, pair: id, x: i.x || '', at: i.at || now(), ...(i.card ? { card: i.card } : {}) }); await space.append('dm-done+', { of: id, pair: id, st: 'got' }); }   // it went with the invite
         n++;
       } else if (!bytes && !i.over) continue;
       await box.del('key/offer').catch(() => {});

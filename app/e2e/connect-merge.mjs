@@ -69,7 +69,7 @@ try {
   await waitFor('the chat on the phone', async () => { await beat(b); return ((await talk(b))[0] || { said: [] }).said.includes('hello from Fern'); }, 90000); ok('the chat is on the phone too', true);
   // ---- somebody met by an invite: the same one connection, the other way round
   const link = await a.ev(`pairsNow().then((P) => P.invite({ name: 'Gil', me: 'Ada' })).then((x) => x.link)`), g = await S.device(link.replace(/^https?:\/\/[^/]+\//, S.base), { name: 'the invited', width: 390 }); who.push(g);
-  await waitFor('the invite', () => g.ev(`(document.getElementById('main') || document.body).innerText.includes('invited you to chat')`), 90000); await g.shot('11b-invite'); await g.ev(`document.getElementById('ivme').value = 'Gil'; askYes(); 1`);
+  await waitFor('the invite', () => g.ev(`(document.getElementById('main') || document.body).innerText.includes('invited you to chat')`), 90000); await g.shot('11b-invite'); await g.ev(`keepMyName('Gil'); askYes(); 1`);
   await waitFor('the invited in the chats', async () => { await beat(a); return (await talk(a)).some((p) => p.name === 'Gil'); }, 90000); const gil = (await talk(a)).find((p) => p.name === 'Gil').id;
   await a.ev(`cxWith('${gil}').then(() => 1)`); await a.says('FROM YOU', 60000); await a.shot('11c-share-with-invited'); await a.press('Send');
   await a.says('Lentil soup'); await a.ev(`[...document.querySelectorAll('#cxpick .srow')].find((x) => x.innerText.includes('Lentil soup')).click()`); await waitFor('it is sent', () => a.ev(`MSG.talks.pairs.some((p) => p.id === "${gil}" && p.messages.some((m) => m.mine && m.card && m.card.k === "thing"))`), 60000); await a.ev('closeM(); 1');
