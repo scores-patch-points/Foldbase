@@ -112,7 +112,7 @@ export const APP_KINDS = [
   { op: 'radio-out+', kind: 'radio-out', cell: 'INS·Figure', addr: (b) => `radio-out:${b.id}` },
   { op: 'radio-done+', kind: 'radio-done', cell: 'INS·Figure', addr: (b) => `radio-done:${b.of}` },
   // talks between two people (pairs.mjs), in the person's own space: who, an invite still out, what came, what was said, and what became of it. The secrets are for the owner's devices only
-  { op: 'dm-pair+', kind: 'dm-pair', cell: 'INS·Figure', addr: (b) => `dm-pair:${b.id}`, owners: { paths: [['s']], bind: (b) => `dm-pair|${b.id}` } },
+  { op: 'dm-pair+', kind: 'dm-pair', cell: 'INS·Figure', addr: (b) => `dm-pair:${b.id}`, owners: { paths: [['s'], ['k']], bind: (b) => `dm-pair|${b.id}` } },
   { op: 'dm-pair=', kind: 'dm-pair-set', cell: 'DEF·Figure', addr: (b) => `dm-pair:${b.id}:set` },
   { op: 'dm-invite+', kind: 'dm-invite', cell: 'INS·Figure', addr: (b) => `dm-invite:${b.id}`, owners: { paths: [['s']], bind: (b) => `dm-invite|${b.id}` } },
   { op: 'dm-invite=', kind: 'dm-invite-set', cell: 'DEF·Figure', addr: (b) => `dm-invite:${b.id}:set` },

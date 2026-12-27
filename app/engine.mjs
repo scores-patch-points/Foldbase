@@ -346,7 +346,7 @@ export function admission(inner, h, keptFn, roots = {}, addrOf = null) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, push = true, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null, shelf = {}, google = null, adopt = null, pieces = true } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, push = true, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null, shelf = {}, google = null, adopt = null, as = null, pieces = true } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // a kind's `scope` hook (kinds.mjs): whether an entry is a database, and which address prefixes it puts in a link made for chosen databases
@@ -382,6 +382,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     for (const [k, v] of Object.entries(adopt.secrets)) if (IDENTITY.includes(k)) await store.putSecret(k, b64uBytes(v));
     await store.putSecret('adopting', new Uint8Array([1]));
   }
+  // `as`: { device, box }, 32 bytes each in hex, for a join: two of a person's devices that take the same way in, worked out from the same secret, come in as one device and not as two (connect.mjs)
+  if (as && join && !(await store.getSecret('device-seed'))) { await store.putSecret('device-seed', unhex(as.device)); await store.putSecret('box-xw1', unhex(as.box)); }
   const adopting = !!(await store.getSecret('adopting').catch(() => null))?.[0];
   let share = null; const savedShare = await store.getSecret('share'); if (savedShare) share = JSON.parse(td.decode(savedShare));
   // the address behind a route that is a relay with boxes (box.mjs), else null

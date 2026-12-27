@@ -10,12 +10,16 @@
 //   way    { box }             the way into the whole Foldbase, sealed under the key that check ended with
 //   joined { box }             the new device's key in that Foldbase, sealed the same way, so that the first one knows it without comparing codes
 //   move   { sealed }          a person who took one of their devices out: the way into a fresh link, sealed to the other end's own key
+//   talk, heard { sealed }     a person, not a device of one's own: the talk in Messages that goes with this link (pairs.mjs), and this side's keys for it
+//
+// ONE PERSON, ONE WAY. A person met by a code gets a talk; a person met by an invite gets a link when something is first shared (`forPair`, whose way in goes over the talk). Either way there is one record here, with `pair`, the talk's id.
 //
 // This file has no screen and no storage: `openLink(name, options)` opens an engine, `keep` holds this device's list, sealed by whoever gives it.
 import * as M from './keys/ins-figure/merge-auth.mjs';
 import { readInvite } from './keys/ins-figure/beside.mjs';
 import { copyInto, fromOther, givable, same } from './connect-copy.mjs';
 import { bringIn } from './google-one.mjs';
+import { parseJoin } from './engine.mjs';
 
 export const GUESSES = 5, GUESSES_DAY = 10;   // typed gaps: hand-set
 const DAY = 86400e3, te = new TextEncoder();
@@ -31,9 +35,9 @@ const SAID = {
 const stop = (code) => fail(code, SAID[code] || SAID.CANT);
 const NEVER = { eras: { everyMs: Infinity }, rotation: { everyMs: 0 }, holdEverything: true };   // several of a person's devices speak as one here: none changes the key by itself, or two would at once
 
-export function makeConnect({ main, openLink, dropLink = async () => {}, routes, keep, extra = async () => null, now = () => Date.now(), waitMs = 600_000, lookMs = 1500, onChange = () => {} }) {
+export function makeConnect({ main, openLink, dropLink = async () => {}, routes, keep, extra = async () => null, people = null, now = () => Date.now(), waitMs = 600_000, lookMs = 1500, onChange = () => {} }) {
   let state = null, shut = false; const engines = new Map(), asks = new Map(), held = new Map(), looks = new Map(), busy = new Map();
-  const load = async () => { state ||= { links: [], day: [], ...(await keep.get()) }; return state; }, save = async () => { await keep.set(state); onChange(); };
+  const load = async () => { state ||= { links: [], day: [], past: [], ...(await keep.get()) }; return state; }, save = async () => { await keep.set(state); onChange(); };
   const rec = (id) => { const r = state && state.links.find((x) => x.id === id && !x.gone); if (!r) throw stop('GONE'); return r; };
   /** one at a time for each link: a look, a step and a copy never cross */
   const turn = (id, work) => { const p = (busy.get(id) || Promise.resolve()).then(work); busy.set(id, p.catch(() => {})); return p; };
@@ -58,6 +62,8 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
   const numberFor = async (E, c) => { const k = await crypto.subtle.importKey('raw', await secretOf(E), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return hex(new Uint8Array(await crypto.subtle.sign('HMAC', k, te.encode(`foldbase-promise|${c}`)))); };
   const promise = async (E) => { const c = random(16); return { c, h: await sha(await numberFor(E, c)) }; };
   const hello = async (E) => { if (!ours(E).some((e) => e.body.t === 'hello')) await say(E, { t: 'hello', ...(await promise(E)) }); };
+  /** the keys this side takes in a link it is let into, worked out from what all of this person's devices hold: two that take the same way in are one there */
+  const asFrom = async (secret, link) => { const k = await crypto.subtle.importKey('raw', secret, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), one = async (what) => hex(new Uint8Array(await crypto.subtle.sign('HMAC', k, te.encode(`foldbase-link-as|${what}|${parseJoin(link).root}`)))); return { device: await one('device'), box: await one('box') }; };
   const figures = async (at, id, n, r) => String(parseInt((await sha(JSON.stringify(['foldbase-figures', at.link, at.asker, at.keeper, id, n, r]))).slice(0, 8), 16) % 1000000).padStart(6, '0');
 
   const password = () => main.ownRead().get('password') || (state && state.password) || null;
@@ -105,11 +111,21 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
     }
     for (const e of once('joined')) {
       const h = held.get(e.body.id); if (!h || !h.key || h.met) continue;
-      try { const j = JSON.parse(await M.openWith(h.key, 'joined', e.body.box)); await main.syncOnce(); if (!main.members().some((x) => x.pub === j.pub)) continue; if (main.role !== 'guest' && await main.verifyMember(j.pub, j.code)) await main.markMine(j.pub); h.met = true; await main.settle(); await main.syncOnce(); await forget(id); } catch (x) { /* looked at again */ }
+      try { const j = JSON.parse(await M.openWith(h.key, 'joined', e.body.box)); await main.syncOnce(); if (!main.members().some((x) => x.pub === j.pub)) continue; if (main.role !== 'guest' && await main.verifyMember(j.pub, j.code)) await main.markMine(j.pub); h.met = true; await main.settle(); await main.syncOnce(); if (r.pair && people) await people.drop(r.pair).catch(() => {}); await forget(id); } catch (x) { /* looked at again */ }
       return;
     }
+    await talks(id, E, r, said, mine).catch(() => {});   // looked at again
     // the other end took one of its devices out: the link goes on under new keys
-    const moved = said.filter((e) => e.body.t === 'move').at(-1); if (moved && !r.gone) { try { await follow(r, await E.openSealed(moved.body.sealed)); } catch (x) { /* looked at again */ } }
+    const moved = said.filter((e) => e.body.t === 'move').at(-1); if (moved && !r.gone) { try { await follow(r, await E.openSealed(moved.body.sealed), await secretOf(E)); } catch (x) { /* looked at again */ } }
+  }
+  /** the talk that goes with this link: begun by either end, or by both at once, and then the one whose key sorts first is followed */
+  async function talks(id, E, r, said, mine) {
+    if (!people) return; const o = otherOf(E), t = said.find((e) => e.body.t === 'talk'), h = said.filter((e) => e.body.t === 'heard').at(-1), began = mine.some((e) => e.body.t === 'talk');
+    if (t && !mine.some((e) => e.body.t === 'heard') && !(began && E.devicePub < o.pub)) {
+      const got = await people.join(await E.openSealed(t.body.sealed), { name: r.label || '' }), was = r.pair; await say(E, { t: 'heard', sealed: await E.sealFor(o.box, got.text) });
+      await change(id, (x) => { x.pair = got.id; }); if (was && was !== got.id) await people.drop(was);
+    }
+    if (h && began && r.pair && !r.met) { await people.learn(r.pair, await E.openSealed(h.body.sealed)); r.met = true; await save(); }
   }
   const dealt2 = (E, k) => ours(E).some((e) => e.body.id === k && ['ready', 'no', 'way'].includes(e.body.t));
   /** look at a link again and again while someone is asked something over it */
@@ -119,7 +135,7 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
   }
 
   async function forget(id) {   // on this device: the store goes with it
-    const r = state.links.find((x) => x.id === id); if (!r) return; r.gone = true; r.rev = (r.rev || 0) + 1; delete r.adopt; await save(); await tell(r);
+    const r = state.links.find((x) => x.id === id); if (!r) return; r.gone = true; r.rev = (r.rev || 0) + 1; delete r.adopt; state.past = [...(state.past || []).filter((x) => x !== id), id].slice(-200); await save(); await tell(r);
     const E = await engines.get(id); engines.delete(id); if (E) { try { E.close(); } catch (e) { /* closed */ } } await dropLink(r.name); state.links = state.links.filter((x) => x !== r || listed()); await save();
   }
   const fresh = (E, name, o = {}) => ({ id: E.rootPub, name, at: now(), shared: [], rev: 1, ...o });
@@ -137,22 +153,24 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
   // ---- the person's other devices: the same links, by the sealed list ----
   const listed = () => main.ownDevices().own.length > 0 || main.ownRead().size > 0;
   async function tell(r) {
-    if (!listed() || r.next) return; const v = r.gone ? { id: r.id, rev: r.rev, gone: true } : { id: r.id, rev: r.rev, at: r.at, label: r.label || '', shared: r.shared, identity: r.adopt || (await (await engine(r.id)).exportIdentity()) };
+    if (!listed() || r.next) return; const v = r.gone ? { id: r.id, rev: r.rev, gone: true } : { id: r.id, rev: r.rev, at: r.at, label: r.label || '', shared: r.shared, ...(r.pair ? { pair: r.pair } : {}), identity: r.adopt || (await (await engine(r.id)).exportIdentity()) };
     const was = main.ownRead().get(`link:${r.id}`); if (was && was.rev >= v.rev) return;
     try { await main.ownSay(`link:${r.id}`, v); } catch (e) { if (!['OTHERS', 'NOT_OWN', 'READ_ONLY'].includes(e.code)) throw e; r.alone = true; }   // it stays on this device only
   }
   async function hear() {
     for (const [k, v] of main.ownRead()) {
       if (!k.startsWith('link:') || !v || !v.id) continue; const r = state.links.find((x) => x.id === v.id);
-      if (!r) { if (!v.gone) state.links.push({ id: v.id, name: `link-${random(8)}`, pass: random(32), at: v.at, label: v.label, shared: v.shared || [], rev: v.rev, adopt: v.identity }); } else if (v.rev > (r.rev || 0)) { if (v.gone) { await forget(r.id); continue; } r.rev = v.rev; r.label = v.label; r.shared = v.shared || []; }
+      if (!r) { if (!v.gone) state.links.push({ id: v.id, name: `link-${random(8)}`, pass: random(32), at: v.at, label: v.label, shared: v.shared || [], ...(v.pair ? { pair: v.pair } : {}), rev: v.rev, adopt: v.identity }); } else if (v.rev > (r.rev || 0)) { if (v.gone) { await forget(r.id); continue; } r.rev = v.rev; r.label = v.label; r.shared = v.shared || []; if (v.pair) r.pair = v.pair; }
     }
     await save();
   }
   async function change(id, work) { await load(); const r = rec(id); work(r); r.rev = (r.rev || 0) + 1; await save(); await tell(r); return r; }
 
-  async function follow(r, text) {
-    const { link } = JSON.parse(text), name = `link-${random(8)}`, pass = random(32), E = await openLink(name, { ...NEVER, pass, join: link }); await E.syncOnce();
-    const next = fresh(E, name, { pass, label: r.label, shared: r.shared }); engines.set(next.id, Promise.resolve(E)); state.links.push(next); await save(); await hello(E).catch(() => {}); await tell(next); await forget(r.id);
+  /** `r`: the link this one takes the place of, if any. `secret`: what only this person's devices hold */
+  async function follow(r, text, secret, more = {}) {
+    const { link } = JSON.parse(text), root = parseJoin(link).root; if (state.links.some((x) => x.id === root)) { if (r) await forget(r.id); return; }   // another of the person's devices was quicker
+    const name = `link-${random(8)}`, pass = random(32), E = await openLink(name, { ...NEVER, pass, join: link, as: await asFrom(secret, link) }); await E.syncOnce();
+    const next = fresh(E, name, { pass, label: (r || {}).label || '', shared: (r || {}).shared || [], ...(r && r.pair ? { pair: r.pair } : {}), ...more }); engines.set(next.id, Promise.resolve(E)); state.links.push(next); await save(); await hello(E).catch(() => {}); await tell(next); if (r) await forget(r.id); return next;
   }
 
   const C = {
@@ -213,6 +231,23 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
     share: (id, item) => change(id, (r) => { if (!r.shared.some((x) => same(x, item))) r.shared.push(item); }),
     unshare: (id, item) => change(id, (r) => { r.shared = r.shared.filter((x) => !same(x, item)); }),
     rename: (id, label) => change(id, (r) => { r.label = String(label || '').slice(0, 60); }),
+    // ---- a person: one talk and one link ----
+    /** this end is a person, not a device of one's own: they get a talk in Messages */
+    async befriend(id) { await load(); const r = rec(id); if (!people || r.pair) return r.pair || null; const E = await engine(id), o = otherOf(E); if (!o) throw stop('GONE');
+      return turn(id, async () => { if (r.pair) return r.pair; const p = await people.propose({ name: r.label || '' }); await change(id, (x) => { x.pair = p.id; }); await say(E, { t: 'talk', sealed: await E.sealFor(o.box, p.text) }); return p.id; }); },
+    ofPair: (pair) => C.list().find((r) => r.pair === pair) || null,
+    /** the link with somebody met by an invite, made when it is first needed. `send(card)` takes the way in to them over the talk */
+    async forPair(pair, { send, after = 0 }) {
+      await load(); const had = C.ofPair(pair); if (had) return had;
+      const name = `link-${random(8)}`, pass = random(32), E = await openLink(name, { ...NEVER, pass }); await E.beDm(1); const link = await E.share({ routes, edit: true, until: null });
+      const r = fresh(E, name, { pass, pair }); engines.set(r.id, Promise.resolve(E)); state.links.push(r); await save(); await hello(E); await tell(r); await send({ k: 'link', link, n: Math.max(now(), after + 1) }); return { ...r };
+    },
+    /** the ways in that came and went over a talk ({ mine, card }): the newest is the one both use */
+    async fromPair(pair, sent, secret) {
+      await load(); const ways = sent.map((m) => { try { return { mine: m.mine, link: m.card.link, n: m.card.n || 0, root: parseJoin(m.card.link).root }; } catch (e) { return null; } }).filter(Boolean).sort((a, b) => a.n - b.n || (a.root < b.root ? -1 : 1)), w = ways.at(-1);
+      if (!w || w.mine || !secret || (state.past || []).includes(w.root) || state.links.some((r) => r.id === w.root) || main.ownRead().get(`link:${w.root}`)) return null;
+      return follow(state.links.find((r) => r.pair === pair && !r.gone) || null, JSON.stringify({ link: w.link }), unhex(secret), { pair });
+    },
     /** what the other end gave */
     async given(id) { return givable(fromOther(await engine(id))); },
     /** a copy of what the other end gave, in this Foldbase: it stays when they take theirs back */
@@ -225,7 +260,7 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
         const old = await engine(r.id), o = otherOf(old); if (!o) { await forget(r.id); continue; }
         const name = `link-${random(8)}`, pass = random(32), E = await openLink(name, { ...NEVER, pass }); await E.beDm(1); const link = await E.share({ routes, edit: true, until: null });
         await say(old, { t: 'move', sealed: await old.sealFor(o.box, JSON.stringify({ link })) });
-        const next = fresh(E, name, { pass, label: r.label, shared: r.shared }); engines.set(next.id, Promise.resolve(E)); state.links.push(next); await save(); await hello(E); await tell(next); await forget(r.id);
+        const next = fresh(E, name, { pass, label: r.label, shared: r.shared, ...(r.pair ? { pair: r.pair } : {}) }); engines.set(next.id, Promise.resolve(E)); state.links.push(next); await save(); await hello(E); await tell(next); await forget(r.id);
       }
     },
     /** once round: what the person's other devices did, what the other ends said, what is given brought in step */
