@@ -48,3 +48,6 @@ test('the number both screens show follows what was asked: the same here and the
 test('what is sealed under the key opens with it, for its purpose only', async () => {
   const { asker } = await run(PW), box = await M.sealWith(asker, 'way', 'hello'); assert.equal(await M.openWith(asker, 'way', box), 'hello'); await assert.rejects(M.openWith(asker, 'other', box)); await assert.rejects(M.openWith('0'.repeat(64), 'way', box));
 });
+test('the post-quantum secret is in the key: with the right password and another secret there is none', async () => {
+  const a = await M.ask(PW, ctx()), k = await M.answer(record, a.msg, ctx()), p = await M.prove(a, k.msg); k.secret = 'ab'.repeat(32); await assert.rejects(M.accept(k, p.msg));
+});
