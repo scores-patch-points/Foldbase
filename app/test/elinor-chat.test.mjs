@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { makeElinorChat, replyOf, readerRoute } from '../elinor-chat.mjs';
+import { makeElinorChat, replyOf, readerRoute, STILL } from '../elinor-chat.mjs';
 
 const inst = { home: '/x', env: { HL_DOOR: 'http://127.0.0.1:1' } };
 const res = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
@@ -59,5 +59,22 @@ test('a web offer is held with its words, and only the offered id is pressed', a
   assert.ok(!asked.includes('/look'));
   assert.equal((await chat.look('abc')).text, 'Found it.');
   assert.equal(chat.offer(), null);
+  chat.close();
+});
+test('a reply that is slow is said to be coming, and is given with the next message', async () => {
+  let free; const held = new Promise((r) => { free = r; });
+  const spawn = () => Object.assign(new EventEmitter(), { stderr: new EventEmitter(), kill() {} });
+  let n = 0;
+  const get = async (url, o) => {
+    if (url.includes('/v1/hyperlexicon')) return res({ schema: 'HyperlexiconDoor@1' });
+    if (o?.method === 'POST') { if (!n++) await held; return res(JSON.stringify({ note: `answer ${n}` }) + '\n'); }
+    return res('page');
+  };
+  const chat = makeElinorChat({ find: () => inst, spawn, get, replyMs: 30 });
+  assert.equal((await chat.say('slow')).text, STILL);
+  assert.match((await chat.say('other')).text, /still working on “slow”/);
+  free(); await new Promise((r) => setTimeout(r, 20));
+  const r = await chat.say('next');
+  assert.match(r.text, /^To “slow”:\n\nanswer 1/); assert.match(r.text, /answer 2/);
   chat.close();
 });
