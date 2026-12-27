@@ -122,6 +122,7 @@
     catch (e) { if (fresh) await act('link=', L.offMark(LOG, d)); throw e; }
     return L.linkUrl(link, relay, linkBase() || relay + '/');
   }
+  window.docLinkFor = async (id) => { const url = await makeLink(id); render(); stamp(id); return url; };   // for an invite (messages-ui.js)
   window.docLinkCopy = async (id) => {
     if (making.has(id)) return;
     making.add(id); U.more = false; snack('Making the link\u2026');
@@ -149,7 +150,7 @@
     catch { snack('Not off yet: the server did not answer. It will be tried again.'); }
   };
   // tinted while there is a link: a phone has no room for the words, and a person has to be able to see that a document is out
-  window.docLinkButton = (d) => (d.kind === 'sheet' || ENGINE.mirror ? '' : '<button class="b g su-link' + (linked(d.id) ? ' su-shared' : '') + '" aria-pressed="' + linked(d.id) + '" title="Copy link" aria-label="Copy link" onclick="' + call('docLinkCopy', d.id) + '">' + ic('link') + '</button>');
+  window.docLinkButton = (d) => (d.kind === 'sheet' || ENGINE.mirror ? '' : '<button class="b g" title="Invite" aria-label="Invite" onclick="' + call('docInvite', d.id) + '">' + ic('users-three') + '</button><button class="b g su-link' + (linked(d.id) ? ' su-shared' : '') + '" aria-pressed="' + linked(d.id) + '" title="Copy link" aria-label="Copy link" onclick="' + call('docLinkCopy', d.id) + '">' + ic('link') + '</button>');
   window.docLinkMenu = (d) => (L && !ENGINE.mirror && linked(d.id) ? '<button onclick="' + call('docLinkOff', d.id) + '">' + ic('link') + ' Turn off link</button>' : '');
   /** the documents that have a link out, whoever made it: for Shared and Who can see what. null: not known yet */
   window.docLinksOut = () => {

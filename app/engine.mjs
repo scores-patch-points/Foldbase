@@ -61,6 +61,7 @@ import * as Br from './branches.mjs';
 import { keptList } from './viewkept.mjs';
 import { syncMap, deviceOf as syncDeviceOf } from './syncmap.mjs';
 import { openWitness } from './witness.mjs';
+import { makeReadings } from './readings.mjs';
 import * as E from './keys/ins-figure/envelope.mjs';
 import * as PQ from './keys/con-figure/pq-wrap.mjs';
 import { pinStatus } from './keys/eva-pattern/pin-head.mjs';
@@ -196,7 +197,7 @@ const callsInside = (body) => {
 };
 const aiName = (name) => { if (name !== 'ai-audit' && name !== 'ai-leases') throw new Error('no such AI record'); return name; };
 // what a person's own mail accounts leave in a space (pim.mjs): a space with any of it is not opened to other people (setAudience)
-const PERSONAL_KINDS = new Set(['radio', 'radio-out', 'mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct', 'acct-rec', 'acct-join', 'acct-journal', 'acct-ai']);   // what a space holds that must stay among the person's own devices: their mail, and the list of those devices (the account's own log)
+const PERSONAL_KINDS = new Set(['dm-pair', 'dm-invite', 'dm-in', 'dm-out', 'radio', 'radio-out', 'mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct', 'acct-rec', 'acct-join', 'acct-journal', 'acct-ai']);   // what a space holds that must stay among the person's own devices: their mail, and the list of those devices (the account's own log)
 const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name', 'rekey', 'ice-set']);   // the last says where devices send
 // a file passed by hand (space-file.mjs) is a route only while someone is holding it: a sync pass never dials it
 const BY_HAND = 'file:by-hand';
@@ -4126,6 +4127,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   /** hear what the round trip found at a place the person just added or signed in to: f({ uri, name, class, why, words }), `words` empty when it is fine */
   space.onPlaceChecked = (f) => (care ? care.onChecked(f) : () => {});
   space.placeCare = care;
+  /** what Elinor read on this device, sealed in its own store (readings.mjs) */
+  space.readings = makeReadings({ get: (n) => store.getSecret(n), put: async (n, b) => { if (dead || shut) return; await store.putSecret(n, b); } });
   iceSet = () => space.iceServers();
   for (const add of extend) add(space);   // what the app adds to a finished space: Foldbase's tables and automations (space-app.mjs) unless the caller gives its own
   if (file) { try { await space.importFile(file); } catch (e) { space.close(); throw e; } }   // the files in it, now that there is somewhere to keep them

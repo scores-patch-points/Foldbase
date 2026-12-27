@@ -15,10 +15,11 @@ const TEXT = BLOCKS.map((b) => b.text).join('\n\n');
 const at = (w, n = 0) => { let i = -1; for (let k = 0; k <= n; k++) i = TEXT.indexOf(w, i + 1); return [i, i + w.length]; };
 const GOT = { languageName: 'English', sentences: [[0, 4], [6, 6 + 'Ada Byron met Lord Byron <b>once</b>.'.length], [at('She')[0], at('She admired Lord Byron.')[1]], at('Byron wrote letters.')], gaps: [],
   names: [{ ref: 'lord', name: 'Lord Byron', settled: true, spans: [at('Lord Byron'), at('Lord Byron', 1), [at('Byron wrote')[0], at('Byron wrote')[0] + 5]] }, { ref: 'ada', name: 'Ada Byron', settled: true, spans: [at('Ada Byron'), [4 + 2 + 4, 4 + 2 + 9]] }],
-  pronouns: [{ ref: 'ada', at: at('She') }], does: [{ ref: 'ada', to: 'lord', at: at('She admired Lord Byron'), not: false }] };
+  pronouns: [{ ref: 'ada', at: at('She') }], things: [{ id: '7', word: 'letters', spans: [at('letters')] }], does: [], says: [{ at: at('She admired Lord Byron'), of: at('She'), to: at('Lord Byron', 1), not: false }, { at: at('Byron wrote letters'), of: at('Byron wrote').map((x, i) => (i ? x - 6 : x)), to: at('letters'), not: false }],
+  words: [[...at('She'), 'PRON', 'she'], [...at('admired'), 'VERB', 'admire'], [...at('wrote'), 'VERB', 'write']], maybe: [{ at: at('once'), none: .1, could: [{ at: at('Ada Byron'), belief: .7 }, { at: at('Lord Byron'), belief: .2 }] }] };
 function load(more = {}) {
-  const ctx = vm.createContext({ localStorage: { m: new Map(), getItem(k) { return this.m.get(k) ?? null; }, setItem(k, v) { this.m.set(k, v); } }, esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), window: { KhoraText: K }, document: {}, URL, console, ...more }); // regex-ok: escaping for markup
-  vm.runInContext(['pageread.js', 'mentions.js', 'livepage.js'].map(read).join('\n') + '\n;globalThis.api = { lpText, lpRead, lpSimple, lpHtml, lpNameHtml, lpNotes, lpWhy, lpFootHtml, lpElinor, lpRemember, lpForget, prProfile, prPanelHtml, prStoreRead, setPR(v) { PR = v; } };', ctx);
+  const ctx = vm.createContext({ localStorage: { m: new Map(), getItem(k) { return this.m.get(k) ?? null; }, setItem(k, v) { this.m.set(k, v); }, removeItem(k) { this.m.delete(k); } }, esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), window: { KhoraText: K }, document: {}, URL, console, ...more }); // regex-ok: escaping for markup
+  vm.runInContext(['pageread.js', 'mentions.js', 'livepage.js'].map(read).join('\n') + '\n;globalThis.api = { lpText, lpRead, lpHtml, lpBeings, lpWho, lpSaid, lpWith, lpNear, lpCardHtml, lpWordAt, lpWhy, lpFootHtml, lpElinor, lpRemember, lpForget, prProfile, prPanelHtml, prStoreRead, setPR(v) { PR = v; } };', ctx);
   return ctx.api;
 }
 
@@ -31,26 +32,38 @@ test('each name stands where the reader put it, and a form two referents share i
 });
 
 test('a sentence never runs over the end of a block, and a place outside every sentence is left out', () => {
-  const a = load(), R = a.lpRead(BLOCKS, { ...GOT, sentences: [[0, 20]], names: [{ ref: 'z', name: 'z', settled: true, spans: [[70, 75], [0, 20]] }], pronouns: [{ ref: 'z', at: [70, 72] }], does: [{ ref: 'z', to: null, at: [70, 71] }] }, K);
-  assert.deepEqual(plain(R.sentences.map((s) => s.text)), ['Life', TEXT.slice(6, 20)]); assert.equal(R.surfaces.length, 0); assert.equal(R.stands.size, 0); assert.equal(R.does.length, 0);
+  const a = load(), R = a.lpRead(BLOCKS, { ...GOT, sentences: [[0, 20]], names: [{ ref: 'z', name: 'z', settled: true, spans: [[70, 75], [0, 20]] }], pronouns: [{ ref: 'z', at: [70, 72] }] }, K);
+  assert.deepEqual(plain(R.sentences.map((s) => s.text)), ['Life', TEXT.slice(6, 20)]); assert.equal(R.surfaces.length, 0); assert.equal(R.find(70), -1);
 });
 
 test('the page is drawn as text in its own blocks: every word of it, nothing of it as markup, before and after the reading', () => {
   const a = load(), R = a.lpRead(BLOCKS, GOT, K), words = (h) => h.replace(/<[^>]*>/g, ' ').replaceAll('&lt;', '<').replaceAll('&gt;', '>').split(/\s+/).filter(Boolean).join(''); // regex-ok: our own markup, taken off in a test
-  for (const h of [a.lpHtml(BLOCKS, null), a.lpHtml(BLOCKS, R)]) { assert.equal(words(h), TEXT.split(/\s+/).join('')); assert.ok(!h.includes('<b>')); assert.ok(h.startsWith('<h2>') && h.includes('<ul><li>') && h.endsWith('</ul>')); } // regex-ok: white space
+  for (const h of [a.lpHtml(BLOCKS, null), a.lpHtml(BLOCKS, R)]) { assert.equal(words(h), TEXT.split(/\s+/).join('')); assert.ok(!h.includes('<b>')); assert.ok(h.startsWith('<h2 data-j="0">') && h.includes('<ul><li data-j="2">') && h.endsWith('</ul>')); } // regex-ok: white space
   const bad = [{ kind: 'script', text: '"><img src=x onerror=alert(1)>' }], got = { ...GOT, sentences: [[0, bad[0].text.length]], names: [{ ref: 'r', name: 'x', settled: true, spans: [[0, bad[0].text.length]] }], pronouns: [], does: [] }, h = a.lpHtml(bad, a.lpRead(bad, got, K));
-  assert.ok(h.startsWith('<p>') && !h.includes('<img') && !h.includes('"">')); a.setPR({ title: '<i>t', source: '<i>', read: a.lpRead(bad, got, K), live: 'elinor', page: true }); assert.ok(!a.prPanelHtml({ k: 'n', v: bad[0].text }).includes('<img')); assert.ok(!a.prPanelHtml(null).includes('<i>'));
+  assert.ok(h.startsWith('<p data-j="0">') && !h.includes('<img') && !h.includes('"">')); a.setPR({ title: '<i>t', source: '<i>', read: a.lpRead(bad, got, K), blocks: bad, live: 'elinor', page: true }); assert.ok(!a.prPanelHtml({ k: 'w', v: 8, word: 'img' }).includes('<img')); assert.ok(!a.prPanelHtml(null).includes('<i>'));
 });
 
-test('the card: the page\'s own sentences only, the statement that ties two names, and where "she" stands for one, said to be the reader\'s view; each a click to its place', () => {
-  const a = load(), R = a.lpRead(BLOCKS, GOT, K); a.setPR({ title: 'T', source: 's', read: R, live: 'elinor', page: true }); const h = a.prPanelHtml({ k: 'n', v: 'Ada Byron' });
-  assert.match(h, /In one statement with/); assert.match(h, /data-n="Lord Byron"/); assert.match(h, /Where \u201cshe\u201d stands for it \(1\)/); assert.match(h, /It can be wrong/); assert.match(h, /prJump\(2\)">She admired Lord Byron\./);
-  assert.ok(!h.includes('A referent the reader admitted')); const none = a.prPanelHtml(null); assert.match(none, /Read by Elinor/); a.setPR({ title: 'T', source: 's', read: R, live: 'simple', page: true }); assert.match(a.prPanelHtml(null), /Read by the simple reader<\/b>, not by Elinor/);
+test('what a click is on is a place, not a word looked for: a name, the word that stands for it, a common thing, a word left open with who it may be, or only a word', () => {
+  const a = load(), R = a.lpRead(BLOCKS, GOT, K), who = (w, n) => a.lpWho(R, at(w, n)[0], w);
+  assert.equal(who('Byron').being.ref, 'ada', '"Byron" inside "Ada Byron"'); assert.equal(who('Byron', 2).being.ref, 'lord', 'the same word where it stands for another'); const she = who('She'); assert.deepEqual([she.being.ref, she.via], ['ada', 'She']);
+  assert.equal(who('letters').being.key, 't:7'); assert.equal(who('admired').being, undefined); const once = who('once'); assert.deepEqual(plain(once.open.map((o) => [o.being.ref, o.belief])), [['ada', .7], ['lord', .2]], 'not chosen for you');
+  assert.deepEqual(plain(a.lpNear(R, who('She').being).map((o) => o.ref)), ['lord'], 'two that share a word are said to be kept apart');
 });
 
-test('the simple reader reads the same blocks into the same shape', () => {
-  const a = load(), R = a.lpSimple([{ kind: 'h1', text: 'Computing' }, { kind: 'p', text: 'Charles Babbage designed the Analytical Engine. Babbage never built the Analytical Engine.' }], K);
-  assert.deepEqual(plain(R.sentences.map((s) => s.block)), [0, 1, 1]); const h = a.lpHtml(R.blocks, R); assert.equal([...h.matchAll(/class="pr-s"/g)].length, 3); assert.ok(h.includes('data-n="Analytical Engine"')); // regex-ok: our own markup
+test('the card: only the text\'s own sentences, each a click to its place, the part that is said set off, what is said of it before where it is mentioned, "she" named as the reader\'s view, what it is with; and who reads', () => {
+  const a = load(), R = a.lpRead(BLOCKS, GOT, K), pr = { title: 'T', source: 's', read: R, blocks: BLOCKS, live: 'elinor', page: true, took: 1000 }; a.setPR(pr);
+  const h = a.prPanelHtml({ k: 'w', v: at('She')[0], word: 'She' }); assert.match(h, /<h3>Ada Byron<\/h3>/); assert.match(h, /\u201cShe\u201d here, as Elinor takes it\. It can be wrong\./); assert.match(h, /What is said of it<\/h4><div class="pr-q" role="button" tabindex="0" onclick="prJump\(2\)"><mark class="lp-said">She admired Lord Byron<\/mark>\./); assert.match(h, /Also mentioned<\/h4>.*prJump\(1\)/); assert.match(h, /<h4>Related<\/h4><button[^>]*>Lord Byron/); assert.match(h, /Kept apart/); // regex-ok: our own markup
+  assert.ok(!/<b>once<\/b>/.test(h) && h.includes('&lt;b&gt;'), 'nothing the text says is markup'); for (const m of h.matchAll(/prJump\((\d+)\)/g)) assert.ok(R.sentences[Number(m[1])]); // regex-ok: our own markup
+  const open = a.prPanelHtml({ k: 'w', v: at('once')[0], word: 'once' }); assert.match(open, /Elinor has not settled it/); assert.match(open, /Ada Byron<\/button> <small>likely/); const word = a.prPanelHtml({ k: 'w', v: at('admired')[0], word: 'admired' }); assert.match(word, /<h3>admired<\/h3><h4>Here<\/h4>/);
+  a.setPR({ ...pr, read: null, state: 'no', why: { title: 'Elinor is not on this computer', text: 'x', how: '' } }); const none = a.prPanelHtml({ k: 'w', v: at('She')[0], word: 'She' }); assert.match(none, /Elinor is not on this computer/); assert.ok(!/What is said of it|simple reader/.test(none), 'no other reader stands in'); // regex-ok: our own headings
+});
+
+test('the word at a place is the script\'s own, with no spaces needed', () => {
+  const a = load({ Intl }); assert.equal(a.lpWordAt('Ada wrote it.', 5), 'wrote'); assert.equal(a.lpWordAt('Ada, it', 3), 'Ada', 'its end is still it'); assert.equal(a.lpWordAt('Ada , it', 4), ''); const th = '\u0e41\u0e21\u0e27\u0e01\u0e34\u0e19\u0e1b\u0e25\u0e32', w = a.lpWordAt(th, 4); assert.ok(w.length > 0 && w.length < th.length && th.includes(w));
+});
+
+test('your text is handed only to this computer: on a page served from anywhere else nothing is sent', async () => {
+  let n = 0; const far = load({ location: { hostname: 'app.example.com' }, fetch: async () => { n++; return { ok: true, status: 200, json: async () => ({ ready: true }) }; } }); const r = await far.lpElinor(BLOCKS); assert.equal(r.ok, false); assert.equal(n, 0); assert.ok(r.why.title);
 });
 
 test('what is missing is said by name before any of the page is handed over', async () => {
@@ -65,11 +78,7 @@ test('what is missing is said by name before any of the page is handed over', as
 test('a page is remembered by its address, only when it may be; another page then says it has the name too; forgetting takes the web pages and leaves the rest', async () => {
   const a = load({ fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }) }), R = a.lpRead(BLOCKS, GOT, K), page = { title: 'P', url: 'https://a.example/p', blocks: BLOCKS };
   a.lpRemember({ page, read: R, remember: false }); assert.equal(a.prStoreRead().length, 0); a.lpRemember({ page, read: R, remember: true }); a.lpRemember({ page: { ...page, title: 'P2' }, read: R, remember: true }); assert.equal(a.prStoreRead().length, 1);
-  a.setPR({ title: 'Q', source: 'b.example', url: 'https://b.example/', read: R, live: 'elinor', page: true }); assert.match(a.prPanelHtml({ k: 'n', v: 'Lord Byron' }), /data-u="https:\/\/a\.example\/p"/); await a.lpForget(); assert.equal(a.prStoreRead().length, 0);
-});
-
-test('your notes that have the name are listed, by whole words', () => {
-  const a = load(), l = plain(a.lpNotes(['Byron'], [{ id: '1', title: 'N', blocks: [{ x: 'on Byron and Ada' }] }, { id: '2', blocks: [{ x: 'Byronic' }] }, { id: '3', archived: true, blocks: [{ x: 'Byron' }] }])); assert.deepEqual(l.map((x) => x.id), ['1']);
+  a.setPR({ title: 'Q', source: 'b.example', url: 'https://b.example/', read: R, blocks: BLOCKS, live: 'elinor', page: true }); assert.match(a.prPanelHtml({ k: 'w', v: at('Lord Byron')[0], word: 'Lord' }), /data-u="https:\/\/a\.example\/p"/); await a.lpForget(); assert.equal(a.prStoreRead().length, 0);
 });
 
 test('the desktop host: a private tab is refused, a sign-in in use asks first, and what the page gives back is only known kinds and strings, never a part passed off as the whole', () => {

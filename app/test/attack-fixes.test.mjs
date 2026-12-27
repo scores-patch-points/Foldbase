@@ -28,7 +28,7 @@ const open = async (o = {}) => { const s = await openSpace({ name: 'home', backe
 
 /* 1: "Open in app" */
 function hrefOn(userAgent, link) {
-  let a; const ctx = vm.createContext({ window: {}, navigator: { userAgent }, setTimeout: () => {}, getComputedStyle: () => ({}), document: { body: {}, createElement: () => (a = { style: {}, remove() {} }), documentElement: { appendChild() {} } } });
+  let a; const ctx = vm.createContext({ window: {}, navigator: { userAgent }, setTimeout: () => {}, getComputedStyle: () => ({ fontFamily: '' }), document: { body: {}, createElement: () => (a = { style: {}, remove() {} }), documentElement: { appendChild() {} } } });
   vm.runInContext(slice('/* a join link opened in a phone', 'function goJoin('), ctx); ctx.openInApp(link); return a.href;
 }
 test('open in app: the key goes only to this app by name on Android, and nowhere elsewhere', () => {

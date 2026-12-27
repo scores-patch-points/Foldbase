@@ -12,13 +12,13 @@ const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const TEXT = 'Ada Lovelace was an English mathematician. Ada Lovelace worked with Charles Babbage on the Analytical Engine. Charles Babbage designed the Analytical Engine in London. Lovelace wrote the first program for the Analytical Engine. Babbage never built the Analytical Engine. London is the capital of England.';
 
-function load({ stored = new Map(), broken = false } = {}) {
+function load({ stored = new Map(), broken = false, notes = {} } = {}) {
   const ctx = vm.createContext({
-    localStorage: broken ? { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } } : { getItem: (k) => (stored.has(k) ? stored.get(k) : null), setItem: (k, v) => stored.set(k, v) },
-    esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), ic: (n) => `[${n}]`, Date, Math, Number, String, Object, JSON, Array, Map, Set, window: { KhoraText: K }, document: {},
+    localStorage: broken ? { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } } : { getItem: (k) => (stored.has(k) ? stored.get(k) : null), setItem: (k, v) => stored.set(k, v), removeItem: (k) => stored.delete(k) },
+    esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), ic: (n) => `[${n}]`, Date, Math, Number, String, Object, JSON, Array, Map, Set, window: { KhoraText: K }, document: {}, ENGINE: { readings: { notes, note: async (n) => (broken ? Promise.reject(new Error('no')) : notes[n] ?? null), keepNote: async (n, v) => { if (broken) throw new Error('no'); notes[n] = v; } } },
   });
-  vm.runInContext(read('pageread.js') + '\n;globalThis.api = { prRead, prAt, prHas, prMarks, prProfile, prStoreRead, prRemember, prHtml, prPanelHtml, prFirstView, prBegin, exploreRead, setPR(v) { PR = v; }, get PR() { return PR; }, PR_KEEP };', ctx);
-  return { api: ctx.api, stored };
+  vm.runInContext(read('pageread.js') + '\n;globalThis.api = { prRead, prAt, prHas, prMarks, prProfile, prStoreRead, prRemember, prHtml, prPanelHtml, prFirstView, prBegin, prLoad, setPR(v) { PR = v; }, get PR() { return PR; }, PR_KEEP };', ctx);
+  return { api: ctx.api, stored, notes };
 }
 
 test('the reader reads the passage: its sentences, the names it found in them, the referent it admitted and the things it says it cannot do', () => {
@@ -49,10 +49,11 @@ test('the profile of a name: whether the reader admitted it, every name it bound
   const lone = api.prProfile(R, 'London', []); assert.equal(lone.referent, null, 'a name the reader has not admitted is not shown as a referent'); assert.deepEqual(plain(lone.names), ['London']); assert.deepEqual(plain(lone.gaps), []);
 });
 
-test('pages read are remembered on this device by their names, the same page replaces itself, the oldest go past the cap, and a browser that will not keep them still remembers for the page', () => {
-  const t = load(), R = t.api.prRead(TEXT, K);
+test('pages read are remembered on this device by their names, sealed and never as plain text in the browser\'s storage, the same page replaces itself, the oldest go past the cap, and a browser that will not keep them still remembers for the page', async () => {
+  const t = load({ stored: new Map([['eodb-reads', '[]'], ['eodb-binds', '{}']]) }), R = t.api.prRead(TEXT, K);
   t.api.prRemember('Ada', 'en.wikipedia.org', R); t.api.prRemember('Ada', 'en.wikipedia.org', R); assert.equal(t.api.prStoreRead().length, 1, 'the same page again is not twice');
-  assert.ok(JSON.parse(t.stored.get('eodb-reads'))[0].keys.includes(R.key('Analytical Engine')));
+  assert.ok(t.notes.pages[0].keys.includes(R.key('Analytical Engine')), 'in the sealed store'); await t.api.prLoad(); assert.equal(t.stored.size, 0, 'and what an older version left in the open is gone');
+  const again = load({ notes: t.notes }); await again.api.prLoad(); assert.equal(again.api.prStoreRead().length, 1, 'it is there when the app is opened again');
   for (let i = 0; i < t.api.PR_KEEP + 5; i++) t.api.prRemember('p' + i, 's', R); const all = t.api.prStoreRead(); assert.equal(all.length, t.api.PR_KEEP); assert.equal(all.at(-1).title, 'p' + (t.api.PR_KEEP + 4), 'the newest are kept'); assert.ok(!all.some((p) => p.title === 'Ada'), 'and the oldest went');
   const b = load({ broken: true }); b.api.prRemember('x', 's', R); assert.equal(b.api.prStoreRead().length, 1);
 });
@@ -88,11 +89,8 @@ test('the Wikipedia text is asked for by title only, through the cache, with not
   assert.ok(src.includes('title is sent to wikipedia.org when you press Enter'), 'and the file says so');
 });
 
-test('explore: what is clicked is read with no page beside it, and the panel\'s first view lists the referents the reader admitted, the other names, and the sentences, each a click; a page beside it keeps its own first view', () => {
-  const t = load(); assert.equal(t.api.exploreRead('Ada notes', 'Charles Babbage designed the Analytical Engine in London. Ada Lovelace wrote about it.', 'your space'), true);
-  assert.equal(t.api.PR.page, false); assert.equal(t.api.PR.source, 'your space'); const html = t.api.prPanelHtml(null);
+test('the first view of a text read with nothing beside it lists the referents, the other names and the sentences, each a click; a page beside it keeps its own', () => {
+  const t = load(); t.api.setPR(null); const read = t.api.prRead('Charles Babbage designed the Analytical Engine in London. Ada Lovelace wrote about it.', K); t.api.setPR({ title: 'Ada notes', source: 'your space', read, page: false }); const html = t.api.prPanelHtml(null);
   assert.match(html, /<h3>Ada notes<\/h3>/); assert.match(html, /onclick="prPick\('n',this\.dataset\.n\)" data-n="Babbage"/); assert.match(html, /<h4>Sentences<\/h4>/); assert.match(html, /onclick="prPick\('s',0\)"/); assert.ok(!html.includes('Click any sentence'), 'no page beside it to click');
-  assert.match(html, /2 sentences, \d+ names seen/);
   t.api.setPR({ ...t.api.PR, page: true }); assert.match(t.api.prPanelHtml(null), /Click any sentence, or a marked name/);
-  assert.equal(load().api.exploreRead('x', 'text', 's'), true);
 });
