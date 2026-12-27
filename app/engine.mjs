@@ -1004,8 +1004,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
    * cannot change between them except by what this pass itself writes, so it is asked once and any write to the route ends the memory of it. This is not a
    * saving of convenience: on a shared radio (lora:) every ask is airtime, and on a relay it is a request a device repeats forever even when nothing
    * changes. The routes are made again each pass, so a remembered answer never outlives the pass that asked.
-   * Every place since 26 Dec 2026. A relay was held back while one test (inference over a relay, with a fixed 100 ms wait) failed 2 runs in 20 with it: what arrived during a pass was seen only by
-   * the next one. The lane (lane.mjs) now looks beside the pass.
+   * Used for lora: routes only. On a relay it also cuts an idle pass from 6 requests to 1, but one existing test (inference over a relay, with a fixed
+   * 100 ms wait) failed 2 runs in 20 with it and 0 in 20 without, and with a name for each place (below) a cached list let two sends to a place that
+   * had just failed run back to back, which rests it (test/redundancy 17). So a relay keeps asking as before.
    */
   const listedOnce = (raw, uri) => {
     if (!raw || typeof raw.list !== 'function') return raw;
@@ -1074,7 +1075,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const no = refusedHere(uri); if (no) { routeHealth.set(uri, { ok: false, error: `refused: ${no}`, at: Date.now() }); continue; }   // a link's route too
       // connected browsers: devices, so they are sent to and taken from, but nothing stays there (`direct`: what they hold is in their memory)
       if (isDirect(uri)) { const peers = await make(uri); const links = orderDirectPeers(peers ? peers.links() : [], { myDevices, reluctanceOf: (id) => peerReluctance.level(id) }); for (const l of links) out.push({ uri: l.uri, raw: watched(l.uri, l.raw), node: l.node, live: true, direct: true, carrier: track(l.uri, N.segmentCarrier(watched(l.uri, l.raw), key, keyId(share.key), null, era.keys)) }); continue; }
-      try { const made1 = made.get(uri) || guard(uri, await make(uri, share && share.key)); made.set(uri, made1); const sealer = share ? N.nameSealer(share.key) : null, sealed = sealer ? N.sealedBlobNames(made1, sealer) : made1, raw = listedOnce(sealed, uri); out.push({ uri, raw, carrier: track(uri, key ? veiled(N.segmentCarrier(raw, key, keyId(share.key), sealer, era.keys), uri) : raw) }); } catch (e) { routeHealth.set(uri, { ok: false, error: String(e.message || e), at: Date.now() }); } }
+      try { const made1 = made.get(uri) || guard(uri, await make(uri, share && share.key)); made.set(uri, made1); const sealer = share ? N.nameSealer(share.key) : null, sealed = sealer ? N.sealedBlobNames(made1, sealer) : made1, raw = scheme === 'lora' ? listedOnce(sealed, uri) : sealed; out.push({ uri, raw, carrier: track(uri, key ? veiled(N.segmentCarrier(raw, key, keyId(share.key), sealer, era.keys), uri) : raw) }); } catch (e) { routeHealth.set(uri, { ok: false, error: String(e.message || e), at: Date.now() }); } }
     // `live(key)` names the routes that exist only while someone is there (nearby.mjs: a phone beside this one). They are never saved, put in a link or
     // learned from the log, and one that has gone is forgotten, so that it does not go on counting as connected.
     if (live && share && !torOnly && !places) {

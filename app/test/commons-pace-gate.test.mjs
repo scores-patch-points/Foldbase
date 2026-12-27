@@ -94,8 +94,7 @@ test('6. THE FLOOR: under a flood of news every pass, a paced device makes no mo
     const before = w.cg.total(); for (let i = 0; i < 30; i++) { w.A.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v: `f${i}` }); await w.pass(w.A); await w.pass(w.G); } n[pace] = w.cg.total() - before;
     await settle(w, 2 * CEILING); assert.ok(values(w.G).includes('f29'), 'and the last of the flood arrived');
   }
-  // both ask about four times a pass since a pass lists a route once (it was eighteen); whether a list lands just before or after a write moves either count by one or two
-  assert.ok(n.true <= n.false + 3, `paced ${n.true} vs full ${n.false}`);
+  assert.ok(n.true <= n.false, `paced ${n.true} vs full ${n.false}`);
 });
 
 test('7. a pass someone ASKED for is always full, and a paced request right after a quiet is skipped without a single call', async () => {
@@ -121,8 +120,6 @@ test('9. a DEAD route is backed off, does not starve the live one, and is found 
   for (let i = 0; i < 40; i++) { if (i % 8 === 0) w.A.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v: `d${i}` }); await w.pass(w.A); await w.pass(w.G); }
   assert.ok(values(w.G).includes('d32'), 'data still flowed over the live route');
   const during = w.cg.of(w.uris[1]).list - before; assert.ok(during <= 40 * 6 / 3, `the dead route was dialled ${during} times in 40 passes`);
-  // main's hold is also never shorter than a few of the route's own answer times (hundreds of ms on a busy machine), so it is let run out first: a quiet pass takes almost no time by itself
-  await new Promise((r) => setTimeout(r, 5000));
   dead = false; const at = w.cg.of(w.uris[1]).list; let n = 0; while (w.cg.of(w.uris[1]).list === at && n < 3 * CEILING) { await w.G.syncOnce({ paced: true }); n++; }
   assert.ok(n <= CEILING + 1, `found again after ${n} passes (ceiling ${CEILING})`);
 });

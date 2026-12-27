@@ -333,8 +333,8 @@ test('11. a failure INSIDE the organ cannot reach the engine: a witness that thr
 
 test('12. a place that is BEHIND in the real engine (it lists new names late) is seen as lagging by the device that reads the other\'s pieces, is never suspect, and the data converges', async () => {
   const r1 = await relay(), r2 = await relay();
-  // r2 takes writes and shows each name only after it has been listed six times: slow, honest (a pass lists a place once, and once more after it wrote there)
-  const seen = new Map(); const late = (url) => ({ relay: (uri, spaceKey) => { const c = N.httpCarrier(uri.slice('relay:'.length), { spaceKey }); const mine = uri === `relay:${url}`; return { list: async () => { const names = await c.list(); if (!mine) return names; return names.filter((n) => { const k = (seen.get(n) || 0) + 1; seen.set(n, k); return k > 6; }); }, get: (n) => c.get(n), putNew: (n, b) => c.putNew(n, b) }; } });
+  // r2 takes writes and shows each name only after it has been listed twice: slow, honest
+  const seen = new Map(); const late = (url) => ({ relay: (uri, spaceKey) => { const c = N.httpCarrier(uri.slice('relay:'.length), { spaceKey }); const mine = uri === `relay:${url}`; return { list: async () => { const names = await c.list(); if (!mine) return names; return names.filter((n) => { const k = (seen.get(n) || 0) + 1; seen.set(n, k); return k > 2; }); }, get: (n) => c.get(n), putNew: (n, b) => c.putNew(n, b) }; } });
   const adapters = late(r2.url), slow = `relay:${r2.url}`;
   const F = await open(mk(), { commons: true, adapters }); for (const [op, body] of BASE) F.append(op, body);
   const link = await F.share({ routes: [`relay:${r1.url}`, slow] }); await F.settle();
