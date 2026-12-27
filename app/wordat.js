@@ -75,10 +75,10 @@ function waSource(hit) {
   const doc = el.closest('#edhost[data-doc]'), blk = doc ? el.closest('[data-id]') : el.closest('.be[data-b]');
   if (blk) { const src = waThing('doc:' + (doc ? doc.dataset.doc : blk.dataset.d)); if (src) { const key = doc ? blk.dataset.id : blk.dataset.b, b = src.blocks.find((x) => x.key === key); if (b) { const p = waKeyed(src, key, waSame(b.text, blk, hit)); if (p) return { src, place: p }; } } }
   // anything else on the screen: the block of text it is in, as it is shown
-  const box = el.closest('.cbody') || el.closest('.v-md') || el.closest('.pdfwords') || el.closest(EX_BLOCK) || el, flat = mkFlatten(box); if (!flat.text) return null;
+  const said = el.closest('.ithread .ib > span'), box = said || el.closest('.cbody') || el.closest('.v-md') || el.closest('.pdfwords') || el.closest(EX_BLOCK) || el, flat = mkFlatten(box); if (!flat.text) return null;
   const at = flat.map.findLastIndex((m) => m.ref === hit.node && m.offset <= hit.a), cuts = [0, ...flat.breaks.map((b) => b + 1), flat.text.length + 1], blocks = cuts.slice(1).map((c, i) => waBlock(flat.text.slice(cuts[i], c - 1), { flat, root: box, from: cuts[i] })), j = blocks.findIndex((b) => at >= b.from && at < b.from + b.text.length);
   const file = box.classList.contains('v-md') && VW, f = file && D.files.find((x) => x.hash === VW.hash);
-  return j < 0 ? null : { src: { id: f ? 'file:' + f.hash : '', title: f ? shownName(f.name) : box.classList.contains('cbody') ? 'This message' : 'This text', kind: f ? 'File' : box.classList.contains('cbody') ? 'Chat' : 'On this screen', keep: !!f, blocks }, place: { j, at: at - blocks[j].from } };
+  return j < 0 ? null : { src: { id: f ? 'file:' + f.hash : '', title: f ? shownName(f.name) : said || box.classList.contains('cbody') ? 'This message' : 'This text', kind: f ? 'File' : said ? 'Messages' : box.classList.contains('cbody') ? 'Chat' : 'On this screen', keep: !!f, blocks }, place: { j, at: at - blocks[j].from } };
 }
 /** the word a text box's caret is on: { src, place, word } */
 function waBox(el) {
@@ -265,7 +265,7 @@ async function waGo(id, j, at, n, block) {
 }
 
 /* ---- the gestures ---- */
-const WA_READ = '.viewer.v-text pre, .viewer.v-md, .pdfwords, pre.mbody, .cmsg .cbody, .be[contenteditable="false"], .edroot.ed-doc.preview, td.ro[data-c], .fro[data-c]';   // text that is only to be read: a click asks about the word
+const WA_READ = '.viewer.v-text pre, .viewer.v-md, .pdfwords, pre.mbody, .cmsg .cbody, .ithread .ib > span, .be[contenteditable="false"], .edroot.ed-doc.preview, td.ro[data-c], .fro[data-c]';   // text that is only to be read: a click asks about the word
 const WA_LEAVE = 'a, button, summary, label, select, video, audio, [role="button"], #ex-panel, #pr-layer, #bz-layer, #side, #tabbar, #snack';
 let WA_TIMER = 0, WA_TOUCH = false;
 /** the word at a click, wherever it is: { src, place, word } or null */
