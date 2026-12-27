@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Foldbase</string>
+  <key>CFBundleDisplayName</key><string>Foldbase</string>
+  <key>CFBundleIdentifier</key><string>app.foldbase.drive</string>
+  <key>CFBundleExecutable</key><string>Foldbase</string>
+  <key>CFBundleIconFile</key><string>Foldbase</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSUIElement</key><true/>
+  <key>LSArchitecturePriority</key><array><string>arm64</string><string>x86_64</string></array>
+  <key>NSRemovableVolumesUsageDescription</key><string>Foldbase opens the drive it is on.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>Your files are shown as a disk. macOS calls it a network volume, but it is on this computer.</string>
+</dict>
+</plist>

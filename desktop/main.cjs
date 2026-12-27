@@ -8,11 +8,13 @@ const path = require('node:path');
 // The data folder keeps the name it has always had, so an update finds what was already kept there.
 app.setName('Foldbase');
 app.setPath('userData', path.join(app.getPath('appData'), 'foldbase-desktop'));
+if (process.env.FOLDBASE_USERDATA) app.setPath('userData', process.env.FOLDBASE_USERDATA);   // Foldbase running from a sealed drive (drive-boot.cjs): its data is there
 const { pathToFileURL } = require('node:url');
 const { createBrowsers } = require('./browser-host.cjs');
 const { isWebUrl } = require('./browser-rules.cjs');
 const { systemInfo } = require('./system-info.cjs');
 const { createUpdates, oldShell, TYPED, PAGE_SAFE } = require('./updates.cjs');
+const hyphae = require('./hyphae-drive.cjs').createHyphaeDrives({ BrowserWindow, shell, spawn: require('node:child_process').spawn, fs: require('node:fs'), path, dir: path.join(__dirname, '..') });
 const updates = createUpdates({ fs: require('node:fs'), path, spawn: require('node:child_process').spawn, execPath: process.execPath, dir: path.join(__dirname, '..') });
 const { createNetLog, kindFor, parseFirewallOutput, vpnStatus } = require('./net-status.cjs');
 // One traffic ledger for the whole app: the main window's Foldbase sync (locked
@@ -162,10 +164,10 @@ ipcMain.handle(X + 'restart', () => savedTyped().then(() => { app.relaunch(); ap
 const savedTyped = (w = win) => (w && !w.isDestroyed() ? Promise.race([w.webContents.executeJavaScript('window.EODB_SAVE_TYPED?EODB_SAVE_TYPED().then(()=>true):true'), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}) : Promise.resolve());
 
 function makeWindow() {
-  win = new BrowserWindow({ width: 1320, height: 880, minWidth: 480, minHeight: 480, title: 'Foldbase', icon: path.join(__dirname, '..', 'app', 'icon-512.png'), backgroundColor: '#17171a', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true, ...(vault && vault.on ? vault.web : {}) } });
+  win = new BrowserWindow({ width: 1320, height: 880, minWidth: 480, minHeight: 480, title: 'Foldbase', icon: path.join(__dirname, '..', 'app', 'icon-512.png'), backgroundColor: '#17171a', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), additionalArguments: process.env.FOLDBASE_DRIVE_URL ? [`--foldbase-drive=${encodeURIComponent(JSON.stringify({ url: process.env.FOLDBASE_DRIVE_URL, name: process.env.FOLDBASE_DRIVE_NAME || 'Drive' }))}`] : [], contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true, ...(vault && vault.on ? vault.web : {}) } });
   const wc = win.webContents;
   wc.on('did-finish-load', () => setTimeout(takeLink, 1000));   // a link that started the app waits for the page
-  wc.setWindowOpenHandler(({ url }) => { if (isWebUrl(url)) shell.openExternal(url); return { action: 'deny' }; });   // a link meant for another window goes to the person's own browser
+  wc.setWindowOpenHandler(({ url }) => { if (process.env.FOLDBASE_DRIVE_URL && url.startsWith(process.env.FOLDBASE_DRIVE_URL)) return { action: 'allow', overrideBrowserWindowOptions: { webPreferences: { sandbox: true, contextIsolation: true, preload: undefined } } }; if (isWebUrl(url)) shell.openExternal(url); return { action: 'deny' }; });   // a link meant for another window goes to the person's own browser
   wc.on('will-navigate', (e, url) => { if (new URL(url).origin !== origin) { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); } });   // Foldbase's window shows Foldbase and nothing else
   let saved = false;
   win.on('close', (e) => { if (saved) return; e.preventDefault(); const w = win; savedTyped(w).then(shutDisks).then((ok) => { if (!ok) return; return Promise.resolve(vault && vault.on && vault.settled(3000)).then(() => { saved = true; if (!w.isDestroyed()) w.close(); }); }); });   // quitting closes the window too, so this covers Quit, closing and a restart for an update
@@ -221,12 +223,14 @@ function menu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     // the app menu is written out, not the appMenu role: in a run from the source the role takes its title from Electron's own bundle, so it would say "Electron"
     ...(mac ? [{ label: 'Foldbase', submenu: [{ role: 'about', label: 'About Foldbase' }, ...updateItems(), ...(vault ? [{ type: 'separator' }, { label: 'Vault…', click: () => vault.show() }] : []), { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide', label: 'Hide Foldbase' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit', label: 'Quit Foldbase' }] }] : []),
+    { label: 'File', submenu: [{ label: 'Open Hyphae Drive', click: () => hyphae.open().catch((e) => require('electron').dialog.showMessageBox({ message: 'The drive did not open', detail: e.message })) }] },
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     { label: 'View', submenu: [{ label: 'Reload Foldbase', accelerator: 'CmdOrCtrl+Shift+Alt+R', click: () => win && win.webContents.reloadIgnoringCache() }, { role: 'toggleDevTools' }, { role: 'togglefullscreen' }] },
     { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, ...(mac ? [{ type: 'separator' }, { role: 'front' }] : [{ role: 'quit' }])] },
   ]));
 }
 
+app.on('will-quit', () => hyphae.stop());
 /** project disks (disk.cjs). Yes is Touch ID, asked here in the main process: no page, port or command can give it. */
 let disks = null;
 async function shutDisks() {
@@ -268,7 +272,7 @@ app.whenReady().then(async () => {
   const { safeStorage, session: ses } = require('electron');
   const disk = wireDisks();
   if (app.hasSingleInstanceLock()) await disk.sweep().catch(() => {});   // one a crash left attached is closed, and before the vault is asked for: that may be never answered
-  vault = await require('./vault/start.cjs').start({ app, BrowserWindow, ipcMain, session: ses, dialog: require('electron').dialog, powerMonitor: require('electron').powerMonitor });   // null unless a vault was installed on this Mac
+  vault = process.env.FOLDBASE_DRIVE_URL ? null : await require('./vault/start.cjs').start({ app, BrowserWindow, ipcMain, session: ses, dialog: require('electron').dialog, powerMonitor: require('electron').powerMonitor });   // null unless a vault was installed on this Mac
   if (vault === 'quit') { vault = null; app.quit(); return; }
   const inside = vault && vault.on, files = inside ? vault.files : require('node:fs'); pages = inside ? vault.session : ses.defaultSession;
   passwords = createPasswords({ safeStorage, fs: files, path, dir: userData });

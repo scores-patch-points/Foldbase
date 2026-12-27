@@ -1,0 +1,7 @@
+#!/bin/sh
+# Foldbase on a drive, the small one: it needs Node on the computer. The whole one, which needs nothing, is made by desktop/pack-drive.mjs and takes its place.
+# The same steps as "Start Hyphae.command" beside this app, asked in dialogs and without a terminal.
+beside=$(cd "$(dirname "$0")/../../.." && pwd)
+[ -f "$beside/Start Hyphae.command" ] && exec /bin/sh "$beside/Start Hyphae.command" dialogs
+/usr/bin/osascript -e 'display dialog "Open Foldbase from the drive itself: it works together with the files beside it there." buttons {"OK"} default button 1 with title "Foldbase" with icon caution' >/dev/null 2>&1
+exit 1

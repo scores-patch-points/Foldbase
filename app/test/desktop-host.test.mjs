@@ -47,7 +47,7 @@ test('the host object the page is given has every method the Browser screen call
   const sent = new Map([...pre.matchAll(/([px]?)call\('(\w+)'/g)].map((m) => [`${chan[m[1]]}:${m[2]}`, 1]));   // regex-ok: our own source
   const answered = new Set([...main.matchAll(/ipcMain\.handle\(([HPX]) \+ '(\w+)'/g)].map((m) => `${m[1]}:${m[2]}`));   // regex-ok: our own source
   assert.deepEqual([...sent.keys()].filter((n) => !answered.has(n)), [], 'every message the preload sends is answered'); assert.deepEqual([...answered].filter((n) => !sent.has(n)), [], 'and every handler is used');
-  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio, disk })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
+  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio, disk, sealed })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
   for (const f of ['tabs', 'private', 'find', 'zoom', 'downloads', 'print', 'bookmarks', 'clear']) assert.ok(pre.includes(`'${f}'`), `feature ${f}`);
 });
 
@@ -74,7 +74,7 @@ test('the package is its own small project (Electron is installed only here, nev
 test('the renderer surface is exactly the allowlist, and any new channel fails here until it is deliberately added', () => {
   const pre = read('desktop/preload.cjs'), main = read('desktop/main.cjs');
   const m = pre.match(/exposeInMainWorld\('foldbaseHost', \{([^}]*)\}\)/); assert.ok(m, 'one surface object');
-  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['browser', 'cloud', 'disk', 'extensions', 'gmail', 'passwords', 'places', 'radio', 'reach', 'system', 'update'], 'no shell, no fs, no processes: a terminal in the renderer gets exactly this');
+  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['browser', 'cloud', 'disk', 'extensions', 'gmail', 'passwords', 'places', 'radio', 'reach', 'sealed', 'system', 'update'], 'no shell, no fs, no processes: a terminal in the renderer gets exactly this');
   assert.deepEqual([...pre.matchAll(/exposeInMainWorld\('(\w+)'/g)].map((x) => x[1]), ['foldbaseKeep', 'foldbaseHost'], 'two surfaces, and no third');   // regex-ok: our own source
   assert.ok(pre.includes("if (kept) contextBridge.exposeInMainWorld('foldbaseKeep', { set: (k, v) => ipcRenderer.send('foldbase:keep:set', k, v), ask: (op, name, body, fresh) => invoke('foldbase:keep', op, name, body, fresh) });"), 'only when Foldbase is kept in the vault: the vault, and nothing else');
   assert.ok(read('desktop/radio.cjs').includes("if (!own(e.senderFrame ? e.senderFrame.url : '')) throw new Error('not for this page')"), 'radio (radio.cjs): status and switches, answered for the app\u2019s own page only');

@@ -147,8 +147,10 @@ export function read(space) {
 
 /** the devices that say they serve models, and which (the newest word of each) */
 export const serving = (space) => [...read(space).nodes.values()].filter((n) => n.models.length);
+/** names that are not models but other work a device does (work.mjs): a question that names no model never goes to them */
+export const WORK = 'work:', isWork = (name) => String(name).startsWith(WORK);
 /** the devices that can answer for `model` (any model when none is named) */
-export const nodesFor = (space, model = '') => serving(space).filter((n) => !model || n.models.includes(model));
+export const nodesFor = (space, model = '') => serving(space).filter((n) => (model ? n.models.includes(model) : n.models.some((m) => !isWork(m))));
 
 /** those that can be asked: they also publish a key to seal to */
 export const askable = (space, model = '') => nodesFor(space, model).filter((n) => n.card);
@@ -332,7 +334,7 @@ export const remoteAskModel = (space, base = {}) => async (user, system) => (awa
 /** the models this node can serve right now, and the one a request that names none gets: what its own runtime lists, never what the log says */
 async function offered(generate, signal) {
   const have = names(await generate.models({ signal }));
-  const def = have.includes(generate.def) ? generate.def : have[0] || '';
+  const def = have.includes(generate.def) ? generate.def : have.find((m) => !isWork(m)) || '';
   return { models: have, def, windows: windowsOf(generate.windows ? generate.windows() : {}, have) };
 }
 
@@ -371,7 +373,7 @@ export async function serveOnce(space, { generate, signal = null, from = null } 
   if (out.advertised) await syncQuietly(space);   // said out loud now: whoever asks next looks for it before it writes anything
   if (!offer.models.length) return out;
   const me = deviceOf(space.writer), key = ownKey(space);
-  const waiting = pending(space, (q) => (!q.seal || q.to === me) && (!q.model || offer.models.includes(q.model)) && (!from || from(q)));   // `from`: a node that serves only some askers leaves the rest alone
+  const waiting = pending(space, (q) => (!q.seal || q.to === me) && (q.model ? offer.models.includes(q.model) : !!offer.def) && (!from || from(q)));   // `from`: a node that serves only some askers leaves the rest alone
   const inOrder = turns(waiting);
   for (const r of enforced() ? inTurn(inOrder, books(space), answerHealth(space)) : inOrder) {
     let opened = null, ctx = null;

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor');
 const pins = fs.readFileSync(path.join(dir, 'VENDOR.sha256'), 'utf8').trim().split('\n').map((l) => l.split(/\s+/));
 // the editors, the QR readers and the rest that has no folder check of its own: every script, style and program here runs in the app (noble-secp256k1 has a pin file of its own, checked by nostr.test.mjs)
-const RUNS = /\.(m?js|css|wasm)$/, rest = (f) => RUNS.test(f) && (!f.includes('/') || /^(editors|jsqr|opencode|tts)\//.test(f));   // regex-ok: file names
+const RUNS = /\.(m?js|css|wasm)$/, rest = (f) => RUNS.test(f) && (!f.includes('/') || /^(editors|jsqr|opaque|opencode|tts)\//.test(f));   // regex-ok: file names
 const where = (name) => (loose.has(name) || name.startsWith('chat/') || name.startsWith('foldchat/') || name.startsWith('alhazen/') || name.startsWith('dafthunk/') || name.startsWith('forms/') || name.startsWith('pipe/') || name.startsWith('papaparse/') || name.startsWith('formula/') || name.startsWith('slate/') || name.startsWith('holodeck/') || name.startsWith('fold/') || name.startsWith('matrix/') ? path.join(dir, name) : path.join(dir, 'pharos', name));
 // every file under a folder, however deep, as 'a/b.js'
 const walk = (root, at = '') => fs.readdirSync(path.join(root, at), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(root, `${at}${e.name}/`) : [at + e.name]));
