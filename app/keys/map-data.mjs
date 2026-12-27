@@ -247,6 +247,7 @@ export const UNPLACED = {
   'commons-security.mjs': 'the commons security family; not read here',
   'connect/api.mjs': 'a space over HTTP behind `foldbase serve`; its tokens are not read here',
   'doc-link.mjs': 'a document\'s link: one page sealed and signed for whoever holds the link; no cell chosen: reading needed (header read only)',
+  'pairs.mjs': 'talks between two people: invites, messages and receipts sealed under a secret only those two hold, agreed through a one-time key (pq-wrap.mjs); no cell chosen yet',
   'engine.mjs': 'placed: see STAYS',
   'google-key.mjs': 'the person\'s own Google app key on its way to their other devices: sealed on the device under a key the browser will not give out, and on the way as a pairing drop or a locked file in their own mailbox; no cell chosen',
   'home-line.mjs': 'a person\'s own computer as their way out: fresh X25519 keys, signed by each device\'s account key, then AES-GCM over the relay; no cell chosen: reading needed',

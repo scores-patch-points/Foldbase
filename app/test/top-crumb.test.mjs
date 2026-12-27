@@ -44,11 +44,11 @@ test('a table is two real levels: its database, then its own name — not the sp
   assert.equal(segs[1].go, null);
 });
 
-test('a document is its section, then its own title; a chat is Chat, then the conversation', () => {
+test('a document is its section, then its own title; a chat is AI Chat, then the conversation', () => {
   assert.deepEqual(load({ sel: 'doc:d1', data: { docs: [{ id: 'd1', title: 'Plan', kind: 'doc' }] } }).map((s) => s.label), ['Documents', 'Plan']);
   assert.deepEqual(load({ sel: 'doc:d2', data: { docs: [{ id: 'd2', title: 'Shopping', kind: 'note' }] } }).map((s) => s.label), ['Notes', 'Shopping']);
-  assert.deepEqual(load({ sel: 'chat', data: { chat: { title: 'About the move' } } }).map((s) => s.label), ['Chat', 'About the move']);
-  assert.deepEqual(load({ sel: 'chat' }).map((s) => s.label), ['Chat'], 'no chat open yet: just the one segment');
+  assert.deepEqual(load({ sel: 'chat', data: { chat: { title: 'About the move' } } }).map((s) => s.label), ['AI Chat', 'About the move']);
+  assert.deepEqual(load({ sel: 'chat' }).map((s) => s.label), ['AI Chat'], 'no chat open yet: just the one segment');
 });
 
 test('nothing in the page still calls the old, misnamed goHome (it went to "All tables", not Home, and nothing needs it once the leading segment is gone)', () => {

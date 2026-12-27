@@ -1232,7 +1232,7 @@ function renameSpace(){document.querySelectorAll('#side .menu.on').forEach(x=>x.
  document.getElementById('modal').classList.add('on');focusId('rsn');}
 function renameDone(){const v=document.getElementById('rsn').value;closeM();saveSpaceName(v);}
 /* ---- which sections the menus show: a choice made on each device ---- */
-const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Tables'],['chat','chat-circle-text','Chat'],['messages','chat-text','Messages'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts'],['browser','globe','Browser'],['feeds','rss','Feeds']];
+const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Tables'],['chat','chat-circle-text','AI Chat'],['messages','chat-text','Messages'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts'],['browser','globe','Browser'],['feeds','rss','Feeds']];
 function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,messages:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true,feeds:true},p);}   // Settings > Appearance can hide one on this device
 const shows=k=>menuPrefs()[k];
 function setShown(k,on){const p=menuPrefs();p[k]=on;localStorage.setItem('eodb-menu',JSON.stringify(p));render();}
@@ -1240,7 +1240,7 @@ function goSection(k){U.feed=null;if(k==='logins'){k='profile';U.setsec='conn';}
 /* the profile button always opens Settings. With nothing saved yet, signing in is the first thing there (signInCard) */
 function openProfile(){openSettings();}
 const signInCard=()=>UNSAVED?'<div class="card u-mb12"><div class="mrow">'+ic('key')+'<span><b>Already use Foldbase?</b></span><button class="b p" id="openmine" onclick="keepNow(\'mine\')">Open mine</button></div></div>':'';   // a new person needs no sign-in: what they make is kept here from the first thing they make
-function newSheet(){NAVOPEN=false;render();const items=[['note','note-pencil','Note','notes'],['list','list-checks','List','notes'],['scribble','sparkle','Snap','notes'],['file','upload-simple','Upload file','files'],['doc','file-text','Document','docs'],['sheet','grid-nine','Spreadsheet','sheets'],['table','table','Table','tables'],['database','database','Database','tables'],['chat','chat-circle-text','Chat','chat'],['voice','microphone','Voice note','notes'],['audio','file-audio','Audio file','notes'],['event','calendar-blank','Event','calendar'],['contact','users-three','Contact','contacts']].filter(x=>shows(x[3])&&(x[0]!=='voice'||canCapture())).concat(ENGINE.mirror?[]:[['folder','folder-plus','Folder'],['project','folder-open','Project']]);
+function newSheet(){NAVOPEN=false;render();const items=[['note','note-pencil','Note','notes'],['list','list-checks','List','notes'],['scribble','sparkle','Snap','notes'],['file','upload-simple','Upload file','files'],['doc','file-text','Document','docs'],['sheet','grid-nine','Spreadsheet','sheets'],['table','table','Table','tables'],['database','database','Database','tables'],['chat','chat-circle-text','AI Chat','chat'],['voice','microphone','Voice note','notes'],['audio','file-audio','Audio file','notes'],['event','calendar-blank','Event','calendar'],['contact','users-three','Contact','contacts']].filter(x=>shows(x[3])&&(x[0]!=='voice'||canCapture())).concat(ENGINE.mirror?[]:[['folder','folder-plus','Folder'],['project','folder-open','Project']]);
  openCenter('<div class="fh u-mb10"><h2>New</h2><button class="b g u-push" aria-label="Close" onclick="closeM()">'+ic('x')+'</button></div><div class="newgrid">'+items.map(x=>'<button class="b" onclick="closeM();newItem(\''+x[0]+'\')">'+ic(x[1])+' '+x[2]+'</button>').join('')+(ENGINE.mirror?'':'<button class="b" onclick="closeM();openPortals()">'+ic('user')+' Portal</button>')+'<button class="b" onclick="closeM();widgetSheet()">'+ic('square')+' Widget</button></div>');}
 function topH(){const t=document.querySelector('.topwrap');document.documentElement.style.setProperty('--topH',(t?t.offsetHeight:0)+'px');}
 addEventListener('resize',topH);
@@ -1272,7 +1272,7 @@ function crumbSegs(){
  else if(/^(portals|seat)(:|$)/.test(U.sel))push('Portals',"openPortals()");
  else if(/^site(:|$)/.test(U.sel)){const d=DOC(U.sel.slice(5));if(d){push('Documents',"U.sel='docs';render()");push(d.title,"U.sel='doc:"+d.id+"';render()");}push('Website');}
  else if(U.sel==='notes')push('Notes');
- else if(U.sel==='chat'){push('Chat',"U.sel='chat';render()");const c=curChat();if(c)push(c.title||'New chat');}
+ else if(U.sel==='chat'){push('AI Chat',"U.sel='chat';render()");const c=curChat();if(c)push(c.title||'New chat');}
  else if(U.sel==='browser')push('Browser');
  else if(U.sel==='messages')push('Messages');
  else if(String(U.sel).startsWith('fork:'))push('Merge');
@@ -1369,7 +1369,7 @@ function spaceHead(){let init='';try{const p=ENGINE.profile();init=String(p.user
 /* ---- the simple shell: five places, the kinds of thing as filters on Home, one status line under the person's name, and Shared. Everything else is a part of Settings. ---- */
 const mailOn=()=>{if(U.sel==='mail')return true;try{const P=PIM();return P.accts.size>0||P.mail.length>0||(typeof gmailOn==='function'&&!!gmailOn());}catch(e){return false;}};   // Mail is a place once there is mail to read; until then it is set up from Settings, Connected apps
 /** the places, as [key, icon, name, what a tap does]; the sidebar and the phone's bottom bar both draw this list */
-function placesNow(){return [['home','house','Home',"goSection('home')"],['shared','users-three','Shared',"goSection('shared')"],['chat','chat-circle-text','Chat',"goSection('chat')"],['messages','chat-text','Messages',"goSection('messages')"],['mail','envelope','Mail',"U.mid=null;goSection('mail')"],['browser','globe','Browser','openBrowser()'],['feeds','rss','Feeds',"goSection('feeds')"]]
+function placesNow(){return [['home','house','Home',"goSection('home')"],['shared','users-three','Shared',"goSection('shared')"],['chat','chat-circle-text','AI Chat',"goSection('chat')"],['messages','chat-text','Messages',"goSection('messages')"],['mail','envelope','Mail',"U.mid=null;goSection('mail')"],['browser','globe','Browser','openBrowser()'],['feeds','rss','Feeds',"goSection('feeds')"]]
  .filter(([k])=>k==='home'||k==='shared'||(k==='mail'?shows('mail')&&mailOn():shows(k)));}
 const HOME_KINDS=[['home','Everything'],['notes','Notes'],['docs','Documents'],['tables','Tables'],['sheets','Spreadsheets'],['files','Files'],['videos','Videos'],['audio','Audio']];
 /** which filter the open page belongs to, or null when it is not one of Home's */
@@ -1466,7 +1466,7 @@ async function inviteSend(copy){const i=inviteNow();if(!i)return;ENGINE.linkHand
 /* ---- end of the simple shell ---- */
 function newMenu(){const mi=(k,i,l)=>'<div class="mi" onclick="newItem(\''+k+'\')">'+ic(i)+'<span>'+l+'</span></div>';
  return '<div class="newwrap"><button class="newbtn" onclick="menuToggle(\'newmenu\',event)">'+ic('plus')+' New '+ic('caret-down')+'</button><div class="menu" id="newmenu" onclick="event.stopPropagation()">'
-  +(shows('notes')?mi('note','note-pencil','Note')+mi('list','list-checks','List')+mi('scribble','sparkle','Snap')+(canCapture()?mi('voice','microphone','Voice note'):''):'')+(shows('files')?mi('file','upload-simple','Upload file'):'')+(shows('docs')?mi('doc','file-text','Document'):'')+(shows('sheets')?mi('sheet','grid-nine','Spreadsheet'):'')+(shows('chat')?mi('chat','chat-circle-text','Chat'):'')+'<div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));widgetSheet()">'+ic('square')+'<span>Widget</span></div>'+(shows('tables')?mi('table','table','Table')+'<div class="ms"></div>'+mi('database','database','Database'):'')+(shows('calendar')?mi('event','calendar-blank','Event'):'')+(shows('contacts')?mi('contact','users-three','Contact'):'')+(ENGINE.mirror?'':'<div class="ms"></div>'+mi('folder','folder-plus','Folder')+mi('project','folder-open','Project'))+'</div></div>';}
+  +(shows('notes')?mi('note','note-pencil','Note')+mi('list','list-checks','List')+mi('scribble','sparkle','Snap')+(canCapture()?mi('voice','microphone','Voice note'):''):'')+(shows('files')?mi('file','upload-simple','Upload file'):'')+(shows('docs')?mi('doc','file-text','Document'):'')+(shows('sheets')?mi('sheet','grid-nine','Spreadsheet'):'')+(shows('chat')?mi('chat','chat-circle-text','AI Chat'):'')+'<div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));widgetSheet()">'+ic('square')+'<span>Widget</span></div>'+(shows('tables')?mi('table','table','Table')+'<div class="ms"></div>'+mi('database','database','Database'):'')+(shows('calendar')?mi('event','calendar-blank','Event'):'')+(shows('contacts')?mi('contact','users-three','Contact'):'')+(ENGINE.mirror?'':'<div class="ms"></div>'+mi('folder','folder-plus','Folder')+mi('project','folder-open','Project'))+'</div></div>';}
 function menuToggle(id,ev){if(ev)ev.stopPropagation();
  if(matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches&&!NAVOPEN){NAVOPEN=true;narrowNav();}   // on a phone the collapsed bar would clip the menu: open the panel first
  const m=document.getElementById(id),was=m&&m.classList.contains('on');
@@ -1499,7 +1499,7 @@ function jumpItems(){const J=[];const add=(icon,label,hint,run)=>J.push({icon,la
  add('house','Home','',()=>goSection('home'));add('users-three','Shared: who has access','',()=>goSection('shared'));add('table','Tables','Data',()=>{U.sel='ws';render();});
  for(const [k,i,n] of [['sheets','grid-nine','Spreadsheets'],['videos','film-slate','Videos'],['audio','file-audio','Audio']])add(i,n,'Library',()=>goSection(k));
  for(const [k,i,n] of TOOLS)if(!['auto','sql','cloud','storage'].includes(k))add(i,n,'Settings',()=>goSection(k));
- add('chat-circle-text','Chat','Tools',()=>{U.sel='chat';render();});add('globe','Browser','Tools',()=>{openBrowser();});add('eye','Explore: click any word (or Alt-click one, any time)','Mode',()=>{toggleExplore();});add('globe','Browser settings: home page and search engine','Browser',async()=>{await openBrowser();if(BZ)BZ.command('panel','settings');});add('git-branch','Automations','Tools',()=>{U.sel='auto';render();});add('code','SQL','Tools',()=>{U.sel='sql';render();});
+ add('chat-circle-text','AI Chat','Tools',()=>{U.sel='chat';render();});add('globe','Browser','Tools',()=>{openBrowser();});add('eye','Explore: click any word (or Alt-click one, any time)','Mode',()=>{toggleExplore();});add('globe','Browser settings: home page and search engine','Browser',async()=>{await openBrowser();if(BZ)BZ.command('panel','settings');});add('git-branch','Automations','Tools',()=>{U.sel='auto';render();});add('code','SQL','Tools',()=>{U.sel='sql';render();});
  add('hard-drives','My cloud','',()=>{U.sel='cloud';render();});add('broadcast','Devices','Settings',()=>{U.setsec='devices';goSection('profile');});add('broadcast','Connection details: how your devices reach each other','Settings',()=>goSection('net'));add('key','Recovery key','Settings',()=>{U.setsec='recovery';goSection('profile');});add('hard-drives','Storage and resources','',()=>{openStorage();});add('sliders-horizontal','Settings','',()=>{openSettings();});
  if(shows('messages')){add('chat-text','Messages','',()=>goSection('messages'));if(window.msgJumps)for(const m of msgJumps())add(m.icon,m.label,m.hint,m.run);}
  add('plug','Connected apps: log into other services','Settings',()=>{U.sel='profile';U.setsec='conn';render();});
@@ -1507,7 +1507,7 @@ function jumpItems(){const J=[];const add=(icon,label,hint,run)=>J.push({icon,la
   for(const t of wsTables(w.id))add('table',t.name,w.name,()=>goTbIn(w.id,t.id));
   for(const d of wsDocs(w.id))add(d.kind==='note'?'note-pencil':'file-text',d.title,w.name,()=>{U.ws=w.id;U.sel='doc:'+d.id;render();});
   for(const f of wsFiles(w.id))add('archive',f.name,w.name,()=>{U.ws=w.id;U.sel='files';U.open=f.hash;render();});}
- const off={Files:'files',Documents:'docs',Notes:'notes',Tables:'tables',Spreadsheets:'sheets',Videos:'videos',Audio:'audio',Chat:'chat',Browser:'browser'};
+ const off={Files:'files',Documents:'docs',Notes:'notes',Tables:'tables',Spreadsheets:'sheets',Videos:'videos',Audio:'audio','AI Chat':'chat',Messages:'messages',Browser:'browser'};
  return J.filter(i=>!(i.hint==='Library'||i.hint==='Tools'||i.hint==='Data'||i.hint==='')||!off[i.label]||shows(off[i.label]));}
 function jumpMatches(q){const all=jumpItems(),x=String(q||'').trim().toLowerCase();return x?all.filter(i=>i.label.toLowerCase().includes(x)||String(i.hint).toLowerCase().includes(x)):all;}   // the palette's own list, also the first lane of the search page
 function jumpList(q){
@@ -3917,7 +3917,7 @@ async function startConversation(pub){
     await E.beDm(1);const routes=ENGINE.shareRoutes();if(!routes.length)throw new Error('this network has no place to meet yet');
     const link=await E.share({routes,until:null});await ENGINE.sealInvite(pub,link,'dm');
     try{await E.append('space=',{name:label});}catch(e){/* the name is only a label */}
-    NETC={};if(window.chatAdd)chatAdd(name);openSheet(EODB_NETUI.conversationStartedHtml(m.name,name,{esc,ic}));
+    NETC={};openSheet(EODB_NETUI.conversationStartedHtml(m.name,name,{esc,ic}));
   }catch(e){convForget(name);try{host.closeAccountFrame(name);}catch(x){/* gone */}alert(V.failed+': '+(e&&e.message||e));}
 }
 /* my own devices as one account (app/keys/ins-pattern/account-store.mjs). The account's list of devices lives in a network of its own that only my devices are in, opened in a frame the way a conversation is: it is saved and shared between my devices by the sync a network already has. */
@@ -4081,7 +4081,7 @@ async function acceptConversation(id){
     // the space takes the name its founder gave it, made unique on this device (joinTarget, at boot): the frame is given that very name, and nothing is registered ahead of it, or it would find the name taken
     const B=await waitBoot(),base=(B.spaceOf&&B.spaceOf(inv.link))||'Shared';let name=base,i=1;
     while(listSpaces().includes(name)||(await B.keymodeFor(name))!=null)name=base+(i++===1?' (shared)':' (shared '+i+')');
-    closeM();if(window.chatAdd)chatAdd(name);accountsHost().openAccountFrame(name,'#join='+inv.link,true);
+    closeM();accountsHost().openAccountFrame(name,'#join='+inv.link,true);
     const taken=convTaken();taken.push(id);localStorage.setItem(CONV_TAKEN,JSON.stringify(taken));NETINV=NETINV.filter(x=>x.id!==id);NETC={};
   }catch(e){alert(V.acceptFailed+': '+(e&&e.message||e));}
 }
@@ -4856,7 +4856,7 @@ function vProject(){const p=PROJ(U.project);if(!p){U.sel='home';return vHome();}
  const folders=cur?kidsOf('home',cur):DRV().folders.filter(f=>f.sec==='home'&&folderProject(f.id)===p.id&&!(f.parent&&folderProject(f.parent)===p.id));
  const chats=cur?[]:D.chats.filter(c=>isIn(c.id,c.projectId,p.id));
  const rows=folders.map(g=>folderRow(g,'goProjectFolder(\''+g.id+'\')')).join('')
-  +chats.map(c=>listRow('','chat-circle-text',c.title||'New chat','Chat','','openChat(\''+c.id+'\')',dotsBtn(c.title||'chat','projectSheet(\''+c.id+'\')'),isEntangled(c.id,c.projectId))).join('')
+  +chats.map(c=>listRow('','chat-circle-text',c.title||'New chat','AI Chat','','openChat(\''+c.id+'\')',dotsBtn(c.title||'chat','projectSheet(\''+c.id+'\')'),isEntangled(c.id,c.projectId))).join('')
   +HS.map((x,i)=>itemRow(x,i,false)).join('');
  const trail=cur?pathOf('home',cur).filter(f=>folderProject(f.id)===p.id):[];
  const upTo=trail.length>1?trail[trail.length-2].id:'';

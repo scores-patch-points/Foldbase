@@ -519,20 +519,51 @@ addEventListener('drop', (e) => { if (U.sel !== 'calendar' || ENGINE.mirror) ret
 const dayKey = (e) => (e.allDay ? String(e.start).slice(0, 10) : new Date(e.start).toLocaleDateString('en-CA'));
 
 /* ---- Contacts ---- */
+const digits = (t) => [...String(t)].filter((c) => c >= '0' && c <= '9').join('');
 function vContacts() {
   if (U.pid && PIM().contacts.some((c) => c.id === U.pid)) return vPerson(PIM().contacts.find((c) => c.id === U.pid));
-  const P = PIM(), q = (U.cq || '').toLowerCase(), list = P.contacts.filter((c) => !q || (String(c.name) + ' ' + strs(c.emails).join(' ')).toLowerCase().includes(q));
-  let h = peopleHead('Contacts', ENGINE.mirror ? '' : '<button class="tool solid wide-only" onclick="newContact()">' + ic('plus') + ' New contact</button>');
-  if (!P.contacts.length) return h + setupHint();
+  const P = PIM(), q = (U.cq || '').toLowerCase().trim(), n = digits(q), most = U.cmost || 200, list = P.contacts.filter((c) => !q || (String(c.name) + ' ' + strs(c.emails).join(' ') + ' ' + (c.org || '')).toLowerCase().includes(q) || (n.length > 2 && strs(c.phones).some((t) => digits(t).includes(n))));
+  let h = peopleHead('Contacts', ENGINE.mirror ? '' : '<button class="tool" onclick="contactsImport()">' + ic('download-simple') + ' Import</button><button class="tool solid wide-only" onclick="newContact()">' + ic('plus') + ' New contact</button>');
+  if (!P.contacts.length) return h + (ENGINE.mirror ? '' : '<div class="iask">' + ic('users-three') + '<h1>No contacts yet</h1><button class="b p" onclick="contactsImport()">Import</button><button class="b" onclick="newContact()">Add one</button></div>');
   h += '<input class="txt" id="cqs" placeholder="Search contacts" aria-label="Search contacts" value="' + esc(U.cq || '') + '" oninput="U.cq=this.value;render();focusId(\'cqs\')" style="margin:0 0 4px">';
-  return h + list.slice(0, 300).map((c) => { const key = P.keys.some((k) => strs(k.emails).some((e) => strs(c.emails).includes(e))); return '<div class="lrow"><button class="lmain" onclick="U.pid=\'' + c.id + '\';render()">' + avatar(c.name || strs(c.emails)[0] || '?') + '<span class="mt"><b>' + esc(c.name || strs(c.emails)[0] || 'No name') + '</b><small>' + esc(strs(c.emails).join(', ')) + (c.org ? ' · ' + esc(c.org) : '') + (key ? ' · has a key' : '') + (c.pending ? ' · waiting for your helper' : '') + '</small></span></button></div>'; }).join('');
+  if (!list.length) return h + '<div class="empty tight"><p class="note">Nobody by that name.</p></div>';
+  return h + list.slice(0, most).map((c) => { const key = P.keys.some((k) => strs(k.emails).some((e) => strs(c.emails).includes(e))), sub = [strs(c.emails)[0] || strs(c.phones)[0] || '', c.org, key ? 'has a key' : '', c.pending && c.acct !== 'here' && P.accts.size ? 'not on your mail account yet' : ''].filter(Boolean).join(' · ');
+    return '<div class="lrow"><button class="lmain" data-c="' + esc(c.id) + '" onclick="U.pid=this.dataset.c;render()">' + avatar(c.name || strs(c.emails)[0] || '?') + '<span class="mt"><b>' + esc(c.name || strs(c.emails)[0] || strs(c.phones)[0] || 'No name') + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></button></div>'; }).join('')
+    + (list.length > most ? '<button class="b wide u-mt8" onclick="U.cmost=' + (most + 500) + ';render()">' + (list.length - most) + ' more</button>' : '');
 }
-function newContact() { bottomSheet('New contact', '<input id="nname" class="txt" placeholder="Name" aria-label="Name"><input id="nmail" class="txt u-mt8" placeholder="Email" aria-label="Email" inputmode="email"><input id="ntel" class="txt u-mt8" placeholder="Phone" aria-label="Phone" inputmode="tel"><div id="nerr" class="note" style="color:var(--bad)"></div><button class="b p wide u-mt8" onclick="saveContact()">Add</button>'); focusId('nname'); }
+/* bringing an address book in (contacts-import.mjs): a file, the phone's own picker, or who mail already goes to. `acct: 'here'` is no mail account, so no helper
+   (pim.mjs) ever sends these to one */
+function contactsImport() {
+  const pick = !!(navigator.contacts && navigator.contacts.select);
+  bottomSheet('Import contacts', '<div class="ibox">' + (pick ? '<button class="srow" onclick="contactsPick()">' + ic('phone') + '<span>From this phone</span></button>' : '') + '<label class="srow">' + ic('file') + '<span>From a file<small>.vcf or .csv</small></span><input type="file" accept=".vcf,.csv,text/vcard,text/csv" multiple hidden onchange="contactsFiles([...this.files])"></label>'
+    + (PIM().mail.length ? '<button class="srow" onclick="contactsFromMail()">' + ic('envelope') + '<span>From mail</span></button>' : '') + '</div>');
+}
+async function contactsTake(list) {
+  const I = await import('./contacts-import.mjs'), { add, change } = I.sortOut(PIM().contacts, list); let n = 0;
+  if (!await keepNow()) return;
+  for (const c of [...add, ...change]) await pimPut('ct-out+', { id: c.id || uid('ct') + Date.now().toString(36) + n, name: c.name || c.emails[0] || c.phones[0] || '', emails: c.emails, phones: c.phones, org: c.org || '', notes: c.notes || '', book: c.book || '', acct: 'here' }).then(() => n++);
+  D = fold(); closeM(); render(); snack(!list.length ? 'No contacts there' : add.length + ' added' + (change.length ? ', ' + change.length + ' updated' : ''));
+}
+async function contactsFiles(files) { try { const I = await import('./contacts-import.mjs'), l = []; for (const f of files) l.push(...I.fromFile(I.textOf(await f.arrayBuffer()))); await contactsTake(l); } catch (e) { alert('That file could not be read: ' + (e && e.message || e)); } }
+async function contactsPick() { try { const I = await import('./contacts-import.mjs'); await contactsTake(I.fromPicker(await navigator.contacts.select(['name', 'email', 'tel'], { multiple: true }))); } catch (e) { alert(e && e.message || e); } }
+let MAILED = [];
+async function contactsFromMail() {
+  const I = await import('./contacts-import.mjs'), P = PIM(); MAILED = I.fromMail(P.mail, P.contacts, P.mine && P.mine.email ? [P.mine.email] : []);
+  bottomSheet('From mail', MAILED.length ? '<div class="ibox">' + MAILED.map((c, i) => '<label class="srow"><input type="checkbox" data-m="' + i + '"><span>' + esc(c.name) + '<small>' + esc(c.emails[0]) + '</small></span></label>').join('') + '</div><button class="b p wide u-mt8" onclick="contactsTake([...document.querySelectorAll(\'[data-m]:checked\')].map(x=>MAILED[+x.dataset.m]))">Add</button>' : '<p class="note">Nobody new.</p>');
+}
+/* a contact made or changed by hand. Only ones kept here can be changed: one that comes from a mail account is changed there */
+let EDITED = null;
+function newContact(id) {
+  const c = EDITED = id ? PIM().contacts.find((x) => x.id === id) : null, f = (k, word, v, more) => '<input id="' + k + '" class="txt u-mt8" placeholder="' + word + '" aria-label="' + word + '" value="' + esc(v || '') + '"' + (more || '') + '>';
+  bottomSheet(c ? 'Edit' : 'New contact', f('nname', 'Name', c && c.name) + f('nmail', 'Email', c && strs(c.emails).join(', '), ' inputmode="email"') + f('ntel', 'Phone', c && strs(c.phones).join(', '), ' inputmode="tel"') + f('norg', 'Company', c && c.org)
+    + '<div id="nerr" class="note" style="color:var(--bad)"></div><button class="b p wide u-mt8" onclick="saveContact()">' + (c ? 'Save' : 'Add') + '</button>');
+}
 async function saveContact() {
-  const name = document.getElementById('nname').value.trim(), mail = bare(document.getElementById('nmail').value), tel = document.getElementById('ntel').value.trim();
-  if (!name) return (document.getElementById('nerr').textContent = 'A name.');
-  await pimAct('ct-out+', { id: uid('ct') + Date.now().toString(36), name, emails: mail ? [mail] : [], phones: tel ? [tel] : [], org: '', notes: '', book: '' }); closeM();
+  const v = (id) => document.getElementById(id).value, many = (t) => t.split(',').map((x) => x.trim()).filter(Boolean), c = EDITED, name = v('nname').trim(), emails = many(v('nmail')).map(bare), phones = many(v('ntel'));
+  if (!name && !emails.length && !phones.length) return (document.getElementById('nerr').textContent = 'A name.');
+  await pimAct('ct-out+', { id: c ? c.id : uid('ct') + Date.now().toString(36), name: name || emails[0] || phones[0], emails, phones, org: v('norg').trim(), notes: (c && c.notes) || '', book: (c && c.book) || '', ...(c && c.acct ? { acct: c.acct } : {}) }); closeM();
 }
+async function deleteContact(id) { const c = PIM().contacts.find((x) => x.id === id); if (!c || !confirm('Delete ' + (c.name || 'this contact') + '?')) return; U.pid = null; await appendQ('retract', { of: c.eid }); D = fold(); render(); snack('Deleted'); }
 
 /* ---- asking about all of it: Ask reads mail, events and contacts the way it reads files and tables ---- */
 const SNIP = 380;   // typed gap: how much of a message is quoted into an answer
@@ -561,10 +592,10 @@ function vPerson(c) {
   const P = PIM(), emails = strs(c.emails), mine = (m) => [m.from, ...strs(m.to), ...strs(m.cc)].some((a) => emails.includes(bare(a)));
   const threads = P.threads.filter((t) => t.msgs.some(mine)).slice(0, 8), key = P.keys.find((k) => strs(k.emails).some((e) => emails.includes(e)));
   let elsewhere = []; try { elsewhere = retrieve(c.name || emails[0] || '', []).filter((f) => !/^\[(mail|ct):/.test(f)).slice(0, 6); } catch (e) { elsewhere = []; }
-  let h = '<div class="vhead"><button class="b g back" onclick="U.pid=null;render()" aria-label="Back">&#8249;</button><span class="nm">' + esc(c.name || emails[0] || 'Contact') + '</span></div>';
-  h += '<div class="pcard">' + avatar(c.name || emails[0] || '?') + '<div><b>' + esc(c.name || '') + '</b><small>' + esc([c.org, ...strs(c.phones)].filter(Boolean).join(' · ')) + '</small></div></div>';
-  h += '<div class="pbtns">' + (typeof msgTo === 'function' ? '<button class="b p" onclick="msgTo(this.dataset.n)" data-n="' + esc(c.name || emails[0] || 'Contact') + '">' + ic('chat-text') + ' Message</button>' : '') + emails.map((e) => '<button class="b" onclick="compose(null,[this.dataset.to])" data-to="' + esc(e) + '">' + ic('envelope') + ' ' + esc(e) + '</button>').join('') + '<span class="note">' + (key ? ic('seal-check') + ' You hold their key.' : emails.length ? 'No key yet: ' + 'add one in Mail → Keys to write encrypted.' : '') + '</span></div>';
-  h += '<div class="gt">MAIL</div>' + (threads.length ? threads.map(threadRow).join('') : '<p class="note" style="padding:0 2px">No mail with them yet.</p>');
+  let h = '<div class="vhead"><button class="b g back" onclick="U.pid=null;render()" aria-label="Back">&#8249;</button><span class="nm">' + esc(c.name || emails[0] || 'Contact') + '</span>' + (c.pending && !ENGINE.mirror ? '<button class="b g u-push" aria-label="Edit" title="Edit" data-c="' + esc(c.id) + '" onclick="newContact(this.dataset.c)">' + ic('note-pencil') + '</button><button class="b g" aria-label="Delete" title="Delete" data-c="' + esc(c.id) + '" onclick="deleteContact(this.dataset.c)">' + ic('trash') + '</button>' : '') + '</div>';
+  h += '<div class="pcard">' + avatar(c.name || emails[0] || '?') + '<div><b>' + esc(c.name || '') + '</b><small>' + esc(c.org || '') + '</small></div></div>';
+  h += '<div class="pbtns">' + (typeof msgTo === 'function' ? '<button class="b p" onclick="msgTo(this.dataset.n,this.dataset.c)" data-c="' + esc(c.id) + '" data-n="' + esc(c.name || emails[0] || 'Contact') + '">' + ic('chat-text') + ' Message</button>' : '') + strs(c.phones).map((t) => '<a class="b" href="tel:' + esc(t.split(' ').join('')) + '">' + ic('phone') + ' ' + esc(t) + '</a>').join('') + emails.map((e) => '<button class="b" onclick="compose(null,[this.dataset.to])" data-to="' + esc(e) + '">' + ic('envelope') + ' ' + esc(e) + '</button>').join('') + '<span class="note">' + (key ? ic('seal-check') + ' You hold their key.' : emails.length && P.mail.length ? 'No key yet: ' + 'add one in Mail → Keys to write encrypted.' : '') + '</span></div>';
+  if (P.mail.length) h += '<div class="gt">MAIL</div>' + (threads.length ? threads.map(threadRow).join('') : '<p class="note" style="padding:0 2px">No mail with them yet.</p>');
   if (elsewhere.length) h += '<div class="gt">ELSEWHERE IN YOUR SPACE</div>' + elsewhere.map((f) => { const m = /^\[([^\]]+)\]\s*(.*)$/s.exec(f) || [0, '', f]; return '<div class="lrow"><button class="lmain"' + (m[1] ? ' onclick="goSrc(\'' + esc(m[1]) + '\')"' : '') + '><span class="note" style="white-space:normal">' + esc(m[2].split('\n')[0]) + '</span></button></div>'; }).join('');
   return '<div class="vfile mail">' + h + '</div>';
 }
