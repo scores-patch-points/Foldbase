@@ -600,7 +600,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // arrived over a direct link, so a connected pair see each other's changes in a fraction of a second. The clock (startSync) stays as the safety net for a notice that never came. Only when syncing is on at all
   // (`autosync`); passes do not overlap (syncOnce queues), so a burst of changes is one pass. Typed gap: the 50 ms that lets a burst gather is hand-set.
   let wakeTimer = null, lane = null, byHandNow = 0, laneTook = 0;   // lane: the quick lane (lane.mjs), once the sync loop has started;  byHandNow: a file passed by hand is being taken;  laneTook: how often the lane has taken something in
-  const wake = () => { if (!autosync || shut || !share || wakeTimer) return; wakeTimer = setTimeout(() => { wakeTimer = null; if (shut) return; if (lane && laneOpen()) lane.all().catch(() => {}); syncOnce(pulse ? { devices: true, auto: true } : { auto: true }).catch(() => {}); }, 50); if (wakeTimer.unref) wakeTimer.unref(); };   // hiding: a write goes at once to devices and direct links, and to the places on their next tick
+  const wake = () => { if (!autosync || shut || !share || wakeTimer) return; wakeTimer = setTimeout(() => { wakeTimer = null; if (shut) return; if (lane && laneOpen()) linksNow().catch(() => {}).then(() => lane.all()).catch(() => {}); syncOnce(pulse ? { devices: true, auto: true } : { auto: true }).catch(() => {}); }, 50); if (wakeTimer.unref) wakeTimer.unref(); };   // hiding: a write goes at once to devices and direct links, and to the places on their next tick
   let big = null;   // the lane large files go by (bulk-lane.mjs): a change made here goes before what is under way there
   const soon = () => { if (big) big.small(); if (wakeIdle) wakeIdle(); if (timer) return; timer = setTimeout(() => { timer = null; signNow(); status(); wake(); }, 120); };
   store.watch(() => { recompute(); changed(); openOwnerFields().then((n) => { if (n) changed(); }, () => {}); });                  // another tab wrote: re-verify and tell the page
@@ -903,7 +903,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     for (const p of linkedPubs()) near.add(p);   // after asking: a device that did not answer has been dropped by now
     const { hold, again } = pf.plan(ids, near);
     await pf.save();
-    if (again !== null && autosync && !shut && !askAgain) { askAgain = setTimeout(() => { askAgain = null; if (!shut) syncOnce().catch(() => {}); }, again); if (askAgain.unref) askAgain.unref(); }
+    if (again !== null && autosync && !shut && !askAgain) { askAgain = setTimeout(() => { askAgain = null; if (shut) return; if (lane && laneOpen()) lane.all().catch(() => {}); syncOnce().catch(() => {}); }, again); if (askAgain.unref) askAgain.unref(); }
     return hold;
   }
   let spaceKey = null; const getKey = async () => spaceKey || (spaceKey = await N.importKey(share.key));
@@ -1050,8 +1050,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     }
     return rs;
   }
-  async function routes({ buffered = false, places = false } = {}) {   // `places`: only those that keep things
-    const uris = [...new Set([...(share ? share.routes : []), ...learnedVetted(), ...(share ? localRoutes : []), ...(directOn() && !places ? [DIRECT] : [])])].filter((u) => !(share && share.dropped && share.dropped.includes(u))), out = [];
+  async function routes({ buffered = false, places = false, links = false } = {}) {   // `places`: only those that keep things;  `links`: only the devices connected straight
+    const uris = links ? (share && directOn() ? [DIRECT] : []) : [...new Set([...(share ? share.routes : []), ...learnedVetted(), ...(share ? localRoutes : []), ...(directOn() && !places ? [DIRECT] : [])])].filter((u) => !(share && share.dropped && share.dropped.includes(u))), out = [];
     const key = share ? await getKey() : null;
     for (const uri of uris) { const scheme = uri.split(':')[0]; const make = rawAdapters[scheme]; if (!make || isHand(uri)) continue;
       const no = refusedHere(uri); if (no) { routeHealth.set(uri, { ok: false, error: `refused: ${no}`, at: Date.now() }); continue; }   // a link's route too
@@ -1778,6 +1778,17 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     && !linksOver() && !placesNow().some((r) => r.uri.startsWith('lora:')) && ![...stuck.values()].some((x) => x.until <= Date.now());
   const lanePlaces = async () => (laneOpen() ? lastResort(memory.order(await routes({ places: true }))).filter((r) => !r.uri.startsWith('lora:') && !(suspects && suspects.waitFor(r.uri) > 0)) : []);   // a shared radio carries no more than the pass asks of it; a suspect place waits (suspect.mjs)
   const filesBeside = new Set();
+  /** the devices connected straight, beside a pass: each is given what it lacks and what they sent is taken in, at once. Without it a change waited for the pass under way, and was held back from the places meanwhile (peers-first.mjs) */
+  const linksNow = () => (hub && hub.links().length ? inTurn('links', async () => {
+    if (!laneOpen()) return;
+    const key = share.key, wired = (await routes({ links: true })).filter((r) => r.direct); if (!wired.length) return;
+    await store.flush();
+    await Promise.all(wired.map((r) => deliver(r).catch(() => {})));
+    if (!laneOpen() || share.key !== key || !syncState.policy) return;   // no pass has run yet: the first one reads
+    const had = entryIds(), got = await C.fetch(h, T.union(wired.map((r) => r.carrier)), { policy: syncState.policy, known: syncState.known });
+    if (got.segments) laneTook++;
+    if (got.entries) { if (!mirror) { for (const id of entryIds()) if (!had.has(id)) carried.add(id); await keepIds('carried', carried); } recompute(); await openOwnerFields(); changed(); status(); }
+  }) : Promise.resolve());
   async function laneWork(r) {
     const key = share.key, id = keyId(key), names = await r.carrier.list(), stands = `${lastList.get(r.uri)?.word} ${logStamp()} ${id} ${blobApiRef ? blobApiRef.all().length : 0} ${wanted.size}`;
     askedAt.set(r.uri, Date.now());
