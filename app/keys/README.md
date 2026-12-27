@@ -301,12 +301,12 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/accounts.js`: per-account browser storage; cell uncertain: reading needed
 - `app/commons-immune.mjs`: the commons security family (commons-*.mjs); the commons is mapped as one act (map-membership), its suite is not read here
 - `app/commons-security.mjs`: the commons security family; not read here
-- `app/connect.mjs`: the link between two nodes and the steps to merge them, made from keys/ins-figure/merge-auth.mjs and keys/con-figure/own-list.mjs, no cipher of its own; no cell chosen
+- `app/connect.mjs`: the link between two nodes, the steps to merge them, and the keys one person's devices share in it (HMAC of a secret they all hold), made from keys/ins-figure/merge-auth.mjs and keys/con-figure/own-list.mjs, no cipher of its own; no cell chosen
 - `app/connect-copy.mjs`: hands one table, page or file across a link, and re-seals a file for the other end through the engine; no cipher of its own; no cell chosen
 - `app/connect/session.mjs`: the key of a folder on this computer, locked with the person's words (scrypt, AES-GCM); no cell chosen: reading needed
 - `app/connect/api.mjs`: a space over HTTP behind `foldbase serve`; its tokens are not read here
 - `app/doc-link.mjs`: a document's link: one page sealed and signed for whoever holds the link; no cell chosen: reading needed (header read only)
-- `app/pairs.mjs`: talks between two people: invites, messages and receipts sealed under a secret only those two hold, agreed through a one-time key (pq-wrap.mjs); no cell chosen yet
+- `app/pairs.mjs`: talks between two people: invites, messages and receipts sealed under a secret only those two hold, agreed through a one-time key (pq-wrap.mjs); and a new secret when a device is taken out, sealed to a key each side made for that talk alone and signed with another (P-256); no cell chosen yet
 - `app/engine.mjs`: placed: see STAYS
 - `app/google-key.mjs`: the person's own Google app key on its way to their other devices: sealed on the device under a key the browser will not give out, and on the way as a pairing drop or a locked file in their own mailbox; no cell chosen
 - `app/home-line.mjs`: a person's own computer as their way out: fresh X25519 keys, signed by each device's account key, then AES-GCM over the relay; no cell chosen: reading needed

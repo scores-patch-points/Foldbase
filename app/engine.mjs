@@ -3154,6 +3154,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       }
       return out;
     },
+    /** does the sealed list, which only the person's devices open, name this device? The one that made the Foldbase keeps it */
+    onOwnList() { if (!guest) return true; const m = nodeMarks(); return m.listed && (m.own.has(dev.pub) || m.mine.has(dev.pub)); },
     /** was this entry signed by one of these devices, under that device's own name? A writer's name alone proves nothing */
     signedByOne(entryId, pubs) {
       const all = core.entries(h), e = all.find((x) => x.id === entryId); if (!e) return false;
@@ -3501,7 +3503,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       catch (e) { if (e && e.code === 'UNDECLARED_KIND') throw new core.PharosError('OLD_SPACE', 'the device that made this space needs the updated app before you can choose where a file is stored'); throw e; }
     },
     /** ask for several at once: one pass for all of them, and nothing written */
-    async wantFiles(hashes) { for (const h of hashes) wanted.add(h); for (const [k, x] of stuck) if (hashes.includes(x.hash)) stuck.delete(k); if (hashes.length) await syncOnce(); return hashes.filter((h) => blobApi.has(h)); },
+    async wantFiles(hashes) { for (const h of hashes) wanted.add(h); const units = new Set(hashes.flatMap((h) => blobApi.units(h))); for (const [k, x] of stuck) if (units.has(x.hash)) stuck.delete(k); if (hashes.length) await syncOnce(); return hashes.filter((h) => blobApi.has(h)); },
     /** fetch a file that is not stored on this device. True once it is here. */
     async fetchFile(hash) { wanted.add(hash); const units = new Set(blobApi.units(hash)); for (const [k, x] of stuck) if (units.has(x.hash)) stuck.delete(k); await syncOnce(); return blobApi.has(hash); },
     fileProblems, fileTrail, fileStates,

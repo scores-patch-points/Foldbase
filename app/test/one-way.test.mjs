@@ -10,6 +10,7 @@ import { httpCarrier } from '../net.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import { makeConnect } from '../connect.mjs';
 import { pairs, talks } from '../pairs.mjs';
+import { bringIn, leavesBehind } from '../google-one.mjs';
 
 install();
 const cells = JSON.parse(fs.readFileSync(new URL('../vendor/pharos/cells.json', import.meta.url), 'utf8')), opened = [], relays = [], made = [];
@@ -86,8 +87,8 @@ test('both take a device out at the same moment: they still find each other, und
 test('a word of a new secret counts only when the other side signed it', async () => {
   const a = await person('Al'), out = await alsoMine(a), b = await person('Bo'), pair = await invited(a, b); await sync(a.main, out.main); const s = a.P.list().pairs[0].s;
   // the device to be taken out holds a's side of the talk: it writes as b, to a
-  const sneak = out.P.list().pairs[0], fake = pairs({ ...out.main, view: () => out.main.view().map((e) => (e.op === 'dm-pair+' ? { ...e, body: { ...e.body, side: 'b', k: JSON.stringify({ ...JSON.parse(sneak.k), peer: { b: JSON.parse(b.P.list().pairs[0].k).peer.b, g: JSON.parse(sneak.k).peer.g } }) } } : e)) }, { routes: () => routes, WS: null }); made.push(fake);
-  await fake.renew().catch(() => {}); await rounds(a, a); assert.equal(a.P.list().pairs[0].s, s); await b.P.send(pair, 'still here'); await rounds(b, a); assert.deepEqual(said(a, pair), ['<still here']);
+  const sneak = out.P.list().pairs[0], was = new Set(out.main.view().map((e) => e.id)), fake = pairs({ ...out.main, view: () => out.main.view().map((e) => (e.op === 'dm-pair+' && was.has(e.id) ? { ...e, body: { ...e.body, side: 'b', k: JSON.stringify({ ...JSON.parse(sneak.k), peer: { b: JSON.parse(b.P.list().pairs[0].k).peer.b, g: JSON.parse(sneak.k).peer.g } }) } } : e)) }, { routes: () => routes, WS: null }); made.push(fake);
+  assert.deepEqual(await fake.renew(), []); assert.notEqual(fake.list().pairs[0].s, s); assert.ok(JSON.parse(fake.list().pairs[0].k).was, 'its word of a new secret is left in the talk'); a.main.syncOnce = async () => ({}); await rounds(a, a); assert.equal(a.P.list().pairs[0].s, s); await b.P.send(pair, 'still here'); await rounds(b, a); assert.deepEqual(said(a, pair), ['<still here']);
 });
 test('two devices of one person answer the same talk and take the same link: the other side sees one', async () => {
   const a = await person('Al'), b = await person('Bo'), pair = await invited(a, b), b2 = await alsoMine(b); await sync(b.main, b2.main); assert.equal(b2.P.list().pairs.length, 1);
@@ -105,4 +106,21 @@ test('it was one\'s own device after all: the talk goes with the link', async ()
   const a = await person('Al'), b = await person('Al'), l = await coded(a, b); await b.C.befriend(l.b); await rounds(a, b); assert.equal(a.P.list().pairs.length, 1);
   await a.C.setPassword('made up words here'); a.C.onAsk(l.a, (q) => q.yes()); const r = await b.C.merge(l.b, { password: async () => 'made up words here' }); const J = await open({ name: 'in', join: r.link }); await sync(J, a.main); await b.C.merged(l.b, r, J); await a.C.tend();
   assert.equal(a.P.list().pairs.length, 0); assert.equal(a.C.list().length, 0);
+});
+
+test('this device becomes the person\'s own: its talks, contacts and links go along, and go on; what a link\'s other end wrote as a talk does not', async () => {
+  const a = await person('Al'), b = await person('Bo'), pair = await invited(a, b); await a.P.send(pair, 'before'); await a.share(pair, { doc: await note(a.main, 'the plan') }); await rounds(a, b, a);
+  a.main.append('ct+', { id: 'c1', name: 'Cy', uid: 'c1' }); await a.main.settle();
+  const home = await person('Al'), uid = () => Math.random().toString(16).slice(2, 14); await bringIn(home.main, a.main, { uid }); await home.main.settle(); await home.C.takeOver(await a.C.carry()); a.P.close(); a.C.close();
+  assert.ok(home.main.view().some((e) => e.op === 'ct+' && e.body.name === 'Cy')); assert.deepEqual(said(home, pair), ['>before']); assert.equal((await bringIn(home.main, a.main, { uid })).entries, 0, 'once');
+  await b.P.send(pair, 'and now?'); await rounds(b, home, b); assert.deepEqual(said(home, pair), ['>before', '<and now?']);
+  // someone who may write in a shared Foldbase plants a talk of theirs in it
+  const maker = await open(), link = await maker.share({ routes }), guest = await open({ join: link }); await sync(guest, maker);
+  await guest.appendSealed('dm-pair+', { id: 'f'.repeat(24), name: 'Bo', me: 'Al', side: 'a', relays: [relay.url], at: Date.now(), s: 'e'.repeat(64) }); guest.append('doc+', { id: 'dq', ws: 'w1', title: 'fine', kind: 'note' }); await sync(guest, maker);
+  assert.ok(maker.view().some((e) => e.op === 'dm-pair+'), 'it is there'); const T = await open(); await bringIn(T, maker, { uid }); await T.settle();
+  assert.ok(T.view().some((e) => e.op === 'doc+' && e.body.title === 'fine')); assert.ok(!T.view().some((e) => e.op === 'dm-pair+'), 'and stays behind'); assert.equal(leavesBehind(maker), true);
+});
+test('the old Foldbase is only let go when all of it went along', async () => {
+  const s = await open(); s.append('doc+', { id: 'd1', ws: 'w1', title: 'x', kind: 'note' }); await s.settle(); assert.equal(leavesBehind(s), false);
+  const e = s.append('chat+', { id: 'h1', title: 'kept' }); await s.settle(); assert.equal(leavesBehind(s), true); s.append('retract', { of: e.id }); await s.settle(); assert.equal(leavesBehind(s), false);
 });

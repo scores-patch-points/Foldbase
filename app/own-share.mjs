@@ -60,6 +60,7 @@ export function makeOwnShare(space, { full = false, settings, room = async () =>
     const d = space.ownDevices();
     if (!d.maker && settings.get(rootKey()) !== '1') return { why: 'ask' };
     if (d.others.length || space.audience() === 'others') return { why: 'others' };
+    if (!space.onOwnList()) return { why: 'unlisted' };   // the person said yes here, and the device that made the Foldbase has not put this one on the list yet, or never will
     return d.own.length ? { why: 'on', own: d.own } : { why: 'alone' };
   };
   const unlend = async () => {
@@ -100,6 +101,7 @@ export function shareLine({ why, compute, keeping }, full) {
   if (why === 'off') return 'Off';
   if (why === 'ask') return 'Off. Turn on if this Foldbase is yours';
   if (why === 'others') return 'Off: other people are in this Foldbase';
+  if (why === 'unlisted') return 'Waiting for the device that made this Foldbase';
   if (why === 'alone') return 'No other device of yours yet';
   if (compute) return keeping ? 'Sharing AI models and keeping files' : 'Sharing AI models';
   return keeping ? (full ? 'Keeping every file' : 'Keeping files, while there is room') : 'Nothing: you turned it off in Storage';

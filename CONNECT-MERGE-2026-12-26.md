@@ -87,3 +87,50 @@ Both steps are on the screens (`app/connect.mjs`, `app/connect-copy.mjs`, `app/c
 - In a Foldbase shared whole, another member's device is no longer told which devices are the owner's. So a public page or form that only the owner's phone approved counts on the owner's devices, and not on that member's.
 - Only the device that made a Foldbase can take devices out, or change the password where Google is used.
 - The guess limits are kept by each device: a person with three devices online could be guessed at three times as often.
+
+---
+
+## Note, 2026-12-26, night: joined with Messages, files as pieces, the vault and the AI gate
+
+### One way to connect with a person
+
+A chat (`app/pairs.mjs`) and a link (`app/connect.mjs`) are two halves of one connection.
+
+- **Met by an invite:** the chat is there. The link is made the first time something is shared, and its way in goes over the chat.
+- **Met by a code:** "This is a person" begins the chat over the link. "This is mine too" merges, and a chat begun by then goes.
+- **One identity for each relationship.** Each talk has its own secret, its own keys and its own link. The person's merged devices share them, so the other side sees one.
+- **A device is taken out:** every link gets new keys, and every talk a new secret, sealed to a key the other side made for that talk and signed. Open invites end.
+- **Disconnect** also stops the chat, and Block also ends the link. Unblocking brings the chat back.
+- A contact is told only the relays the app uses for every phone, no longer the person's own list of places.
+
+### What "the password" is
+
+| Name on the screen | What it opens | Who checks it |
+|---|---|---|
+| Foldbase password | Merging, Google, the copy by screen | The person's own devices, by the sealed list |
+| Password for Foldbase on this device | The files of this Foldbase on this device | This device |
+| Vault passphrase | This Mac's vault | The vault |
+| Recovery key | The Foldbase, with no device left | Whoever has it can open it |
+| Vault recovery key | This Mac's vault, and nothing else | The vault |
+
+The first Foldbase password is the device's own one, where that is long enough. A device that had a password and is merged opens with the Foldbase password from then on, and says so. The vault's two are named apart, since its key looks like the other.
+In the vault, the links, the talks and the sealed list are kept as everything else is: `app/e2e/vault-desktop.mjs` moves them in, opens them there and searches the old profile for them.
+
+### Files, and the person's own devices
+
+`own-share.mjs` asks for a large file by its pieces, and a piece that failed is asked for again. A device that joined does nothing, whatever its switch says, until the sealed list names it.
+
+### The AI gate
+
+`app/test/ai-connect.test.mjs` tries every tool and every address with a lease for all of it. Talks, links, invites, codes, keys and the own list are in none of the answers, and none can be begun. No program that serves an AI imports them.
+
+### Older Foldbases
+
+`app/e2e/older-foldbase.mjs` makes them with the published app (d5c24fc) and opens them here: every entry is there word for word, an old code's device is still the person's, a link's friend is not, chats and open invites go on, and this app and the published one can write to each other.
+
+### Limits
+
+- **A talk with somebody on an older app** keeps its secret until they write once from a newer one. Taking a device out names them: that device can read those chats until then.
+- **Until the other side has heard** of a new secret, the device taken out can still write as the person.
+- **An introduction's number** is seen by both people introduced. A public link to a document given to two people is the same link, so they can match it.
+- **A Foldbase other people can read** keeps no chats. A connection made from one has no chat.

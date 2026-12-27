@@ -5,10 +5,12 @@ import fs from 'node:fs';
 import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
-import { ask, serving, read, deviceOf } from '../infer.mjs';
+import { ask, serving, read, deviceOf, recordAsks } from '../infer.mjs';
+import * as N from '../net.mjs';
 import { serveModels, resourcesIn } from '../resources.mjs';
 import { makeOwnShare, shareLine, filesToKeep, ownRootKey, OFF, GPU } from '../own-share.mjs';
 
+recordAsks(async () => {});   // a question to a model is written down first; the page and the keeper each set their own
 const cells = JSON.parse(fs.readFileSync(new URL('../vendor/pharos/cells.json', import.meta.url), 'utf8'));
 const opened = [], relays = [], shares = [];
 const open = async (o = {}) => { const s = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, ...o }); opened.push(s); return s; };
@@ -182,4 +184,42 @@ test('a Foldbase that added a device by code opens again, and still knows it', a
   await desk._store.flush(); desk.close();
   const again = await open(disk);
   assert.deepEqual(again.ownDevices().own, [phone.devicePub]);
+});
+
+/** bytes with no pattern in them, so that they are cut as a real file is */
+const noise = (n) => { const out = new Uint8Array(n); for (let at = 0; at < n; at += 65536) crypto.getRandomValues(out.subarray(at, Math.min(n, at + 65536))); return out; };
+const addBig = async (space, name) => { const bytes = noise(1_500_000), hash = await sha(bytes); await space.blobs.put(hash, bytes, 'application/octet-stream'); space.append('file+', { ws: 'w1', name, hash, size: bytes.length, type: 'application/octet-stream' }); await space.settle(); await space.syncOnce(); return { hash, bytes }; };
+
+test('a large file, kept as pieces, is held whole by the other device, and a piece that failed is asked for again', async () => {
+  const relay = await startRelay({ port: 0 }); relays.push(relay); const R = [`relay:${relay.url}`]; let bad = '', at = null;
+  const adapters = { relay: (uri, spaceKey) => { const c = N.httpCarrier(uri.slice('relay:'.length), { spaceKey }); return { list: () => c.list(), get: async (n) => { if (n === bad) throw Object.assign(new Error('relay get failed: 502'), { status: 502 }); return c.get(n); }, putNew: (n, b) => c.putNew(n, b) }; } };
+  const phone = await open(), link = await phone.share({ routes: R }); phone.append('ws+', { id: 'w1', name: 'db' }); await phone.settle(); await phone.syncOnce();
+  const own = await phone.deviceLink({ routes: R, name: 'My computer' }), desk = await open({ join: own, adapters }); await desk.settle(); await sync(desk, phone);
+  const { hash, bytes } = await addBig(phone, 'film.bin'), pieces = [...phone.view()].find((e) => e.op === 'file+').body.parts[hash].map((x) => x[0]);
+  assert.ok(pieces.length > 1, 'it is in pieces');
+  at = N.placeNames(N.nameSealer((await import('../engine.mjs')).parseJoin(link).key).placeKey(N.routeSalt(relay.url))); bad = at.wire(await phone.blobName(pieces[1]));
+  const d = share(desk, { full: true, settings: settings({ [ownRootKey(desk.rootPub)]: '1' }), generate: runtime() });
+  await desk.syncOnce(); assert.equal((await d.pass()).why, 'on'); await d.pass(); assert.ok(!desk.blobs.has(hash), 'a piece could not be read, twice');
+  bad = ''; await d.pass();
+  assert.ok(desk.blobs.has(hash), 'the next pass asks for that piece again, without waiting');
+  assert.deepEqual(Buffer.from(desk.blobs.get(hash).bytes), Buffer.from(bytes));
+  assert.deepEqual(filesToKeep(desk, { full: true }), [], 'and then there is nothing left to ask for');
+});
+
+test('a person who is connected is never one of the own devices: no large file, no model', async () => {
+  const { desk, phone, R } = await home(), { hash } = await addBig(phone, 'private.bin');
+  const friend = await open({ join: await desk.share({ routes: R }) }); await friend.settle(); await sync(friend, desk);
+  const f = share(friend, { full: true, settings: settings({ [ownRootKey(friend.rootPub)]: '1' }), generate: runtime() });   // whatever their own copy of Foldbase is told
+assert.notEqual((await f.pass()).why, 'on'); assert.equal(friend.onOwnList(), false); assert.ok(!friend.blobs.has(hash));
+  const rt = runtime(), d = share(desk, { full: true, generate: rt }); assert.equal((await d.pass()).why, 'others'); assert.ok(!desk.blobs.has(hash));
+});
+
+test('a link given to one other person, who says it is theirs: still nothing, for no list names them', async () => {
+  const relay = await startRelay({ port: 0 }); relays.push(relay); const R = [`relay:${relay.url}`];
+  const maker = await open(), link = await maker.share({ routes: R }); maker.append('ws+', { id: 'w1', name: 'db' }); await maker.settle(); await maker.syncOnce();
+  const friend = await open({ join: link }); await friend.settle(); await sync(friend, maker, friend);
+  const { hash } = await addBig(maker, 'private.bin'); await friend.syncOnce();
+  const f = share(friend, { full: true, settings: settings({ [ownRootKey(friend.rootPub)]: '1' }), generate: runtime() }), state = await f.pass();
+  assert.equal(state.why, 'unlisted'); assert.equal(serving(friend).length, 0); assert.ok(!friend.blobs.has(hash));
+  assert.match(shareLine(state, true), /Waiting/);
 });

@@ -124,7 +124,7 @@ async function cxByKey(id) {
   try {
     const secret = await EODB_KEYLOGIN.secretFromKey(text); if (!secret) throw new Error('That does not look like a recovery key.');
     cxSheet('Opening\u2026', '<div class="note" role="status">Looking for what the key keeps.</div>');
-    const { car, lock } = await klBox(secret), got = await EODB_KEYLOGIN.openSpaces(car, lock); if (!got.entries.length) throw new Error(got.locked ? KL_LOCKED : 'Nothing is kept under that key.');
+    const { car, lock } = await klBox(secret), got = await EODB_KEYLOGIN.openSpaces(car, lock); if (!got.entries.length) throw new Error(got.locked ? KL_LOCKED : 'Nothing is kept under that key.' + (window.foldbaseKeep ? ' The vault\u2019s recovery key opens only the vault.' : ''));
     const i = got.entries.length === 1 ? 0 : await askPick('Which Foldbase?', got.entries.map((e, n) => [String(n), e.label || 'A Foldbase']), 'database'); if (i === null || i === undefined) return closeM();
     const link = got.entries[+i].link; await cxMove(id, { link, root: window.__EODB_BOOT.rootOf(link) }, '');
   } catch (e) { cxFail(e); }
@@ -145,7 +145,7 @@ async function cxMove(id, r, pw) {
   } finally { J.close(); }
   localStorage.setItem('eodb-own-root:' + root, '1');   // the password was typed here: what own-share.mjs asks on a device that joined
   if (r.extra && r.extra.code) { const t = await EODB_LINK.takeExtra(r.extra.code, r.extra.relay); if (t) sessionStorage.setItem('eodb-link-key', t); }
-  if (locked) unlocked(n, locked, false); cxShut(); own.close();
+  if (locked) { unlocked(n, locked, false); if (locked === pw) alert('From now on this device opens with your Foldbase password.'); } cxShut(); own.close();
   const empty = !EODB_GOOGLE_ONE.broughtLine(sum, { locked: 0, later: 0 }) && !own.devices().length && own.role !== 'guest' && !EODB_GOOGLE_ONE.leavesBehind(own) && !own.view().some((e) => e.op === 'dm-pair+' || e.op === 'ct+');
   rememberSpace(n, empty ? null : prev);
   if (empty) { localStorage.setItem('eodb-spaces', JSON.stringify(listSpaces().filter((x) => x !== prev))); await B.dropLink(prev); }   // nothing was ever made in it

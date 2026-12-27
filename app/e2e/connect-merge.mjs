@@ -21,11 +21,16 @@ try {
   await a.note('Lentil soup'); await a.note('Private diary'); await a.ev('keepNow().then(() => 1)');
   // ---- a friend scans, and gets a connection
   let c = await S.showCode(a); say(`the code took ${c.seconds.toFixed(1)} s`); ok('the code is there within a few seconds', c.seconds < 6, c.seconds + ' s'); await a.shot('1-code');
-  const f = await S.device(c.url, { name: 'the friend', width: 390 }); who.push(f); await f.ready(); await f.says('Just connect', 90000); await f.shot('2-friend-connected');
+  const f = await S.device(c.url, { name: 'the friend', width: 390 }); who.push(f); await f.ready(); await f.says('This is a person', 90000); await f.shot('2-friend-connected');
   await a.says('Connected', 60000); await a.shot('3-computer-connected');
   ok('the code gave the friend nothing: no document, no name of one', !(await dump(f)).includes('Lentil') && !(await f.titles()).includes('Lentil soup'));
   ok('the friend has their own Foldbase', (await f.ev('ENGINE.role')) !== 'guest' && (await namesOf(f)).root !== (await namesOf(a)).root);
-  await f.press('Just connect');
+  // ---- "This is a person": the same connection is a chat, on both
+  await f.ev(`document.getElementById('cxme').value = 'Fern'`); await a.ev(`document.getElementById('cxme').value = 'Ada'; keepMyName('Ada')`); await f.press('This is a person');
+  const talk = (d) => d.ev(`pairsNow().then((P) => P.list().pairs.map((p) => ({ id: p.id, name: p.name, said: p.messages.map((m) => m.x) })))`), beat = (d) => d.ev('MSG.at = 0; cxTick().then(() => pairTick()).then(() => 1)');
+  const meets = (x, y, what, ms = 90000) => waitFor(what, async () => { await beat(x); await beat(y); return (await talk(x)).length === 1 && (await talk(y)).length === 1; }, ms);
+  await waitFor('the chat on the friend\u2019s screen', async () => (await talk(f)).length === 1); await meets(a, f, 'the same chat on both'); await waitFor('names', async () => { await beat(a); await beat(f); return (await talk(a))[0].name === 'Fern' && (await talk(f))[0].name === 'Ada'; }); ok('somebody met by a code is in Messages on both, under the name they gave', true);
+  const chat = (await talk(f))[0].id; await f.ev(`pairsNow().then((P) => P.send('${chat}', 'hello from Fern')).then(() => 1)`); await waitFor('the first words', async () => { await beat(f); await beat(a); return (await talk(a))[0].said.includes('hello from Fern'); }); ok('and can write there', true); await f.shot('3b-friend-chat');
   // ---- the same code again
   const thief = await S.device(c.url, { name: 'a second reader' }); await waitFor('a no', async () => (await thief.ev('document.body.innerText')).includes('already used'), 60000); ok('a code already used is refused', true); await thief.shot('4-replayed'); await thief.close();
   // ---- one thing is shared
@@ -61,14 +66,25 @@ try {
   found = []; for (const [w, N] of [['computer', A], ['phone', B]]) for (const [k, v] of Object.entries(N)) if (k !== 'root' && v && String(v).length >= 8) { if (wire.includes(String(v))) found.push(`${w} ${k} (sent)`); if (store.includes(String(v))) found.push(`${w} ${k} (kept)`); }
   // the Foldbase's own public key is told to the relay by the device that made it, to keep others out of its box (relay-box.mjs claimFor): it says which box is that Foldbase's, before and after a change of key, and no device's name
   ok('the relay is never told a device\u2019s key, name or code', !found.length, found.join(', ')); ok('nor any word written', !/Lentil|Private diary|herons/.test(wire + store));
+  await waitFor('the chat on the phone', async () => { await beat(b); return ((await talk(b))[0] || { said: [] }).said.includes('hello from Fern'); }, 90000); ok('the chat is on the phone too', true);
+  // ---- somebody met by an invite: the same one connection, the other way round
+  const link = await a.ev(`pairsNow().then((P) => P.invite({ name: 'Gil', me: 'Ada' })).then((x) => x.link)`), g = await S.device(link.replace(/^https?:\/\/[^/]+\//, S.base), { name: 'the invited', width: 390 }); who.push(g);
+  await waitFor('the invite', () => g.ev(`(document.getElementById('main') || document.body).innerText.includes('invited you to chat')`), 90000); await g.shot('11b-invite'); await g.ev(`document.getElementById('ivme').value = 'Gil'; askYes(); 1`);
+  await waitFor('the invited in the chats', async () => { await beat(a); return (await talk(a)).some((p) => p.name === 'Gil'); }, 90000); const gil = (await talk(a)).find((p) => p.name === 'Gil').id;
+  await a.ev(`cxWith('${gil}').then(() => 1)`); await a.says('Choose what to share', 60000); await a.shot('11c-share-with-invited'); await a.press('Choose what to share'); await a.says('Lentil soup');
+  await a.ev(`[...document.querySelectorAll('#cxpick .mrow')].find((x) => x.innerText.includes('Lentil soup')).querySelector('input').click()`); await a.says('Shared.', 60000); await a.press('Done');
+  await waitFor('the thing at the invited', async () => { await beat(a); await beat(g); return (await links(g)).length === 1 && (await dump(g)).includes('the words of Lentil soup'); }, 90000); ok('somebody met by an invite can be given a thing over the same connection', true);
+  { const strip = (t) => new Set((t.match(/[0-9a-f]{16,}/g) || [])), x = strip(await dump(f)), y = strip(await dump(g)), hosts = JSON.stringify(await a.ev(`ENGINE.view().filter((e) => e.op === 'doc+').map((e) => e.body.id)`)); const both = [...x].filter((h) => y.has(h) && !hosts.includes(h)); for (const [w, N] of [['computer', A], ['phone', B]]) for (const [k, v] of Object.entries(N)) if (v && String(v).length >= 6 && (await dump(g)).includes(String(v))) both.push(`${w} ${k}`); say('  in both contacts\u2019 hands: ' + both.slice(0, 6).join(', ')); ok('the two contacts hold no key or id of the person in common', !both.length, both.slice(0, 4).join(', ')); }
   // ---- the phone is taken out
-  const pubB = B.pub, renewed = async () => (await links(a))[0].id;
+  const pubB = B.pub;
   await a.ev(`removeNow('${pubB}')`); await waitFor('the removal', () => a.ev(`!U.removing && !ENGINE.devices().some((d) => d.pub === '${pubB}')`), 60000);
   await a.note('After the phone was lost'); await a.ev('ENGINE.syncOnce().then(() => 1)'); await sleep(6000); ok('a removed device gets nothing new', !(await b.titles()).includes('After the phone was lost')); ok('and keeps what it had, as the screen says', (await b.titles()).includes('Private diary'));
-  const now = await renewed(); ok('the friend\u2019s connection goes on under new keys', now !== fl.id);
-  await a.ev(`connections(true).then(async (C) => { await C.share(C.list()[0].id, { doc: ENGINE.view().find((e) => e.op === 'doc+' && e.body.title === 'After the phone was lost').body.id }); await C.tend(); })`);
+  const now = await waitFor('new keys', async () => { const L = await links(a), r = L.find((x) => x.pair === chat); return r && r.id !== fl.id && r.id; }, 60000); ok('the friend\u2019s connection goes on under new keys', now !== fl.id);
+  await a.ev(`connections(true).then(async (C) => { await C.share(C.ofPair('${chat}').id, { doc: ENGINE.view().find((e) => e.op === 'doc+' && e.body.title === 'After the phone was lost').body.id }); await C.tend(); })`);
   await f.ev('cxTick()'); await waitFor('the friend to follow', async () => { await f.ev('cxTick()'); const L = await links(f); return L.length === 1 && L[0].id === now; }, 90000);
   await waitFor('the new thing at the friend', async () => (await dump(f)).includes('the words of After the phone was lost'), 90000); ok('the friend follows by itself, and gets what is shared after', true);
+  const sent = 'said after the phone was lost'; await a.ev(`pairsNow().then((P) => P.send('${chat}', '${sent}')).then(() => 1)`); await waitFor('the chat to go on', async () => { await beat(a); await beat(f); return (await talk(f))[0].said.includes(sent); }, 90000); ok('the chat goes on under a new secret', true);
+  await beat(b).catch(() => {}); ok('the lost phone cannot read the chat any more', !JSON.stringify(await talk(b)).includes(sent));
   ok('the lost phone cannot read that', !(await dump(b)).includes('After the phone was lost'));
   await a.ev(`goSection('shared')`); await a.shot('12-shared-page');
   ok('no page errors', !S.errors.length, S.errors.slice(0, 3).join(' | '));
