@@ -85,7 +85,7 @@ export async function startCarrier(given = {}, hooks = {}) {
     }
     if (req.method !== 'POST') return refuse(405, 'method not allowed');
     const chunks = []; let size = 0, dead = false;
-    req.on('data', (c) => { size += c.length; if (size > POST_MOST * RECORD) { if (!dead) { dead = true; refuse(413, 'too large'); req.destroy(); } } else chunks.push(c); });
+    req.on('data', (c) => { size += c.length; if (size > POST_MOST * RECORD) { if (!dead) { dead = true; refuse(413, 'too large'); } if (size > 256 * RECORD) req.destroy(); } else chunks.push(c); });   // up to about a megabyte past the limit is read and dropped, so a sender still writing can read the no
     req.on('end', () => {
       if (dead) return;
       const body = Buffer.concat(chunks), t = now();
