@@ -146,6 +146,8 @@
     "app/vendor/pipe/LICENSE",
     "app/vendor/pipe/LICENSE-GPL",
     "app/vendor/pipe/libcurl.mjs",
+    "app/vendor/pipe/no-wasm.mjs",
+    "app/vendor/pipe/libcurl.asm.mjs",
     "app/sealed-net.mjs",
     "app/sealed-page.mjs",
     "app/relays.mjs",
@@ -202,6 +204,8 @@
     "app/sealed-net.mjs",
     "app/vendor/pipe/LICENSE",
     "app/vendor/pipe/libcurl.mjs",
+    "app/vendor/pipe/no-wasm.mjs",
+    "app/vendor/pipe/libcurl.asm.mjs",
     "app/pipe-address.js",
     "app/gmail-imap.mjs",
     "app/keys/ins-figure/recovery.mjs"

@@ -5,7 +5,8 @@
 // Nothing about a page is written down: not to the space, not to this device, not to the console. Its cookies end with it.
 
 /** typed in, not measured. `ms` is for the page itself, `eachMs` for one style or picture, `idleMs` how long an unused line is kept, `sheetsMs` how long the first drawing waits for styles */
-export const LIMITS = { page: 5 << 20, each: 5 << 20, all: 40 << 20, count: 250, sheets: 40, hops: 8, atOnce: 6, ms: 25_000, eachMs: 25_000, sheetsMs: 8000, idleMs: 15_000 };
+const SLOW = typeof globalThis.WebAssembly === 'object' ? 1 : 3;   // no WebAssembly: the line is worked in the interpreter (pipe/no-wasm.mjs), several times slower (measured 27 Dec 2026)
+export const LIMITS = { page: 5 << 20, each: 5 << 20, all: 40 << 20, count: 250, sheets: 40, hops: 8, atOnce: 6, ms: 25_000 * SLOW, eachMs: 25_000 * SLOW, sheetsMs: 8000 * SLOW, idleMs: 15_000 };
 const HOLD = 'https://held.invalid/';   // what stands in a style for a picture or font that is not here yet: a name that can never exist
 
 /** does this answer refuse to be shown in our frame? (X-Frame-Options, or frame-ancestors, which wins where both are said) */

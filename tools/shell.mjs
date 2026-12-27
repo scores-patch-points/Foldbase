@@ -9,7 +9,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'app');
 const ROOTS = ['index.html', 'versions.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 const LATER = /^vendor\/(editors\/(docs|sheets|view|edit|edit-docx|edit-pdf|pdf-text|pdf\.worker|pdf-viewer|calendar|crypto)\.(js|css)|falsify\.js|matrix\/(matrix\.js|pkg\/matrix_sdk_crypto_wasm_bg\.wasm))$/;
-const NEVER = /^(test|e2e|setup\/wizard|vendor\/opencode\/bin|vendor\/tts\/(models|node_modules)|vendor\/editors\/(code|vs-)|config\.js$|sw\.js$)/;
+// libcurl.asm.mjs is 7 MB that only a web view with no WebAssembly asks for, and only to reach a site: it is not taken ahead of time
+const NEVER = /^(test|e2e|setup\/wizard|vendor\/opencode\/bin|vendor\/tts\/(models|node_modules)|vendor\/editors\/(code|vs-)|config\.js$|sw\.js$|vendor\/pipe\/libcurl\.asm\.mjs$)/;
 // named at run time, so no scan finds them
 const BY_NAME = fs.readdirSync(path.join(APP, 'vendor/editors')).map((n) => `vendor/editors/${n}`).filter((p) => LATER.test(p));
 
