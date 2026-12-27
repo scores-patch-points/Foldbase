@@ -81,14 +81,19 @@ export function readAsk(body) {
   try { const w = JSON.parse(body).work; return w && Number.isInteger(w.bits) && w.bits > 0 && w.bits <= 256 && Number.isSafeInteger(w.hour) ? { bits: w.bits, hour: w.hour } : null; } catch (e) { return null; }
 }
 
+const BATCH = 256;
 /** do the work for one put: the header to send with it, or null if it is more than `most`, or `spend(hashes)` said to stop. The event loop is given back every few thousand hashes, so a page stays usable. */
 export async function solve({ box, name, size, hour, bits, most = MOST_BITS, spend = () => true }) {
   if (bits > most) return null;
-  const head = about({ box, name, size, hour });
-  for (let i = 0, n = 0; ; i++) {
-    const nonce = i.toString(36);
-    if (zeroBits(quick(te.encode(head + nonce))) >= bits) { spend(n + 1); return `${hour}.${nonce}`; }
-    if (++n === 4096) { if (spend(n) === false) return null; n = 0; await new Promise((r) => setTimeout(r, 0)); }
+  const head = about({ box, name, size, hour }), native = !own && globalThis.crypto?.subtle;
+  for (let i = 0, n = 0; ;) {
+    // in a browser the built-in hash is asked many at a time: a phone that runs JavaScript without its compiler (hardened browsers do) is 30 times slower at
+    // hashing in JavaScript, and starting one box took it from 20 seconds to minutes (measured 27 Dec 2026, Chromium with --jitless: 12,500 a second against 370,000)
+    const nonces = []; for (const end = i + (native ? BATCH : 1); i < end; i++) nonces.push(i.toString(36));
+    const hashes = native ? await Promise.all(nonces.map((x) => native.digest('SHA-256', te.encode(head + x)))) : [quick(te.encode(head + nonces[0]))];
+    const at = hashes.findIndex((h) => zeroBits(native ? new Uint8Array(h) : h) >= bits);
+    if (at >= 0) { spend(n + at + 1); return `${hour}.${nonces[at]}`; }
+    if ((n += nonces.length) >= 4096) { if (spend(n) === false) return null; n = 0; await new Promise((r) => setTimeout(r, 0)); }
   }
 }
 

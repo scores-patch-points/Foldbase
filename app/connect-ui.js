@@ -193,7 +193,7 @@ const cxName = (r) => (cxPal(r) || {}).name || r.label || 'Connection of ' + new
 function cxCard() {
   if (!cxMay()) return ''; const L = CX.C && CX.of === ENGINE ? CX.C.list() : [];
   return '<div class="gt">CONNECTIONS</div><div class="card rowcard" id="connections">' + L.map((r) => '<div class="mrow">' + ic('broadcast') + '<span><b>' + esc(cxName(r)) + '</b><div class="note">' + (r.shared.length ? 'You share ' + plural(r.shared.length, 'thing') : 'Nothing shared by you') + '</div></span><button class="b" type="button" onclick="cxOpen(\'' + r.id + '\')">Open</button></div>').join('') +
-    '<div class="mrow"><span class="u-grow"><div class="note">' + 'Each sees only what you share.</div></span><button class="b p" type="button" onclick="inviteSheet()">Invite a person</button><button class="b" type="button" onclick="besideOpen()">Add my device</button><button class="b" type="button" onclick="joinOpen()">Enter a code</button></div></div>';
+    '<div class="cxadd"><div class="note">Each sees only what you share.</div><button class="b p" type="button" onclick="inviteSheet()">Invite a person</button><button class="b" type="button" onclick="besideOpen()">Add my device</button><button class="b" type="button" onclick="joinOpen()">Enter a code</button></div></div>';
 }
 const cxRow = (id) => (CX.C ? CX.C.list().find((r) => r.id === id) : null);
 async function cxOpen(id) {

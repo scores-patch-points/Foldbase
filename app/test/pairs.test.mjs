@@ -127,3 +127,12 @@ test('one failed look at the only relay is not a minute of silence', async () =>
   const real = globalThis.fetch; globalThis.fetch = async () => { throw new Error('no line'); }; try { await a.P.tick(); } finally { globalThis.fetch = real; }
   assert.deepEqual(said(a, id), []); await a.P.tick(); assert.deepEqual(said(a, id), ['<hello']);
 });
+
+test('the first message goes inside the invite: the one who opens it reads it first, and both keep it, above the reply', async () => {
+  const a = await person(), b = await person(), { link } = await a.P.invite({ name: 'Bo', me: 'Al', x: 'lunch friday?' });
+  assert.equal(a.P.list().invites[0].x, 'lunch friday?');
+  const seen = await b.P.look(link); assert.equal(seen.x, 'lunch friday?');
+  const id = await b.P.accept(seen, { me: 'Bo' }); await b.P.send(id, 'yes! noon'); await b.P.tick(); await a.P.tick(); await b.P.tick(); await a.P.tick();
+  const words = (p) => p.P.list().pairs[0].messages.map((m) => `${m.mine ? '>' : '<'}${m.x}`);
+  assert.deepEqual(words(b), ['<lunch friday?', '>yes! noon']); assert.deepEqual(words(a), ['>lunch friday?', '<yes! noon']);
+});

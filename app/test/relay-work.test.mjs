@@ -208,3 +208,13 @@ test('a mailbox nobody owns: a put with no token is paid for, the holder of the 
   closers.push(() => shut.close());
   assert.equal((await fetch(`http://127.0.0.1:${shut.port}/v1/objects/x`, { method: 'PUT', body })).status, 401, 'and a mailbox that was not opened takes nothing without its token, as before');
 });
+
+test('a browser does the work with its built-in hash, many at a time, and it pays the same', async () => {
+  const W = await import('node:fs').then((fs) => fs.readFileSync(new URL('../relay-work.mjs', import.meta.url), 'utf8'));
+  // the same module as a browser loads it: with no Node hash to reach for
+  const src = W.replace("globalThis.process?.getBuiltinModule?.('node:crypto')", 'undefined').replaceAll(/from '\.\//g, `from '${new URL('..', import.meta.url).href}`);
+  const M = await import(`data:text/javascript;base64,${Buffer.from(src).toString('base64')}`), put = { box: 'b'.repeat(64), name: 'key/offer', size: 500, hour: M.hourOf(Date.now()) };
+  let spent = 0; const header = await M.solve({ ...put, bits: 12, spend: (n) => { spent += n; return true; } });
+  assert.ok(M.paysFor(header, { ...put, bits: 12, now: Date.now() })); assert.ok(spent >= 1);
+  assert.equal(await M.solve({ ...put, bits: 22, spend: () => false }), null, 'told to stop, it stops');
+});
