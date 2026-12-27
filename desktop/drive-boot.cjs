@@ -15,6 +15,11 @@ const say = (title, detail) => (quiet ? console.error(`${title}: ${detail}`) : d
 if (child) {
   const home = process.env.FOLDBASE_CHILD, CODE = path.join(app.getPath('appData'), 'foldbase-drive-code'), SEED = path.join(__dirname, 'seed'), read = (f) => { try { return fs.readFileSync(f, 'utf8').trim(); } catch { return ''; } };
   process.env.FOLDBASE_USERDATA = path.join(home, 'data'); app.setPath('userData', process.env.FOLDBASE_USERDATA);
+  // what is only a copy of something else stays on the computer: it need not travel, would fill the drive's past, and the page's offline cache does not work through the disk
+  for (const name of ['Service Worker', 'Cache', 'Code Cache', 'GPUCache', 'GPUPersistentCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GraphiteDawnCache', 'blob_storage']) {
+    const at = path.join(process.env.FOLDBASE_USERDATA, name), here = path.join(app.getPath('appData'), 'foldbase-drive-cache', name);
+    try { fs.mkdirSync(here, { recursive: true }); fs.mkdirSync(process.env.FOLDBASE_USERDATA, { recursive: true }); let is = null; try { is = fs.readlinkSync(at); } catch { fs.rmSync(at, { recursive: true, force: true }); } if (is !== here) { fs.rmSync(at, { recursive: true, force: true }); fs.symlinkSync(here, at); } } catch (e) { console.error(`${name} stays on the drive: ${e.message}`); }
+  }
   if (process.env.FOLDBASE_DEBUG_PORT) app.commandLine.appendSwitch('remote-debugging-port', String(Number(process.env.FOLDBASE_DEBUG_PORT)));   // loopback only; main.cjs asks too late for this
   const usable = () => fs.existsSync(path.join(CODE, 'app', 'hyphae-place.js')) && fs.existsSync(path.join(CODE, 'desktop', 'main.cjs'));
   const plant = () => fs.cpSync(SEED, CODE, { recursive: true, force: true });
