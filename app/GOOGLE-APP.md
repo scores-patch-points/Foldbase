@@ -25,7 +25,9 @@ Google then warns that the app is unverified: Advanced → Go to it.
 
 ## Full access (desktop)
 
-Asks for all of Gmail, Drive, Calendar and Contacts. The token is sealed with the computer's key and stays in the app's main process. The app itself does no more with it than before: it reads mail and uses its own hidden Drive folder. Calendar and Contacts are granted and not yet used.
+Asks for all of Gmail, Drive, Calendar and Contacts. The token is sealed with the computer's key and stays in the app's main process. The app itself does no more with it than before: it reads mail and uses its own hidden Drive folder. Contacts are read when asked (below). Calendar is granted and not yet used.
+
+**Contacts.** People → Contacts → Import → From Google brings them in, read only (`contacts-google.mjs`). The desktop app then looks again every six hours while it is open. A browser's sign-in lasts an hour, so there they are refreshed while it lasts, or when asked again. Contacts from Google are changed in Google. Tried against a stand-in for Google, not a real account.
 
 ## Your other devices
 

@@ -527,7 +527,7 @@ function vContacts() {
   if (!P.contacts.length) return h + (ENGINE.mirror ? '' : '<div class="iask">' + ic('users-three') + '<h1>No contacts yet</h1><button class="b p" onclick="contactsImport()">Import</button><button class="b" onclick="newContact()">Add one</button></div>');
   h += '<input class="txt" id="cqs" placeholder="Search contacts" aria-label="Search contacts" value="' + esc(U.cq || '') + '" oninput="U.cq=this.value;render();focusId(\'cqs\')" style="margin:0 0 4px">';
   if (!list.length) return h + '<div class="empty tight"><p class="note">Nobody by that name.</p></div>';
-  return h + list.slice(0, most).map((c) => { const key = P.keys.some((k) => strs(k.emails).some((e) => strs(c.emails).includes(e))), sub = [strs(c.emails)[0] || strs(c.phones)[0] || '', c.org, key ? 'has a key' : '', c.pending && c.acct !== 'here' && P.accts.size ? 'not on your mail account yet' : ''].filter(Boolean).join(' · ');
+  return h + list.slice(0, most).map((c) => { const key = P.keys.some((k) => strs(k.emails).some((e) => strs(c.emails).includes(e))), sub = [strs(c.emails)[0] || strs(c.phones)[0] || '', c.org, key ? 'has a key' : '', c.gid ? 'Google' : '', c.pending && !c.gid && c.acct !== 'here' && P.accts.size ? 'not on your mail account yet' : ''].filter(Boolean).join(' · ');
     return '<div class="lrow"><button class="lmain" data-c="' + esc(c.id) + '" onclick="U.pid=this.dataset.c;render()">' + avatar(c.name || strs(c.emails)[0] || '?') + '<span class="mt"><b>' + esc(c.name || strs(c.emails)[0] || strs(c.phones)[0] || 'No name') + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></button></div>'; }).join('')
     + (list.length > most ? '<button class="b wide u-mt8" onclick="U.cmost=' + (most + 500) + ';render()">' + (list.length - most) + ' more</button>' : '');
 }
@@ -535,17 +535,55 @@ function vContacts() {
    (pim.mjs) ever sends these to one */
 function contactsImport() {
   const pick = !!(navigator.contacts && navigator.contacts.select);
-  bottomSheet('Import contacts', '<div class="ibox">' + (pick ? '<button class="srow" onclick="contactsPick()">' + ic('phone') + '<span>From this phone</span></button>' : '') + '<label class="srow">' + ic('file') + '<span>From a file<small>.vcf or .csv</small></span><input type="file" accept=".vcf,.csv,text/vcard,text/csv" multiple hidden onchange="contactsFiles([...this.files])"></label>'
+  bottomSheet('Import contacts', '<div class="ibox">' + (contactsGoogleCan() ? '<button class="srow" onclick="contactsGoogle()">' + ic('user') + '<span>From Google<small>Kept up to date</small></span></button>' : '') + (pick ? '<button class="srow" onclick="contactsPick()">' + ic('phone') + '<span>From this phone</span></button>' : '') + '<label class="srow">' + ic('file') + '<span>From a file<small>.vcf or .csv</small></span><input type="file" accept=".vcf,.csv,text/vcard,text/csv" multiple hidden onchange="contactsFiles([...this.files])"></label>'
     + (PIM().mail.length ? '<button class="srow" onclick="contactsFromMail()">' + ic('envelope') + '<span>From mail</span></button>' : '') + '</div>');
 }
 async function contactsTake(list) {
   const I = await import('./contacts-import.mjs'), { add, change } = I.sortOut(PIM().contacts, list); let n = 0;
   if (!await keepNow()) return;
-  for (const c of [...add, ...change]) await pimPut('ct-out+', { id: c.id || uid('ct') + Date.now().toString(36) + n, name: c.name || c.emails[0] || c.phones[0] || '', emails: c.emails, phones: c.phones, org: c.org || '', notes: c.notes || '', book: c.book || '', acct: 'here' }).then(() => n++);
+  for (const c of [...add, ...change]) await pimPut('ct-out+', { id: c.id || uid('ct') + Date.now().toString(36) + n, name: c.name || c.emails[0] || c.phones[0] || '', emails: c.emails, phones: c.phones, org: c.org || '', notes: c.notes || '', book: c.book || '', ...(c.gid ? { gid: c.gid, adopted: !!c.adopted, acct: 'google' } : { acct: 'here' }) }).then(() => n++);
   D = fold(); closeM(); render(); snack(!list.length ? 'No contacts there' : add.length + ' added' + (change.length ? ', ' + change.length + ' updated' : ''));
 }
 async function contactsFiles(files) { try { const I = await import('./contacts-import.mjs'), l = []; for (const f of files) l.push(...I.fromFile(I.textOf(await f.arrayBuffer()))); await contactsTake(l); } catch (e) { alert('That file could not be read: ' + (e && e.message || e)); } }
 async function contactsPick() { try { const I = await import('./contacts-import.mjs'); await contactsTake(I.fromPicker(await navigator.contacts.select(['name', 'email', 'tel'], { multiple: true }))); } catch (e) { alert(e && e.message || e); } }
+/* from Google (contacts-google.mjs), for those signed in with their own Google app. The desktop app keeps its sign-in, so it stays up to date by itself; a browser's
+   sign-in lasts an hour, so there it is brought up to date while that lasts, or when asked again */
+const contactsGoogleCan = () => !ENGINE.mirror && typeof googleCanOAuth === 'function' && googleCanOAuth();
+const contactsGoogleKey = () => 'eodb-google-contacts:' + (window.__SPACE || '');
+const contactsGoogleToken = () => { const t = googleWeb(); return t ? t.token : ''; };
+/** one page of the list from whoever holds the sign-in, or null when nobody does */
+async function contactsGoogleGet() {
+  const M = await import('./contacts-google.mjs'), desk = gmailDesk();
+  if (desk) { const s = await desk.status(); return desk.contacts && s && s.full && s.signedIn ? async (page) => { const r = await desk.contacts(page); if (r && r.error) throw new Error(r.error); return r; } : null; }
+  const token = contactsGoogleToken(); if (!token) return null;
+  return async (page) => { const r = await fetch(gmailAt().people + M.listPath(page), { headers: { authorization: 'Bearer ' + token } }); return { status: r.status, body: await r.json().catch(() => null) }; };
+}
+let CONTACTS_PULLING = null;
+function contactsGooglePull(get) {
+  return CONTACTS_PULLING ||= (async () => {
+    const M = await import('./contacts-google.mjs'), incoming = await M.pull(get), { add, change, drop } = M.plan(PIM().contacts, incoming); let n = 0;
+    for (const c of [...add, ...change]) await pimPut('ct-out+', { id: c.id, name: c.name || c.emails[0] || c.phones[0] || '', emails: c.emails, phones: c.phones, org: c.org || '', notes: c.notes || '', book: c.book || '', acct: c.acct, ...(c.gid ? { gid: c.gid, adopted: !!c.adopted } : {}) }).then(() => n++);
+    for (const c of drop) await appendQ('retract', { of: c.eid });
+    localStorage.setItem(contactsGoogleKey(), String(Date.now()));
+    if (n || drop.length) { D = fold(); render(); }
+    return { total: incoming.length, added: add.length, updated: change.length, removed: drop.length };
+  })().finally(() => { CONTACTS_PULLING = null; });
+}
+async function contactsGoogle() {
+  try {
+    closeM(); if (!gmailDesk() && !contactsGoogleToken() && !await googleWebSignIn()) return;   // first: the window opens from the tap itself
+    const get = await contactsGoogleGet(); if (!get) return gmailOwnStart();
+    if (!await keepNow()) return;
+    snack('Reading Google contacts\u2026'); const r = await contactsGooglePull(get);
+    snack(r.total ? r.added + ' added' + (r.updated ? ', ' + r.updated + ' updated' : '') + (r.removed ? ', ' + r.removed + ' removed' : '') : 'No contacts there');
+  } catch (e) { if (!(e && e.code === 'cancelled')) alert((e && e.message) || e); }
+}
+/* once brought in, looked at again every six hours while the app is open and signed in; quietly, and never for a Foldbase that is not saved yet */
+async function contactsGoogleKeepUp() {
+  const last = +localStorage.getItem(contactsGoogleKey()) || 0; if (!last || Date.now() - last < 6 * 3600e3 || UNSAVED || !contactsGoogleCan()) return;
+  try { const get = await contactsGoogleGet(); if (get) await contactsGooglePull(get); } catch (e) { console.warn('Google contacts:', (e && e.message) || e); }
+}
+setTimeout(contactsGoogleKeepUp, 15000); setInterval(contactsGoogleKeepUp, 30 * 60 * 1000);
 let MAILED = [];
 async function contactsFromMail() {
   const I = await import('./contacts-import.mjs'), P = PIM(); MAILED = I.fromMail(P.mail, P.contacts, P.mine && P.mine.email ? [P.mine.email] : []);
@@ -592,7 +630,7 @@ function vPerson(c) {
   const P = PIM(), emails = strs(c.emails), mine = (m) => [m.from, ...strs(m.to), ...strs(m.cc)].some((a) => emails.includes(bare(a)));
   const threads = P.threads.filter((t) => t.msgs.some(mine)).slice(0, 8), key = P.keys.find((k) => strs(k.emails).some((e) => emails.includes(e)));
   let elsewhere = []; try { elsewhere = retrieve(c.name || emails[0] || '', []).filter((f) => !/^\[(mail|ct):/.test(f)).slice(0, 6); } catch (e) { elsewhere = []; }
-  let h = '<div class="vhead"><button class="b g back" onclick="U.pid=null;render()" aria-label="Back">&#8249;</button><span class="nm">' + esc(c.name || emails[0] || 'Contact') + '</span>' + (c.pending && !ENGINE.mirror ? '<button class="b g u-push" aria-label="Edit" title="Edit" data-c="' + esc(c.id) + '" onclick="newContact(this.dataset.c)">' + ic('note-pencil') + '</button><button class="b g" aria-label="Delete" title="Delete" data-c="' + esc(c.id) + '" onclick="deleteContact(this.dataset.c)">' + ic('trash') + '</button>' : '') + '</div>';
+  let h = '<div class="vhead"><button class="b g back" onclick="U.pid=null;render()" aria-label="Back">&#8249;</button><span class="nm">' + esc(c.name || emails[0] || 'Contact') + '</span>' + (c.pending && !c.gid && !ENGINE.mirror ? '<button class="b g u-push" aria-label="Edit" title="Edit" data-c="' + esc(c.id) + '" onclick="newContact(this.dataset.c)">' + ic('note-pencil') + '</button><button class="b g" aria-label="Delete" title="Delete" data-c="' + esc(c.id) + '" onclick="deleteContact(this.dataset.c)">' + ic('trash') + '</button>' : '') + '</div>';
   h += '<div class="pcard">' + avatar(c.name || emails[0] || '?') + '<div><b>' + esc(c.name || '') + '</b><small>' + esc(c.org || '') + '</small></div></div>';
   h += '<div class="pbtns">' + (typeof msgTo === 'function' ? '<button class="b p" onclick="msgTo(this.dataset.n,this.dataset.c)" data-c="' + esc(c.id) + '" data-n="' + esc(c.name || emails[0] || 'Contact') + '">' + ic('chat-text') + ' Message</button>' : '') + strs(c.phones).map((t) => '<a class="b" href="tel:' + esc(t.split(' ').join('')) + '">' + ic('phone') + ' ' + esc(t) + '</a>').join('') + emails.map((e) => '<button class="b" onclick="compose(null,[this.dataset.to])" data-to="' + esc(e) + '">' + ic('envelope') + ' ' + esc(e) + '</button>').join('') + '<span class="note">' + (key ? ic('seal-check') + ' You hold their key.' : emails.length && P.mail.length ? 'No key yet: ' + 'add one in Mail → Keys to write encrypted.' : '') + '</span></div>';
   if (P.mail.length) h += '<div class="gt">MAIL</div>' + (threads.length ? threads.map(threadRow).join('') : '<p class="note" style="padding:0 2px">No mail with them yet.</p>');
