@@ -134,3 +134,7 @@ In the vault, the links, the talks and the sealed list are kept as everything el
 - **Until the other side has heard** of a new secret, the device taken out can still write as the person.
 - **An introduction's number** is seen by both people introduced. A public link to a document given to two people is the same link, so they can match it.
 - **A Foldbase other people can read** keeps no chats. A connection made from one has no chat.
+
+### Correction, the same night
+
+`app/e2e/vault-desktop.mjs` and `app/e2e/connect-merge.mjs` were extended for the above and have **not been run since**. So the screens of this join, and links kept in the vault, are not yet proven.
