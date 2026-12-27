@@ -16,6 +16,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
+import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -45,7 +46,8 @@ public final class MainActivity extends Activity {
     private WebView web;
     private Radio radio;
     private Bridge bridge;
-    private WebMessagePort port;
+    private WebMessagePort port, browserPort;
+    private Browse browse;
     private boolean loading;
     private ValueCallback<Uri[]> choosing;
 
@@ -84,10 +86,15 @@ public final class MainActivity extends Activity {
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
         web.setWebViewClient(new Pages());
         web.setWebChromeClient(new Chooser());
-        web.setDownloadListener((url, agent, disposition, mime, length) -> Toast.makeText(this, "Saving files out of this app does not work yet.", Toast.LENGTH_LONG).show());
+        // the app's own files (an export, an attachment) are made inside its page: they go to the phone's Downloads
+        web.setDownloadListener((url, agent, disposition, mime, length) -> {
+            if (!url.startsWith("blob:") && !url.startsWith("data:")) return;
+            Save.fromPage(this, web, url, mime, (name, at) -> Toast.makeText(this, at != null ? "Saved to Downloads" : "Could not save the file.", Toast.LENGTH_LONG).show());
+        });
 
         FrameLayout root = new FrameLayout(this);
         root.addView(web);
+        browse = new Browse(this, root, this::choose);   // the Browser's pages: web views of their own, over the app's
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
@@ -227,7 +234,7 @@ public final class MainActivity extends Activity {
             return new WebResourceResponse(mime, "UTF-8", status, reason, Collections.singletonMap("Cache-Control", "no-store"), body);
         }
 
-        /** only the app's own pages are shown here; a web address opens in the browser, where it cannot reach the radio */
+        /** only the app's own pages are shown here; a web address opens in the phone's browser. The Browser's pages are other web views (Browse), with no way to the radio */
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri u = request.getUrl();
@@ -296,6 +303,24 @@ public final class MainActivity extends Activity {
             }));
             web.postWebMessage(new WebMessage(word, new WebMessagePort[] { pair[1] }), Uri.parse(Site.ORIGIN));
         });
+        // and a second port, for the Browser, by a word of its own: the radio's page code never sees it
+        new SecureRandom().nextBytes(random);
+        String browser = "foldbase-browser-" + Finder.hex(random);
+        web.evaluateJavascript("window.__browserWord='" + browser + "'", done -> {
+            WebMessagePort[] pair = web.createWebMessageChannel();
+            WebMessagePort here = pair[0];
+            browserPort = here;
+            here.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
+                @Override
+                public void onMessage(WebMessagePort from, WebMessage message) {
+                    if (browserPort == here) browse.fromPage(message.getData());
+                }
+            });
+            browse.page(text -> main.post(() -> {
+                if (browserPort == here) here.postMessage(new WebMessage(text));
+            }));
+            web.postWebMessage(new WebMessage(browser, new WebMessagePort[] { pair[1] }), Uri.parse(Site.ORIGIN));
+        });
     }
 
     private void drop() {
@@ -304,23 +329,32 @@ public final class MainActivity extends Activity {
             port = null;
         }
         bridge.page(null);
+        if (browserPort != null) {
+            browserPort.close();
+            browserPort = null;
+        }
+        browse.page(null);
     }
 
     private final class Chooser extends WebChromeClient {
         @Override
         public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
-            if (choosing != null) choosing.onReceiveValue(null);
-            choosing = callback;
-            Intent intent = params.createIntent();
-            if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-            try {
-                startActivityForResult(intent, CHOOSE);
-            } catch (ActivityNotFoundException e) {
-                choosing = null;
-                return false;
-            }
-            return true;
+            return choose(callback, params);
         }
+    }
+
+    private boolean choose(ValueCallback<Uri[]> callback, WebChromeClient.FileChooserParams params) {
+        if (choosing != null) choosing.onReceiveValue(null);
+        choosing = callback;
+        Intent intent = params.createIntent();
+        if (params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        try {
+            startActivityForResult(intent, CHOOSE);
+        } catch (ActivityNotFoundException e) {
+            choosing = null;
+            return false;
+        }
+        return true;
     }
 
     @Override
@@ -342,6 +376,7 @@ public final class MainActivity extends Activity {
     }
 
     private void back() {
+        if (browse.back()) return;
         if (web.canGoBack()) web.goBack();
         else finish();
     }
@@ -385,6 +420,7 @@ public final class MainActivity extends Activity {
         radio.visible(false);
         visible = false;
         leftAt = SystemClock.elapsedRealtime();
+        CookieManager.getInstance().flush();   // a sign-in made just now is written before Android may end the app
         main.removeCallbacks(look);
         busy = true;
         web.evaluateJavascript(SAVE_TYPED, null);   // Android may end the app while it is away: what is being typed is written now

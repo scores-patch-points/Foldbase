@@ -5612,9 +5612,11 @@ function browserMount(){
  try{
   // the desktop app hands the page a host that owns a real Chromium (window.foldbaseHost.browser); anywhere else the page can only frame what allows framing
   const hosted=window.foldbaseHost&&window.foldbaseHost.browser;
-  const [ui,framed]=await Promise.all([import('./browser-ui.mjs'),hosted?null:import('./browser-host-framed.mjs')]);
+  const own=!hosted&&shellPages()&&!readsPrivately();
+  const [ui,framed,android]=await Promise.all([import('./browser-ui.mjs'),hosted||own?null:import('./browser-host-framed.mjs'),own?import('./browser-host-android.mjs'):null]);
+  const mode=!hosted&&shellPages()?{label:'Private reading',hint:'Through our relay. No scripts, no sign-ins.',on:!own,set:(on)=>{try{localStorage.setItem('bz-private-read',String(on));}catch(e){}setTimeout(()=>{BZ.destroy();BZ=null;browserMount();},0);}}:null;
   BZ_SPACE=ENGINE;
-  BZ=ui.mountBrowser({root:layer,host:hosted||framed.framedHost({extension:typeof extensionHere==='function'&&extensionHere()}),space:ENGINE||undefined,device:ENGINE?ENGINE.devicePub:'',name:ENGINE?ENGINE.deviceName:'This device',importBookmarks:typeof bmPickFile==='function'&&!ENGINE.mirror?bmPickFile:null});
+  BZ=ui.mountBrowser({root:layer,mode,host:hosted||(own?android.androidHost({shell:shellPages()}):framed.framedHost({extension:typeof extensionHere==='function'&&extensionHere()})),space:ENGINE||undefined,device:ENGINE?ENGINE.devicePub:'',name:ENGINE?ENGINE.deviceName:'This device',importBookmarks:typeof bmPickFile==='function'&&!ENGINE.mirror?bmPickFile:null});
   // the app's own sheets (#modal: Command-K, New, the rest) are drawn under a native page view unless the Browser is told to step aside
   if(!window.BZ_COVER){const m=document.getElementById('modal');window.BZ_COVER=new MutationObserver(()=>{if(BZ&&BZ.cover)BZ.cover(m.classList.contains('on'));});window.BZ_COVER.observe(m,{attributes:true,attributeFilter:['class']});}
   if(BZ.cover)BZ.cover(document.getElementById('modal').classList.contains('on'));
@@ -5622,6 +5624,9 @@ function browserMount(){
  })().finally(()=>{BZ_P=null;});
 }
 function closeBrowser(){const l=document.getElementById('bz-layer');if(l)l.hidden=true;if(U.sel==='browser'){U.sel=BZ_BACK&&BZ_BACK!=='browser'?BZ_BACK:'home';render();}}
+/** the Android app has web views of its own for pages (browser-host-android.mjs). "Private reading" goes back to the sealed reading page, on this device */
+const shellPages=()=>window.EODB_SHELL&&window.EODB_SHELL.browser;
+const readsPrivately=()=>{try{return localStorage.getItem('bz-private-read')==='true';}catch(e){return false;}};
 /** an address or a web search typed in the search box, or chosen from the home page or a bookmark. It opens in the app's own Browser, in a new tab there, and nowhere else: the desktop app's Chromium where there is one, and the framed Browser
  *  elsewhere, which says so beside a site that refuses to be framed and offers it in a browser tab of its own. Nothing is sent anywhere until Enter is pressed on this row. */
 let BZC=null;import('./browser-core.mjs').then(m=>{BZC=m;}).catch(()=>{});
@@ -5647,11 +5652,11 @@ async function webGo(text){const c=BZC?BZC.classify(text,bzOpts()):{kind:'empty'
  // a browser tab that could have the extension and has not: searching and browsing wait for it, and the Browser says so
  if(typeof needsExtension==='function'&&needsExtension()){await openBrowser();return;}
  // a search, where nothing can show a search engine (no desktop Chromium, no extension): its results are drawn by the app (searchpage.js), because a search engine refuses a frame and the Browser would show a blank
- if(c.kind==='search'&&!(window.foldbaseHost&&window.foldbaseHost.browser)&&!(typeof extensionHere==='function'&&extensionHere())&&typeof openSearch==='function'){openSearch(text);return;}
+ if(c.kind==='search'&&!(window.foldbaseHost&&window.foldbaseHost.browser)&&!(typeof extensionHere==='function'&&extensionHere())&&!(shellPages()&&!readsPrivately())&&typeof openSearch==='function'){openSearch(text);return;}
  await openBrowser();if(!(BZ&&BZ.command))return;
  const st=BZ.state?BZ.state():null,blank=!!(st&&st.tabs&&st.tabs.length===1&&!st.tabs[0].url);   // the Browser starts with one empty tab: the address takes its place, not a second tab beside it
  BZ.command('open',text);if(blank){BZ.command('select',1);BZ.command('closetab');}}   // always in the app's own Browser, a new tab there: the Browser itself offers a browser tab of its own for a site that will not be shown in a frame
 /* a plain page (not a Foldbase link): in the app's own Browser where that is a real Chromium; where the Browser is only a frame, a site that refuses frames (a sign-in page does) cannot be shown inside the app at all, so it opens in a tab rather than as an error page */
-async function openPageInBrowser(u){if(window.foldbaseHost&&window.foldbaseHost.browser||typeof extensionHere==='function'&&extensionHere())return webGo(u);window.open(u,'_blank','noopener,noreferrer');}
+async function openPageInBrowser(u){if(window.foldbaseHost&&window.foldbaseHost.browser||shellPages()&&!readsPrivately()||typeof extensionHere==='function'&&extensionHere())return webGo(u);window.open(u,'_blank','noopener,noreferrer');}
 
 </script></body></html>

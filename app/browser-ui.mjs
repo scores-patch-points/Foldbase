@@ -110,7 +110,7 @@ function ownStore() {
   try { const l = globalThis.localStorage; l.getItem('bz'); return { get: (k) => l.getItem(k), set: (k, v) => l.setItem(k, v) }; } catch { return { get: (k) => mem.get(k) ?? null, set: (k, v) => void mem.set(k, v) }; }
 }
 
-export function mountBrowser({ root, host, space, store, device = '', name = 'This device', onExit, importBookmarks = null }) {
+export function mountBrowser({ root, host, space, store, device = '', name = 'This device', onExit, importBookmarks = null, mode = null }) {   // mode: { label, hint, on, set(on) }, another way of showing pages that can be chosen in Settings
   const gaps = C.missing(host);
   if (gaps.length) { root.replaceChildren(el('div', { class: 'bz-empty', text: `This surface cannot show web pages yet: its host lacks ${gaps.join(', ')}.` })); return { command() {}, state: () => null, destroy() {} }; }
   const doc = root.ownerDocument;
@@ -235,7 +235,10 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       // a page that failed to load was not visited
       if (t && ev.patch.loading === false && !t.error && !t.private && settings().keep && t.url) { history = C.visit(history, t); later('history', 800, () => mine.set('bz-history', JSON.stringify(history))); }
     } else if (ev.t === 'tabs') apply({ t: 'sync', tabs: ev.tabs, active: ev.active });
-    else if (ev.t === 'open') { if (C.classify(ev.url).kind === 'web') apply({ t: 'open', url: ev.url, background: ev.background, private: !!ev.private, from: ev.from }); }
+    else if (ev.t === 'open') {   // `adopt`: a window the host has made already (a page opened it); it gets a tab here under the host's id
+      if (ev.adopt) apply({ t: 'open', id: String(ev.adopt), url: '', from: ev.from });
+      else if (C.classify(ev.url).kind === 'web') apply({ t: 'open', url: ev.url, background: ev.background, private: !!ev.private, from: ev.from });
+    }
     else if (ev.t === 'closed') apply({ t: 'close', id: ev.id });
     else if (ev.t === 'permission') { // what this site was told before answers at once; only a first time asks
       const said = C.permissionFor(folded.sites, ev.origin, ev.permission);
@@ -252,7 +255,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   });
   // Tor is a matter of this computer (is one running here?), so the choice is kept here and never written to the space
   let told = null; // what the host was last told about keeping the profile and about Tor
-  const configure = () => { const keep = settings().keep, tor = has('tor') && read('bz-tor', false) === true, now = `${keep} ${tor}`; if (now !== told) { told = now; host.configure?.({ keep, tor }); } };
+  const configure = () => { const keep = settings().keep, tor = has('tor') && read('bz-tor', false) === true, cookies = host.wantsCookies ? { thirdPartyCookies: settings().thirdPartyCookies } : {}, now = `${keep} ${tor} ${cookies.thirdPartyCookies}`; if (now !== told) { told = now; host.configure?.({ keep, tor, ...cookies }); } };
   configure();
   /** this tab goes on without Tor: only ever on a tap */
   const skipTor = (id) => { apply({ t: 'update', id, patch: { error: null, loading: true, canSkipTor: false, tor: false } }); return host.continueWithoutTor(id); };
@@ -485,9 +488,9 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       btn('Try again', 'Try again', () => act('reload')), btn('Load it from the site, which then sees your address', 'Show directly', () => act('whole')), btn('Open in a normal tab', 'Normal tab', () => host.external?.(t.id))));
     else if (t?.error) bars.push(el('div', { class: 'bz-note warn' }, el('span', { class: 'grow', text: `Could not load the page: ${t.error}` }), btn('Try again', 'Try again', () => act('reload'))));
     // how this page is being shown (browser-host-framed.mjs): always there, so nobody takes one way for the other
-    const WAY = { opening: ['Opening\u2026', ''], reading: ['Reading page', 'Address hidden'], reading2: ['Reading page', 'Two relays'], readingown: ['Reading page', 'Address shown'], readinghome: ['Reading page', 'Through your computer \u00b7 sites see its address'], direct: ['Full page', 'Address shown'], no: ['Not shown', ''] }[t?.way];
+    const WAY = { opening: ['Opening\u2026', ''], reading: ['Reading page', 'Address hidden'], reading2: ['Reading page', 'Two relays'], readingown: ['Reading page', 'Address shown'], readinghome: ['Reading page', 'Through your computer \u00b7 sites see its address'], direct: ['Full page', 'Address shown'], device: ['Sites see this device', ''], no: ['Not shown', ''] }[t?.way];
     if (WAY && !t.error) bars.push(el('div', { class: `bz-note bz-way${t.way.startsWith('reading') ? ' on' : ''}`, role: 'status' }, el('span', { class: 'grow' }, el('b', { text: WAY[0] }), t.say || WAY[1] ? ` \u00b7 ${t.say || WAY[1]}` : ''),
-      t.way === 'direct' ? btn('Read it over the sealed line instead', 'Read sealed', () => act('seal')) : t.way === 'opening' ? null : t.framable ? btn('Load it whole from the site, which then sees your address', 'Full page', () => act('whole')) : btn('Open in a normal tab', 'Open in a normal tab', () => host.external?.(t.id))));
+      t.way === 'device' ? null : t.way === 'direct' ? btn('Read it over the sealed line instead', 'Read sealed', () => act('seal')) : t.way === 'opening' ? null : t.framable ? btn('Load it whole from the site, which then sees your address', 'Full page', () => act('whole')) : btn('Open in a normal tab', 'Open in a normal tab', () => host.external?.(t.id))));
     for (const s of C.sentTo(folded, device, seen).slice(0, 1)) bars.push(el('div', { class: 'bz-note' }, el('span', { class: 'grow', text: `Sent to this device: ${s.title || host_of(s.url)}` }),
       btn('Open', 'Open', () => { seen.add(s.id); mine.set('bz-seen', JSON.stringify([...seen])); go(s.url, { fresh: true }); }), btn('Dismiss', 'Dismiss', () => { seen.add(s.id); mine.set('bz-seen', JSON.stringify([...seen])); paint(); })));
     const i = t?.signin, site = i && siteName(i.site);
@@ -632,6 +635,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
           say, list];
       },
       settings: () => [el('h2', { text: 'Settings' }),
+        mode ? el('div', { class: 'bz-set' }, el('div', { class: 'main' }, el('div', { text: mode.label }), el('div', { class: 'bz-mut', text: mode.hint })), el('input', { type: 'checkbox', checked: mode.on, 'aria-label': mode.label, onchange: (e) => mode.set(e.target.checked) })) : [],
         choose('search', 'Search engine', Object.keys(C.SEARCH).map((k) => [k, k[0].toUpperCase() + k.slice(1)]), 'Used by the address bar and by the search box in the app.'),
         homeRow(),
         toggle('httpsFirst', 'Try https first', 'A plain http address is tried over https; you are asked before it falls back. This machine and your own network are left alone.'),
