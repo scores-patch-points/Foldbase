@@ -256,6 +256,18 @@ test('full access: one sign-in for everything, and the page can still only read 
   await later.answer('setup', { clientId: '999-other.apps.googleusercontent.com' }); assert.equal((await later.answer('status')).full, undefined, 'another client starts narrow');
 });
 
+test('contacts are read only with full access, a page of the list and nothing else', async () => {
+  const many = await startStandin({ people: [1, 2, 3].map((n) => ({ resourceName: `people/${n}`, names: [{ displayName: `P${n}` }] })), pageSize: 2 }); after(() => many.close());
+  const dir = tmp(), G = make(dir, { standin: many.url, openExternal: async (u) => { await fetch(await consent(u)); } });
+  await G.answer('setup', { clientId: CLIENT });
+  assert.equal((await G.answer('contacts', '')).code, 'signed-out');
+  await G.answer('signinfull', {});
+  const one = await G.answer('contacts', ''); assert.equal(one.status, 200); assert.equal(one.body.connections.length, 2);
+  assert.equal((await G.answer('contacts', one.body.nextPageToken)).body.connections.length, 1);
+  assert.match((await G.answer('contacts', { path: '/v1/people/me' })).error, /not something Foldbase asks Google/);
+  assert.ok(many.state.seen.every((x) => x.method === 'GET' || x.path === '/token'));
+});
+
 test('full access that Google gives only part of is not kept', async () => {
   const partial = await startStandin({ untick: ['https://www.googleapis.com/auth/contacts'] }); after(() => partial.close());
   const dir = tmp(), G = make(dir, { standin: partial.url });
