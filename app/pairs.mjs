@@ -103,6 +103,7 @@ export function cleanCard(c) {
   if (c.k === 'intro' && isHex(c.id, 24)) return { k: 'intro', id: c.id, name: short(c.name) || 'Someone' };
   if (c.k === 'link' && typeof c.link === 'string' && c.link.length < 8000) return { k: 'link', link: c.link, n: Number(c.n) || 0 };   // the way into what the two share: opened by connect.mjs, never shown
   if ((c.k === 'meet' || c.k === 'invite') && readInvite(c.link)) return { k: c.k, link: String(c.link).slice(0, 2000), name: short(c.name) || 'Someone', ...(isHex(c.id, 24) ? { id: c.id } : {}) };
+  if (c.k === 'thing' && c.src && c.src[0] === 'x' && isHex(c.src.slice(1), 24)) return { k: 'thing', src: c.src, f: ['file', 'table', 'sheet', 'note', 'doc'].includes(c.f) ? c.f : 'doc', t: short(c.t, 200) || 'Untitled' };   // one thing sent over what the two share
   return null;
 }
 

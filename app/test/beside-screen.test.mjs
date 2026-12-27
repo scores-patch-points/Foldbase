@@ -10,7 +10,7 @@ import { COPY, JARGON, besideHtml, joinHtml, besideShowHtml } from '../network-u
 
 const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const slice = (a, b) => { const i = page.indexOf(a), j = page.indexOf(b, i); assert.ok(i > 0 && j > i, `markers: ${a}`); return page.slice(i, j); };
-const glue = slice('/* adding a device beside this one (beside.mjs', 'async function netMakeLink()');
+const glue = slice('/* adding a device beside this one (beside.mjs', '/* a bridge on this computer');
 const paste = slice('function besideGo(text', 'function pasteLink()');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const text = (h) => h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();   // regex-ok: reading our own rendered markup

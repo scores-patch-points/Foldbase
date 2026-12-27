@@ -28,8 +28,7 @@ test('no two classic page scripts declare a function of the same name', () => {
 });
 
 test('Add a device opens the chooser, and a way that lives in Settings takes you there', () => {
-  assert.ok(page.includes(`onclick="addDeviceSheet()">'+ic('plus')+' Add my device</button>`), 'the Devices page asks how, and does not drop you in Settings');
-  assert.ok(page.includes(`"U.setsec='devices';U.sel='profile';render();showSignIn()"`), 'the sign-in code is shown where it is drawn');
+  assert.ok(page.includes(`onclick="addDeviceSheet()">'+ic('plus')+' Add a device I control</button>`), 'the Devices page asks how, and does not drop you in Settings');
   assert.ok(page.includes(`"U.setsec='backup';U.sel='profile';render()"`), 'and By file lands on the sealed file');
 });
 

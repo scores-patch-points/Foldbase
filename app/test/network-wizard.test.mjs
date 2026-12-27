@@ -28,7 +28,7 @@ function app({ places = [], role = 'founder', linked = false, audience = 'me' } 
     setAudience: rec('setAudience'), setPlaceRole: rec('setPlaceRole'), setNodeRole: rec('setNodeRole'),
   };
   const ctx = vm.createContext({ ENGINE: engine, EODB_NETUI: NetUI, esc, ic: () => '', D: {}, U: {}, DEFAULT_ROUTES: ['relay:https://default.example'], document: { getElementById: (id) => els[id] || null }, openSheet: (h) => { sheet = h; }, render: () => { renders++; },
-    refreshLog: () => {}, fold: () => ({}), shareSpace: async () => {}, copyLink: () => {}, sendSpace: () => {}, alert: () => {}, copyRow: (v) => `<input value="${esc(v)}">`,
+    refreshLog: () => {}, fold: () => ({}), alert: () => {}, copyRow: (v) => `<input value="${esc(v)}">`,
     setInterval: () => 1, clearInterval: () => {}, Date });
   ctx.window = ctx; vm.runInContext(source, ctx);
   return { ctx, calls, state, els, sheet: () => sheet, renders: () => renders, text: () => sheet.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ') };   // regex-ok: reading our own rendered markup
@@ -72,7 +72,7 @@ test('the last screen shows how the network stands, the app is redrawn behind it
 test('the badge and the details window come from the engine\'s summary; a failing engine shows nothing instead of breaking the page', () => {
   const a = app({ places: [{ uri: 'relay:https://r.example', ok: true, label: 'r.example' }], linked: true });
   assert.match(a.ctx.netBadge(), /netbadge nb-ok.*WXYZ/s, 'a relay is a dead drop: green'); const personal = app({ places: [{ uri: 'relay:https://r.example', ok: true, role: 'personal' }], linked: true }); assert.match(personal.ctx.netBadge(), /nb-warn/, 'the same relay as personal storage is not a meeting point: amber'); assert.match(app().ctx.netBadge(), /nb-solo/, 'nothing shared: grey'); a.ctx.openNetwork(); assert.match(a.text(), /This network/); assert.match(a.text(), /ABCD-1234/);
-  a.ctx.U.shareLink = 'https://app.example/#join=abc'; a.ctx.openNetwork(); assert.ok(a.sheet().includes('value="https://app.example/#join=abc"'));
+  a.ctx.U.shareLink = 'https://app.example/#join=abc'; a.ctx.openNetwork(); assert.ok(!a.sheet().includes('#join='), 'the window shows no link to everything');
   const broken = app(); vm.runInContext('ENGINE.networkSummary=()=>{throw new Error("not ready")}', broken.ctx); assert.equal(broken.ctx.netBadge(), ''); broken.ctx.openNetwork(); assert.equal(broken.sheet(), '', 'and nothing opens');
   const head = page.slice(page.indexOf('function spaceHead(){'), page.indexOf('/* ---- the simple shell', page.indexOf('function spaceHead(){')));
   assert.ok(head.length > 100 && !head.includes('netBadge()'), 'the device badge is not in the page header');

@@ -24,7 +24,8 @@
     if (ENGINE.mirror || ENGINE.role === 'guest') return h + '<div class="note">Only the device that made this Foldbase can connect an assistant to it.</div></div>';
     const text = setupText(), tab = TABS.find((t) => t[0] === A.tab);
     h += '<div class="note">An assistant sees numbers and dates. Names, words and addresses reach it as stand-ins, secrets not at all. Every look is written down: <b>foldbase audit</b>.</div>' +
-      '<div class="note u-mt8"><b>1.</b> In a terminal. The first line asks for a view-only link: Devices, "Link a view-only device". Give it to no assistant.</div>' + box('astperson', text.person, 4) +
+      '<div class="note u-mt8"><b>1.</b> In a terminal. The first line asks for a link: make it here. Give it to no assistant.</div>' + box('astperson', text.person, 4) +
+      (A.link ? box('astlink', A.link, 3) + '<div class="note">Ten minutes, one computer, view only.</div>' : '<button class="b u-mt8" onclick="assistantLink()">Add a device I control</button>') +
       '<div class="note u-mt8"><b>2.</b> Put the lease it prints where it says LEASE.</div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + TABS.map((t) => '<button class="b' + (t[0] === A.tab ? ' p' : '') + '" onclick="assistantTab(\'' + t[0] + '\')">' + t[1] + '</button>').join('') + '</div>' +
       '<div class="note u-my8">' + tab[2] + '</div>' + box('asttext', text[A.tab], A.tab === 'apps' ? 10 : 4) +
@@ -41,6 +42,11 @@
   window.assistantOldWay = function () {
     let n = 0, link = false; try { if (ENGINE.mirror || ENGINE.role === 'guest') return ''; n = ENGINE.devices().filter((d) => d.assistant).length; link = ENGINE.assistantOffered; } catch (e) { return ''; }
     return n || link ? '<button class="alert" role="status" style="text-align:left;width:100%" onclick="U.setsec=\'more\';goSection(\'profile\')">' + ic('warning') + ' ' + (n ? 'An assistant connected the old way can read everything. Cut it off.' : 'An old assistant link still opens everything. Cancel it.') + '</button>' : '';
+  };
+  // the terminal is a computer of the person's own, and takes a link, not a code: one that only views, for one computer, for ten minutes
+  window.assistantLink = async function () {
+    try { const l = await makeSignInLink(true, 'Terminal'); if (l) A.link = joinUrl(l); A.problem = ''; } catch (e) { A.problem = String(e && e.message || e); }
+    render();
   };
   window.assistantTab = (tab) => { A.tab = tab; A.copied = false; render(); };
   window.assistantCopy = async function () {

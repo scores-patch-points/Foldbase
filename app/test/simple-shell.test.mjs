@@ -150,31 +150,9 @@ test('the warnings about lost work, a removed device and a browser that cannot s
 });
 
 /* ---- sharing says what it does ---- */
-test('the share screen says a person who opens the link sees everything, before the button that makes it', () => {
-  const s = shell(), out = s.run('vShared()'), t = text(out);
-  assert.match(t, /can see everything in (it|this Foldbase)/i); assert.match(t, /change/i);
-  assert.ok(out.search(/see everything/i) < out.indexOf('shareInvite('), 'said first');   // regex-ok: our own words
-  assert.match(t, /earlier versions and deleted things/); assert.ok(!/isn\u2019t possible yet/.test(t), 'one document can be shared by its link');   // regex-ok: our own words
-  assert.ok(!/only (this|the) (note|document|file|thing)/i.test(t));   // regex-ok: our own words
-});
-
-test('a link made on Shared is one for other people: a week, shown there with its last day, and never the ten-minute device link', async () => {
-  const calls = [], said = [], mk = (over = {}) => { const s = shell(); Object.assign(s.ctx, { alert: (m) => said.push(m), linkBase: () => 'https://x', NO_LINK: 'no', DEFAULT_ROUTES: [], mailShareOk: () => true, guard: () => false, confirm: () => true, joinUrl: (l) => 'https://x/#join=' + l, render() {}, storebar() {}, ...over }); s.ctx.window.__EODB_BOOT = { endsOf: () => '2999-01-05T12:00:00.000Z' };
-    Object.assign(s.ctx.ENGINE, { name: 'one', share: async (o) => { calls.push(['share', o.edit]); return 'E'; }, mirrorLink: async () => { calls.push(['mirror']); return 'V'; }, deviceLink: async () => { calls.push(['device']); return 'D'; } }); return s; };
-  const s = mk(); assert.match(text(s.run('vShared()')), /A link lasts a week/);
-  await vm.runInContext('shareInvite(false)', s.ctx); assert.ok(s.run('vShared()').includes('#join=E') && /stops letting people in on .*January/.test(text(s.run('vShared()'))));
-  await vm.runInContext('shareInvite(true)', s.ctx); assert.ok(s.run('vShared()').includes('#join=V')); assert.deepEqual(calls, [['share', true], ['mirror']]);
-  s.ctx.ENGINE.name = 'two'; assert.ok(!s.run('vShared()').includes('#join='), 'never shown as the link of another Foldbase');
-  const mail = mk({ mailShareOk: () => false }); await vm.runInContext('shareInvite(false)', mail.ctx); assert.equal(calls.length, 2, 'mail here, and the person said no');
-  const no = mk({ confirm: () => false }); await vm.runInContext('shareInvite(false)', no.ctx); assert.equal(calls.length, 2, 'told it gives everything, and the person said no');
-  const at = mk(); at.ctx.ENGINE.share = async () => { throw new Error('This Foldbase holds your copy of an Airtable base.'); }; await vm.runInContext('shareInvite(false)', at.ctx); assert.match(said.pop(), /not made: This Foldbase holds your copy/); assert.ok(!at.run('vShared()').includes('#join='));
-});
-
-test('on a copy no other device can reach, Shared\'s link buttons are off and say why, before anything is pressed', () => {
-  const out = shell({ ctx: { linkBase: () => null, NO_LINK: 'This copy runs on this computer only, so another device cannot open its links.' } }).run('vShared()');
-  assert.ok(out.includes('onclick="shareInvite(false)" disabled>') && out.includes('onclick="shareInvite(true)" disabled>'));
-  assert.ok(text(out).includes('another device cannot open its links') && !text(out).includes('A link lasts a week'));
-  assert.ok(!shell().run('vShared()').includes(' disabled>'), 'and on the web they are on');
+test('Shared offers no link to all of it, to anyone', () => {
+  const E = shell().ctx.ENGINE;
+  for (const more of [{}, { role: 'guest' }, { mirror: true, role: 'guest' }]) { const out = shell({ ctx: { ENGINE: { ...E, ...more } } }).run('vShared()'); assert.ok(!out.includes('#join=') && !out.includes('see everything in it') && !text(out).includes('Link that can'), JSON.stringify(more)); if (more.role) assert.ok(!out.includes('removeAsk('), 'only the maker removes'); }
 });
 
 test('Shared lists the people, not the person\'s own devices, and Stop sharing removes that one device', () => {
@@ -184,11 +162,6 @@ test('Shared lists the people, not the person\'s own devices, and Stop sharing r
   assert.ok(t.includes('Ana') && t.includes('Cy') && !t.includes('My phone'));
   assert.ok(t.includes('Can edit') && t.includes('Can view') && out.includes("removeAsk('PA')") && !out.includes("removeAsk('PB')"));
   assert.ok(t.includes('1 device marked as yours'), 'the rest are counted and one tap away');
-});
-
-test('a guest and a view-only device are not offered an invitation they cannot make', () => {
-  const E = shell().ctx.ENGINE;
-  for (const more of [{ role: 'guest' }, { mirror: true, role: 'guest' }]) { const out = shell({ ctx: { ENGINE: { ...E, ...more } } }).run('vShared()'); assert.ok(!out.includes('shareInvite(') && !out.includes('removeAsk('), JSON.stringify(more)); }
 });
 
 test('the share pop-up on a document no longer says only the people added can read it', () => {

@@ -17,11 +17,15 @@
 // This file has no screen and no storage: `openLink(name, options)` opens an engine, `keep` holds this device's list, sealed by whoever gives it.
 import * as M from './keys/ins-figure/merge-auth.mjs';
 import { readInvite } from './keys/ins-figure/beside.mjs';
-import { copyInto, fromOther, givable, same } from './connect-copy.mjs';
+import { LANES } from './limits.mjs';
+import { chosen, copyInto, fromOther, givable, isMade, same, srcOf } from './connect-copy.mjs';
 import { bringIn } from './google-one.mjs';
 import { parseJoin } from './engine.mjs';
 
 export const GUESSES = 5, GUESSES_DAY = 10;   // typed gaps: hand-set
+/** the largest file that can be sent: what the shared places carry. A larger one stays in its owner's own storage (bulk-lane.mjs) */
+export const MAX_SEND = LANES.sharedFile;
+
 const DAY = 86400e3, te = new TextEncoder();
 const fail = (code, message) => Object.assign(new Error(message), { code });
 const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join(''), unhex = (h) => Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16)), random = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -247,6 +251,31 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
       await load(); const ways = sent.map((m) => { try { return { mine: m.mine, link: m.card.link, n: m.card.n || 0, root: parseJoin(m.card.link).root }; } catch (e) { return null; } }).filter(Boolean).sort((a, b) => a.n - b.n || (a.root < b.root ? -1 : 1)), w = ways.at(-1);
       if (!w || w.mine || !secret || (state.past || []).includes(w.root) || state.links.some((r) => r.id === w.root) || main.ownRead().get(`link:${w.root}`)) return null;
       return follow(state.links.find((r) => r.pair === pair && !r.gone) || null, JSON.stringify({ link: w.link }), unhex(secret), { pair });
+    },
+    /** send one thing: share it, copy it over and put it at the relay, so that it is there when the other end looks, this device open or not. -> { src, kind, title } */
+    async give(id, item) {
+      await main.settle();   // what was just added counts only once it is signed
+      const thing = givable(main).find((x) => same(x, item)); if (!thing) throw fail('NOT_HERE', 'That can\u2019t be sent.');
+      const file = item.file && main.view().find((e) => e.id === item.file);
+      if (file && file.body.size > MAX_SEND) throw fail('TOO_BIG', `Over ${MAX_SEND / 1048576} MB can\u2019t be sent.`);
+      if (file && !main.blobs.get(file.body.hash)) throw fail('NOT_HERE', 'That file isn\u2019t on this device.');
+      await change(id, (r) => { if (!r.shared.some((x) => same(x, item))) r.shared.push(item); });
+      const E = await engine(id);
+      return turn(id, async () => {
+        const key = await secretOf(E); await copyInto(E, main, rec(id).shared, key); await E.syncOnce();
+        if (file && E.fileProblems().some((p) => p.hash === file.body.hash && p.to === 'send')) throw fail('NOT_SENT', 'Not sent. No room, or no connection.');
+        return { src: await srcOf(main, item, key), kind: thing.kind, title: thing.title };
+      });
+    },
+    /** one thing that was sent here, brought into this Foldbase: { doc | tb | file, kind } with its ids here; null when it has not arrived */
+    async receive(id, src, o = {}) {
+      const E = await engine(id), find = () => { const S = fromOther(E), e = S.view().find((x) => isMade(x) && x.body.src === src); return e && (e.op !== 'file+' || S.blobs.get(e.body.hash)) ? { S, e } : null; };
+      let got = find(); if (!got) { await turn(id, () => E.syncOnce()); got = find(); } if (!got) return null;
+      const { S, e } = got, item = e.op === 'doc+' ? { doc: e.body.id } : e.op === 'tb+' ? { tb: e.body.id } : { file: e.id }, pick = chosen([item]);
+      await bringIn(main, { ...S, view: () => S.view().filter((x) => x.op === 'retract' || x.op === 'tomb+' || pick(x)) }, o); await main.settle();
+      const L = main.view(), made = L.find((x) => isMade(x) && x.body.src === `${S.rootPub}:${e.id}`), gone = !made || L.some((x) => x.op === 'retract' && x.body.of === made.id);
+      if (gone) return { gone: true };
+      return e.op === 'doc+' ? { doc: made.body.id, kind: made.body.kind || 'doc' } : e.op === 'tb+' ? { tb: made.body.id, kind: 'table' } : { file: made.body.hash, kind: 'file' };
     },
     /** what the other end gave */
     async given(id) { return givable(fromOther(await engine(id))); },

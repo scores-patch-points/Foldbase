@@ -26,13 +26,25 @@ export function givable(S) {
   }
   return [...out.values()];
 }
-const chosen = (items) => { const docs = new Set(items.map((x) => x.doc).filter(Boolean)), tbs = new Set(items.map((x) => x.tb).filter(Boolean)), files = new Set(items.map((x) => x.file).filter(Boolean));
+export const chosen = (items) => { const docs = new Set(items.map((x) => x.doc).filter(Boolean)), tbs = new Set(items.map((x) => x.tb).filter(Boolean)), files = new Set(items.map((x) => x.file).filter(Boolean));
   return (e) => { const b = e.body || {}; return (e.op === 'doc+' && docs.has(b.id)) || (e.op === 'doc=' && docs.has(b.id)) || (OF_DOC.has(e.op) && docs.has(b.doc)) || (e.op === 'tb+' && tbs.has(b.id)) || (e.op === 'tb=' && tbs.has(b.id)) || (OF_TABLE.has(e.op) && tbs.has(b.tb)) || (e.op === 'file+' && files.has(e.id)); }; };
+
+/** an id as this side of this link says it */
+async function namer(key) {
+  const mac = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), names = new Map();
+  return async (id) => { if (!names.has(id)) names.set(id, 'x' + [...new Uint8Array(await crypto.subtle.sign('HMAC', mac, te.encode(id)))].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('')); return names.get(id); };
+}
+const MADE = { 'doc+': 'doc', 'tb+': 'tb', 'file+': 'file' };
+export const isMade = (e) => !!e.body && Object.hasOwn(MADE, e.op);
+/** what `item` is called in the link once copied there: the same at both ends, so a message can point at it */
+export async function srcOf(S, item, key) {
+  const e = S.view().find((x) => isMade(x) && (x.op === 'file+' ? x.id === item.file : x.body.id === item[MADE[x.op]]));
+  return e ? (await namer(key))(`entry:${e.id}`) : null;
+}
 
 /** `key`: 32 bytes only this side of this link holds. Gives what was written: { wrote, withdrew, away } */
 export async function copyInto(T, S, items, key) {
-  const L = S.view(), dead = deadOf(L), pick = chosen(items), mac = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), names = new Map();
-  const say = async (id) => { if (!names.has(id)) names.set(id, 'x' + [...new Uint8Array(await crypto.subtle.sign('HMAC', mac, te.encode(id)))].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('')); return names.get(id); };
+  const L = S.view(), dead = deadOf(L), pick = chosen(items), say = await namer(key);
   const known = new Set([S.rootPub, S.devicePub, S.devicePub.slice(0, 8)]);
   const gather = (v) => { if (Array.isArray(v)) v.forEach(gather); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (IDS.has(k) && typeof x === 'string' && x && !HEX.test(x)) known.add(x); else gather(x); } };
   for (const e of L) { known.add(e.id); gather(e.body); if (e.writer) { known.add(e.writer); for (const p of e.writer.split('.')) if (p.length === 8) known.add(p); } }

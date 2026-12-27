@@ -34,14 +34,14 @@ try {
   // ---- the same code again
   const thief = await S.device(c.url, { name: 'a second reader' }); await waitFor('a no', async () => (await thief.ev('document.body.innerText')).includes('already used'), 60000); ok('a code already used is refused', true); await thief.shot('4-replayed'); await thief.close();
   // ---- one thing is shared
-  await a.ev(`connections(true).then((C) => cxShare(C.list()[0].id)).then(() => 1)`); await a.says('Lentil soup'); await a.shot('5-share');
-  await a.ev(`[...document.querySelectorAll('#cxpick .mrow')].find((x) => x.innerText.includes('Lentil soup')).querySelector('input').click()`); await a.says('Shared.', 60000);
+  await a.ev(`connections(true).then((C) => cxOpen(C.list()[0].id)).then(() => 1)`); await a.says('FROM YOU'); await a.press('Send'); await a.shot('5-share');
+  await a.says('Lentil soup'); await a.ev(`[...document.querySelectorAll('#cxpick .srow')].find((x) => x.innerText.includes('Lentil soup')).click()`); await waitFor('it is sent', () => a.ev('MSG.talks.pairs.some((p) => p.messages.some((m) => m.mine && m.card && m.card.k === "thing"))'), 60000);
   const fl = (await links(f))[0]; await f.ev(`goSection('shared')`); await f.ev(`cxOpen('${fl.id}')`); await f.says('Lentil soup', 60000); await f.shot('6-friend-sees');
   let held = await dump(f); ok('the friend got what was shared, and only that', held.includes('the words of Lentil soup') && !held.includes('Private diary'));
   await f.ev(`cxKeep('${fl.id}')`); await f.sees('Lentil soup'); ok('the friend can keep a copy', true); await f.ev('closeM()');
   const beforeMerge = await f.ev(`connections(true).then((C) => C.engine('${fl.id}')).then((E) => JSON.stringify([E.members().map((m) => [m.pub, m.name]), E.devices().map((x) => x.pub)]))`);
   // ---- the phone: scans, then "This is mine too"
-  await a.press('Done'); c = await S.showCode(a);
+  await a.ev('closeM(); 1'); c = await S.showCode(a);
   const b = await S.device(c.url, { name: 'the phone', width: 390 }); who.push(b); await b.ready(); await b.says('This is mine too', 90000); await a.says('Connected', 60000); await b.shot('7-phone-choice');
   ok('before the password the phone has nothing either', !(await dump(b)).includes('Lentil'));
   const n = await S.askMine(a, b, PASSWORD); ok('both screens show the same number', n.na === n.nb && n.na.length >= 6, JSON.stringify(n));
@@ -71,8 +71,8 @@ try {
   const link = await a.ev(`pairsNow().then((P) => P.invite({ name: 'Gil', me: 'Ada' })).then((x) => x.link)`), g = await S.device(link.replace(/^https?:\/\/[^/]+\//, S.base), { name: 'the invited', width: 390 }); who.push(g);
   await waitFor('the invite', () => g.ev(`(document.getElementById('main') || document.body).innerText.includes('invited you to chat')`), 90000); await g.shot('11b-invite'); await g.ev(`document.getElementById('ivme').value = 'Gil'; askYes(); 1`);
   await waitFor('the invited in the chats', async () => { await beat(a); return (await talk(a)).some((p) => p.name === 'Gil'); }, 90000); const gil = (await talk(a)).find((p) => p.name === 'Gil').id;
-  await a.ev(`cxWith('${gil}').then(() => 1)`); await a.says('Choose what to share', 60000); await a.shot('11c-share-with-invited'); await a.press('Choose what to share'); await a.says('Lentil soup');
-  await a.ev(`[...document.querySelectorAll('#cxpick .mrow')].find((x) => x.innerText.includes('Lentil soup')).querySelector('input').click()`); await a.says('Shared.', 60000); await a.press('Done');
+  await a.ev(`cxWith('${gil}').then(() => 1)`); await a.says('FROM YOU', 60000); await a.shot('11c-share-with-invited'); await a.press('Send');
+  await a.says('Lentil soup'); await a.ev(`[...document.querySelectorAll('#cxpick .srow')].find((x) => x.innerText.includes('Lentil soup')).click()`); await waitFor('it is sent', () => a.ev(`MSG.talks.pairs.some((p) => p.id === "${gil}" && p.messages.some((m) => m.mine && m.card && m.card.k === "thing"))`), 60000); await a.ev('closeM(); 1');
   await waitFor('the thing at the invited', async () => { await beat(a); await beat(g); return (await links(g)).length === 1 && (await dump(g)).includes('the words of Lentil soup'); }, 90000); ok('somebody met by an invite can be given a thing over the same connection', true);
   { const strip = (t) => new Set((t.match(/[0-9a-f]{16,}/g) || [])), x = strip(await dump(f)), y = strip(await dump(g)), hosts = JSON.stringify(await a.ev(`ENGINE.view().filter((e) => e.op === 'doc+').map((e) => e.body.id)`)); const both = [...x].filter((h) => y.has(h) && !hosts.includes(h)); for (const [w, N] of [['computer', A], ['phone', B]]) for (const [k, v] of Object.entries(N)) if (v && String(v).length >= 6 && (await dump(g)).includes(String(v))) both.push(`${w} ${k}`); say('  in both contacts\u2019 hands: ' + both.slice(0, 6).join(', ')); ok('the two contacts hold no key or id of the person in common', !both.length, both.slice(0, 4).join(', ')); }
   // ---- the phone is taken out

@@ -202,7 +202,7 @@ test('a file opened from a link is handed over as bytes, whatever its sender say
     let made = null, shown = '';
     const cx = vm.createContext({ Blob, ic: () => '', fmtSize: () => '1 B', fetchSharedFile: async () => ({ bytes: new Uint8Array([60]), name: 'invoice', type }),
       URL: { createObjectURL: (b) => { made = b.type; return 'blob:made'; } }, document: { body: { set innerHTML(v) { shown = v; } } } });
-    vm.runInContext([line('const esc='), between('async function openSharedFile(link){', 'async function showSignIn(')].join('\n'), cx);
+    vm.runInContext([line('const esc='), between('async function openSharedFile(link){', '// drawn as SVG, not on a canvas')].join('\n'), cx);
     await vm.runInContext("openSharedFile('x')", cx);
     assert.equal(made, 'application/octet-stream', type);
     assert.ok(shown.includes('href="blob:made" download="invoice"'), shown);

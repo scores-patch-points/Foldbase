@@ -26,11 +26,6 @@ test('a link that is out is on the page with nothing remembered, and can be ende
   assert.match(text(shared().run('vShared()')), /Nobody else has access/);
 });
 
-test('what a newcomer can still find is said before the buttons that make the link', () => {
-  const h = shared().run('vShared()'), at = h.indexOf('earlier versions and deleted things'); assert.ok(at > 0 && at < h.indexOf('shareInvite('));
-  assert.ok(cut('async function shareInvite(', '\n/** the link just made').includes('OLDTOO'));
-});
-
 test('a device that came in view only has "Let it edit" on its row, mine or not; an assistant and a server do not', () => {
   const devices = () => [{ id: 'a', pub: 'PA', name: 'Phone', mirror: true }, { id: 'b', pub: 'PB', name: 'Tablet', mirror: true }, { id: 'c', pub: 'PC', name: 'Ann' }, { id: 'd', pub: 'PD', name: 'AI', mirror: true, assistant: true }, { id: 'e', pub: 'PE', name: 'NAS', mirror: true, alwaysOn: true }];
   const s = shared({ devices, members: () => [{ pub: 'PB', mine: true }] }), h = s.run('vShared()');
@@ -40,13 +35,12 @@ test('a device that came in view only has "Let it edit" on its row, mine or not;
 });
 
 test('adding my device, inviting a person and sharing one thing are three different things on the page', () => {
-  const s = shared(), t = text(s.run('vShared()')); for (const w of ['Let a person into all of it', 'One document', 'One file']) assert.ok(t.includes(w), w);
+  const s = shared(), t = text(s.run('vShared()')); for (const w of ['One document', 'One file']) assert.ok(t.includes(w), w);
   s.run('D.docs=[{id:"d1",title:"Plan",kind:"doc"}];shareOne(true)'); assert.ok(s.calls.at(-1).includes('docLinkCopy(SHARE_ONE[0].id)') && s.calls.at(-1).includes('Plan'));
-  const guest = shared({ role: 'guest' }).run('vShared()'); assert.ok(!guest.includes('shareInvite(') && !guest.includes('shareOne(false)'), 'a guest is not offered what only the maker can do');
+  const guest = shared({ role: 'guest' }).run('vShared()'); assert.ok(!guest.includes('shareOne(false)'), 'a guest is not offered what only the maker can do');
 });
 
-test('a link that opens everything is named, and never drawn as a picture', async () => {
-  assert.match(cut('async function showSignIn(', '\n'), /They will see this name too/);
+test('a link that opens everything is never drawn as a picture', async () => {
   const c = vm.createContext({ QRCodeLib: { toString: async () => 'drawn' }, encodeURIComponent, Error, String }); vm.runInContext(cut('const opensAll=', '\nfunction contrastOn'), c);
   for (const t of ['https://foldbase.org/#join=eodb-join:2:abc', 'eodb-join:3:abc', 'https://foldbase.org/#pjoin=abc']) await assert.rejects(vm.runInContext('qrUrl', c)(t, {}), /not shown as a picture/);
   assert.ok((await vm.runInContext('qrUrl', c)('https://foldbase.org/#p=abc', {})).endsWith('drawn'));
