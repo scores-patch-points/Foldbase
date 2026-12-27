@@ -173,12 +173,14 @@ test('12. a table cell: two people type into it before their devices have met, a
     const rows = Array.from({ length: 40 }, (_, i) => `r${i}`);
     for (const rid of rows) { owner.append('cell=', { tb: 't1', rid, fid: 'f1', v: 'milk' }); guest.append('cell=', { tb: 't1', rid, fid: 'f1', v: 'oat milk' }); }
     await sync();
-    const hidden = rows.find((rid) => at(owner, rid) === 'oat milk');
-    assert.ok(hidden, 'in at least one of the cells the guest\'s value is the one showing');
-    owner.append('cell=', { tb: 't1', rid: hidden, fid: 'f1', v: 'milk' });
-    assert.equal(at(owner, hidden), 'milk');
+    // either person's value may be the one showing (the devices agree which, and it can be the same one in every cell): whoever's is hidden types theirs again
+    const theirs = rows.find((rid) => at(owner, rid) === 'oat milk'), rid = theirs || rows[0];
+    const [me, other, mine] = theirs ? [owner, guest, 'milk'] : [guest, owner, 'oat milk'];
+    assert.notEqual(at(me, rid), mine, 'this person\'s value is the hidden one');
+    me.append('cell=', { tb: 't1', rid, fid: 'f1', v: mine });
+    assert.equal(at(me, rid), mine);
     await sync();
-    assert.equal(at(guest, hidden), 'milk');
+    assert.equal(at(other, rid), mine);
   } finally {
     for (const s of opened) s.close();
     await relay.close();
