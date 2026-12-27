@@ -2,6 +2,8 @@
 import './node/globals.mjs';
 import { S } from './node/sys.mjs';
 import { Emitter } from './node/events.mjs';
+// the log's lock naps between tries with Atomics.wait, which a page without special headers has no shared memory for: it waits the time out instead
+if (!globalThis.SharedArrayBuffer) { globalThis.SharedArrayBuffer = class extends ArrayBuffer {}; const wait = Atomics.wait.bind(Atomics); Atomics.wait = (a, i, v, ms) => { if (!(a.buffer instanceof globalThis.SharedArrayBuffer)) return wait(a, i, v, ms); for (const end = performance.now() + ms; performance.now() < end;); return 'timed-out'; }; }
 const out = (t) => (s) => (postMessage({ t, s: String(s) }), true);
 let serve = [];
 const stdin = new Emitter(), held = []; let listening = false;
@@ -26,6 +28,6 @@ onmessage = async ({ data: m }) => {
   process.exit = (code = 0) => { postMessage({ t: 'exit', code }); throw new Error(`exit ${code}`); };
   serve = (r) => globalThis.__serve(r);
   self.onunhandledrejection = (e) => { const why = String(e.reason?.stack ?? e.reason); if (!/^Error: exit /.test(why)) postMessage({ t: 'crash', why }); };
-  try { await import(new URL(m.argv[1], location.origin).href); if (m.once) process.exit(0); }
+  try { await import(new URL('.' + m.argv[1], import.meta.url).href); if (m.once) process.exit(0); }
   catch (e) { if (!/^exit /.test(e.message)) postMessage({ t: 'crash', why: `${m.argv[1]}: ${e.stack ?? e}` }); }
 };
