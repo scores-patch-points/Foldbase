@@ -18,7 +18,7 @@ test('folders are walked and files are shown inside Foldbase; only this computer
     assert.equal(r.headers.get('access-control-allow-origin'), from.origin); assert.equal(r.headers.get('cross-origin-resource-policy'), 'same-site');
     assert.equal((await fetch(`${w.url}api/list?when=now`, { headers: { origin: 'https://evil.example' } })).headers.get('access-control-allow-origin'), null);
     assert.equal((await fetch(`${w.url}api/open`, { method: 'OPTIONS', headers: from })).status, 204);
-    const page = { window: { foldbaseDrive: { url: w.url, name: 'My drive' } }, fetch: (u, o = {}) => fetch(u, { ...o, headers: { ...o.headers, ...from } }), URLSearchParams, TextDecoder, Uint8Array, console,
+    const page = { window: { foldbaseHost: { sealed: { url: w.url, name: 'My drive' } } }, fetch: (u, o = {}) => fetch(u, { ...o, headers: { ...o.headers, ...from } }), URLSearchParams, TextDecoder, Uint8Array, console,
       ic: () => '', esc: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), render() {} };
     vm.createContext(page); vm.runInContext(`${fs.readFileSync(new URL('../hyphae-place.js', import.meta.url), 'utf8')}\nglobalThis.P = { HYP, hypFilesHtml, hypLoad, hypGo, hypShow };`, page); const { HYP, hypFilesHtml, hypLoad, hypGo, hypShow } = page.P;
     HYP.key = HYP.dir; await hypLoad(); assert.match(hypFilesHtml(), /Scripts[\s\S]*notes\.txt[\s\S]*pic\.png/);

@@ -7,7 +7,8 @@ const path = require('node:path');
 // The app is Foldbase, not Electron: what the Dock, the menu bar and the About panel say, and the icon they show.
 // The data folder keeps the name it has always had, so an update finds what was already kept there.
 app.setName('Foldbase');
-app.setPath('userData', process.env.FOLDBASE_USERDATA || path.join(app.getPath('appData'), 'foldbase-desktop'));
+app.setPath('userData', path.join(app.getPath('appData'), 'foldbase-desktop'));
+if (process.env.FOLDBASE_USERDATA) app.setPath('userData', process.env.FOLDBASE_USERDATA);   // Foldbase running from a sealed drive (drive-boot.cjs): its data is there
 const { pathToFileURL } = require('node:url');
 const { createBrowsers } = require('./browser-host.cjs');
 const { isWebUrl } = require('./browser-rules.cjs');
