@@ -789,3 +789,5 @@ button.icard { cursor: pointer; }
   .inbox .ipane, .inbox.open .ipane { display: flex; flex-direction: column; height: calc(100dvh - 130px); border-left: 1px solid var(--line); padding-left: 20px; }
   .iback { display: none; }
 }
+/* beside the word panel (wordat.js) there is room for the talk alone; the list is back when the panel closes */
+@media (max-width:1400px) { body.ex-open .inbox.open { display: block; } body.ex-open .inbox.open .ilist { display: none; } body.ex-open .inbox.open .ipane { padding-left: 0; border-left: 0; } }
