@@ -12,6 +12,8 @@ import { openSpace } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as AgentDoor from '../agent-door.mjs';
 import { serveOnce } from '../infer.mjs';
+import { recordAsks } from '../infer.mjs';
+const ASKED = []; recordAsks((r) => ASKED.push(r));   // nothing is asked unless it is written down first
 
 const here = path.dirname(fileURLToPath(import.meta.url)), app = path.join(here, '..');
 const cells = JSON.parse(fs.readFileSync(path.join(app, 'vendor', 'pharos', 'cells.json'), 'utf8'));

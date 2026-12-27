@@ -105,8 +105,8 @@ test('add_file never reads Foldbase\'s own folders, and says the same of everyth
   fs.writeFileSync(path.join(home, 'shared', 'fine.txt'), 'fine'); fs.writeFileSync(at('outside.txt'), 'outside');
   const c = await client({ FOLDBASE_DIR: path.join(home, 'keep'), FOLDBASE_WRITE: '1', FOLDBASE_FILES_DIR: home });
   await c.call('create_space', { name: 'F' });
-  assert.ok(fs.existsSync(path.join(home, 'keep', 'passphrase')), 'the folder holds a key to take');
-  await c.refused('add_file', { name: 'p.txt', path: 'keep/passphrase' });
+  assert.ok(fs.existsSync(path.join(home, 'keep', 'passphrase.locked')), 'the folder holds a key to take');
+  await c.refused('add_file', { name: 'p.txt', path: 'keep/passphrase.locked' });
   await c.call('add_file', { name: 'fine.txt', path: 'shared/fine.txt' });
   const answer = async (p) => (await c.refused('add_file', { name: 'x.txt', path: p })).split(p).join('<path>');
   assert.equal(await answer('../outside.txt'), await answer('../not-there.txt'));
@@ -125,7 +125,7 @@ test('foldbase serve takes a webhook only when started with --write', async () =
   const maker = await client({ FOLDBASE_DIR: dir, FOLDBASE_WRITE: '1' });
   await maker.call('create_space', { name: 'S' }); await maker.close();
   const post = async (...extra) => {
-    const child = spawn(process.execPath, [path.join(here, '..', 'connect', 'cli.mjs'), 'serve', '--dir', dir, '--port', '0', ...extra], { env: { PATH: process.env.PATH, HOME: tmp }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [path.join(here, '_typed.mjs'), 'cli', 'serve', '--dir', dir, '--port', '0', ...extra], { env: { PATH: process.env.PATH, HOME: tmp }, stdio: ['ignore', 'pipe', 'pipe'] });
     children.push(child);
     const address = await new Promise((resolve, reject) => {
       let said = ''; const t = setTimeout(() => reject(new Error(`did not start: ${said}`)), 30000);

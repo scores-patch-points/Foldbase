@@ -13,7 +13,7 @@ export function fsBackend(dir) {
   const chunksDir = path.join(dir, 'chunks'), metaDir = path.join(dir, 'meta');
   const streamDir = (s) => path.join(chunksDir, String(s));
   const metaFile = (k) => path.join(metaDir, `${String(k)}.json`);
-  fs.mkdirSync(chunksDir, { recursive: true }); fs.mkdirSync(metaDir, { recursive: true });
+  fs.mkdirSync(chunksDir, { recursive: true, mode: 0o700 }); fs.mkdirSync(metaDir, { recursive: true, mode: 0o700 });
   return {
     kind: 'fs',
     async streams() { try { return fs.readdirSync(chunksDir).filter((d) => fs.statSync(path.join(chunksDir, d)).isDirectory()); } catch { return []; } },
@@ -22,13 +22,13 @@ export function fsBackend(dir) {
       return fs.readdirSync(d).map(Number).filter((n) => Number.isInteger(n) && n >= fromSeq).sort((a, b) => a - b).map((seq) => ({ seq, record: dec(fs.readFileSync(path.join(d, String(seq)), 'utf8')) }));
     },
     async putChunk(stream, seq, record, { replace = false } = {}) {
-      const d = streamDir(stream); fs.mkdirSync(d, { recursive: true });
+      const d = streamDir(stream); fs.mkdirSync(d, { recursive: true, mode: 0o700 });
       const f = path.join(d, String(seq));
       if (fs.existsSync(f) && !replace) throw Object.assign(new Error(`chunk ${seq} of ${stream} already exists`), { code: 'EXISTS' });
-      fs.writeFileSync(f, enc(record));
+      fs.writeFileSync(f, enc(record), { mode: 0o600 });
     },
     async getMeta(k) { const f = metaFile(k); return fs.existsSync(f) ? dec(fs.readFileSync(f, 'utf8')) : undefined; },
-    async getOrCreateMeta(k, make) { const f = metaFile(k); if (fs.existsSync(f)) return dec(fs.readFileSync(f, 'utf8')); const v = await make(); fs.writeFileSync(f, enc(v)); return v; },
-    async putMeta(k, v) { fs.writeFileSync(metaFile(k), enc(v)); },
+    async getOrCreateMeta(k, make) { const f = metaFile(k); if (fs.existsSync(f)) return dec(fs.readFileSync(f, 'utf8')); const v = await make(); fs.writeFileSync(f, enc(v), { mode: 0o600 }); return v; },
+    async putMeta(k, v) { fs.writeFileSync(metaFile(k), enc(v), { mode: 0o600 }); },
   };
 }

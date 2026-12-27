@@ -91,7 +91,7 @@ export function torChoice(argv, dir) {
   }
   const socks = asked.socks || (saved && saved.socks) || DEFAULT_SOCKS; parseSocks(socks);
   const user = SOCKS_USER, pass = (saved && saved.pass) || newSocksPass();
-  if (asked.mode || asked.socks || !saved?.pass) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, `${JSON.stringify({ mode, socks, user, pass })}\n`); }
+  if (asked.mode || asked.socks || !saved?.pass) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, `${JSON.stringify({ mode, socks, user, pass })}\n`, { mode: 0o600 }); fs.chmodSync(file, 0o600); }
   return { mode, socks, user, pass, was: saved && saved.mode };
 }
 

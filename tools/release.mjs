@@ -1,6 +1,7 @@
 // Signing a release (RELEASING.md). Run by a signer on their own machine; the private key never goes near the repository.
 //   node tools/release.mjs keygen <private-key-file>
 //   node tools/release.mjs sign <commit> --key <private-key-file> --notes "what changes, in plain words"
+//   the same with --mac: the files of the Mac's vault and its app (desktop/vault/update.mjs), a list of its own
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -17,13 +18,13 @@ if (cmd === 'keygen' && arg) {
   fs.writeFileSync(arg, privateKey.export({ format: 'pem', type: 'pkcs8' }), { mode: 0o600, flag: 'wx' });
   console.log(`public key: ${publicOf(privateKey)}`);
 } else if (cmd === 'sign' && arg && rest.includes('--key')) {
-  const commit = String(git('rev-parse', `${arg}^{commit}`)).trim(), files = {};
-  for (const p of String(git('ls-tree', '-r', '--name-only', '-z', commit, 'app/')).split('\0').filter(Boolean)) {
-    if (!SKIP.some((s) => p.startsWith(s))) files[p] = await sha256hex(git('cat-file', 'blob', `${commit}:${p}`));
+  const commit = String(git('rev-parse', `${arg}^{commit}`)).trim(), files = {}, mac = rest.includes('--mac');
+  for (const p of String(git('ls-tree', '-r', '--name-only', '-z', commit, 'app/', ...(mac ? ['desktop/', 'extension/'] : []))).split('\0').filter(Boolean)) {
+    if (!(mac ? ['app/test/', 'app/e2e/'] : SKIP).some((s) => p.startsWith(s))) files[p] = await sha256hex(git('cat-file', 'blob', `${commit}:${p}`));
   }
-  const out = path.join('releases', `${commit}.json`), at = String(git('show', '-s', '--format=%cI', commit)).trim();
+  const out = path.join('releases', `${commit}${mac ? '.mac' : ''}.json`), at = String(git('show', '-s', '--format=%cI', commit)).trim();
   const had = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
-  const release = { v: 1, commit, at, notes: had ? had.notes : flag('--notes'), files, signatures: had?.signatures || [] };
+  const release = { v: 1, ...(mac ? { kind: 'mac' } : {}), commit, at, notes: had ? had.notes : flag('--notes'), files, signatures: had?.signatures || [] };
   if (!rest.includes('--notes') && !had) throw new Error('say what changes with --notes');
   if (had && JSON.stringify(had.files) !== JSON.stringify(files)) throw new Error(`${out} lists other files than that commit holds: do not sign it`);
   const g = sign(null, message(release), createPrivateKey(fs.readFileSync(flag('--key')))).toString('base64');

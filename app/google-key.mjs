@@ -14,6 +14,7 @@ import { offerCode, offerExtra, takeCode } from './keys/ins-figure/link.mjs';
 import { unwrapLink, wrapLink } from './keys/ins-figure/recovery.mjs';
 import { isClientId } from './gmail-read.mjs';
 import { OPEN } from './google-login.mjs';
+import { inVault, boxKept } from './vault-page.mjs';
 
 export const PREFIX = 'FBK1.';
 export const KEY_RELAY = 'https://foldbase.prometheoid.workers.dev';   // where a code's sealed drop waits: the hosted relay, so that the apps, which have no address of their own, meet there too
@@ -139,6 +140,7 @@ export async function runKey(h, asked, shelf) {
 // ---- a browser's and the Android app's own sealed store ----
 /** the key at rest in this browser: sealed under an AES key the browser will use and not give out, both in IndexedDB. A copy of the browser's files still opens it. */
 export function deviceBox({ idb = globalThis.indexedDB, name = 'foldbase-google-app', valid = validKey, pick = only } = {}) {
+  if (inVault()) return boxKept(inVault().ask, name, { valid, pick });
   const run = (mode, work) => new Promise((resolve, reject) => {
     const open = idb.open(name, 1);
     open.onupgradeneeded = () => open.result.createObjectStore('box');

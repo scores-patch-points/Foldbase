@@ -1,20 +1,22 @@
 // session.mjs: a space held with no screen, for the MCP server, the HTTP API and the command line: where it is kept on this computer, how it is made,
 // joined and reopened, whether it may be changed, how fresh it is, and the links that open it elsewhere.
 //
-// What this computer keeps is sealed (the same store the headless node uses). The passphrase is FOLDBASE_PASSPHRASE if set; else, for a space joined from
-// FOLDBASE_LINK, it is made from that link (nothing extra is written); else a random one is written beside the data, readable only by this user.
+// What this computer keeps is sealed (the same store the headless node uses). It opens with the words the person chose: a random key is kept beside the data,
+// locked with those words (passphrase.locked). FOLDBASE_PASSPHRASE is for a server nobody sits at. A folder from before, whose key lies open beside it
+// (`passphrase`) or is made from FOLDBASE_LINK, still opens; `foldbase protect` locks it. A new one is never made that way.
 //
 // A link is a share link (eodb-join:...) or the one-time address the app shows under "Link a view-only device" (#p=...). The one-time address is used up
 // the first time; what it gave is then in this computer's sealed copy, so the same setting goes on working.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createHash, randomBytes, webcrypto } from 'node:crypto';
+import { createHash, randomBytes, webcrypto, scryptSync, createCipheriv, createDecipheriv } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
 import { fsBackend } from '../fs-backend.mjs';
 import { readPasted, takeCode } from '../keys/ins-figure/link.mjs';
 import { Refused, appAddress } from './data.mjs';
+import { same } from './guard.mjs';
 
 globalThis.crypto ||= webcrypto;   // Node 18
 
@@ -23,6 +25,25 @@ const vendored = (p) => JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 export const yes = (v) => ['1', 'true', 'yes', 'on'].includes(String(v ?? '').trim().toLowerCase());
 const within = (promise, ms) => { let t; return Promise.race([promise, new Promise((r) => { t = setTimeout(() => r({ error: 'timed out' }), ms); })]).finally(() => clearTimeout(t)); };
+
+/* ---- the key, locked with the person's words ---- */
+const HARD = { N: 2 ** 17, r: 8, p: 1, maxmem: 2 ** 28 };   // typed gap: about a third of a second a guess
+const FEWEST = 10;   // typed gap: letters in the words
+export const lockedFile = (dir) => path.join(dir, 'passphrase.locked');
+function lockKey(dir, words, secret) {
+  if (typeof words !== 'string' || [...words].length < FEWEST) throw new Refused(`choose words of at least ${FEWEST} letters`);
+  const salt = randomBytes(16), iv = randomBytes(12), c = createCipheriv('aes-256-gcm', scryptSync(words.normalize('NFKC'), salt, 32, HARD), iv);
+  const ct = Buffer.concat([c.update(secret, 'utf8'), c.final(), c.getAuthTag()]), tmp = `${lockedFile(dir)}.new`, fd = fs.openSync(tmp, 'w', 0o600);
+  try { fs.writeFileSync(fd, JSON.stringify({ v: 1, salt: salt.toString('base64'), iv: iv.toString('base64'), ct: ct.toString('base64') })); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  if (unlockKey(dir, words, tmp) !== secret) throw new Error('the lock did not open again');
+  fs.renameSync(tmp, lockedFile(dir));
+}
+export function unlockKey(dir, words, file = lockedFile(dir)) {
+  const j = JSON.parse(fs.readFileSync(file, 'utf8')), b = (s) => Buffer.from(s, 'base64'), ct = b(j.ct);
+  if (j.v !== 1) throw new Refused('this folder was locked by a newer Foldbase');
+  const d = createDecipheriv('aes-256-gcm', scryptSync(String(words).normalize('NFKC'), b(j.salt), 32, HARD), b(j.iv)); d.setAuthTag(ct.subarray(ct.length - 16));
+  try { return Buffer.concat([d.update(ct.subarray(0, ct.length - 16)), d.final()]).toString('utf8'); } catch { throw new Refused('those are not the words', 401); }
+}
 
 // One opener at a time per folder: two making a store at once each write their own salt and leave it unreadable, and only one of them can use a one-time
 // link. The lock is a file holding the opener's process id; one left by a process that is gone is cleared.
@@ -78,7 +99,7 @@ export class Session {
   static fromEnv(env = process.env, over = {}) {
     return new Session({
       dir: env.FOLDBASE_DIR, link: env.FOLDBASE_LINK?.trim() || undefined, passphrase: env.FOLDBASE_PASSPHRASE || undefined, write: yes(env.FOLDBASE_WRITE),
-      relay: env.FOLDBASE_RELAY, relayKey: env.FOLDBASE_RELAY_KEY, appUrl: env.FOLDBASE_APP_URL, filesDir: env.FOLDBASE_FILES_DIR, leaseFile: env.FOLDBASE_LEASE || undefined,
+      relay: env.FOLDBASE_RELAY, relayKey: env.FOLDBASE_RELAY_KEY, appUrl: env.FOLDBASE_APP_URL, filesDir: env.FOLDBASE_FILES_DIR,
       inbox: { server: env.FOLDBASE_INBOX_SERVER, token: env.FOLDBASE_INBOX_TOKEN }, ...over,
     });
   }
@@ -91,14 +112,40 @@ export class Session {
 
   keyFor(dir, had, id, derive) {
     if (this.o.passphrase) return { passphrase: this.o.passphrase };
+    if (fs.existsSync(lockedFile(dir))) {
+      if (!this.o.words) throw new Refused('this Foldbase is locked: a person opens it at the terminal (`foldbase unlock`)', 401);
+      return { passphrase: unlockKey(dir, this.o.words), iterations: 1000 };
+    }
     const file = path.join(dir, 'passphrase');
     // a random or derived passphrase needs no stretching
     if (fs.existsSync(file)) return { passphrase: fs.readFileSync(file, 'utf8').trim(), iterations: 1000 };
-    if (id && derive) return { passphrase: sha(`foldbase-home/1|${id}`), iterations: 1000 };
+    if (id && derive && had) return { passphrase: sha(`foldbase-home/1|${id}`), iterations: 1000 };
     if (had) throw new Refused(`the copy in ${dir} is sealed with a passphrase that was not given: set FOLDBASE_PASSPHRASE (or FOLDBASE_LINK, if it was made from a link)`, 401);
+    if (!this.o.words) throw new Refused('a new Foldbase needs words to lock it with: make it at the terminal, or set FOLDBASE_PASSPHRASE for a server nobody sits at', 401);
     const passphrase = randomBytes(32).toString('base64url');
-    fs.writeFileSync(file, `${passphrase}\n`, { mode: 0o600, flag: 'wx' });
+    lockKey(dir, this.o.words, passphrase);
     return { passphrase, iterations: 1000 };
+  }
+  /** how this folder is kept: 'none', 'locked' (the person's words), 'given' (FOLDBASE_PASSPHRASE), or 'open' (its key can be read or worked out by any program here) */
+  keeping() {
+    if (!this.held()) return 'none';
+    if (fs.existsSync(lockedFile(this.dir))) return 'locked';
+    if (fs.existsSync(path.join(this.dir, 'passphrase')) || (this.o.link && !this.o.passphrase)) return 'open';
+    return 'given';
+  }
+  /** are these the person's words for this folder? */
+  provedBy(words) {
+    if (fs.existsSync(lockedFile(this.dir))) { try { unlockKey(this.dir, words); return true; } catch { return false; } }
+    return !!this.o.passphrase && same(String(words), this.o.passphrase);
+  }
+  /** lock a folder whose key lies open. The space is opened with the locked key before the open one is removed. */
+  async protect(words) {
+    if (this.keeping() !== 'open') throw new Refused(this.keeping() === 'none' ? 'there is no space here' : 'this folder is not open: nothing to do');
+    const file = path.join(this.dir, 'passphrase');
+    lockKey(this.dir, words, fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : sha(`foldbase-home/1|${linkId(this.o.link)}`));
+    this.o.words = words;
+    try { await this.get(); } catch (e) { fs.rmSync(lockedFile(this.dir), { force: true }); throw e; }
+    fs.rmSync(file, { force: true });
   }
 
   async _open(how) {
@@ -107,10 +154,10 @@ export class Session {
     try { return await exclusively(dir, () => this._openAlone(dir, how)); }
     catch (e) { if (madeDir) try { fs.rmdirSync(dir); } catch { /* not empty */ } throw e; }
   }
-  async _openAlone(dir, { link, name, derive, isNew }) {
+  async _openAlone(dir, { link, derive, isNew }) {
     const had = this.held();   // looked at only now: another copy may just have made it
     if (had && isNew) throw new Refused('there is already a space here: use it, or point FOLDBASE_DIR at an empty folder to make another', 409);
-    const making = ['store', 'blobs', 'foldbase.json', 'passphrase'].filter((n) => !fs.existsSync(path.join(dir, n)));
+    const making = ['store', 'blobs', 'foldbase.json', 'passphrase.locked'].filter((n) => !fs.existsSync(path.join(dir, n)));
     const wanted = link ? readLink(link) : null, id = wanted ? wanted.join || wanted.code : null, mark = id ? sha(id).slice(0, 32) : null;
     const configFile = path.join(dir, 'foldbase.json');
     let config = {}; try { config = JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch { /* none yet, or a headless node's folder */ }
@@ -120,7 +167,7 @@ export class Session {
       try { join = await takeCode(wanted.code, wanted.base); } catch (e) { throw new Refused(`the one-time link could not be used: ${e.message}`, 409); }
       spent = true;
     }
-    const storeName = config.name || name || this.o.name || 'eodb';
+    const storeName = config.name || this.o.name || 'eodb';   // the space's own title is in its sealed log, not in this open file
     let space;
     try {
       space = await openSpace({ name: storeName, backend: fsBackend(path.join(dir, 'store')), blobBackend: fsBackend(path.join(dir, 'blobs')), cells: vendored('pharos/cells.json'), names: vendored('node-names.json'), ...this.keyFor(dir, had, id, derive), join, autosync: true, syncMs: this.o.syncMs, holdEverything: !!this.o.holdEverything, commons: true, redundancy: true });   // the McCauley rule (commons-escape.mjs), as in the app
@@ -148,7 +195,7 @@ export class Session {
     if (this.hasSpace()) throw new Refused('there is already a space here: use it, or point FOLDBASE_DIR at an empty folder to make another', 409);
     const title = [...String(name || 'Foldbase')].filter((c) => c.charCodeAt(0) >= 32 && c !== '/' && c !== '\\').join('').trim().slice(0, 60) || 'Foldbase';
     const route = this.o.relay ? toRoute(this.o.relay) : null;   // checked before anything is made
-    const space = await this._open({ name: title, isNew: true });
+    const space = await this._open({ isNew: true });
     space.append('ws+', { id: 'w1', name: 'My database' });   // as the app starts a new space
     space.append('space=', { name: title });
     await space.settle();

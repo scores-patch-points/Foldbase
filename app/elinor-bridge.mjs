@@ -1,15 +1,17 @@
 // elinor-bridge.mjs: Foldbase's way to Elinor, the reader installed on this computer. It reads one page's text, whole, and answers with what a page can be made clickable from: the sentences, the names and where
-// each stands, what the page has them doing, and what the reader could not do. Used by the desktop app's Browse ("Interactive"), over /elinor/state, /elinor/read and /elinor/forget.
+// each stands, what the page has them doing, and what the reader could not do. Used by the desktop app's Browse ("Interactive"), over /elinor/state, /elinor/read, /elinor/word and /elinor/forget.
 //
 //   ELINOR IS NOT IN HERE. This file knows where an install says it is running (run/instance.json and run/env.json, which its own start writes when it is whole) and asks it to read. Nothing of the reader, its
 //   dictionary or its library is part of Foldbase. Where there is no install, or it is not running, or its dictionary does not answer, or it answers with another edition, that is said and nothing is read.
 //   ONE DOOR, NOTHING TURNED DOWN. The worker calls the reader's own readDocument with every capacity on. A read that used fewer capacities than the language has is not passed on.
 //   NOTHING LEAVES. The dictionary must be on this computer; the worker refuses every connection elsewhere; it is given the install's settings and not this app's own (no keys, no tokens).
 //   ONE AT A TIME, AND IT GOES AWAY. One process, one read at a time; asking for another page or leaving ends the read; after a while with nothing to do the process ends and its memory is given back.
-//   WHAT IS KEPT. The reader writes each read to a log by its own rule. That log is a folder of Foldbase's own, never the install's. The reader keeps hold of the log it began with, so a page that is
-//   not to be remembered gets a process of its own with a log of its own; when that read ends, the process is ended and the folder deleted, and the answer is not kept. Forget deletes the lot.
+//   NOTHING IS KEPT HERE. The reader writes each read to a log by its own rule. That log is a folder of Foldbase's own, never the install's, sealed (pharos's own sealing) under a key made for that one process and
+//   held only in its memory, and deleted when the process ends. A reading worth keeping is kept by the page, sealed in the Foldbase's own store (readings.mjs). What is not to be remembered gets a process of its own,
+//   ended when its read ends. What versions before this one kept as plain files (pages/, log/) is deleted at the start.
+//   WORDS. The dictionary the install reads with (Wiktionary, on this computer) can be asked for a word's senses: a second small process, which writes nothing.
 import { spawn as nodeSpawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import nodeFs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,9 +20,10 @@ import { fileURLToPath } from 'node:url';
 export const SCHEMA = 'ElinorPage@1';
 export const MAX_CHARS = 120_000;      // typed gap: a hand-set size of the text one read may be given; a longer page is refused, never cut
 export const READ_MS = 15 * 60_000;    // typed gap: a hand-set time a read may take before its process is ended
+export const WORD_MS = 60_000;         // typed gap: a hand-set time one word may take
 export const IDLE_MS = 3 * 60_000;     // typed gap: a hand-set time the reader's process is kept with nothing to do
-export const KEEP_PAGES = 60;          // typed gap: a hand-set number of pages whose reading is kept on disk (pageread.js remembers as many)
 export const LOG_MAX = 300e6;           // typed gap: a hand-set size of the reader's log, past which it is begun again
+const COULD = 3;                       // typed gap: a hand-set number of the likeliest shown for a pointing word that is not settled
 const NAMED = ['PHAROS_HOME', 'PANINI_HOME', 'KHORA_PRIORS_DIR', 'HL_DOOR'];   // what a running install must have said
 const PASSED = ['PATH', 'HOME', 'TMPDIR', 'LANG', 'USER'];                      // all the worker gets of this process's own settings
 const WORKER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'elinor-worker.mjs');
@@ -43,7 +46,7 @@ export function findInstance(opts = {}) {
     let inst, env; try { inst = JSON.parse(files.readFileSync(path.join(home, 'run', 'instance.json'), 'utf8')); env = JSON.parse(files.readFileSync(path.join(home, 'run', 'env.json'), 'utf8')); } catch { continue; }
     const bad = inst.schema !== 'Instance@1' ? `it says it is ${String(inst.schema).slice(0, 40)}, which this app does not know` : NAMED.filter((k) => typeof env[k] !== 'string' || !env[k]).map((k) => `${k} is not set`)[0] || (doorHere(env.HL_DOOR) ? '' : 'its dictionary is not on this computer');
     if (bad) return { gap: 'broken', home, why: bad };
-    return { home, id: String(inst.id || ''), env, words: String((inst.parts || {}).hyperlexicon || '') };
+    return { home, id: String(inst.id || ''), env, words: String((inst.parts || {}).hyperlexicon || ''), dated: String((inst.words || {}).through || '') };
   }
   return seen ? { gap: 'not_started', home: seen, why: 'it is installed and has not been started' } : { gap: 'none', why: 'it is not on this computer' };
 }
@@ -54,8 +57,6 @@ export async function dictionaryGap(inst, get = fetch) {
   if (inst.words && d.head !== inst.words) return 'it is another edition than the one Elinor started with';
   return '';
 }
-/** the key a page's reading is kept under: the same text read by the same install */
-export const keyOf = (text, id) => createHash('sha256').update(`${SCHEMA}|${id}|${text}`).digest('hex');
 
 /** where each word of a sentence's record stands in the text: [{ start, end, upos }], found in order; a word not found is left out */
 function wordsOf(record, text) {
@@ -63,7 +64,7 @@ function wordsOf(record, text) {
   for (const line of (record.surface && record.surface.lines) || []) {
     const c = String(line).split('\t'); if (c.length < 4 || String(Number(c[0])) !== c[0]) continue;
     const i = text.indexOf(c[1], at); if (i < 0 || i - at > 40) continue;   // typed gap: a hand-set distance past which a word found is another one
-    out.push({ start: i, end: i + c[1].length, upos: c[3] }); at = i + c[1].length;
+    out.push({ start: i, end: i + c[1].length, upos: c[3], lemma: c[2] || '' }); at = i + c[1].length;
   }
   return out;
 }
@@ -92,16 +93,25 @@ export function slimRead(w, { text = '', language = '', ms = 0, used = [], avail
   const whose = (part) => { const hit = part && typeof part.start === 'number' && spots.find((x) => x.s[0] >= part.start && x.s[1] === part.end); return hit ? hit.ref : null; };
   const does = [];
   for (const c of w.clauses || []) { const ref = whose(c.subject), to = whose(c.object); if (ref && c.own && c.own.end > c.own.start) does.push({ ref, to: to !== ref ? to : null, at: [c.own.start, c.own.end], not: c.polarity === '-' }); }
-  return { schema: SCHEMA, language, languageName: (w.language && w.language.autonym) || language, ms, short: w.skipped === 'too_short', capacities: { used: used.length, of: available.length, missing: available.filter((x) => !used.includes(x)) },
+  // every other thing the text speaks of (its own `someones`: a being is born at its first mention), by the places the reader joined; a named one is already in `names`
+  const things = [], taken = new Set(names.flatMap((n) => n.spans.map((s) => s.join())));
+  for (const o of w.someones || []) { const spans = (o.at || []).map(([a, b]) => [a, b]).filter((s) => s[1] > s[0] && !names.some((n) => n.spans.some((x) => over(x, s)))); if (spans.length && !spans.every((s) => taken.has(s.join()))) things.push({ id: String(o.id), word: String(o.word || ''), spans }); }
+  // what is said, clause by clause: where the clause stands, and the word it is said of and the word it is done to (each the head the reader gave)
+  const headAt = (part) => { if (!part || typeof part.start !== 'number') return null; const h = String(part.head || ''), i = h ? text.indexOf(h, part.start) : -1; return i >= 0 && i < part.end ? [i, i + h.length] : [part.start, part.end]; };
+  const says = (w.clauses || []).filter((c) => c.own && c.own.end > c.own.start).map((c) => ({ at: [c.own.start, c.own.end], of: headAt(c.subject), to: headAt(c.object), not: c.polarity === '-' }));
+  // a pointing word nobody is settled for: whom it may point at, likeliest first, and how likely the reader finds that it points at nobody it knows
+  const settledAt = new Set(pronouns.map((p) => p.at[0]));
+  const maybe = (w.wordLinks || []).filter((l) => Array.isArray(l.at) && !settledAt.has(l.at[0])).map((l) => ({ at: [l.at[0], l.at[1]], none: Number(l.nothing) || 0, could: (l.possible || []).slice(0, COULD).map((x) => ({ at: [x.to[0], x.to[1]], belief: Number(x.belief) || 0 })) }));
+  return { schema: SCHEMA, things, says, maybe, words: words.map((x) => [x.start, x.end, x.upos, x.lemma]), language, languageName: (w.language && w.language.autonym) || language, ms, short: w.skipped === 'too_short', capacities: { used: used.length, of: available.length, missing: available.filter((x) => !used.includes(x)) },
     sentences, names, pronouns, does, gaps: (w.gaps || []).map((g) => (typeof g === 'string' ? { gap: g, detail: '' } : { gap: String(g.gap || ''), detail: String(g.detail || '').slice(0, 300) })) };
 }
 
 const fail = (code, message, more = {}) => Object.assign(new Error(message), { code, ...more });
 
-/** Elinor as a service. `spawn`, `files`, `get` and `find` are given in tests; `dir` is Foldbase's own folder for readings. */
+/** Elinor as a service. `spawn`, `files`, `get` and `find` are given in tests; `dir` is Foldbase's own folder for the logs of reads under way. */
 export function makeElinor({ dir = path.join(os.homedir(), '.foldbase', 'elinor'), spawn = nodeSpawn, files = nodeFs, get = fetch, find = () => findInstance(), readMs = READ_MS, idleMs = IDLE_MS, maxChars = MAX_CHARS } = {}) {
   let child = null, childOf = '', childLog = '', buf = '', wait = null, seq = 0, idle = null, turn = Promise.resolve(), rate = null, starts = 0;
-  const pages = path.join(dir, 'pages'), keptLog = path.join(dir, 'log');
+  const passing = path.join(dir, 'passing');
   /** { ready, home, why, gap, perK }: perK is what the last read cost, in ms for each thousand characters */
   async function state() {
     const inst = find(); if (inst.gap) return { ready: false, gap: inst.gap, home: inst.home || '', why: inst.why, maxChars };
@@ -109,9 +119,11 @@ export function makeElinor({ dir = path.join(os.homedir(), '.foldbase', 'elinor'
     return no ? { ready: false, gap: 'dictionary', home: inst.home, why: no, maxChars } : { ready: true, gap: '', home: inst.home, why: '', perK: rate, maxChars };
   }
   function end(code, why) { clearTimeout(idle); const c = child, w = wait; child = null; wait = null; buf = ''; if (c) { try { c.kill('SIGKILL'); } catch { /* gone */ } } if (w) { clearTimeout(w.timer); w.reject(fail(code, why)); } }
-  const rest = () => { clearTimeout(idle); idle = setTimeout(() => { if (!wait) end('IDLE', ''); }, idleMs); if (idle.unref) idle.unref(); };
+  const rest = () => { clearTimeout(idle); idle = setTimeout(() => { if (!wait) goneThen(child, childLog); }, idleMs); if (idle.unref) idle.unref(); };
+  const settings = (inst) => ({ ...Object.fromEntries(PASSED.filter((k) => process.env[k]).map((k) => [k, process.env[k]])), ...inst.env, WIKTIONARY_NO_FETCH: '1', ELECTRON_RUN_AS_NODE: '1' });
   function start(inst, log) {
-    starts++; files.mkdirSync(log, { recursive: true, mode: 0o700 }); const env = { ...Object.fromEntries(PASSED.filter((k) => process.env[k]).map((k) => [k, process.env[k]])), ...inst.env, PHAROS: log, PHAROS_CHATTER: path.join(log, 'chatter'), WIKTIONARY_NO_FETCH: '1', ELECTRON_RUN_AS_NODE: '1' };
+    starts++; files.mkdirSync(log, { recursive: true, mode: 0o700 }); const env = { ...settings(inst), PHAROS: log, PHAROS_CHATTER: path.join(log, 'chatter'),
+      PHAROS_SEAL: '1', FOLDBASE_LOG_KEY: randomBytes(32).toString('hex'), PHAROS_KEY_CMD: `"${process.execPath}" -p process.env.FOLDBASE_LOG_KEY` };   // the log is sealed under a key that is only ever in this process's memory and its own
     const c = spawn(process.execPath, [WORKER], { env, stdio: ['pipe', 'pipe', 'ignore'] });
     c.stdout.on('data', (d) => {
       if (c !== child) return; buf += d; let i;
@@ -122,7 +134,7 @@ export function makeElinor({ dir = path.join(os.homedir(), '.foldbase', 'elinor'
       }
     });
     if (c.stdin.on) c.stdin.on('error', () => { /* said by exit */ });
-    c.on('exit', () => { if (c === child) end('ENDED', 'the reader stopped before it finished'); });
+    c.on('exit', () => { if (c === child) end('ENDED', 'the reader stopped before it finished'); rm(log); });
     c.on('error', (e) => { if (c === child) end('ENDED', `the reader could not be started: ${e.message}`); });
     child = c; childOf = inst.id; childLog = log; return c;
   }
@@ -133,50 +145,67 @@ export function makeElinor({ dir = path.join(os.homedir(), '.foldbase', 'elinor'
     c.stdin.write(JSON.stringify({ id, text }) + '\n');
   });
   const rm = (p) => { try { files.rmSync(p, { recursive: true, force: true }); } catch { /* nothing there */ } };
-  const list = (d) => { try { return files.readdirSync(d).map((n) => { const s = files.statSync(path.join(d, n)); return { n, at: s.mtimeMs, size: s.size }; }); } catch { return []; } };
-  const prune = () => { for (const x of list(pages).sort((a, b) => b.at - a.at).slice(KEEP_PAGES)) rm(path.join(pages, x.n)); };
+  const sizeOf = (d) => { try { return files.readdirSync(d).reduce((n, f) => n + files.statSync(path.join(d, f)).size, 0); } catch { return 0; } };
   /** end the process and wait until it is gone, so that it writes nothing more, then delete its log */
-  async function goneThen(c, log) { if (c && c.exitCode === null && c.signalCode === null) { const gone = new Promise((r) => { c.once('exit', r); setTimeout(r, 5000); }); if (c === child) end('LEFT', 'stopped'); await gone; } else if (c && c === child) end('LEFT', 'stopped'); rm(log); }
-  /** read a page's text: { read, from: 'kept' | 'reader' }. `remember` false: nothing of it stays. `signal` ends the read when the person leaves. */
+  async function goneThen(c, log) { if (c && c.exitCode === null && c.signalCode === null) { const gone = new Promise((r) => { c.once('exit', r); setTimeout(r, 5000); }); if (c === child) end('LEFT', 'stopped'); await gone; } else if (c && c === child) end('LEFT', 'stopped'); if (log) rm(log); }
+  /** read a text: { read, from: 'reader' }. `remember` false: its process and log are its own and end with it; true: the process stays a while for the next one. `signal` ends the read when the person leaves. */
   async function read(text, { remember = false, signal = null } = {}) {
     if (typeof text !== 'string' || !text.trim()) throw fail('EMPTY', 'there is no text to read');
     if (text.length > maxChars) throw fail('TOO_LONG', `the page has ${text.length} characters, and one reading takes at most ${maxChars}`);
-    const inst = find(); if (inst.gap) throw fail('NOT_READY', inst.why, { gap: inst.gap });
-    const k = keyOf(text, inst.id), kept = path.join(pages, `${k}.json`);
-    if (remember) { try { return { read: JSON.parse(files.readFileSync(kept, 'utf8')), from: 'kept' }; } catch { /* not read before */ } }
+    const first = find(); if (first.gap) throw fail('NOT_READY', first.why, { gap: first.gap });
     const go = turn.then(async () => {
       if (signal && signal.aborted) throw fail('LEFT', 'stopped');
+      const inst = find(); if (inst.gap) throw fail('NOT_READY', inst.why, { gap: inst.gap });
       const no = await dictionaryGap(inst, get); if (no) throw fail('NOT_READY', `its dictionary: ${no}`, { gap: 'dictionary' });
       if (signal && signal.aborted) throw fail('LEFT', 'stopped');
-      const log = remember ? keptLog : path.join(dir, 'passing', `${process.pid}-${Date.now()}-${seq + 1}`);
-      if (remember && !(child && childLog === log) && list(log).reduce((n, x) => n + x.size, 0) > LOG_MAX) rm(log);
+      const warm = remember && child && childOf === inst.id && child.warm && sizeOf(childLog) <= LOG_MAX;
+      if (child && !warm) await goneThen(child, childLog);
+      const log = warm ? childLog : path.join(passing, `${process.pid}-${Date.now()}-${seq + 1}`);
       let c = null; const left = () => end('LEFT', 'stopped'); if (signal) signal.addEventListener('abort', left, { once: true });
       try {
-        const began = Date.now(), asked = ask(inst, text, log); c = child; const out = await asked;
+        const began = Date.now(), asked = ask(inst, text, log); c = child; if (c) c.warm = remember; const out = await asked;
         if (out.capacities.missing.length) throw fail('PARTLY', `the reader left out ${out.capacities.missing.join(', ')}`);
         rate = Math.round((Date.now() - began) / Math.max(1, text.length / 1000));
-        if (remember) { files.mkdirSync(pages, { recursive: true, mode: 0o700 }); files.writeFileSync(kept, JSON.stringify(out), { mode: 0o600 }); prune(); }
         return out;
-      } finally { if (signal) signal.removeEventListener('abort', left); if (remember) rest(); else await goneThen(c, log); }
+      } finally { if (signal) signal.removeEventListener('abort', left); if (remember && c === child) rest(); else await goneThen(c, log); }
     });
     turn = go.catch(() => {});
     return { read: await go, from: 'reader' };
   }
-  /** forget every page read: the readings, their logs, and the process that may still hold them */
-  async function forget() { rm(pages); const c = child; end('LEFT', 'forgotten'); await goneThen(c, path.join(dir, 'passing')); rm(keptLog); }
-  rm(path.join(dir, 'passing'));   // what a stopped app left behind
-  return { state, read, forget, close() { end('LEFT', 'closed'); rm(path.join(dir, 'passing')); }, get started() { return starts; }, get running() { return !!child; } };
+  /** what the dictionary on this computer gives for a word, in any of its written `forms`: { entries: [{ word, language, code, kind, senses: [{ says, of, tags }] }], giver, dated }. Asked of a process of its own, so a read under way does not hold it up. */
+  let words = null, wordsRest = null, wordsBuf = ''; const wordsWait = new Map();
+  const wordsEnd = () => { clearTimeout(wordsRest); const c = words; words = null; wordsBuf = ''; if (c) { try { c.kill('SIGKILL'); } catch { /* gone */ } } for (const [, w] of wordsWait) { clearTimeout(w.timer); w.reject(fail('ENDED', 'the dictionary stopped')); } wordsWait.clear(); };
+  async function word(forms) {
+    const list = [...new Set((Array.isArray(forms) ? forms : [forms]).map((f) => String(f || '').trim()).filter(Boolean))].slice(0, 6); if (!list.length || list.some((f) => f.length > 200)) throw fail('EMPTY', 'there is no word to look up');
+    const inst = find(); if (inst.gap) throw fail('NOT_READY', inst.why, { gap: inst.gap });
+    if (!inst.env.WIKTIONARY_PACK || !inst.env.WIKTIONARY_READER) throw fail('NOT_READY', 'this Elinor has no dictionary that gives meanings', { gap: 'broken' });
+    if (words && words.of !== inst.id) wordsEnd();
+    if (!words) {
+      const c = spawn(process.execPath, [WORKER, '--words'], { env: settings(inst), stdio: ['pipe', 'pipe', 'ignore'] }); c.of = inst.id; words = c;
+      c.stdout.on('data', (d) => { if (c !== words) return; wordsBuf += d; let i; while ((i = wordsBuf.indexOf('\n')) >= 0) { const line = wordsBuf.slice(0, i); wordsBuf = wordsBuf.slice(i + 1); let m; try { m = JSON.parse(line); } catch { continue; } const w = wordsWait.get(m.id); if (!w) continue; wordsWait.delete(m.id); clearTimeout(w.timer); if (m.ok) w.resolve(m.entries); else w.reject(fail(m.code || 'REFUSED', m.error || 'the dictionary refused')); } });
+      if (c.stdin.on) c.stdin.on('error', () => { /* said by exit */ }); for (const e of ['exit', 'error']) c.on(e, () => { if (c === words) wordsEnd(); });
+    }
+    clearTimeout(wordsRest); wordsRest = setTimeout(wordsEnd, idleMs); if (wordsRest.unref) wordsRest.unref();
+    const id = ++seq, entries = await new Promise((resolve, reject) => { wordsWait.set(id, { resolve, reject, timer: setTimeout(() => { wordsWait.delete(id); reject(fail('TOO_SLOW', 'the dictionary took too long')); }, WORD_MS) }); words.stdin.write(JSON.stringify({ id, words: list }) + '\n'); });
+    return { entries, giver: 'Wiktionary', dated: inst.dated || '' };
+  }
+  /** forget what was read: the process that may still hold it, and its log */
+  async function forget() { const c = child, log = childLog; end('LEFT', 'forgotten'); await goneThen(c, log); rm(passing); }
+  for (const old of ['pages', 'log']) rm(path.join(dir, old));   // plain files of versions before this one
+  rm(passing);   // what a stopped app left behind
+  return { state, read, word, forget, close() { end('LEFT', 'closed'); wordsEnd(); rm(passing); }, get started() { return starts; }, get running() { return !!child; } };
 }
 
-const CODES = { EMPTY: 400, TOO_LONG: 413, NOT_READY: 503, LANGUAGE: 422, PARTLY: 422, REFUSED: 422, LEFT: 499, TOO_SLOW: 504, ENDED: 502 };
-/** the routes, for serve.mjs: GET /elinor/state, POST /elinor/read ({ text, remember }), POST /elinor/forget. True when the request was one of them. A page that goes away stops its read. */
+const CODES = { EMPTY: 400, TOO_LONG: 413, NOT_READY: 503, LANGUAGE: 422, PARTLY: 422, UNSEALED: 503, REFUSED: 422, LEFT: 499, TOO_SLOW: 504, ENDED: 502 };
+/** the routes, for serve.mjs: GET /elinor/state, POST /elinor/read ({ text, remember }), POST /elinor/word ({ forms }), POST /elinor/forget. True when the request was one of them. A page that goes away stops its read. */
 export async function elinorRoute(req, res, u, elinor, say, { bodyMax = 1_000_000 } = {}) {
   if (u.pathname === '/elinor/state' && req.method === 'GET') { say(res, 200, await elinor.state()); return true; }
-  if (u.pathname !== '/elinor/read' && u.pathname !== '/elinor/forget') return false;
+  if (!['/elinor/read', '/elinor/word', '/elinor/forget'].includes(u.pathname)) return false;
   if (req.method !== 'POST') { say(res, 405, { error: 'method' }); return true; }
   if (u.pathname === '/elinor/forget') { await elinor.forget(); say(res, 200, { ok: true }); return true; }
   const parts = []; let n = 0; for await (const chunk of req) { const c = Buffer.from(chunk); n += c.length; if (n > bodyMax) { say(res, 413, { error: 'the page is too long', code: 'TOO_LONG' }); return true; } parts.push(c); }
   let m; try { m = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { say(res, 400, { error: 'not JSON' }); return true; }
+  if (u.pathname === '/elinor/word') { try { say(res, 200, await elinor.word(m && m.forms)); } catch (e) { say(res, CODES[e.code] || 502, { error: String(e.message), code: e.code || '', ...(e.gap ? { gap: e.gap } : {}) }); } return true; }
   const gone = new AbortController(); if (res.on) res.on('close', () => { if (!res.writableEnded) gone.abort(); });
   try { say(res, 200, await elinor.read(m && m.text, { remember: (m && m.remember) === true, signal: gone.signal })); }
   catch (e) { if (!gone.signal.aborted) say(res, CODES[e.code] || 502, { error: String(e.message), code: e.code || '', ...(e.gap ? { gap: e.gap } : {}) }); }

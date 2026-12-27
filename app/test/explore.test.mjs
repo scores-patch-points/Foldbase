@@ -19,10 +19,12 @@ function load({ stored = new Map(), docs = [], items = {} } = {}) {
     document, localStorage: { getItem: (k) => (stored.has(k) ? stored.get(k) : null), setItem: (k, v) => stored.set(k, v) }, window: { KhoraText: { diaNorm: (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '') } },
     esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), ic: (n) => `[${n}]`, String, Object, Array, Map, Promise, JSON, encodeURIComponent,
     ctxItem: (k, key) => items[k + ':' + key] || null, DOC: (id) => docs.find((d) => d.id === id), D: { tb: [{ id: 't1', f: [{ name: 'Name' }, { name: 'City' }] }] },
-    exploreRead: (title, text, source) => { reads.push({ title, text, source }); return true; }, prPanelHtml: () => '<p>PANEL</p>', prRepaint: () => { ctx.repaints = (ctx.repaints || 0) + 1; },
+    // wordat.js's part: a word of the block clicked, a thing by its id, and the opening
+    WA_BACK: null, waBlock: (text) => ({ kind: 'p', text }), waThing: (id) => { const d = docs.find((x) => 'doc:' + x.id === id); return d ? { id, title: d.title || '', kind: 'Note', keep: true, blocks: d.blocks.filter((b) => b.x).map((b) => ({ kind: 'p', text: b.x })) } : null; },
+    waFrom: (e) => (String(e.target.innerText).trim() ? { src: { id: '', kind: 'On this screen', keep: false, blocks: [{ kind: 'p', text: e.target.innerText }] }, place: { j: 0, at: 0 }, word: e.target.innerText.trim().split(' ')[0] } : null), waOpen: (t) => { reads.push(t); ctx.api.exPanel().hidden = false; body.classList.add('ex-open'); }, prRepaint: () => { ctx.repaints = (ctx.repaints || 0) + 1; },
     openRead: (...a) => opened.push(a), snack: (m) => snacks.push(m), PR: { title: 'T', source: 'S' }, browserPlace: () => {},
   });
-  vm.runInContext(read('explore.js') + '\n;globalThis.api = { exTarget, exTakes, exObject, setExplore, toggleExplore, exClick, exKey, exOpen, exClose, exAsPage, canonHtml, canonAsk, EX_CANON, get EX_ON() { return EX_ON; } };', ctx);
+  vm.runInContext(read('explore.js') + '\n;globalThis.api = { exTarget, exTakes, exObject, setExplore, toggleExplore, exClick, exKey, exPanel, exClose, canonHtml, canonAsk, EX_CANON, get EX_ON() { return EX_ON; } };', ctx);
   const click = (target) => { const e = { target, defaultPrevented: false, stopped: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; }, stopImmediatePropagation() {} }; for (const f of handlers.click || []) f(e); return e; };
   const key = (k, extra = {}) => { const e = { key: k, ...extra, prevented: false, preventDefault() { this.prevented = true; } }; for (const f of handlers.keydown || []) f(e); return e; };
   return { api: ctx.api, ctx, nodes, body, reads, opened, snacks, stored, click, key };
@@ -36,7 +38,7 @@ test('the mode is kept on this device, has no button of its own on the screen, s
   t.api.setExplore(true); assert.equal(t.snacks.length, 1, 'nothing is said when nothing changed');
   assert.equal(load({ stored: new Map([['eodb-explore', '1']]) }).api.EX_ON, true, 'it is still on when the page is opened again'); assert.equal(load({ stored: new Map([['eodb-explore', '1']]) }).snacks.length, 0, 'and says nothing on opening');
   t.click(el(['p'], { text: 'Some line of text' })); assert.equal(t.body.classes.has('ex-open'), true);
-  t.key('Escape'); assert.equal(t.body.classes.has('ex-open'), false, 'the panel closes first'); assert.equal(t.api.EX_ON, true); t.key('Escape'); assert.equal(t.api.EX_ON, false, 'then the mode'); assert.equal(t.snacks.at(-1), 'Explore is off.'); assert.ok(!t.body.classes.has('explore'));
+  t.api.exClose(); assert.equal(t.body.classes.has('ex-open'), false); assert.equal(t.api.EX_ON, true, 'closing the panel (Escape, wordat.js) leaves the mode on'); t.key('Escape'); assert.equal(t.api.EX_ON, false, 'the next Escape leaves it'); assert.equal(t.snacks.at(-1), 'Explore is off.'); assert.ok(!t.body.classes.has('explore'));
   const k = t.key('E', { ctrlKey: true, shiftKey: true }); assert.equal(k.prevented, true); assert.equal(t.api.EX_ON, true); t.key('e', { metaKey: true, shiftKey: true }); assert.equal(t.api.EX_ON, false); t.key('e', { ctrlKey: true }); assert.equal(t.api.EX_ON, false, 'without Shift it is the browser\'s own');
 });
 
@@ -44,11 +46,9 @@ test('a click on a thing the page keeps reads all of it: a note\'s blocks, a tab
   const t = load({ docs: DOCS, items: { ...NOTE, 'table:t1': { k: 'table', key: 't1', name: 'People' } } }); t.api.setExplore(true);
   const row = el(['[data-menu]'], { attrs: { 'data-menu': 'item', 'data-k': 'note', 'data-key': 'n1' } }), inner = el([], { parent: row });
   const e = t.click(inner); assert.deepEqual([e.defaultPrevented, e.stopped], [true, true], 'the click is the mode\'s, not the thing\'s');
-  assert.deepEqual(plain(t.reads[0]), { title: 'Ada notes', text: 'Ada notes\nCharles Babbage designed the Analytical Engine.\nAda Lovelace wrote about it.', source: 'A note in your Foldbase' });
-  assert.match(t.nodes['ex-panel'].innerHTML, /<b>Ada notes<\/b><small>A note in your Foldbase<\/small>/); assert.match(t.nodes['ex-panel'].innerHTML, /<aside id="pr-panel" aria-live="polite"><p>PANEL<\/p><\/aside>/, 'the id the panel\'s own picking and repainting use');
-  t.click(el(['[data-menu]'], { attrs: { 'data-menu': 'item', 'data-k': 'table', 'data-key': 't1' } })); assert.equal(t.reads.at(-1).text, 'People\nName\nCity');
-  t.click(el(['.sp-r'], { text: '  A result   about\n tides  ' })); assert.deepEqual(plain(t.reads.at(-1)), { title: 'A result about tides', text: 'A result about tides', source: 'on this screen' });
-  t.click(el(['p'], { text: 'x'.repeat(100) })); assert.equal(t.reads.at(-1).title, 'x'.repeat(57) + '…'); assert.equal(t.reads.at(-1).text.length, 100);
+  assert.deepEqual([t.reads[0].src.id, t.reads[0].place, t.reads[0].src.blocks.map((x) => x.text).join('|')], ['doc:n1', null, 'Charles Babbage designed the Analytical Engine.|Ada Lovelace wrote about it.'], 'the note whole, as its blocks');
+  t.click(el(['[data-menu]'], { attrs: { 'data-menu': 'item', 'data-k': 'table', 'data-key': 't1' } })); assert.deepEqual(plain(t.reads.at(-1).src), { id: '', title: 'People', kind: 'A table in your Foldbase', keep: false, blocks: ['People', 'Name', 'City'].map((text) => ({ kind: 'p', text })) });
+  t.click(el(['.sp-r'], { text: 'tides and moons' })); assert.deepEqual([t.reads.at(-1).word, plain(t.reads.at(-1).place)], ['tides', { j: 0, at: 0 }], 'any other text: the word under the click');
   const n = t.reads.length; t.click(el(['p'], { text: '   ' })); assert.equal(t.reads.length, n, 'nothing to read, nothing opened');
 });
 
@@ -58,11 +58,6 @@ test('the mode leaves alone the page\'s ways of going somewhere and closing some
   assert.equal(t.reads.length, 0);
   const inBz = (tok) => el(['#bz-layer', tok], { text: 'Example example.com' }); assert.equal(t.click(inBz('button')).defaultPrevented, false, 'a button of the Browser\'s own'); assert.equal(t.click(inBz('.bz-tile')).defaultPrevented, true, 'a bookmark it lists');
   t.api.setExplore(false); const off = t.click(el(['p'], { text: 'text' })); assert.equal(off.defaultPrevented, false); assert.equal(t.reads.length, 1, 'only the tile was read');
-});
-
-test('the panel can be opened as a page, and closing it puts the content back', () => {
-  const t = load({ docs: DOCS, items: NOTE }); t.api.setExplore(true); t.click(el(['[data-menu]'], { attrs: { 'data-menu': 'item', 'data-k': 'note', 'data-key': 'n1' } }));
-  t.api.exAsPage(); assert.deepEqual(plain(t.opened), [['T', 'Ada notes\nCharles Babbage designed the Analytical Engine.\nAda Lovelace wrote about it.', 'S']]); assert.equal(t.body.classes.has('ex-open'), false);
 });
 
 test('the canon section: it asks once for a name picked, says it is looking, then lists the repository, the file, the section, the commit and a sentence, and says which commits were read; every way it can be unable to is said', async () => {
@@ -80,7 +75,7 @@ test('the canon section: it asks once for a name picked, says it is looking, the
 
 test('the page loads it, styles it with only the theme\'s own colours (so it follows light and dark), offers it from the search box, and the name\'s panel carries the canon section', () => {
   const page = wholePage(), pr = read('pageread.js');
-  assert.match(page, /<script src="\.\/explore\.js"><\/script>/); assert.ok(page.includes("add('eye','Explore: click into anything','Mode',()=>{toggleExplore();});")); assert.ok(page.includes('if(typeof exSync===\'function\')exSync();'));
+  assert.match(page, /<script src="\.\/explore\.js"><\/script>/); assert.ok(page.includes("add('eye','Explore: click any word (or Alt-click one, any time)','Mode',()=>{toggleExplore();});")); assert.ok(page.includes('if(typeof exSync===\'function\')exSync();'));
   const css = rulesFor(/body\.explore|#ex-/);   // regex-ok: selectors assert.ok(!page.includes('#ex-bar'), 'no button of its own'); assert.ok(css.length > 400); assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(css.replace(/#(ex-bar|ex-panel|main|bz-layer|pr-panel)\b/g, '')), 'no colour written into it: every colour is a variable of the theme'); assert.ok(css.includes('var(--acc)') && css.includes('var(--s1)'));   // regex-ok: reading our own CSS for colours
   assert.ok(pr.includes("(typeof canonHtml === 'function' ? canonHtml(P) : '')")); assert.ok(read('installs.mjs').includes("'app/explore.js'") && read('installs.mjs').includes("'app/canon-bridge.mjs'"));
 });

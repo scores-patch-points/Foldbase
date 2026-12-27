@@ -9,7 +9,7 @@ import { unescapeHtml } from '../mailstore.mjs';
 
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly', DRIVE = 'https://www.googleapis.com/auth/drive.appdata';
 const ASKS = { [SCOPE]: 'view your email messages and settings', [DRIVE]: 'see, create and delete its own configuration data in your Google Drive',
-  'https://mail.google.com/': 'read, write and delete all your email', 'https://www.googleapis.com/auth/drive': 'see and change all your Drive files', 'https://www.googleapis.com/auth/calendar': 'see and change your calendars', 'https://www.googleapis.com/auth/contacts': 'see and change your contacts' };
+  'https://mail.google.com/': 'read, write and delete all your email', 'https://www.googleapis.com/auth/drive.install': 'be offered as a way to open files', 'https://www.googleapis.com/auth/drive': 'see and change all your Drive files', 'https://www.googleapis.com/auth/calendar': 'see and change your calendars', 'https://www.googleapis.com/auth/contacts': 'see and change your contacts' };
 const has = (granted, ...any) => String(granted || '').split(' ').some((s) => any.includes(s));
 const b64url = (s) => Buffer.from(s, 'utf8').toString('base64url');
 const xml = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -34,8 +34,8 @@ export const SAMPLE = [
     raw: eml({ From: '"<b>Mallory</b>" <m@example.org>', To: 'me@example.org', Subject: '<img src=x onerror="window.__pwned=1">', Date: 'Sat, 12 Dec 2026 08:00:00 +0000', 'Content-Type': 'text/plain' }, '<script>window.__pwned=3</script>') },
 ];
 
-export async function startStandin({ mail = SAMPLE, address = 'me@example.org', secret = '', expiresIn = 3600, pageSize = 25, port = 0, untick = [] } = {}) {
-  const state = { codes: new Map(), access: new Set(), refresh: new Set(), scopeOf: new Map(), files: [], made: 0, seen: [], mail: [...mail], secret, expiresIn };
+export async function startStandin({ mail = SAMPLE, people = [], address = 'me@example.org', secret = '', expiresIn = 3600, pageSize = 25, port = 0, untick = [] } = {}) {
+  const state = { codes: new Map(), access: new Set(), refresh: new Set(), scopeOf: new Map(), files: [], made: 0, seen: [], mail: [...mail], people: [...people], secret, expiresIn };
   const bearer = (req) => { const t = (req.headers.authorization || '').replace('Bearer ', ''); return state.access.has(t) ? state.scopeOf.get(t) : null; };
   const token = (kind) => `${kind}-${randomBytes(9).toString('hex')}`;
   const server = http.createServer(async (req, res) => {
@@ -114,6 +114,13 @@ export async function startStandin({ mail = SAMPLE, address = 'me@example.org', 
       if (req.method === 'GET' && q.get('alt') === 'media') return send(200, state.files[i].body, { 'content-type': 'application/octet-stream' });
       if (req.method === 'DELETE') { state.files.splice(i, 1); return send(204, ''); }
       return send(404, { error: { code: 404, message: 'File not found.' } });
+    }
+
+    if (u.pathname === '/v1/people/me/connections') {
+      if (!bearer(req)) return send(401, { error: { code: 401, message: 'Invalid Credentials' } });
+      if (req.method !== 'GET' || !has(bearer(req), 'https://www.googleapis.com/auth/contacts')) return send(403, { error: { code: 403, message: 'Request had insufficient authentication scopes.' } });
+      const from = Number(q.get('pageToken') || 0), page = state.people.slice(from, from + pageSize);
+      return send(200, { connections: page, ...(from + pageSize < state.people.length ? { nextPageToken: String(from + pageSize) } : {}) });
     }
 
     if (u.pathname.startsWith('/gmail/v1/users/me/')) {

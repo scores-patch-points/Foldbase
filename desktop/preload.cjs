@@ -94,7 +94,7 @@ const cloud = {
 /** the person's own Google (gmail-signin.cjs): reading their Gmail, and keeping a space in their Drive. The sign-in happens in their own browser and the tokens stay in the main process. The page gets mail, or a file's locked bytes, never a token. */
 const gask = (what, arg) => invoke('foldbase:gmail', what, arg);
 const drive = { status: () => gask('drivestatus'), signIn: () => gask('drivesignin'), forget: () => gask('driveforget'), call: (ask) => gask('drive', ask) };
-const gmail = { status: () => gask('status'), setup: (client) => gask('setup', client), signIn: () => gask('signin'), cancel: () => gask('cancel'), signOut: () => gask('signout'), get: (path) => gask('get', path), unread: () => gask('unread'), pickup: (ask) => gask('pickup', ask), ownStatus: () => gask('ownstatus'), ownMake: (ask) => gask('ownmake', ask), copy: (ask) => gask('copy', ask), signInFull: (ask) => gask('signinfull', ask), outside: () => gask('outside'), key: (ask) => gask('key', ask), box: (ask) => gask('box', ask), html: (ask) => gask('html', ask), view: (url) => gask('view', url), place: (box) => gask('place', box), hide: () => gask('hide'), drive };
+const gmail = { status: () => gask('status'), setup: (client) => gask('setup', client), signIn: () => gask('signin'), cancel: () => gask('cancel'), signOut: () => gask('signout'), get: (path) => gask('get', path), contacts: (page) => gask('contacts', page), unread: () => gask('unread'), pickup: (ask) => gask('pickup', ask), ownStatus: () => gask('ownstatus'), ownMake: (ask) => gask('ownmake', ask), copy: (ask) => gask('copy', ask), signInFull: (ask) => gask('signinfull', ask), outside: () => gask('outside'), key: (ask) => gask('key', ask), box: (ask) => gask('box', ask), html: (ask) => gask('html', ask), view: (url) => gask('view', url), place: (box) => gask('place', box), hide: () => gask('hide'), drive };
 /** this computer as a public place, and places only a program can reach (reach.cjs) */
 const rask = (what, ...a) => invoke(`foldbase:reach:${what}`, ...a);
 const reach = { status: () => rask('status'), start: () => rask('start'), stop: () => rask('stop'), allow: (boxes, space) => rask('allow', boxes, space), subscribe(listener) { const f = (_event, now) => listener(now); ipcRenderer.on('foldbase:reach:event', f); return () => ipcRenderer.removeListener('foldbase:reach:event', f); } };
@@ -102,7 +102,14 @@ const places = { add: (kind, secret) => rask('add', kind, secret) };
 /** Radio (LoRa) through Reticulum, run by the main process (radio.cjs): the page gets status and switches, never a serial port */
 const dask = (what, ...a) => invoke(`foldbase:radio:${what}`, ...a);
 const radio = { status: () => dask('status'), start: (o) => dask('start', o), stop: () => dask('stop'), remove: () => dask('remove'), ask: (to, url) => dask('ask', to, url), send: (to, text) => dask('send', to, text), take: (seen) => dask('take', seen) };
-contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio });
+/** a project as a sealed disk on this computer (disk.cjs): opened only after Touch ID, asked by the main process */
+const zask = (what, ...a) => invoke(`foldbase:disk:${what}`, ...a);
+const disk = { status: () => zask('status'), open: (o) => zask('open', o), close: (id) => zask('close', id), drop: (id) => zask('drop', id), list: (id) => zask('list', id), manifest: (id, m) => zask('manifest', id, m), put: (id, rel, at, bytes) => zask('put', id, rel, at, bytes), read: (id, rel, from, to) => zask('read', id, rel, from, to), remove: (id, rel) => zask('remove', id, rel) };
+/** Foldbase kept in the Mac's vault (vault/start.cjs): this window's storage is memory only. What was there is put back before the page runs; what is written goes to the vault (accounts.js, vault-page.mjs) */
+const kept = process.argv.includes('--foldbase-vault') ? ipcRenderer.sendSync('foldbase:keep:settings') : null;
+if (kept) for (const [k, v] of kept) localStorage.setItem(k, v);
+if (kept) contextBridge.exposeInMainWorld('foldbaseKeep', { set: (k, v) => ipcRenderer.send('foldbase:keep:set', k, v), ask: (op, name, body, fresh) => invoke('foldbase:keep', op, name, body, fresh) });
+contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio, disk });
 // Foldbase running from a sealed drive (desktop/drive-boot.cjs): where its files are asked for
 const drv = process.argv.find((a) => a.startsWith('--foldbase-drive='));
 if (drv) contextBridge.exposeInMainWorld('foldbaseDrive', JSON.parse(decodeURIComponent(drv.slice(17))));

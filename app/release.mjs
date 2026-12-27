@@ -7,7 +7,7 @@ const te = new TextEncoder();
 const bytesOf = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 export const sha256hex = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((x) => x.toString(16).padStart(2, '0')).join('');
 /** what is signed: the commit, its date, what changed in plain words, and every file's hash, in one fixed order */
-export const message = (r) => te.encode(`foldbase-release/1\n${JSON.stringify([r.commit, r.at, r.notes, Object.keys(r.files).sort().map((p) => [p, r.files[p]])])}`);
+export const message = (r) => te.encode(`foldbase-release/1\n${JSON.stringify([r.commit, r.at, r.notes, Object.keys(r.files).sort().map((p) => [p, r.files[p]]), ...(r.kind ? [r.kind] : [])])}`);
 
 /** the names of the trusted signers whose signature on this release verifies; one key counts once */
 export async function approvals(release, trust = TRUST) {

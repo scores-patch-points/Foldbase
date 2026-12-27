@@ -1,15 +1,15 @@
-// mcp-client.mjs: what an assistant's client does, for the tests: run the real command and talk to it, one JSON-RPC message a line.
+// mcp-client.mjs: what an assistant's client does, for the tests: run the tools over stdio and talk to them, one JSON-RPC message a line.
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export const COMMAND = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'connect', 'mcp.mjs');
+export const COMMAND = path.join(path.dirname(fileURLToPath(import.meta.url)), '_typed.mjs');   // the space's own tools; the command an AI runs is tested in keeper.test.mjs
 export const children = [];
 
 /** an MCP client over the command's stdio. Settings go in the environment, as a client's configuration gives them; none on the command line. */
 export function mcpClient(home, env) {
-  const child = spawn(process.execPath, [COMMAND], { env: { PATH: process.env.PATH, HOME: home, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [COMMAND, 'mcp'], { env: { PATH: process.env.PATH, HOME: home, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
   children.push(child);
   const waiting = new Map(), stray = [], raw = []; let buffer = '', errors = '', id = 0;   // raw: every line the command wrote to stdout, exactly as an agent on the other end receives it
   child.stderr.on('data', (d) => { errors += d; });
