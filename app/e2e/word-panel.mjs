@@ -145,7 +145,7 @@ try {
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, s); await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true }, s); await run(`setTheme('dark');1`);
   await run(`openSrc('file:'+TXT);1`); await sleep(1200); const at = await spot('.viewer.v-text pre', 'treasurer');
   await run(`(()=>{document.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',bubbles:true}));const n=document.querySelector('.viewer.v-text pre').firstChild,i=n.nodeValue.indexOf('treasurer'),r=document.createRange();r.setStart(n,i);r.setEnd(n,i+9);const s=getSelection();s.removeAllRanges();s.addRange(r);return 1})()`);
-  ok('phone: a held word offers About', await until(`!document.getElementById('wa-about')?.hidden`, 5000)); await shot('phone-held'); await run(`document.getElementById('wa-about').click();1`); ok('phone: and opens the card', await until(`PR&&PR.state==='ready'&&!document.getElementById('ex-panel').hidden`, 60000) && !!at); await sleep(600); await shot('phone-dark');
+  ok('phone: a held word offers About', await until(`!!document.getElementById('wa-about') && !document.getElementById('wa-about').hidden`, 20000)); await shot('phone-held'); await run(`document.getElementById('wa-about').click();1`); ok('phone: and opens the card', await until(`PR&&PR.state==='ready'&&!document.getElementById('ex-panel').hidden`, 60000) && !!at); await sleep(600); await shot('phone-dark');
   ok('nothing broke on the page', b.errors.length === 0, b.errors.slice(0, 3).join(' | '));
 } catch (e) { ok('the run finished', false, e.stack); }
 console.table(times); if (process.env.SAID) fs.writeFileSync(process.env.SAID, JSON.stringify(seen, null, 1));

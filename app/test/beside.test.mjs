@@ -102,7 +102,8 @@ test('5. a code with something wrong in it says what', async () => {
   assert.equal(readInvite(`  ${shown.code.slice(0, 20)}\n${shown.code.slice(20)}  `).link, seen.link, 'a code pasted with line breaks in it still reads');
   assert.throws(() => inviteText({ link: 'not a link', secret: 'ab'.repeat(16), offer: new Uint8Array(1) }), /link/);
   assert.throws(() => inviteText({ link: seen.link, secret: 'zz', offer: new Uint8Array(1) }), /secret/);
-  assert.throws(() => inviteText({ link: seen.link, secret: 'ab'.repeat(16), offer: new Uint8Array(MOST) }), /too long/);
+  const long = inviteText({ link: seen.link, secret: 'ab'.repeat(16), offer: new Uint8Array(MOST) });
+  assert.ok(long.length > MOST && readInvite(long).link === seen.link, 'a code too long to draw is still made: a short code or the moving one carries it');
   await assert.rejects(open({ join: seen.link, beside: { text: 'nonsense' } }), /not for the network in this link/);
   const another = await open({}); const o2 = await another.besideStart();
   await assert.rejects(open({ join: seen.link, beside: { text: o2.code } }), /not for the network in this link/, 'a code for one network with the link of another');

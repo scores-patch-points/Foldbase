@@ -1554,7 +1554,9 @@ function side(){
  const nav=(on,go,icon,label,n,extra,cls)=>'<div class="it ni'+(on?' on':'')+(cls?' '+cls:'')+'" onclick="'+go+'">'+ic(icon)+'<span class="lb">'+label+'</span>'+(n?'<span class="n">'+n+'</span>':'')+(extra||'')+'</div>';
  try{refreshInvites();}catch(e){}
  let h=spaceHead()+'<button class="searchbox" onclick="openJump()">'+ic('magnifying-glass')+'<span>Search or enter URL</span><kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318K':'Ctrl K')+'</kbd></button>'+newMenu();
- h+='<div class="navpin">'+placesNow().map(([k,i,n,go])=>nav(placeHere(k),go,i,n,k==='mail'?PIM().mail.filter(m=>m.box==='in').length:'',k==='shared'&&NETINV.length?'<i class="setdot ask" role="img" aria-label="A private conversation is waiting"></i>':k==='messages'&&window.msgUnread&&msgUnread()?'<i class="setdot ask" role="img" aria-label="New messages"></i>':'')).join('')+'</div><div class="navscroll">';   // the places never scroll out of view; what is below them scrolls
+ const rest=SECTIONS.filter(([k])=>k!=='mail'&&shows(k)&&!placesNow().some(m=>m[0]===k)),kind=U.sel==='ws'?'tables':U.sel,own=rest.some(([k])=>k===kind);   // everything switched on in Settings > Appearance has a row here
+ h+='<div class="navpin">'+placesNow().map(([k,i,n,go])=>nav(placeHere(k)&&!(k==='home'&&own),go,i,n,k==='mail'?PIM().mail.filter(m=>m.box==='in').length:'',k==='shared'&&NETINV.length?'<i class="setdot ask" role="img" aria-label="A private conversation is waiting"></i>':k==='messages'&&window.msgUnread&&msgUnread()?'<i class="setdot ask" role="img" aria-label="New messages"></i>':'')).join('')+'</div><div class="navscroll">';   // the places never scroll out of view; what is below them scrolls
+ h+=rest.map(([k,i,n])=>nav(kind===k,"goSection('"+k+"')",i,n,'')).join('');
  if(D.projects.length||!ENGINE.mirror)h+='<div class="nsec nhead"><span>Projects</span>'+(ENGINE.mirror?'':'<button class="nsecadd" aria-label="New project" onclick="newProjectHere()">+</button>')+'</div><div class="nkids">'+D.projects.map(p=>nav(U.sel==='project'&&U.project===p.id,"openProject('"+p.id+"')",'folder-open',esc(p.name),'')).join('')+'</div>';
  // while Tables is open its databases are listed here too, to go between tables
  if(shows('tables')&&(U.sel==='ws'||TB(U.sel))){h+='<div class="nsec nhead"><span>Tables</span>'+(ENGINE.mirror?'':'<button class="nsecadd" aria-label="New database" onclick="openNewDialog(\'database\')">'+ic('plus')+'</button>')+'</div>';
@@ -4151,7 +4153,7 @@ async function besideOpen(){
     try{const q=document.getElementById('besidesas');if(q&&window.EODB_BESIDE)q.textContent=await window.EODB_BESIDE.sasOf(h.code);}catch{}
     if(h.short){document.getElementById('besideshort').src=await qrFor(h.short.url);besideWait(h);}
     else if(video)videoBeside(run);else try{besideChirp();}catch{}
-    try{document.getElementById('besideqr').src=await qrFor(h.code);}catch(e){if(!video&&!h.short)throw e;}   // too long for one code: the moving one carries it
+    try{document.getElementById('besideqr').src=await qrFor(h.code);}catch(e){if(!video&&!h.short)throw e;document.getElementById('besideqr')?.remove();}   // too long for one code: the short or moving one carries it, and no empty box is left
     h.done.then(()=>{if(BESIDE!==h)return;besideSay(C.connected);NETC={};setTimeout(()=>{if(BESIDE===h){BESIDE=null;window.KEEP_CLOSE=null;openNetwork();}},1800);},e=>{if(BESIDE===h)besideSay(C.failed+': '+(e&&e.message||e)+'. '+C.stuck,true);});
   }catch(e){besideStop();closeM();alert(C.failed+': '+(e&&e.message||e));}
 }
@@ -5456,6 +5458,7 @@ async function ask(q,att,c,onChunk){
  if(att&&att.some(a=>a.kind==='table'))return gap('The chat cannot read tables yet.');
  const view=await chatGiven(q,att);
  let r;try{r=await READER.ask(q,view,chatKey()+':'+(att||[]).map(a=>a.id).join(','),{voice:talking()});}catch(e){return gap('The chat could not answer: '+String(e&&e.message||e));}
+ await webOffer();
  if(!r.answered){const said=r.text||'The chat gave no answer.';return await fileCards(q,{docs:chatSources(att)},said,onChunk)||gap(said);}
  const answer=r.text+r.cites.map(a=>' ['+a+']').join('');if(onChunk)onChunk(answer);
  return {answer,cites:r.cites,checks:[],account:Chat.follows(answer,r.cites,'answered by the chat')};}
@@ -5466,9 +5469,17 @@ function chatListPaint(){const el=document.querySelector('.clist .corg');if(el)e
 function chatList(show){if(show&&chatNarrow()&&!(history.state&&history.state.clist))history.pushState({clist:1},'');U.clist=!!show;render();}
 function chatListLeft(){U.clist=false;if(history.state&&history.state.clist)history.back();}
 addEventListener('popstate',()=>{if(U.sel==='chat'&&U.clist&&!(history.state&&history.state.clist)){U.clist=false;render();}});
+// Elinor's offer to look on the web: the exact words are shown, and nothing is sent until the button is pressed
+let WEB_OFFER=null;
+async function webOffer(){try{const r=await fetch('./reader/api/offer',{cache:'no-store'});WEB_OFFER=r.ok?(await r.json()).offer:null;}catch(e){WEB_OFFER=null;}if(WEB_OFFER)WEB_OFFER.chat=U.chatId;}
+const webOfferHtml=()=>WEB_OFFER&&WEB_OFFER.chat===U.chatId?'<div class="note" id="weboffer" style="padding:4px 12px">Send to the web: “'+esc(WEB_OFFER.sends)+'” <button class="chipb" onclick="webLook()">Look it up</button></div>':'';
+async function webLook(){const o=WEB_OFFER;if(!o||asking)return;asking=true;WEB_OFFER=null;const n=document.getElementById('weboffer');if(n)n.textContent='Looking…';
+ try{const r=await (await fetch('./reader/api/look',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:o.id})})).json();
+  await putEntry(Chat.msgEntry(o.chat,uid('m'),{role:'sys',text:String(r.text||'Nothing came back.'),checks:[],facts:[],tools:[],cites:[],sources:[],statements:[]}));D=fold();}
+ finally{asking=false;render();}}
 function vChat(){const c=curChat();
  const hd='<div class="chead"><button class="cicon sm cback" title="Conversations" aria-label="Conversations" onclick="chatList(true)">'+ic('arrow-left')+'</button><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+'</span></div>';
- return '<div class="cwrap'+(U.clist?' listing':'')+'"><nav class="clist" aria-label="Conversations"><div class="clhead"><button class="b p" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" onclick="newProject()">'+ic('folder-open')+' Project</button></div><div class="corg">'+chatListHtml()+'</div></nav><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+'</div>'+srcPanel()+'</div>';}
+ return '<div class="cwrap'+(U.clist?' listing':'')+'"><nav class="clist" aria-label="Conversations"><div class="clhead"><button class="b p" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" onclick="newProject()">'+ic('folder-open')+' Project</button></div><div class="corg">'+chatListHtml()+'</div></nav><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+webOfferHtml()+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}
 function cqKey(e){if(e.key==='Enter'&&!e.shiftKey){if(e.isComposing||e.keyCode===229)return;e.preventDefault();askSend();}}
@@ -5496,6 +5507,7 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  // outside the page: patching it would change nothing the person sees, so the chat is rendered again from what was kept instead
  if(bubble&&bubble.isConnected)bubble.outerHTML=Chat.messageHtml(sys,{esc,md,ic,badge:srcBadge}).replace(/^<div class="cmsg cs">/,'').replace(/<\/div>$/,'');
  else if(U.sel==='chat')render();
+ if(WEB_OFFER&&U.sel==='chat'&&!document.getElementById('weboffer'))render();
  voiceButtons();
  if(sys.sources&&sys.sources.length){const t=sys.sources[0];U.srcp={addr:t.addr,at:t.at,q,how:t.how||''};render();setTimeout(()=>{const m=document.querySelector('.srcp .on');if(m)m.scrollIntoView({block:'center'});},30);}
  }finally{asking=false;focusId('cq');}}
