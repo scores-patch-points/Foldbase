@@ -1,6 +1,6 @@
 // flux-page.mjs: the page of flux-capacitor.mjs, whole: no fonts, pictures or code from anywhere else.
 export default String.raw`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hyphae</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Foldbase</title>
 <style>
 :root{--bg:#0e0e0e;--hover:#141410;--fg:#c9c5b8;--strong:#e8e4d8;--desc:#a8a49a;--label:#87847a;--line:#2a2a24;--badge:#454540;--accent:#7ab6a0;--accent-line:#2d4f46;--red:#ff4a26;--green:#3fe06a;--amber:#ffa02e;--tape:#7d1414;color-scheme:dark}
 *{box-sizing:border-box;margin:0;padding:0}[hidden]{display:none!important}
@@ -8,7 +8,12 @@ body{background:var(--bg);color:var(--fg);font:13px/1.55 ui-monospace,"SF Mono",
 button,input,select{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .crumb{align-items:center;display:flex;justify-content:space-between;gap:1rem;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--label);margin-bottom:1.25rem}.crumb b{font-weight:500;color:var(--accent)}.crumb nav{display:flex;gap:4px 16px;flex-wrap:wrap}.crumb button{letter-spacing:inherit;text-transform:inherit;padding:4px 0;border-bottom:1px solid transparent}.crumb button[aria-pressed=true]{color:var(--strong);border-color:var(--accent)}.crumb button:hover{color:var(--accent)}
 body:not(.flux) .past,body.t-dynamic .list,body:not(.t-dynamic) .dyn,body:not(.t-multi) .mul,body.t-fixed.flux .nofix,body.locked .open,body:not(.locked) #lock{display:none!important}
-#lock{max-width:420px;margin:9vh auto 0;text-align:center}#lock .win{height:300px;flex:none}#lock form{display:grid;gap:10px;margin-top:16px}#lock input{background:#070707;border:1px solid #000;box-shadow:inset 0 0 12px #000,0 1px #ffffff22;color:var(--amber);font-size:16px;padding:12px;text-align:center;width:100%}#lock h1{font-size:16px;font-weight:400;color:var(--strong);margin-top:14px}#lock p{color:var(--desc);min-height:1.6em}#lock p.err{color:var(--red)}#lock .key{padding:11px}
+body.locked{background:#17171a}body.locked header{display:none!important}
+#lock{max-width:340px;margin:16vh auto 0;text-align:center;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#f4f4f6}#lock .mark{width:52px;height:52px}
+#lock h1{font-size:22px;font-weight:600;margin:10px 0 2px}#lock .on{color:#a1a1aa;margin-bottom:8px}#lock form{display:grid;gap:10px}
+#lock input{font:inherit;font-size:16px;background:#222226;border:1px solid #38383f;border-radius:10px;color:#f4f4f6;padding:11px 12px;text-align:center;width:100%}#lock input:focus{outline:2px solid #a78bfa;outline-offset:1px}
+#lock button{font:inherit;font-weight:600;background:#a78bfa;color:#17171a;border:0;border-radius:10px;padding:11px}#lock button:disabled{opacity:.5}
+#lock p{min-height:1.5em;color:#a1a1aa}#lock p.err{color:#f87171}
 .car{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px}
 .metal{background:radial-gradient(120% 90% at 30% 0,#ffffff12,transparent 60%),repeating-linear-gradient(97deg,#ffffff05 0 1px,transparent 1px 4px),linear-gradient(#3b3d3c,#262827);border:1px solid #4b4e4c;border-bottom-color:#161716;border-radius:6px;box-shadow:inset 0 1px #ffffff1c,0 8px 24px #0008}
 .row{padding:12px 14px 10px}.row+.row{margin-top:6px}
@@ -61,8 +66,8 @@ h2{font-size:11px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;
 @media(max-width:640px){.theory span{display:none}.theory button{padding:10px 6px;text-align:center}.theory b{letter-spacing:.06em}.j select{grid-column:3;max-width:100%}.lname{font-size:11px}}
 </style></head><body>
 <div class="crumb"><span><b>hyphae</b> / <span id="name"></span></span><nav class="open"><button id="tfiles">Files</button><button id="tflux">Flux Capacitor</button><button id="shut">Lock</button></nav></div>
-<div id="lock"><div class="metal cap" id="lockcap"><div class="win"><svg viewBox="0 0 300 300" aria-hidden="true"><use href="#hy"/><circle class="heart" cx="150" cy="150" r="8"/></svg><span class="tape">LOCKED</span></div>
-<form id="lockform"><h1 id="lockname"></h1><input type="password" id="pass" autocomplete="off" spellcheck="false" aria-label="Passphrase" placeholder="passphrase"><button class="key" id="unlock">Open</button><p id="locksay" role="status"></p></form></div></div>
+<div id="lock"><div id="lockcap"><svg class="mark" viewBox="0 0 48 48" aria-hidden="true"><path d="M5 13h13v13H5z" fill="#8a8a93"/><path d="M28 3l13 13-13 13-13-13z" fill="#a78bfa"/><path d="M19 30h13v13H19z" fill="#f4f4f6"/></svg>
+<form id="lockform"><h1>Foldbase</h1><p class="on"><span id="lockname"></span> is locked</p><input type="password" id="pass" autocomplete="off" spellcheck="false" aria-label="Passphrase" placeholder="Passphrase"><button id="unlock">Open</button><p id="locksay" role="status"></p></form></div></div>
 <p class="note open" id="unfinished" hidden>Not everything was moved onto this drive, so newer files may be missing.</p>
 <div class="theory open past" role="group" aria-label="How time works here"><button id="th-fixed"><b>Fixed</b><span>Look at any moment.</span></button><button id="th-dynamic"><b>Dynamic</b><span>Put things back.</span></button><button id="th-multi"><b>Multiverse</b><span>Split, and bring together.</span></button></div>
 <div class="open past mul"><div id="nav" hidden><span id="way"></span><input type="search" id="find" placeholder="find a line" aria-label="Find a line" autocomplete="off"><div id="found"></div></div><div class="verse" id="verse"></div>
