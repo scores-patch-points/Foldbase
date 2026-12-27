@@ -21,7 +21,7 @@ export function statSync(p, o) {
   return { size, mtimeMs: 0, mtime: new Date(0), ino: 0, dev: 0, isFile: () => file, isDirectory: () => !file };
 }
 export const fstatSync = statSync, lstatSync = statSync;
-export function openSync(p, flags = 'r') { const k = norm(p); if (!G.files.has(k) && !G.big.has(k)) { if (!/[wa]/.test(String(flags))) throw gone(k); G.files.set(k, new Uint8Array(0)); addDirs(k); } else if (String(flags).startsWith('w')) G.files.set(k, new Uint8Array(0)); G.fds.set(G.next, k); return G.next++; }
+export function openSync(p, flags = 'r') { const k = norm(p); if (String(flags).includes('x') && (G.files.has(k) || G.big.has(k))) { const e = new Error(`EEXIST: file already exists, open '${k}'`); e.code = 'EEXIST'; throw e; } if (!G.files.has(k) && !G.big.has(k)) { if (!/[wa]/.test(String(flags))) throw gone(k); G.files.set(k, new Uint8Array(0)); addDirs(k); } else if (String(flags).startsWith('w')) G.files.set(k, new Uint8Array(0)); G.fds.set(G.next, k); return G.next++; }
 export const closeSync = (fd) => void G.fds.delete(fd);
 export function readSync(fd, buf, off = 0, len = buf.length - off, pos = 0) {
   const k = G.fds.get(fd), at = pos ?? 0, view = new Uint8Array(buf.buffer, buf.byteOffset + off, len);
@@ -35,6 +35,11 @@ export const mkdirSync = (p) => { const k = norm(p); G.dirs.add(k); addDirs(k); 
 export function readdirSync(p, o) { const k = norm(p); if (!G.dirs.has(k)) throw gone(k); const pre = k === '/' ? '/' : k + '/', names = new Map(); for (const [set, file] of [[G.files, true], [G.big, true], [G.dirs, false]]) for (const f of set.keys()) if (f.startsWith(pre) && f !== k) { const [n, rest] = [f.slice(pre.length).split('/')[0], f.slice(pre.length).includes('/')]; names.set(n, file && !rest); } return [...names].sort().map(([name, file]) => (o?.withFileTypes ? { name, isFile: () => file, isDirectory: () => !file } : name)); }
 export function renameSync(a, b) { const x = norm(a), y = norm(b); if (!G.files.has(x)) throw gone(x); G.files.set(y, G.files.get(x)); G.files.delete(x); }
 export const unlinkSync = (p) => void G.files.delete(norm(p)), rmSync = unlinkSync, realpathSync = (p) => norm(p), fsyncSync = () => {}, fdatasyncSync = () => {}, chmodSync = () => {}, utimesSync = () => {};
+// a symlink is how the log's lock is taken: made only where nothing stands
+const links = (G.links ??= new Map());
+export function symlinkSync(target, p) { const k = norm(p); if (links.has(k) || G.files.has(k)) { const e = new Error(`EEXIST: file already exists, symlink '${k}'`); e.code = 'EEXIST'; throw e; } links.set(k, String(target)); addDirs(k); }
+export function readlinkSync(p) { const k = norm(p); if (!links.has(k)) { const e = new Error(`${G.files.has(k) ? 'EINVAL' : 'ENOENT'}: ${k}`); e.code = G.files.has(k) ? 'EINVAL' : 'ENOENT'; throw e; } return links.get(k); }
+export const isLink = (p) => links.has(norm(p)), unlinkAny = (p) => void (links.delete(norm(p)) || G.files.delete(norm(p))), renameAny = (a, b) => { const x = norm(a), y = norm(b); if (links.has(x)) { links.set(y, links.get(x)); links.delete(x); G.files.delete(y); } else renameSync(x, y); };
 export const copyFileSync = (a, b) => writeFileSync(b, readFileSync(a)), linkSync = copyFileSync;
 export const truncateSync = (p, n = 0) => { const k = norm(p); G.files.set(k, G.files.get(k).slice(0, n)); }, ftruncateSync = (fd, n) => truncateSync(G.fds.get(fd), n);
 export const createReadStream = () => { throw new Error('createReadStream is not in this worker'); };

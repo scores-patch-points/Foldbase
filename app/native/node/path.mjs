@@ -2,7 +2,7 @@ export const sep = '/', delimiter = ':';
 export const normalize = (p) => { const abs = p.startsWith('/'), out = []; for (const x of p.split('/')) { if (x === '..' && out.length && out.at(-1) !== '..') out.pop(); else if (x && x !== '.' && !(x === '..' && abs)) out.push(x); } return (abs ? '/' : '') + out.join('/') || '.'; };
 export const join = (...a) => normalize(a.filter(Boolean).join('/'));
 export const resolve = (...a) => { let p = ''; for (let i = a.length - 1; i >= 0 && !p.startsWith('/'); i--) if (a[i]) p = p ? a[i] + '/' + p : a[i]; return normalize(p.startsWith('/') ? p : '/inst/' + p); };
-export const dirname = (p) => { const i = p.replace(/\/+$/, '').lastIndexOf('/'); return i < 0 ? '.' : i === 0 ? '/' : p.slice(0, i); };
+export const dirname = (p) => { const t = p.replace(/(?!^)\/+$/, ''), i = t.lastIndexOf('/'); return i < 0 ? '.' : i === 0 ? '/' : t.slice(0, i); };
 export const extname = (p) => { const b = basename(p), i = b.lastIndexOf('.'); return i > 0 ? b.slice(i) : ''; };
 export const basename = (p, ext) => { const b = p.replace(/\/+$/, '').split('/').pop(); return ext && b.endsWith(ext) ? b.slice(0, -ext.length) : b; };
 export const isAbsolute = (p) => p.startsWith('/');

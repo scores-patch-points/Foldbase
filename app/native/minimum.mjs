@@ -5,7 +5,7 @@
 //   Recorded for each cut: answered, bytes on disk, peak memory of all her processes (the dictionary door among them), seconds until ready, seconds for the sayings.
 // INSTANCE=<a COPY of an install that has started once> WORK=<empty folder on the same volume> node app/native/minimum.mjs [cut ...]     Never point it at the owner's own install.
 import fs from 'node:fs'; import path from 'node:path'; import { spawn, execFileSync, execSync } from 'node:child_process'; import { createInterface } from 'node:readline';
-export const EVERYDAY = ['Mia is a baker.', 'Is Mia a baker?', 'All bakers wake early.', 'Does Mia wake early?', 'What does harbor mean?', 'What does serendipity mean?', 'What is 7 times 8?', 'Thank you.'];
+import { EVERYDAY } from './sayings.mjs';
 export const SAYINGS = [...EVERYDAY.map((t) => ['everyday', t]), ['story', 'Tell me a story.'], ['library', 'Who wrote Hamlet?']];
 
 // ---- the runner ----

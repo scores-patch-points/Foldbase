@@ -21,7 +21,18 @@ class Buf extends Uint8Array {
   readInt32LE(o = 0) { return this.dv().getInt32(o, true); }
   readBigUInt64LE(o = 0) { return this.dv().getBigUint64(o, true); }
   writeUInt32LE(x, o = 0) { this.dv().setUint32(o, x, true); return o + 4; }
+  slice(a, b) { return this.subarray(a, b); }
+  copy(t, at = 0, from = 0, to = this.length) { const v = this.subarray(from, Math.min(to, from + t.length - at)); t.set(v, at); return v.length; }
+  write(str, at = 0, len, enc) { if (typeof at === 'string') { enc = at; at = 0; } else if (typeof len === 'string') { enc = len; len = undefined; } const b = Buf.from(str, enc), n = Math.min(b.length, len ?? this.length - at, this.length - at); this.set(b.subarray(0, n), at); return n; }
+  indexOf(v, from = 0, enc) { if (typeof v === 'number') return super.indexOf(v, from); const n = typeof v === 'string' ? Buf.from(v, enc) : v; for (let i = from < 0 ? this.length + from : from; i + n.length <= this.length; i++) { let j = 0; while (j < n.length && this[i + j] === n[j]) j++; if (j === n.length) return i; } return -1; }
+  includes(v, from, enc) { return this.indexOf(v, from, enc) >= 0; }
+  compare(o) { const n = Math.min(this.length, o.length); for (let i = 0; i < n; i++) if (this[i] !== o[i]) return this[i] < o[i] ? -1 : 1; return Math.sign(this.length - o.length); }
+  static compare(a, b) { return Buf.prototype.compare.call(a, b); }
+}
+for (const [name, set, width] of [['UInt8', 'Uint8', 1], ['Int8', 'Int8', 1], ['UInt16', 'Uint16', 2], ['Int16', 'Int16', 2], ['UInt32', 'Uint32', 4], ['Int32', 'Int32', 4], ['Float', 'Float32', 4], ['Double', 'Float64', 8], ['BigUInt64', 'BigUint64', 8], ['BigInt64', 'BigInt64', 8]]) for (const [end, little] of width === 1 ? [['', true]] : [['LE', true], ['BE', false]]) {
+  Buf.prototype['read' + name + end] = function (o = 0) { return this.dv()['get' + set](o, little); };
+  Buf.prototype['write' + name + end] = function (x, o = 0) { this.dv()['set' + set](o, x, little); return o + width; };
 }
 globalThis.Buffer = Buf;
 const t0 = performance.now();
-globalThis.process = { env: {}, versions: { node: '24.0.0' }, version: 'v24.0.0', platform: 'linux', arch: 'arm64', pid: 1, argv: ['node', '/inst/worker'], execArgv: [], execPath: '/inst/node', cwd: () => '/inst', on() { return this; }, once() { return this; }, off() { return this; }, emitWarning() {}, exit(c) { throw new Error(`exit ${c}`); }, nextTick: (f, ...a) => queueMicrotask(() => f(...a)), uptime: () => (performance.now() - t0) / 1000, hrtime: Object.assign(() => [0, 0], { bigint: () => BigInt(Math.round(performance.now() * 1e6)) }), memoryUsage: () => ({ rss: 0, heapUsed: 0 }), stdout: { write: (s) => (console.log(s), true) }, stderr: { write: (s) => (console.warn(s), true) } };
+globalThis.process = { env: {}, versions: { node: '24.0.0' }, version: 'v24.0.0', platform: 'linux', arch: 'arm64', pid: 1, argv: ['node', '/inst/worker'], execArgv: [], execPath: '/inst/node', cwd: () => '/inst', on() { return this; }, once() { return this; }, off() { return this; }, emitWarning() {}, exit(c) { throw new Error(`exit ${c}`); }, nextTick: (f, ...a) => queueMicrotask(() => f(...a)), uptime: () => (performance.now() - t0) / 1000, hrtime: Object.assign(() => [0, 0], { bigint: () => BigInt(Math.round(performance.now() * 1e6)) }), memoryUsage: () => ({ rss: 0, heapUsed: 0 }), stdout: { write: (s) => (console.log(s), true), on() {} }, stderr: { write: (s) => (console.warn(s), true), on() {} } };
