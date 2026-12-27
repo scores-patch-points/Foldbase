@@ -7,6 +7,7 @@ import { openSpace, parseJoin } from '../engine.mjs';
 import { readInvite } from '../keys/ins-figure/beside.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
+import { ask } from '../keys/ins-figure/merge-auth.mjs';
 import { makeConnect, GUESSES, GUESSES_DAY } from '../connect.mjs';
 
 install();
@@ -44,7 +45,7 @@ test('two devices connect, and nothing of either is shared', async () => {
 test('a code is good once: the second device is refused, and one that kept the code cannot read the link later', async () => {
   const a = await device(), b = await device(), c = await device(), l = await linked(a, b); const link = readInvite(l.shown.code).link;
   await assert.rejects(c.C.take(l.shown.code, { shown: () => {} , waitMs: 2500 })); assert.equal(c.C.list().length, 0);
-  await a.C.share(l.a.id, { doc: await note(a.main, 'for b') }); const E = await a.C.engine(l.a.id); await sync(E); const late = await open({ name: 'late', join: link }).catch(() => null); if (late) { await sync(late); assert.ok(!titles(late).includes('for b')); }
+  await a.C.share(l.a.id, { doc: await note(a.main, 'for b') }); const E = await a.C.engine(l.a.id); await sync(E); assert.notEqual(JSON.parse(Buffer.from((await E.exportIdentity()).secrets.share, 'base64url').toString()).key, parseJoin(link).key, 'the link goes on under a key the code never held'); const late = await open({ name: 'late', join: link }).catch(() => null); if (late) { await sync(late); assert.ok(!titles(late).includes('for b')); }
 });
 test('one thing shared goes to that person only, changes with it, and can be taken back', async () => {
   const a = await device(), b = await device(), l = await linked(a, b), d = await note(a.main, 'the plan'); await note(a.main, 'not this');
@@ -116,4 +117,22 @@ test('a device let in by one that did not make the Foldbase is listed as the per
   const c = await device(), l2 = await linked(b2, c); yes(b2, l2.a.id); const r2 = await c.C.merge(l2.b.id, { password: async () => PW }), c2 = await open({ name: 'third', join: r2.link }); await sync(c2, a.main, b2.main);
   await c.C.merged(l2.b.id, r2, c2); await b2.C.tend(); await sync(b2.main, a.main);
   await a.C.tend(); await sync(a.main, b2.main, c2); assert.ok(a.main.ownDevices().own.includes(c2.devicePub)); assert.deepEqual(a.main.ownDevices().others, []); assert.deepEqual(b2.main.ownDevices().others, []);
+});
+test('a code scanned by two at once connects one of them at most, and gives the other nothing', async () => {
+  const a = await device(), b = await device(), c = await device(); await note(a.main, 'private'); const shown = await a.C.show(), took = [b, c].map((d) => d.C.take(shown.code, { waitMs: 20_000, shown: (t) => shown.reply(t).catch(() => {}) }).then(() => true, () => false));
+  const mine = await shown.done.then((r) => r, () => null), got = await Promise.all(took); assert.ok(got.filter(Boolean).length <= 1, JSON.stringify(got)); if (!mine) { assert.equal(a.C.list().length, 0); return; }
+  await a.C.share(mine.id, { doc: await note(a.main, 'after') }); await a.C.tend(); for (const [i, d] of [b, c].entries()) if (!got[i]) assert.equal(d.C.list().length, 0);
+});
+test('a password check asked for before the person said yes is not answered', async () => {
+  const a = await device(), b = await device(), l = await linked(a, b); await a.C.setPassword(PW); let asked = false; a.C.onAsk(l.a.id, () => { asked = true; });
+  const E = await b.C.engine(l.b.id), A = await a.C.engine(l.a.id), at = { link: E.rootPub, asker: E.devicePub, keeper: A.devicePub }, q = await ask(PW, at), id = 'ab'.repeat(16);
+  E.append('step+', { t: 'want', id, n: 'cd'.repeat(16) }); await E.settle(); await E.syncOnce(); for (let i = 0; i < 300 && !asked; i++) await new Promise((r) => setTimeout(r, 100)); assert.ok(asked);
+  E.append('step+', { t: 'ask', id, i: 0, m: q.msg }); await E.settle(); await E.syncOnce(); await a.C.tend(); await a.C.tend();
+  const said = A.view().filter((e) => e.op === 'step+' && A.authors(e).includes(A.devicePub)).map((e) => e.body.t); assert.ok(A.view().some((e) => e.op === 'step+' && e.body.t === 'ask'), 'it came'); assert.ok(!said.includes('answer') && !said.includes('way'), said.join());
+});
+test('a number the other device did not promise beforehand is refused', async () => {
+  const a = await device(), b = await device(), l = await linked(a, b), A = await a.C.engine(l.a.id); let shown = null;
+  const going = b.C.merge(l.b.id, { number: (n) => { shown = n; }, password: async () => PW }).then(() => 'in', (e) => e.code), want = () => A.view().find((e) => e.op === 'step+' && e.body.t === 'want');
+  for (let i = 0; i < 300 && !want(); i++) { await A.syncOnce(); await new Promise((r) => setTimeout(r, 100)); }
+  A.append('step+', { t: 'open', id: want().body.id, r: 'ab'.repeat(32), h: 'cd'.repeat(32), c: 'ef'.repeat(16) }); A.append('step+', { t: 'ready', id: want().body.id }); await A.settle(); await A.syncOnce(); assert.equal(await going, 'CANT'); assert.equal(shown, null);
 });
