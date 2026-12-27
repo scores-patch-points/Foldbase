@@ -412,17 +412,19 @@ function vDriveHtml() {
   const size = s.size ? (s.size / 1048576).toFixed(1) + ' MB, ' + new Date(s.at).toLocaleString() : '';
   return row(esc(DHTML.said || size) + (s.left && s.left.length ? '<br>Too big, not in it: ' + esc(s.left.slice(0, 8).join(', ')) : ''), '<button class="b" onclick="driveHtmlCode()">Show code</button><button class="b" onclick="driveHtmlSend()">Update now</button><button class="b g" onclick="driveHtmlStop()">Stop</button>');
 }
+/** the version of the app these files are, as the host says it (versions.mjs); '' when it does not say */
+const dhtmlApp = () => fetch('./version.json', { cache: 'no-store' }).then((r) => r.json()).then((v) => String(v.sha || '')).catch(() => '');
 /** put the file together and send it: throws, saying why */
 async function driveHtmlWrite(code) {
   const M = await import('./portable/open.mjs'), D = await import('./drive-html.mjs'), before = dhtmlState();
   const make = (noFiles) => M.makePhr(ENGINE, { key: code, routes: DEFAULT_ROUTES, noFiles });
   let made = await make(false); if (made.bytes.length > D.MAX_DATA) made = await make(true);
   if (made.bytes.length > D.MAX_DATA) throw new Error('Too big for one file (' + (made.bytes.length / 1048576).toFixed(0) + ' MB of ' + D.MAX_DATA / 1048576 + '). Not updated.');
-  const bytes = D.withData(await M.appBytes(), made.bytes), at = ENGINE.view().length;
+  const app = await dhtmlApp(), bytes = D.withData(await M.appBytes(), made.bytes), at = ENGINE.view().length;
   let id;
   if (dhtmlDesk()) { const r = await dhtmlDesk()({ bytes, id: before && before.id }); if (!r || r.error) throw new Error((r && r.error) || 'The app did not answer.'); id = r.value.id; }
   else { if (!dhtmlToken()) throw new Error('Sign in to Google again to update it.'); id = await D.driveFile({ token: dhtmlToken, ...(gmailAt().drive ? { api: gmailAt().drive } : {}) }).write(bytes, before && before.id); }
-  localStorage.setItem(dhtmlName(), JSON.stringify({ id, saved: at, at: Date.now(), size: bytes.length, left: [...made.leftOut, ...made.missing].map((f) => f.name) }));
+  localStorage.setItem(dhtmlName(), JSON.stringify({ id, saved: at, app, at: Date.now(), size: bytes.length, left: [...made.leftOut, ...made.missing].map((f) => f.name) }));
 }
 async function driveHtmlRun(code) {
   if (DHTML.busy) return; DHTML.busy = true; DHTML.said = 'Sending\u2026'; render();
@@ -447,6 +449,6 @@ if (typeof setInterval === 'function') setInterval(async () => {
     if (typeof ENGINE === 'undefined' || !ENGINE || DHTML.busy || window.EODB_PORTABLE) return;
     const s = dhtmlState(); if (!s || (!dhtmlDesk() && !dhtmlToken())) return;
     const D = await import('./drive-html.mjs');
-    if (ENGINE.view().length !== s.saved && Date.now() - Math.max(s.at, DHTML.tried || 0) >= D.BETWEEN_MS) { DHTML.tried = Date.now(); await driveHtmlSend(); }
+    if (D.due(s, { entries: ENGINE.view().length, app: await dhtmlApp(), at: Date.now() }, DHTML.tried || 0)) { DHTML.tried = Date.now(); await driveHtmlSend(); }
   } catch (e) { console.warn('Foldbase.html:', (e && e.message) || e); }
 }, 60000);

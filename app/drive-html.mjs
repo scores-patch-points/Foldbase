@@ -4,6 +4,9 @@
 export const NAME = 'Foldbase.html';
 // typed gaps: the most data put in the file, how long after the last upload a change is sent, and how often a change is looked for. Chosen, not measured.
 export const MAX_DATA = 30 * 1024 * 1024, BETWEEN_MS = 10 * 60_000, LOOK_MS = 60_000;
+/** should the file be written again? After a change to the data, and after a new version of the app, so the file is never left on an old one. `has` is what was last sent
+ *  { saved: entries, app: version, at }, `now` what there is; never sooner than BETWEEN_MS after the last try. */
+export const due = (has, now, tried = 0) => !!has && (now.entries !== has.saved || (!!now.app && now.app !== has.app)) && now.at - Math.max(has.at || 0, tried) >= BETWEEN_MS;
 export const FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const OPEN = '<script type="text/plain" id="eodb-phr">', AT = '<script id="eodb-loader">';
 export const isFileId = (s) => /^[A-Za-z0-9_-]{10,200}$/.test(String(s || ''));   // regex-ok: a Drive file id

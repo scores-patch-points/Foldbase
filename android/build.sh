@@ -14,6 +14,10 @@ release=""; [ "${1:-}" = "--release" ] && release=1
 
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(dirname "$here")"
+# the version number is the count of commits, and phones refuse one that is not higher: a partial (shallow) copy counts too few
+if [ -n "$release" ] && [ "$(git -C "$repo" rev-parse --is-shallow-repository)" != false ]; then
+  echo "this copy of the code has only part of its history, so its version number would be too low: run git fetch --unshallow" >&2; exit 1
+fi
 out="$here/build"
 
 sdk="${ANDROID_HOME:-}"

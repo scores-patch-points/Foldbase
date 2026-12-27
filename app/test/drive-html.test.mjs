@@ -53,3 +53,14 @@ test('only Drive’s own open request is read from the address', () => {
   assert.deepEqual(H.driveState(q({ action: 'open', ids: ['1AbcDEF_ghij-klm'] })), { id: '1AbcDEF_ghij-klm' });
   for (const no of [q({ action: 'create', ids: ['1AbcDEF_ghij-klm'] }), q({ action: 'open', ids: ['../secret'] }), '?state=oops', '']) assert.equal(H.driveState(no), null);
 });
+
+test('the file is written again after a change to the data, and after a new version of the app, never twice in a hurry', async () => {
+  const { due, BETWEEN_MS } = await import('../drive-html.mjs'), has = { saved: 5, app: 'a', at: 1000 }, later = 1000 + BETWEEN_MS;
+  assert.equal(due(has, { entries: 5, app: 'a', at: later }), false, 'nothing new');
+  assert.equal(due(has, { entries: 6, app: 'a', at: later }), true);
+  assert.equal(due(has, { entries: 5, app: 'b', at: later }), true, 'a new version alone');
+  assert.equal(due(has, { entries: 5, app: '', at: later }), false, 'a host that does not say its version changes nothing');
+  assert.equal(due(has, { entries: 6, app: 'b', at: later - 1 }), false);
+  assert.equal(due(has, { entries: 6, app: 'b', at: later }, later - 5), false, 'a try that failed waits too');
+  assert.equal(due(null, { entries: 1, app: 'a', at: later }), false, 'not asked for');
+});
