@@ -2,12 +2,14 @@
 // install under Node, and after a reload a question about what she was told. INSTANCE=<a COPY of an installed Elinor, started once> node app/e2e/native-elinor.mjs     (no INSTANCE: says so and exits 0)
 import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { execSync, spawn } from 'node:child_process'; import { createInterface } from 'node:readline'; import assert from 'node:assert';
 import { CHROME, launch, connect, openTab } from './chrome.mjs';
+import { READY } from './offline-lib.mjs';
 import { EVERYDAY } from '../native/sayings.mjs';
 import { pack } from '../native/pack.mjs';
 const INST = process.env.INSTANCE && fs.realpathSync(process.env.INSTANCE), APP = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 if (!INST || !CHROME) { console.log('native-elinor: no INSTANCE or no Chrome, not run'); process.exit(0); }
 assert(!/\/nexus\/elinor-whole$/.test(INST), 'give a copy, not the install');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'native-elinor-')), PORT = '11476', door = `http://127.0.0.1:${PORT}`, AGAIN = 'Is Mia a baker?';
+let place = false;
 const hubDir = () => { fs.rmSync(path.join(INST, 'run/hub'), { recursive: true, force: true }); fs.mkdirSync(path.join(INST, 'run/hub/chatter'), { recursive: true }); };
 
 // 1. under Node: the sayings, then a new chat on the same log
@@ -30,10 +32,11 @@ try {
   // the app's own files as they are, and the download place beside them: no special headers
   server = http.createServer((req, res) => {
     const p = path.normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    if (p === '/config.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(place ? `window.ELINOR_PLACE='/place/';` : '');
     if (p === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><meta name="viewport" content="width=device-width">');
     const file = p.startsWith('/place/') ? path.join(tmp, p) : path.join(APP, p);
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return res.writeHead(404).end();
-    res.writeHead(200, { 'content-type': /\.[cm]?js$/.test(p) && !p.startsWith('/place/') ? 'text/javascript' : 'application/octet-stream', 'content-length': fs.statSync(file).size, 'cache-control': 'no-store' }); fs.createReadStream(file).pipe(res);
+    res.writeHead(200, { 'content-type': (!p.startsWith('/place/') && { js: 'text/javascript', mjs: 'text/javascript', cjs: 'text/javascript', html: 'text/html; charset=utf-8', css: 'text/css', svg: 'image/svg+xml', json: 'application/json', wasm: 'application/wasm', png: 'image/png' }[p.split('.').pop()]) || 'application/octet-stream', 'content-length': fs.statSync(file).size, 'cache-control': 'no-store' }); fs.createReadStream(file).pipe(res);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const at = `http://127.0.0.1:${server.address().port}/`;
@@ -53,6 +56,25 @@ try {
   if (process.env.READ) console.log(await js(`(async()=>{const d=await (await navigator.storage.getDirectory()).getDirectoryHandle('elinor'); return performance.getEntriesByType('resource').length})()`));
   await start(); const again = [await say(AGAIN)];
   console.log(`after a reload: renderer peak ${peak.toFixed(0)} MB`);
+  // 3. the app itself, as a phone opens it: no computer's Elinor answers here, so AI Chat offers hers, fetches her, and asks her
+  await cdp.send('Page.navigate', { url: 'about:blank' }, tab); await new Promise((r) => setTimeout(r, 1500)); await cdp.send('Storage.clearDataForOrigin', { origin: at.slice(0, -1), storageTypes: 'all' }, tab);
+  const until = async (expr, ms = 120000) => { for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 300))) if (await js(`!!(${expr})`).catch(() => false)) return true; return false; };
+  const app = async () => { await cdp.send('Page.navigate', { url: at + 'index.html?new=1' }, tab); await new Promise((r) => setTimeout(r, 800)); if (!(await until(READY, 90000))) throw new Error('the app did not open: ' + await js(`(async () => [typeof D, !!window.ENGINE, typeof window.READER, document.body.innerText.slice(0,600), await import('/elinor-here.mjs').then(()=>'ok',e=>String(e))].join(' | '))()`)); await js(`(U.sel='chat',render(),1)`); };
+  await app(); await new Promise((r) => setTimeout(r, 2000));
+  assert.equal(await js(`!!document.getElementById('getelinor')`), false, 'no download place: nothing is offered');
+  place = true; await app();
+  assert(await until(`document.querySelector('#getelinor button')`, 20000), 'the button is there'); console.log(`the app offers: ${await js(`document.querySelector('#getelinor button').textContent`)}`);
+  await js(`(document.querySelector('#getelinor button').click(),1)`);
+  assert(await until(`!document.getElementById('getelinor')`, 300000), `fetched: ${await js(`document.getElementById('getelinor')?.textContent`)}`);
+  peak = 0;
+  for (const [q, want] of [['Mia is a baker.', 'You told me'], ['Is Mia a baker?', 'Yes. It follows']]) {
+    await js(`(()=>{const t=document.getElementById('cq');t.value=${JSON.stringify(q)};t.dispatchEvent(new Event('input'));askSend();return 1})()`);
+    assert(await until(`document.getElementById('cmsgs').textContent.includes(${JSON.stringify(want)})`, 200000), `${q}: ${await js(`document.getElementById('cmsgs').textContent.slice(-400)`)}`);
+    await until(`!document.getElementById('csend')||!asking`, 30000);
+    console.log(`  in AI Chat: ${q} -> ${want}…`);
+  }
+  console.log(`in the app: renderer peak ${peak.toFixed(0)} MB`);
+  if (process.env.SHOT) fs.writeFileSync(process.env.SHOT, Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png' }, tab)).data, 'base64'));
   clearInterval(watch);
   const differ = (mine, theirs, asked) => asked.filter((q, i) => { const same = JSON.stringify(mine[i]) === JSON.stringify(theirs[i]); if (!same) console.log(' differs:', q, JSON.stringify(mine[i]).slice(0, 400), '\n   node:', JSON.stringify(theirs[i]).slice(0, 400)); return !same; }).length;
   const d1 = differ(first, node.first, EVERYDAY), d2 = differ(again, node.again, [AGAIN]);

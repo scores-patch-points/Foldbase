@@ -57,18 +57,3 @@ export function makeNativeElinor() {
     close: stop,
   };
 }
-
-/** the reader the page asks: a computer's Elinor when there is one, else hers on this device */
-export function withNative(reader, own = makeNativeElinor()) {
-  let far = null;
-  return {
-    computer: () => far,
-    available: async () => { far = await reader.available(); return far || own.available().catch(() => false); },
-    ask: async (q, view, at, opts) => {
-      if (far ?? (far = await reader.available())) return reader.ask(q, view, at, opts);
-      const r = await own.ask(q, view, at);
-      if (r.answered && view?.docs?.length) r.text += '\n\nThis Elinor cannot read your space yet.';
-      return r;
-    },
-  };
-}

@@ -107,7 +107,7 @@ import * as AccountPlaces from './account-places.mjs';window.EODB_PLACES=Account
 import {prepare as prepareStorage,dropboxStart} from './inbox-storage.mjs';window.EODB_SIGNIN={prepare:prepareStorage,dropboxStart};import * as BigPlaces from './bulk-places.mjs';import {laneFor,amount} from './bulk-lane.mjs';import {walkFolder} from './big-folder.mjs';window.EODB_BIG={...BigPlaces,laneFor,amount,walkFolder};
 import * as Link from './keys/ins-figure/link.mjs';window.EODB_LINK=Link;import * as PimTrust from './pim-trust.mjs';window.PIM_TRUST=PimTrust;import * as PimSeal from './keys/ins-figure/pim-seal.mjs';window.PIM_SEAL=PimSeal;
 import * as Chat from './chat.mjs';window.Chat=Chat;
-import * as AskReader from './vendor/chat/reader-client.mjs';window.READER=AskReader.makeReaderAsk();
+import * as AskReader from './vendor/chat/reader-client.mjs';import {withElinorHere} from './elinor-here.mjs';window.READER=withElinorHere(AskReader.makeReaderAsk());
 import * as Web from './vendor/foldchat/web.mjs';window.Web=Web;
 const HOLODECK_PROXY='https://holodeck-proxy.prometheoid.workers.dev'; // the fold's own no-record relay (same as the door's FOLD_RELAY); research fetches through it, never a live browser
 import * as Browser from './vendor/pharos/browser-store.mjs';import * as VaultPage from './vault-page.mjs';const B=VaultPage.inVault()?{...Browser,autoBackend:VaultPage.autoBackend}:Browser;   // kept in the Mac's vault, where there is one
@@ -5517,7 +5517,7 @@ async function webLook(){const o=WEB_OFFER;if(!o||asking)return;asking=true;WEB_
  finally{asking=false;render();}}
 function vChat(){const c=curChat();
  const hd='<div class="chead"><button class="cicon sm cback" title="Conversations" aria-label="Conversations" onclick="chatList(true)">'+ic('arrow-left')+'</button><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+'</span></div>';
- return '<div class="cwrap'+(U.clist?' listing':'')+'"><nav class="clist" aria-label="Conversations"><div class="clhead"><button class="b p" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" onclick="newProject()">'+ic('folder-open')+' Project</button></div><div class="corg">'+chatListHtml()+'</div></nav><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+webOfferHtml()+'</div>'+srcPanel()+'</div>';}
+ return '<div class="cwrap'+(U.clist?' listing':'')+'"><nav class="clist" aria-label="Conversations"><div class="clhead"><button class="b p" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" onclick="newProject()">'+ic('folder-open')+' Project</button></div><div class="corg">'+chatListHtml()+'</div></nav><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+webOfferHtml()+(window.READER&&READER.getHtml&&U.chatBackend!=='code'&&U.chatBackend!=='agent'?READER.getHtml(()=>{if(U.sel==='chat')render();}):'')+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}
 function cqKey(e){if(e.key==='Enter'&&!e.shiftKey){if(e.isComposing||e.keyCode===229)return;e.preventDefault();askSend();}}

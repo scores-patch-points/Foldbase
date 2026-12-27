@@ -13,4 +13,4 @@ export function pack(inst, out) {
   fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify({ files, times, env: {} }));
   return Object.values(files).reduce((a, b) => a + b, 0);
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) { const [inst, out] = process.argv.slice(2); if (!inst || !out) { console.error('node app/native/pack.mjs <instance copy> <out>'); process.exit(2); } console.log(`${(pack(fs.realpathSync(inst), path.resolve(out)) / 1e6).toFixed(0)} MB in ${out}`); }
+if (process.argv[1] && fs.existsSync(process.argv[1]) && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) { const [inst, out] = process.argv.slice(2); if (!inst || !out) { console.error('node app/native/pack.mjs <instance copy> <out>'); process.exit(2); } console.log(`${(pack(fs.realpathSync(inst), path.resolve(out)) / 1e6).toFixed(0)} MB in ${out}`); }
