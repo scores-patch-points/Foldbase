@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { Refused, model } from './data.mjs';
 import { same } from './guard.mjs';
 import { Said, fieldsNamed } from './leased.mjs';
@@ -46,15 +46,17 @@ export async function journalOf(space, dir) {
 
 /** `session`: open, or able to open. `judge`: ai-judge.mjs, or null (free text is then withheld). */
 export async function makeKeeper(session, { judge = null, log = () => {}, now = () => Date.now() } = {}) {
-  const space = await session.get(), journal = await journalOf(space, session.dir), wall = makeWall({ key: await space.vaultKey(), judge, log });
+  const space = await session.get(), journal = await journalOf(space, session.dir), secret = await space.vaultKey();
   const first = await journal.check(); if (first.problem) log(`the AI record is damaged: ${first.problem}. Until it is set aside (foldbase audit --set-aside) every AI is refused`);
   let leases = JSON.parse((await space.aiRecord('ai-leases')) || '[]'), asked = now(), busy = Promise.resolve();
   const keep = () => space.keepAiRecord('ai-leases', JSON.stringify(leases));
-  const sessions = new Map();   // one gate for each lease, all with this space's wall
+  const sessions = new Map();   // one gate for each lease, and a wall of its own: a stand-in is the same within a lease and another in the next, so what two assistants were shown cannot be laid side by side
+  const wallFor = (lease) => makeWall({ key: new Uint8Array(createHmac('sha256', secret).update(`stand-ins of lease ${lease.id}`).digest()), judge, log });
+  const forget = () => { for (const s of sessions.values()) s.o.wall.forget(); sessions.clear(); };
   const find = (token) => { const h = digest(token || ''); return leases.find((l) => same(l.token, h)); };
 
   const keeper = {
-    journal, wall,
+    journal,
     list: () => leases.map(({ lease, ended }) => ({ id: lease.id, agent: lease.agent, purpose: lease.purpose, mode: lease.mode, until: lease.expires, ended: ended?.at ?? null })),
     async lease({ agent, purpose = 'not said', mode = 'gated', expires, fields = [] }) {
       const m = fields.length ? model(await session.fresh()) : null;
@@ -74,7 +76,7 @@ export async function makeKeeper(session, { judge = null, log = () => {}, now = 
       const known = TOOLS.some((t) => t.name === tool && !t.shell) ? tool : 'unknown', held = find(token);
       if (!held) { await journal.write({ at: now(), agent: 'no lease', door, tool: known, refused: 'no lease' }); throw new Said(NO_LEASE, 401); }
       let s = sessions.get(held.token);
-      if (!s) sessions.set(held.token, s = { o: { gated: true, wall, leaseNow: () => ({ lease: held.lease, revoked: held.ended ? [held.ended] : [] }) }, one: (w) => session.one(w), fresh: () => session.fresh() });
+      if (!s) sessions.set(held.token, s = { o: { gated: true, wall: wallFor(held.lease), leaseNow: () => ({ lease: held.lease, revoked: held.ended ? [held.ended] : [] }) }, one: (w) => session.one(w), fresh: () => session.fresh() });
       asked = now();
       let kept = false; s.o.onAudit = (row) => { kept = true; return journal.write({ ...row, door }); };
       try { if (known === 'unknown') throw new Said('there is no such tool for an AI', 403); return await callTool(s, known, args); }
@@ -132,10 +134,10 @@ export async function makeKeeper(session, { judge = null, log = () => {}, now = 
       servers.push([server, at]);
     }
     const timer = idleMs ? setInterval(() => { if (keeper.idle() > idleMs) onIdle(); }, Math.min(idleMs, 5000)) : null;
-    keeper.close = () => { clearInterval(timer); for (const [s, at] of servers) { s.close(); fs.rmSync(at, { force: true }); } wall.forget(); judge?.close?.(); };
+    keeper.close = () => { clearInterval(timer); for (const [s, at] of servers) { s.close(); fs.rmSync(at, { force: true }); } forget(); judge?.close?.(); };
     return doors;
   };
-  keeper.close = () => { wall.forget(); judge?.close?.(); };
+  keeper.close = () => { forget(); judge?.close?.(); };
   return keeper;
 }
 

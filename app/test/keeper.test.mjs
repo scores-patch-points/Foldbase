@@ -52,6 +52,12 @@ const seen = async (askOne) => {
   assert.match(name, /^⟦word\.[0-9a-f]{12}⟧ ⟦word/); assert.match(notes, /was at the .* of ⟦word/); assert.ok(notes.includes('⟦secret⟧'), notes); assert.match(mail, /^⟦email\./); assert.equal(age, 41);
   return { table, name };
 };
+test('two leases share no stand-in: what one assistant was shown cannot be matched with what another was', async () => {
+  const at = doorOf(dir), shown = async (lease) => { const ask = (tool, args) => askKeeper(at, { op: 'ask', lease, tool, args }), o = await ask('space_overview', {}); return [o, await ask('query', { table: o.databases[0].tables[0].name })]; };
+  const marks = (x) => new Set(JSON.stringify(x).match(/[0-9a-f]{12}/g)), other = await askKeeper(at, { op: 'lease', words: WORDS, agent: 'Second', expires: Date.now() + 3600e3 });
+  const a = marks(await shown(token)), again = marks(await shown(token)), b = marks(await shown(other.lease));
+  assert.ok(a.size > 5 && b.size === a.size); assert.deepEqual(again, a, 'within one lease they stay'); assert.deepEqual([...a].filter((x) => b.has(x)), []);
+});
 test('over MCP: the process holds no key, and a key in its settings is refused', async () => {
   const mcp = (env) => { const c = spawn(process.execPath, [MCP], { env: { PATH: process.env.PATH, HOME: tmp, FOLDBASE_DIR: dir, ...env }, stdio: ['pipe', 'pipe', 'ignore'] }); let buf = '', n = 0; const wait = new Map(); c.stdout.on('data', (d) => { buf += d; let k; while ((k = buf.indexOf('\n')) >= 0) { const j = JSON.parse(buf.slice(0, k)); buf = buf.slice(k + 1); wait.get(j.id)?.(j); } }); return { call: (method, params) => new Promise((r) => { wait.set(++n, r); c.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: n, method, params })}\n`); }), end: () => c.stdin.end() }; };
   const tool = (c) => async (name, args) => { const { result } = await c.call('tools/call', { name, arguments: args }); if (result.isError) throw new Error(result.content[0].text); return JSON.parse(result.content[0].text); };
