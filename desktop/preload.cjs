@@ -103,3 +103,6 @@ const places = { add: (kind, secret) => rask('add', kind, secret) };
 const dask = (what, ...a) => invoke(`foldbase:radio:${what}`, ...a);
 const radio = { status: () => dask('status'), start: (o) => dask('start', o), stop: () => dask('stop'), remove: () => dask('remove'), ask: (to, url) => dask('ask', to, url), send: (to, text) => dask('send', to, text), take: (seen) => dask('take', seen) };
 contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio });
+// Foldbase running from a sealed drive (desktop/drive-boot.cjs): where its files are asked for
+const drv = process.argv.find((a) => a.startsWith('--foldbase-drive='));
+if (drv) contextBridge.exposeInMainWorld('foldbaseDrive', JSON.parse(decodeURIComponent(drv.slice(17))));

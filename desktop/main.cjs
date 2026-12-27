@@ -7,7 +7,7 @@ const path = require('node:path');
 // The app is Foldbase, not Electron: what the Dock, the menu bar and the About panel say, and the icon they show.
 // The data folder keeps the name it has always had, so an update finds what was already kept there.
 app.setName('Foldbase');
-app.setPath('userData', path.join(app.getPath('appData'), 'foldbase-desktop'));
+app.setPath('userData', process.env.FOLDBASE_USERDATA || path.join(app.getPath('appData'), 'foldbase-desktop'));
 const { pathToFileURL } = require('node:url');
 const { createBrowsers } = require('./browser-host.cjs');
 const { isWebUrl } = require('./browser-rules.cjs');
@@ -161,10 +161,10 @@ ipcMain.handle(X + 'restart', () => savedTyped().then(() => { app.relaunch(); ap
 const savedTyped = (w = win) => (w && !w.isDestroyed() ? Promise.race([w.webContents.executeJavaScript('window.EODB_SAVE_TYPED?EODB_SAVE_TYPED().then(()=>true):true'), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}) : Promise.resolve());
 
 function makeWindow() {
-  win = new BrowserWindow({ width: 1320, height: 880, minWidth: 480, minHeight: 480, title: 'Foldbase', icon: path.join(__dirname, '..', 'app', 'icon-512.png'), backgroundColor: '#17171a', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true } });
+  win = new BrowserWindow({ width: 1320, height: 880, minWidth: 480, minHeight: 480, title: 'Foldbase', icon: path.join(__dirname, '..', 'app', 'icon-512.png'), backgroundColor: '#17171a', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), additionalArguments: process.env.FOLDBASE_DRIVE_URL ? [`--foldbase-drive=${encodeURIComponent(JSON.stringify({ url: process.env.FOLDBASE_DRIVE_URL, name: process.env.FOLDBASE_DRIVE_NAME || 'Drive' }))}`] : [], contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true } });
   const wc = win.webContents;
   wc.on('did-finish-load', () => setTimeout(takeLink, 1000));   // a link that started the app waits for the page
-  wc.setWindowOpenHandler(({ url }) => { if (isWebUrl(url)) shell.openExternal(url); return { action: 'deny' }; });   // a link meant for another window goes to the person's own browser
+  wc.setWindowOpenHandler(({ url }) => { if (process.env.FOLDBASE_DRIVE_URL && url.startsWith(process.env.FOLDBASE_DRIVE_URL)) return { action: 'allow', overrideBrowserWindowOptions: { webPreferences: { sandbox: true, contextIsolation: true, preload: undefined } } }; if (isWebUrl(url)) shell.openExternal(url); return { action: 'deny' }; });   // a link meant for another window goes to the person's own browser
   wc.on('will-navigate', (e, url) => { if (new URL(url).origin !== origin) { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); } });   // Foldbase's window shows Foldbase and nothing else
   let saved = false;
   win.on('close', (e) => { if (saved) return; e.preventDefault(); const w = win; savedTyped(w).then(() => { saved = true; if (!w.isDestroyed()) w.close(); }); });   // quitting closes the window too, so this covers Quit, closing and a restart for an update

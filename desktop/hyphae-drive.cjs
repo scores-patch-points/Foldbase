@@ -19,6 +19,10 @@ function createHyphaeDrives({ BrowserWindow, shell, spawn, fs, path, dir, node =
     it.win.loadURL(it.url);
   }
   return {
+    /** what is open: [{ url }] */
+    opened: () => [...open.values()],
+    /** the drive's windows are put away: Foldbase has its files */
+    hide() { for (const { win } of open.values()) if (win && !win.isDestroyed()) win.hide(); },
     /** every sealed drive that is plugged in, each in its window */
     async open() { const all = await drives(); if (!all.length) throw new Error('There is no Hyphae drive plugged in.'); for (const d of all) { if (!open.has(d)) open.set(d, await start(d)); show(open.get(d)); } return all; },
     /** each drive is locked and given back -> whether all were, within `ms` */
