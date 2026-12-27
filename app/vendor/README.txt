@@ -96,6 +96,9 @@ Also vendored, never edited: the SurveyJS Form Library 3.3.0 (MIT, Devsoft Balti
 
 Also vendored, never edited: libcurl.js 0.7.5 (LGPL-3.0-or-later, github.com/ading2210/libcurl.js), in pipe/: libcurl.mjs, libcurl.wasm, its LICENSE and the GNU GPL v3 text it refers to (LICENSE-GPL, from gnu.org), from cdn.jsdelivr.net/npm. It lets cloud-setup.html make its own TLS connection to Cloudflare through a blind pipe.
 
+pipe/libcurl.asm.mjs is built, not written: libcurl.wasm turned into plain JavaScript by binaryen 134's wasm2js (Apache-2.0; node tools/wasm2js-pipe.mjs). pipe/no-wasm.mjs, ours, puts it in
+WebAssembly's place where a web view runs none (GrapheneOS with its WebView JIT off), so that the sealed line still works there.
+
 Also vendored, never edited: Papa Parse 5.5.3 (MIT, Matt Holt; papaparse/), with its license, from its npm package (the same bytes cdn.jsdelivr.net/npm serves). The page loads it from here, so that opening the app asks no other site for code.
 
 vendor/formula/engine.js is built, not written: fast-formula-parser 1.0.19 (MIT, Lester Lyu) and @formulajs/formulajs 4.6.1 (MIT), with what they need: chevrotain 7.1.2 and bessel 1.0.2 (Apache-2.0), jstat 1.9.6, bahttext 1.1.0 and regexp-to-ast 0.5.0 (MIT). Their licences are in formula/LICENSES.txt. To build it again, in an empty folder: npm i --ignore-scripts fast-formula-parser@1.0.19 @formulajs/formulajs@4.6.1 esbuild@0.25.10, copy formula/entry.cjs there as entry.js, then npx esbuild entry.js --bundle --minify --keep-names --format=iife --global-name=FormulaEngine --target=es2020 --outfile=engine.js. What a table needs around it is app/formulas.js. It took the place of HyperFormula (GPL-3.0), whose licence does not go with this app's.
