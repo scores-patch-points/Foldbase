@@ -79,7 +79,7 @@ try {
   const press = async (p, alt) => { for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1, modifiers: alt ? 1 : 0 }, s); };
   const card = () => run(`(document.querySelector('#ex-panel:not([hidden]) #pr-panel')||{}).innerText||''`);
   const ask = async (kind, where, word, { alt = false, n = 0 } = {}) => {
-    ok(`${kind}: the word is on the screen`, await until(`!!document.querySelector(${JSON.stringify(where)})`, 60000)); await sleep(400); const p = await spot(where, word, n); if (!ok(`${kind}: “${word}” is found`, !!p)) return '';
+    ok(`${kind}: the word is on the screen`, await until(`!!document.querySelector(${JSON.stringify(where)})`, 60000)); await sleep(400); let p = await spot(where, word, n); for (let i = 0; !p && i < 60; i++) { await sleep(500); p = await spot(where, word, n); } if (!ok(`${kind}: “${word}” is found`, !!p)) return '';
     await run('PR=null;WA_MORE=null;1'); const t = Date.now(); await press(p, alt); const open = await until(`!!document.querySelector('#ex-panel:not([hidden]) #pr-panel h3')`, 10000), first = Date.now() - t; ok(`${kind}: the panel opens`, open); const got = await until(`PR&&(PR.state==='ready'||PR.state==='no')`, 900000), took = Date.now() - t;
     await until('WA_MORE&&WA_MORE.done&&WA_MORE.dict', 60000); const said = await card(); times.push({ kind, word, panel: first, read: took }); seen[kind] = said; ok(`${kind}: Elinor read it`, got && (await run('PR.state')) === 'ready', said.slice(0, 200)); return said;
   };
