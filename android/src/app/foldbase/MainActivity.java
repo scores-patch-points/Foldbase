@@ -194,6 +194,10 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, "That is not a Foldbase link.", Toast.LENGTH_LONG).show();
             return;
         }
+        if (page.startsWith(Site.HOME + "#i=")) {   // the page says who asks and what for, and nothing is accepted until it is pressed there
+            web.loadUrl(page);
+            return;
+        }
         new AlertDialog.Builder(this)
                 .setTitle("Join a shared space?")
                 .setMessage("This link adds someone's shared space to this app. Open it only if it came from a phone or a person you trust.")
@@ -231,7 +235,8 @@ public final class MainActivity extends Activity {
             if (!request.isForMainFrame() || Site.HOST.equals(u.getHost()) || "blob".equals(scheme) || "data".equals(scheme)) return false;
             if ("foldbase".equals(scheme)) {
                 offer(new Intent(Intent.ACTION_VIEW, u));
-            } else if ("http".equals(scheme) || "https".equals(scheme) || "mailto".equals(scheme) || "tel".equals(scheme)) {
+            } else if ("http".equals(scheme) || "https".equals(scheme) || "mailto".equals(scheme) || "tel".equals(scheme)
+                    || "sms".equals(scheme) || "whatsapp".equals(scheme) || "tg".equals(scheme)) {   // the last three: an invite sent by another app
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, u));
                 } catch (ActivityNotFoundException e) {

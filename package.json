@@ -22,6 +22,7 @@
     "app/inbox-storage.mjs",
     "app/ai-doors.mjs",
     "app/release.mjs",
+    "app/readings.mjs",
     "app/commons-ledger.mjs",
     "app/automation.mjs",
     "app/forms.mjs",

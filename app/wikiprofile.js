@@ -15,7 +15,6 @@
 'use strict';
 
 const WP_WIKIDATA = 'https://www.wikidata.org/w/api.php', WP_SUMMARY = 'https://en.wikipedia.org/api/rest_v1/page/summary/';
-const WP_BINDS = 'eodb-binds';
 const WP_CANDIDATES = 5;   // typed gap: a hand-set number of candidates asked for, the first few a search returns
 
 /** the candidates a search of Wikidata gives for a name: [{ id, label, description, url }]. Through the cache; the name is all that goes. */
@@ -45,8 +44,10 @@ function wpCorroboration(text, pageNames, K, key) {
 
 /* ---- what the person confirmed, on this device ---- */
 let WP_MEM = {};
-function wpBinds() { try { const v = JSON.parse(localStorage.getItem(WP_BINDS) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return WP_MEM; } }
-function wpSaveBinds(v) { WP_MEM = v; try { localStorage.setItem(WP_BINDS, JSON.stringify(v)); } catch (e) { /* kept for this page only */ } }
+function wpBinds() { return WP_MEM; }
+function wpSaveBinds(v) { WP_MEM = v; const k = typeof prKept === 'function' ? prKept() : null; if (k) k.keepNote('binds', v).catch(() => {}); }   // in this Foldbase's own sealed store (readings.mjs)
+/** bring back what was confirmed */
+async function wpLoad(kept) { const v = await kept.note('binds').catch(() => null); if (v && typeof v === 'object' && !Array.isArray(v)) WP_MEM = v; }
 /** "Use this": the name (in the reader's normal form) is that item. `page` is where it was confirmed, kept so the choice can be explained later. */
 function wpBind(key, entity, page) { const all = Object.assign({}, wpBinds()); all[key] = { id: entity.id, label: String(entity.label).slice(0, 120), description: String(entity.description || '').slice(0, 200), page: String(page || '').slice(0, 120), at: Date.now() }; wpSaveBinds(all); return all[key]; }
 function wpUnbind(key) { const all = Object.assign({}, wpBinds()); delete all[key]; wpSaveBinds(all); }
@@ -88,12 +89,12 @@ async function wpLookup(surface) {
   } catch (e) { WP = { surface, state: 'failed', candidates: [], error: String((e && e.message) || e), summaries: (WP && WP.summaries) || {} }; }
   prRepaint();
 }
-function wpLookupPick() { if (PR && PR.picked && PR.picked.k === 'n') wpLookup(PR.picked.v); }
+function wpLookupPick() { const n = prPicked(); if (n) wpLookup(n); }
 function wpUsePick(i) {
   if (!WP || !WP.candidates[i] || !PR) return; const c = WP.candidates[i];
   wpBind(PR.read.key(WP.surface), c, PR.title); prRemember(PR.title, PR.source, PR.read, PR.out); prRepaint();
 }
-function wpUnbindPick() { if (PR && PR.picked && PR.picked.k === 'n') { wpUnbind(PR.read.key(PR.picked.v)); prRemember(PR.title, PR.source, PR.read, PR.out); prRepaint(); } }
+function wpUnbindPick() { const n = prPicked(); if (n) { wpUnbind(PR.read.key(n)); prRemember(PR.title, PR.source, PR.read, PR.out); prRepaint(); } }
 async function wpShowSummary(id) {
   try { const title = await wpTitleOf(id); if (!title) { WP.summaries[id] = { extract: 'This item has no English Wikipedia article.' }; } else { WP.summaries[id] = await wpSummary(title); } } catch (e) { WP.summaries[id] = { extract: 'Could not load the summary: ' + ((e && e.message) || e) }; }
   prRepaint();

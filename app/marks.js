@@ -17,11 +17,11 @@ function mkFlat(items) {
   for (const it of items) {
     if (prev !== null && it.block !== prev) { gap = true; cut = true; }
     prev = it.block;
-    const v = String(it.value);
+    const v = String(it.value), from = it.from || 0;   // `from`: where the value begins in its node, when it is a part of one
     for (let i = 0; i < v.length; i++) {
       if (v[i].trim() === '') { gap = true; continue; }   // a character with nothing to show (the language's own notion of white space)
-      if (gap && text.length) { if (cut) breaks.push(text.length); text += ' '; map.push({ ref: it.ref, offset: i }); }
-      gap = false; cut = false; text += v[i]; map.push({ ref: it.ref, offset: i });
+      if (gap && text.length) { if (cut) breaks.push(text.length); text += ' '; map.push({ ref: it.ref, offset: from + i }); }
+      gap = false; cut = false; text += v[i]; map.push({ ref: it.ref, offset: from + i });
     }
   }
   return { text, map, breaks };
@@ -56,7 +56,7 @@ function mkLayer() { let l = document.getElementById('ex-marks'); if (!l) { l = 
 /** the buttons for the mentions, drawn from where the browser puts them now. Returns how many boxes were drawn. */
 function mkDraw() {
   const l = mkLayer(); if (!MK || !MK.root.isConnected) { l.innerHTML = ''; MK = null; return 0; }
-  const picked = (typeof PR !== 'undefined' && PR && PR.picked && PR.picked.k === 'n') ? PR.picked.v : null; let n = 0, h = '';
+  const picked = (typeof PR !== 'undefined' && PR && typeof prPicked === 'function') ? prPicked() : null; let n = 0, h = '';
   for (const m of MK.mentions) {
     const ref = m.referent ? ' ref' : '', on = picked && (m.surface === picked || (picked && (m.inside || []).includes(picked))) ? ' on' : '';
     for (const q of mkRects(document, MK.flat, m.start, m.end)) { n++; h += '<button type="button" class="ex-mk' + ref + on + '" tabindex="-1" data-n="' + mkEsc(m.surface) + '" aria-label="' + mkEsc(m.surface) + ', a name the reader found" style="left:' + q.x.toFixed(1) + 'px;top:' + q.y.toFixed(1) + 'px;width:' + q.w.toFixed(1) + 'px;height:' + q.h.toFixed(1) + 'px" onclick="prPick(\'n\',this.dataset.n)"></button>'; }
