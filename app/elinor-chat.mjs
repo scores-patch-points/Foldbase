@@ -27,6 +27,8 @@ const DESK = 'foldbase-elinor-desk-';
 /** a desk holds the person's words, so one left by a process that was killed is removed */
 function sweep() { for (const n of fs.readdirSync(os.tmpdir())) { const pid = n.startsWith(DESK) && Number(n.slice(DESK.length).split('-')[0]); if (pid) { try { process.kill(pid, 0); } catch (e) { if (e.code === 'ESRCH') fs.rmSync(path.join(os.tmpdir(), n), { recursive: true, force: true }); } } } }
 
+const hasDeskLibrary = (home) => { try { return fs.readFileSync(path.join(home, 'chat.mjs'), 'utf8').includes('ELINOR_DESK_LIBRARY'); } catch { return false; } };
+
 /** what her door streams back, one JSON object a line, as the text one reply shows. The kinds are those of her own page (page.html). */
 export function replyOf(lines) {
   const out = []; let tale = '';
@@ -69,8 +71,8 @@ export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn,
   async function start(inst) {
     const node = nodeHere();
     const env = { ...Object.fromEntries(PASSED.filter((k) => process.env[k]).map((k) => [k, process.env[k]])), ...node.env, ELINOR_DOOR: inst.env.HL_DOOR };
-    // a desk only for an Elinor that has one (desk.mjs beside her door); an older one reads nothing of the space, and says so
-    if (fs.existsSync(path.join(inst.home, 'desk.mjs'))) { dropDesk(); sweep(); deskDir = fs.mkdtempSync(path.join(os.tmpdir(), `${DESK}${process.pid}-`)); Object.assign(env, { ELINOR_DESK: deskDir, ELINOR_DESK_LIBRARY: '1' }); }
+    // a desk only for an Elinor whose door also asks the library beside it; an older one reads nothing of the space, and says so
+    if (fs.existsSync(path.join(inst.home, 'desk.mjs')) && hasDeskLibrary(inst.home)) { dropDesk(); sweep(); deskDir = fs.mkdtempSync(path.join(os.tmpdir(), `${DESK}${process.pid}-`)); Object.assign(env, { ELINOR_DESK: deskDir, ELINOR_DESK_LIBRARY: '1' }); }
     const run = (args) => spawn(node.bin, args, { cwd: inst.home, env, stdio: ['ignore', 'ignore', 'pipe'] });
     const said = (c) => { c.stderr?.on('data', (d) => { last = (last + d).slice(-600); }); return c; };
     // her dictionary first: her own start brings it up, on the port her own settings name
