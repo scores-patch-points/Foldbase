@@ -1,21 +1,47 @@
-// install.mjs: her files fetched from a download place onto this device. A place holds manifest.json ({ files, times, env }, written by pack.mjs) and the files under f/. Nothing of the person's is sent.
+// install.mjs: her files fetched from a download place (made by pack.mjs) onto this device, in pieces. A closed tab loses at most the pieces on their way: what is whole is kept and not fetched again. Nothing of the person's is sent.
 import { enc, place } from './store.mjs';
 import { rewrite, IS_CODE } from './rewrite.mjs';
-const BASE = new URL('./', import.meta.url).pathname;
-export async function offer(from) { const r = await fetch(new URL('manifest.json', from), { cache: 'no-store' }); if (!r.ok) throw new Error(`the download place answered ${r.status}`); const m = await r.json(); return { ...m, bytes: Object.values(m.files).reduce((a, b) => a + b, 0) }; }
-export async function install(from, progress = () => {}) {
-  const m = await offer(from), files = await place('files'), code = await place('code');
-  try { await navigator.storage.persist?.(); } catch { /* the browser decides */ }
-  try { (await place()).removeEntry('installed.json').catch(() => {}); } catch { /* none */ }
-  let done = 0;
-  for (const [p, size] of Object.entries(m.files)) {
-    const h = await files.getFileHandle(enc(p), { create: true });
-    if ((await h.getFile()).size !== size) {   // what is already here is not fetched again
-      const r = await fetch(new URL('f/' + p.slice('/inst/'.length).split('/').map(encodeURIComponent).join('/'), from)); if (!r.ok) throw new Error(`${p}: ${r.status}`);
-      await r.body.pipeThrough(new TransformStream({ transform(c, out) { done += c.byteLength; progress(done / m.bytes); out.enqueue(c); } })).pipeTo(await h.createWritable());
-      if ((await h.getFile()).size !== size) throw new Error(`${p}: not all of it came`);
-    } else { done += size; progress(done / m.bytes); }
-    if (IS_CODE.test(p)) { const w = await (await code.getFileHandle(enc(p), { create: true })).createWritable(); await w.write(rewrite(await (await h.getFile()).text(), p, BASE)); await w.close(); }
+const BASE = new URL('./', import.meta.url).pathname, AT_ONCE = 6, SPARE = 100e6;
+export class NoRoom extends Error { constructor(bytes) { super('no room'); this.bytes = bytes; } }
+/** the place's list, or null where there is no place */
+export async function offer(from) { const r = await fetch(new URL('manifest.json', from), { cache: 'no-store' }); if (r.status === 404) return null; if (!r.ok) throw new Error(`the download answered ${r.status}`); const m = await r.json(); return m.v === 2 ? m : null; }
+
+const hex = async (b) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join('');
+/** one piece, checked against its name (what it holds) */
+async function piece(from, name) {
+  for (let turn = 0; ; turn++) {
+    try {
+      const r = await fetch(new URL(`p/${name}.gz`, from), { cache: 'no-store' }); if (!r.ok) throw new Error(`the download answered ${r.status}`);
+      const z = await r.arrayBuffer(); if (!(await hex(z)).startsWith(name)) throw new Error('a piece came wrong');
+      return new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    } catch (e) { if (turn >= 3) throw e; await new Promise((r) => setTimeout(r, 1000 * 2 ** turn)); }
   }
-  const w = await (await (await place()).getFileHandle('installed.json', { create: true })).createWritable(); await w.write(JSON.stringify({ files: m.files, times: m.times, env: m.env, from: String(from) })); await w.close();
+}
+const write = async (handle, what, at = 0, keep = false) => { const w = await handle.createWritable({ keepExistingData: keep }); try { await w.write({ type: 'write', position: at, data: what }); await w.truncate(at + (what.byteLength ?? new TextEncoder().encode(what).length)); await w.close(); } catch (e) { await w.abort().catch(() => {}); throw e; } };
+const text = async (dir, name) => { try { return await (await (await dir.getFileHandle(name)).getFile()).text(); } catch { return null; } };
+
+export async function install(from, progress = () => {}, m = null) {
+  m ??= await offer(from); if (!m) throw new Error('there is no download here');
+  const top = await place();
+  try { await navigator.storage.persist?.(); } catch { /* the browser decides */ }
+  await top.removeEntry('installed.json').catch(() => {});
+  if ((await text(top, 'getting')) !== m.version) { for (const d of ['files', 'code']) await top.removeEntry(d, { recursive: true }).catch(() => {}); await write(await top.getFileHandle('getting', { create: true }), m.version); }
+  const files = await place('files'), code = await place('code'), all = Object.entries(m.files), have = new Map();
+  let done = 0;
+  for (const [p, f] of all) { let size = 0; try { size = (await (await files.getFileHandle(enc(p))).getFile()).size; } catch { /* not yet */ } have.set(p, size); done += Math.min(size, f.size); }
+  const need = m.bytes - done, room = await navigator.storage.estimate?.().catch(() => null);
+  if (room?.quota && room.quota - (room.usage ?? 0) < need + SPARE) throw new NoRoom(need + SPARE);
+  progress(done / m.bytes);
+  const one = async ([p, f]) => {
+    const h = await files.getFileHandle(enc(p), { create: true });
+    let k = have.get(p) === f.size ? f.pieces.length : Math.floor(Math.min(have.get(p), f.size) / m.piece);
+    if (k < f.pieces.length) done -= have.get(p) - k * m.piece;
+    for (; k < f.pieces.length; k++) { const b = await piece(from, f.pieces[k]); await write(h, b, k * m.piece, k > 0); done += b.byteLength; progress(done / m.bytes); }
+    if ((await h.getFile()).size !== f.size) { await files.removeEntry(enc(p)).catch(() => {}); throw new Error(`${p}: not all of it came`); }
+    if (IS_CODE.test(p)) await write(await code.getFileHandle(enc(p), { create: true }), rewrite(await (await h.getFile()).text(), p, BASE));
+  };
+  let next = 0, failed = null;
+  try { await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (next < all.length && !failed) { try { await one(all[next++]); } catch (e) { failed ??= e; } } })); if (failed) throw failed; }
+  catch (e) { if (e.name === 'QuotaExceededError') throw new NoRoom(m.bytes - done + SPARE); throw e; }
+  await write(await top.getFileHandle('installed.json', { create: true }), JSON.stringify({ version: m.version, files: Object.fromEntries(all.map(([p, f]) => [p, f.size])), times: Object.fromEntries(all.map(([p, f]) => [p, f.time])), env: {}, from: String(from) }));
 }

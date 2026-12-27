@@ -1,9 +1,10 @@
 # Elinor in the browser
 
 Her own chat door, parts and dictionary door, unchanged, run in web workers on the device: no server answers for her, no second reader or door.
-AI Chat uses her when no computer's Elinor answers and her files are on the device (`../elinor-here.mjs`). **No download place exists yet, so no button shows** (`window.ELINOR_PLACE` names one).
+AI Chat uses her when no computer's Elinor answers. Her files then fetch themselves from `elinor-files/` beside the app (or `window.ELINOR_PLACE`) the first time AI Chat is open, going on after a closed tab, with a plain line for the progress or for too little room.
+**There are no files there yet**: `pages.yml` takes them from a release tagged `elinor-files` (one `elinor-files.tar` of a pack's folder), and none has been published.
 
-- `pack.mjs`: `node app/native/pack.mjs <a copy of an install, started once> <out>` makes a download place's folder. `install.mjs` fetches it onto the device.
+- `pack.mjs`: `node app/native/pack.mjs <a copy of an install, started once> <out> <NOTICE.md of the priors-v1 release>` makes the folder: named files only, scanned, in gzip pieces named by what they hold, with `NOTICE-DOWNLOAD.md`. `install.mjs` fetches it.
 - `store.mjs`: what is on the device (OPFS `elinor/`): her files, the program files as a browser can run them (`rewrite.mjs`), and her log.
 - `sw.js` (scope `native/` only): serves those program files and carries the parts' waiting calls to the kernel, so the app needs no special headers.
 - `kernel.mjs`: one worker that holds the disk, writes her log through to the device, inflates, and carries the dictionary door's calls.

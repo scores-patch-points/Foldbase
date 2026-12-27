@@ -5,11 +5,12 @@ import { CHROME, launch, connect, openTab } from './chrome.mjs';
 import { READY } from './offline-lib.mjs';
 import { EVERYDAY } from '../native/sayings.mjs';
 import { pack } from '../native/pack.mjs';
+// PLACE=<a folder pack.mjs made> uses it instead of packing again; NOTICE=<NOTICE.md of priors-v1> goes into a new one
 const INST = process.env.INSTANCE && fs.realpathSync(process.env.INSTANCE), APP = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 if (!INST || !CHROME) { console.log('native-elinor: no INSTANCE or no Chrome, not run'); process.exit(0); }
 assert(!/\/nexus\/elinor-whole$/.test(INST), 'give a copy, not the install');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'native-elinor-')), PORT = '11476', door = `http://127.0.0.1:${PORT}`, AGAIN = 'Is Mia a baker?';
-let place = false;
+let place = false; const asked = [];
 const hubDir = () => { fs.rmSync(path.join(INST, 'run/hub'), { recursive: true, force: true }); fs.mkdirSync(path.join(INST, 'run/hub/chatter'), { recursive: true }); };
 
 // 1. under Node: the sayings, then a new chat on the same log
@@ -28,15 +29,18 @@ async function underNode() {
 let chrome, server, failed = false;
 try {
   const node = await underNode(); console.log(`node: ${node.first.length} sayings answered`);
-  hubDir(); const bytes = pack(INST, path.join(tmp, 'place')); console.log(`download place: ${(bytes / 1e6).toFixed(0)} MB`);
+  hubDir(); const PLACE = process.env.PLACE ? fs.realpathSync(process.env.PLACE) : path.join(tmp, 'place'); if (!process.env.PLACE) pack(INST, PLACE, { level: 1, priorsNotice: process.env.NOTICE || null });
+  const made = JSON.parse(fs.readFileSync(path.join(PLACE, 'manifest.json'), 'utf8')); console.log(`download: ${(made.packed / 1e6).toFixed(0)} MB to fetch, ${(made.bytes / 1e6).toFixed(0)} MB on the device`);
   // the app's own files as they are, and the download place beside them: no special headers
   server = http.createServer((req, res) => {
     const p = path.normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
-    if (p === '/config.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(place ? `window.ELINOR_PLACE='/place/';` : '');
+    if (p === '/config.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end('');
+    if (p.startsWith('/elinor-files/') && !place) return res.writeHead(404).end();
+    if (p.startsWith('/elinor-files/')) asked.push(p);
     if (p === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><meta name="viewport" content="width=device-width">');
-    const file = p.startsWith('/place/') ? path.join(tmp, p) : path.join(APP, p);
+    const file = p.startsWith('/elinor-files/') ? path.join(PLACE, p.slice(14)) : path.join(APP, p);
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return res.writeHead(404).end();
-    res.writeHead(200, { 'content-type': (!p.startsWith('/place/') && { js: 'text/javascript', mjs: 'text/javascript', cjs: 'text/javascript', html: 'text/html; charset=utf-8', css: 'text/css', svg: 'image/svg+xml', json: 'application/json', wasm: 'application/wasm', png: 'image/png' }[p.split('.').pop()]) || 'application/octet-stream', 'content-length': fs.statSync(file).size, 'cache-control': 'no-store' }); fs.createReadStream(file).pipe(res);
+    res.writeHead(200, { 'content-type': (!p.startsWith('/elinor-files/') && { js: 'text/javascript', mjs: 'text/javascript', cjs: 'text/javascript', html: 'text/html; charset=utf-8', css: 'text/css', svg: 'image/svg+xml', json: 'application/json', wasm: 'application/wasm', png: 'image/png' }[p.split('.').pop()]) || 'application/octet-stream', 'content-length': fs.statSync(file).size, 'cache-control': 'no-store' }); fs.createReadStream(file).pipe(res);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const at = `http://127.0.0.1:${server.address().port}/`;
@@ -47,7 +51,7 @@ try {
   const open = async () => { await cdp.send('Page.navigate', { url: 'about:blank' }, tab); await new Promise((r) => setTimeout(r, 1500)); await cdp.send('Page.navigate', { url: at }, tab); await new Promise((r) => setTimeout(r, 800)); };
   let peak = 0; const watch = setInterval(() => { for (const l of execSync('ps -axo rss=,command=', { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\n')) if (l.includes(tmp) && l.includes('--type=renderer')) peak = Math.max(peak, parseInt(l, 10) / 1024); }, 250);
   await open(); let t = Date.now();
-  await js(`import('/native/install.mjs').then((m) => m.install(new URL('/place/', location.href)))`);
+  place = true; await js(`import('/native/install.mjs').then((m) => m.install(new URL('/elinor-files/', location.href)))`); place = false;
   console.log(`on the device in ${((Date.now() - t) / 1000).toFixed(1)} s (from this computer)`);
   const say = async (text) => { const t = Date.now(), r = await js(`window.E.ask(${JSON.stringify(text)}, {}, 'm')`); const lines = (r.lines ?? [{ failed: r.text }]).filter((x) => !x.looking && !x.reading); console.log(`  [peak ${peak.toFixed(0)}] ${((Date.now() - t) / 1000).toFixed(1)} s  ${text}  ${JSON.stringify(lines[0] ?? null).slice(0, 100)}`); return lines; };
   const start = async () => { await open(); peak = 0; await js(`import('/native/client.mjs').then((m) => { window.E = m.makeNativeElinor(); return true; })`); };
@@ -61,11 +65,19 @@ try {
   const until = async (expr, ms = 120000) => { for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 300))) if (await js(`!!(${expr})`).catch(() => false)) return true; return false; };
   const app = async () => { await cdp.send('Page.navigate', { url: at + 'index.html?new=1' }, tab); await new Promise((r) => setTimeout(r, 800)); if (!(await until(READY, 90000))) throw new Error('the app did not open: ' + await js(`(async () => [typeof D, !!window.ENGINE, typeof window.READER, document.body.innerText.slice(0,600), await import('/elinor-here.mjs').then(()=>'ok',e=>String(e))].join(' | '))()`)); await js(`(U.sel='chat',render(),1)`); };
   await app(); await new Promise((r) => setTimeout(r, 2000));
-  assert.equal(await js(`!!document.getElementById('getelinor')`), false, 'no download place: nothing is offered');
-  place = true; await app();
-  assert(await until(`document.querySelector('#getelinor button')`, 20000), 'the button is there'); console.log(`the app offers: ${await js(`document.querySelector('#getelinor button').textContent`)}`);
-  await js(`(document.querySelector('#getelinor button').click(),1)`);
-  assert(await until(`!document.getElementById('getelinor')`, 300000), `fetched: ${await js(`document.getElementById('getelinor')?.textContent`)}`);
+  assert.equal(await js(`!!document.getElementById('getelinor')`), false, 'no download place: nothing is shown');
+  const line = () => js(`document.getElementById('getelinor')?.textContent ?? ''`), pieces = () => asked.filter((p) => p.includes('/p/')).length;
+  // too little room is said in plain words, and nothing is fetched
+  place = true; await cdp.send('Storage.overrideQuotaForOrigin', { origin: at.slice(0, -1), quotaSize: 2e8 }, tab); asked.length = 0; await app();
+  assert(await until(`/room/.test(document.getElementById('getelinor')?.textContent ?? '')`, 60000), `room: ${await line()}`); console.log(`with little room: ${await line()}`); await cdp.send('Storage.overrideQuotaForOrigin', { origin: at.slice(0, -1) }, tab);
+  // by itself, and going on after the tab is closed part way
+  await cdp.send('Page.navigate', { url: 'about:blank' }, tab); await new Promise((r) => setTimeout(r, 1500)); await cdp.send('Storage.clearDataForOrigin', { origin: at.slice(0, -1), storageTypes: 'all' }, tab);
+  t = Date.now(); asked.length = 0; await app(); assert(await until(`/: [3-9][0-9]%/.test(document.getElementById('getelinor')?.textContent ?? '')`, 600000), `part way: ${await line()}`);
+  console.log(`by itself: ${await line()}, ${pieces()} pieces asked; the tab is closed`);
+  await cdp.send('Page.navigate', { url: 'about:blank' }, tab); await new Promise((r) => setTimeout(r, 1500)); asked.length = 0;
+  await app(); for (const end = Date.now() + 900000; !(await js(`import('/native/store.mjs').then((m) => m.installed()).then(Boolean)`)); await new Promise((r) => setTimeout(r, 1000))) assert(Date.now() < end, `fetched: ${await line()}`);
+  await new Promise((r) => setTimeout(r, 1500)); assert.equal(await line(), '');
+  const total = new Set(Object.values(made.files).flatMap((f) => f.pieces)).size; console.log(`opened again: ${pieces()} of ${total} pieces asked; all of it here ${((Date.now() - t) / 1000).toFixed(0)} s after it first began`); assert(pieces() < total * 0.8, 'what was whole is not fetched again');
   peak = 0;
   for (const [q, want] of [['Mia is a baker.', 'You told me'], ['Is Mia a baker?', 'Yes. It follows']]) {
     await js(`(()=>{const t=document.getElementById('cq');t.value=${JSON.stringify(q)};t.dispatchEvent(new Event('input'));askSend();return 1})()`);

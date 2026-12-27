@@ -48,6 +48,8 @@ jobs:
           node extension/package.mjs --publish _site --origin https://foldbase.org
           # last: every published file with its size and hash, for the Android app
           node tools/site-list.mjs _site
+          # Elinor's files, after the list so the Android app does not take them: from the release that holds them, served from this site because a release is not readable by a page. No release, no files.
+          if curl -fsSL --retry 3 -o /tmp/elinor.tar "https://github.com/$GITHUB_REPOSITORY/releases/download/elinor-files/elinor-files.tar"; then mkdir _site/elinor-files && tar -xf /tmp/elinor.tar -C _site/elinor-files; fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

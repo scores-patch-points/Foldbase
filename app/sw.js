@@ -158,6 +158,7 @@ self.addEventListener('fetch', (e) => {
   if (!own && u.hostname !== 'cdn.jsdelivr.net') return;
   if (own && /^\/(o|oc|mail|health|about|pair|reader)(\/|$)/.test(u.pathname)) return;   // regex-ok: path
   if (own && u.pathname === '/version.json') return;
+  if (own && u.pathname.includes('/elinor-files/')) return;   // her download is kept by what fetches it (elinor-here.mjs), not here as well
   e.respondWith((async () => {
     if (own) { const pin = await pinned(); if (pin && (pin.kept || !(await wayBack(e, u.pathname)))) return held(pin, u.pathname, r.mode === 'navigate'); }
     return fresh(r, e);

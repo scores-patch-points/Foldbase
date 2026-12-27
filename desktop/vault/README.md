@@ -28,7 +28,7 @@ Tests: `node --test app/test/vault.test.mjs app/test/vault-home.test.mjs app/tes
 | Spaces: log, files, drafts, thumbnails | Vault |
 | Settings, a kept space password | Vault |
 | Videos, podcast downloads, large files | Vault |
-| Elinor's own files in the browser, and what she has been told there (app/native; only once a download place exists) | Vault, as large files |
+| Elinor's own files in the browser, and what she has been told there (app/native; fetched by themselves once a download place exists) | Vault, as large files |
 | Workspace, voices | Vault |
 | Google keys, saved logins, kept sign-ins | Vault |
 | Session storage, reading cache, offline copies, open tabs | Memory, gone at lock or quit |
