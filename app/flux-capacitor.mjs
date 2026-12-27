@@ -113,7 +113,7 @@ export async function makeFlux(drive, { lock = null } = {}) {
     for (let o = from; o < to && !res.destroyed; o += 1024 * 1024) if (!res.write(await drive.bytes(m, o, Math.min(to, o + 1024 * 1024)))) await new Promise((ok) => { res.once('drain', ok); res.once('close', ok); });
     res.end();
   }
-  const common = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin' };
+  const common = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-site' };   // Foldbase's page, on another port of this computer, shows the files; it still needs the key
   const server = http.createServer(async (req, res) => {
     const json = (status, v) => { res.writeHead(status, { ...common, 'content-type': 'application/json' }); res.end(JSON.stringify(v)); };
     try {
@@ -121,7 +121,7 @@ export async function makeFlux(drive, { lock = null } = {}) {
       if (req.headers.host !== `127.0.0.1:${server.address().port}` || a.length !== b.length || !crypto.timingSafeEqual(a, b)) { res.writeHead(404); return res.end(); }
       if (req.method === 'GET' && !what) { res.writeHead(200, { ...common, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" }); return res.end(page); }
       // Foldbase's own page, on this computer, may ask too: it has the address with the key in it (app/hyphae-place.js). No other site is answered
-      const from = req.headers.origin; if (from && /^http:\/\/127\.0\.0\.1:\d+$/.test(from)) { res.setHeader('access-control-allow-origin', from); res.setHeader('vary', 'origin'); if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type' }); return res.end(); } }   // regex-ok: an address
+      const from = req.headers.origin; if (from && /^http:\/\/127\.0\.0\.1:\d+$/.test(from)) { res.setHeader('access-control-allow-origin', from); res.setHeader('vary', 'origin'); res.setHeader('access-control-expose-headers', 'content-range'); if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type, range' }); return res.end(); } }   // regex-ok: an address
       if (!drive && what && !['drive', 'unlock'].includes(name)) throw bad(423, 'the drive is locked');
       if (req.method === 'GET' && what === 'file') return await file(u.searchParams, req, res);
       if (req.method === 'GET' && what === 'api' && Object.hasOwn(api, name)) return json(200, await api[name](Object.fromEntries(u.searchParams)));
