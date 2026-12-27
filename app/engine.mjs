@@ -350,7 +350,7 @@ export function admission(inner, h, keptFn, roots = {}, addrOf = null) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, push = true, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null, shelf = {}, google = null, adopt = null, as = null, pieces = true } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, push = true, quick = true, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null, shelf = {}, google = null, adopt = null, as = null, pieces = true } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // a kind's `scope` hook (kinds.mjs): whether an entry is a database, and which address prefixes it puts in a link made for chosen databases
@@ -1940,7 +1940,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     watchPlaces();
     idler = idlePace && !hiding ? makeIdlePacer(ms, typeof idlePace === 'object' ? idlePace : {}) : null; syncState.idler = idler;
     if (idler) wakeIdle = () => { idler.touch(); arm(ms); };
-    if (autosync && !pacer && !ladder && !idler && !lane) { lane = makeLane({ routes: lanePlaces, work: laneWork, rests: (uri) => !!memory.state(uri)?.retryIn || quietPushed(uri) || Date.now() - (lastList.get(uri)?.at || 0) < syncState.base / 4 }); laneTimer = setTimeout(beat, 0); laneTimer.unref?.(); }
+    if (autosync && quick && !pacer && !ladder && !idler && !lane) { lane = makeLane({ routes: lanePlaces, work: laneWork, rests: (uri) => !!memory.state(uri)?.retryIn || quietPushed(uri) || Date.now() - (lastList.get(uri)?.at || 0) < syncState.base / 4 }); laneTimer = setTimeout(beat, 0); laneTimer.unref?.(); }
     arm(ms);
   };
   const abandon = () => { shut = true; lane?.close(); clearTimeout(laneTimer); if (pulse) pulse.stop(); clearInterval(syncState.timer); hangUp(); stopListen(); store.close(); blobStore.close(); };   // an open that fails must not leave channels and timers running
