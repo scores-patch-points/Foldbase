@@ -1097,6 +1097,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const RETRY_TRANSIENT_MS = [0, 5_000, 15_000, 30_000, 60_000, 120_000];
   const whyNot = (e) => (e.status === 413 ? 'it says this is too large, or it is full' : e.status === 507 ? 'it has no more room for files of this Foldbase' : e.status ? `it answered with error ${e.status}` : e.name === 'AbortError' ? 'it took too long to answer' : e instanceof TypeError ? 'the connection to it failed' : String(e.message || e));
   const noteStuck = (uri, hash, to, e) => { const k = `${uri} ${hash}`; absent.delete(k); const tries = stuck.has(k) ? stuck.get(k).tries : 0; stuck.set(k, { uri, hash, to, why: whyNot(e), tries: tries + 1, until: Date.now() + (unreachable(e) ? RETRY_TRANSIENT_MS : RETRY_MS)[Math.min(tries, (unreachable(e) ? RETRY_TRANSIENT_MS : RETRY_MS).length - 1)] }); };
+  /** a place that did not answer for one piece of a file is not asked for the file's other pieces: they wait with it. A file in pieces is then one failure to that place, as a whole one is; counted piece by piece, the place itself was rested for minutes (route-memory.mjs) */
+  const restWithIt = (uri, hash, to, e, waits, rest) => {   // `rest`: those left alone for the whole of this pass, for the first wait is none
+    if (!unreachable(e)) return;
+    for (const x of space.viewAll()) for (const [, parts] of partsIn(x.body)) if (parts.some(([p]) => p === hash)) for (const [p] of parts) if (p !== hash && !rest.has(p) && waits(p)) { rest.add(p); if (!waitingStill(`${uri} ${p}`)) noteStuck(uri, p, to, e); }
+  };
   const waitingStill = (k) => stuck.has(k) && stuck.get(k).until > Date.now();
   /** a wait for a file was set by failures; when the cause has gone (the person is back online, or the place answered a listing again) it ends, and the file is tried on the next pass. `uri`: only that place's. */
   const clearWaits = (uri) => { for (const x of stuck.values()) if (!uri || x.uri === uri) x.until = 0; };
@@ -1194,7 +1199,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const recordsAt = async (r) => !r.direct && !r.live && !isHand(r.uri) && (await canRemove(r).catch(() => false));
   async function sendBlobs(r, keyHex, names, placed, listed = null) {
     const { uri, raw, node } = r; let recorded = null;   // asked only once there is a file to send: finding out whether a place removes things is itself a request to it
-    const b = blobApiRef; let moved = 0;
+    const b = blobApiRef, sent = new Set(), rest = new Set(); let moved = 0;
     // smallest first, so that a large file does not keep the small ones waiting
     // a shared place is not sent a large file, nor files past what one space may keep there in all (limits.mjs LANES): it refuses them too. What it has of this space's files already counts
     const shared = isShared(uri), over = new Set();
@@ -1216,15 +1221,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!sendsTo(placed(hash), uri, node)) { stuck.delete(k); continue; }
       const n = await blobName(hash); if (names.has(n)) { stuck.delete(k); continue; }
       if (raw.maxFile && v.bytes.length > raw.maxFile) continue;   // too large to hold in another browser's memory: it goes by the other routes
-      if (waitingStill(k)) continue;
+      if (rest.has(hash) || waitingStill(k)) continue;
       const t = te.encode(v.type || ''); const out = new Uint8Array(1 + t.length + v.bytes.length); out[0] = t.length; out.set(t, 1); out.set(v.bytes, 1 + t.length);
-      try { if (recorded === null) recorded = await recordsAt(r); await N.putFile(raw, recorded && v.type !== SEALED_TYPE ? await records.forSending(raw, keyHex, hash, listed) : await fileKeyOf(keyHex, hash), n, out, { pieceName: (size, i) => keyedName(`piece/2|${hash}|${size}|${i}`), held: names, pieceMax: v.type === PAGED_TYPE ? PAGED_PIECE : undefined, pad: !!veil }); stuck.delete(k); moved++; }
-      catch (e) { if (!e.later) noteStuck(uri, hash, 'send', e); }
+      try { if (recorded === null) recorded = await recordsAt(r); await N.putFile(raw, recorded && v.type !== SEALED_TYPE ? await records.forSending(raw, keyHex, hash, listed) : await fileKeyOf(keyHex, hash), n, out, { pieceName: (size, i) => keyedName(`piece/2|${hash}|${size}|${i}`), held: names, pieceMax: v.type === PAGED_TYPE ? PAGED_PIECE : undefined, pad: !!veil }); stuck.delete(k); sent.add(hash); moved++; }
+      catch (e) { if (!e.later) { noteStuck(uri, hash, 'send', e); restWithIt(uri, hash, 'send', e, (p) => b.has(p) && !sent.has(p), rest); } }
     }
     return moved;
   }
   async function getBlobs(r, keyHex, names, placed, listed = null) {
-    const { uri, raw } = r, b = blobApiRef, erased = staysErased(); let moved = 0;
+    const { uri, raw } = r, b = blobApiRef, erased = staysErased(), rest = new Set(); let moved = 0;
     const asked = new Set([...wanted].flatMap((h) => [h, ...b.units(h)]));
     for (const hash of referencedHashes()) {
       if (b.has(hash) || erased.has(hash) || b.recipes(hash).length) continue;
@@ -1234,12 +1239,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!asked.has(hash) && !(nodes ? nodes.includes(selfNode) : holdAll || isHand(uri))) { stuck.delete(k); continue; }
       const n = await blobName(hash); if (!names.has(n)) { stuck.delete(k); if (asked.has(hash)) absent.set(k, Date.now()); continue; }   // asked, and this place does not have it
       absent.delete(k);
-      if (waitingStill(k)) continue;
+      if (rest.has(hash) || waitingStill(k)) continue;
       try {
         const fk = r.direct || r.live || isHand(uri) ? { key: await fileKeyOf(keyHex, hash), ring: null } : await records.forReading(raw, keyHex, hash, listed), got = await N.getFile(raw, fk.key, n, fk.ring), tl = got ? got[0] : 0, bytes = got && got.slice(1 + tl);
         if (!got || sha(bytes) !== hash) throw new Error('the copy there cannot be opened, or is not this file');
         b.put(hash, bytes, td.decode(got.subarray(1, 1 + tl)), { again: true }); stuck.delete(k); moved++;
-      } catch (e) { noteStuck(uri, hash, 'get', e); }
+      } catch (e) { noteStuck(uri, hash, 'get', e); restWithIt(uri, hash, 'get', e, (p) => !b.has(p) && !erased.has(p), rest); }
     }
     return moved;
   }
