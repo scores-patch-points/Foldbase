@@ -4,7 +4,7 @@
 //   2 words                                every word not cleared gets a stand-in; so does every script and language with no list
 //   3 the judge                            a name reader on this computer (ai-judge.mjs) may seal more, never less. No judge: free text is withheld
 //   4 read again                           the sealed text is checked by code that does not know what was sealed; anything left: withheld
-// A stand-in is ⟦kind.12hex⟧, keyed by this space: the same word is the same stand-in here and a different one elsewhere. The way back is kept in memory only.
+// A stand-in is ⟦kind.12hex⟧, under the key it is given, one for each lease (connect/keeper.mjs): the same word is the same stand-in within a lease and a different one in any other. The way back is kept in memory only.
 import { hmac } from '../vendor/pharos/vendor/noble-pq/hashes/hmac.js';
 import { sha256 } from '../vendor/pharos/vendor/noble-pq/hashes/sha2.js';
 import { shapesIn, disjoint, plainForm } from './ai-shapes.mjs';
