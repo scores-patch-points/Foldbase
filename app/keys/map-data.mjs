@@ -274,6 +274,7 @@ export const UNPLACED = {
   'peers.mjs': 'placed: see STAYS',
   'peers-first.mjs': 'placed: see STAYS',
   'people.js': 'page glue that opens what the mail key sealed (pim-seal); not a key act of its own',
+  'podcast.mjs': 'seals an episode kept on the device, piece by piece (AES-GCM), under a key in this device\u0027s sealed settings; no cell chosen: reading needed',
   'portal-node.mjs': 'an outside person\'s node: derives its keys and names from their own secret (PORTALS.md); no cell chosen: reading needed',
   'pulse.mjs': 'the common pulse (off by default): makes its cover objects and their names from a keyed hash, so they cannot be told from sealed objects and their names. It seals nobody\'s data; no cell chosen',
   'portal.mjs': 'outside people\'s data sealed and signed under a key they can take back (PORTALS.md); no cell chosen: reading needed',

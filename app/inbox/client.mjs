@@ -95,10 +95,11 @@ export async function shareOwnerKeys(space) {
     const given = new Set(), who = space.owner();
     for (const e of space.viewAll()) {
       if ((e.op !== 'inbox+' && e.op !== 'inbox=') || !e.body || e.body.id !== account.id || !who.wrote(e)) continue;
-      try { for (const device of Object.keys(JSON.parse(e.body.json).ownerKeys || {})) given.add(device); } catch { /* not an account */ }
+      let seal = null; try { seal = JSON.parse(e.body.json).ownerKeys; } catch { /* not an account */ }
+      if (seal) for (const device of await space.sealReaders(seal)) given.add(device);
     }
     const ownerKeys = await space.sealForOwners(ownerText(account.id, key));
-    if (Object.keys(ownerKeys).every((device) => given.has(device))) continue;
+    if ((await space.sealReaders(ownerKeys)).every((device) => given.has(device))) continue;
     await space.appendSealed('inbox=', { id: account.id, json: JSON.stringify({ ...account, ownerKeys }) });
     wrote++;
   }

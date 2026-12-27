@@ -84,5 +84,6 @@ Both steps are on the screens (`app/connect.mjs`, `app/connect-copy.mjs`, `app/c
 
 ### Limits
 
+- In a Foldbase shared whole, another member's device is no longer told which devices are the owner's. So a public page or form that only the owner's phone approved counts on the owner's devices, and not on that member's.
 - Only the device that made a Foldbase can take devices out, or change the password where Google is used.
 - The guess limits are kept by each device: a person with three devices online could be guessed at three times as often.
