@@ -44,7 +44,7 @@ export const newId = () => hex(random(12));
 
 const WORDS = {
   bad: 'This invite is not complete.', used: 'This invite was used.', ended: 'This invite has ended.', offline: 'The server did not answer.', place: 'There is no place to meet yet.',
-  shared: 'Other people can read this Foldbase. Open one of your own first.', own: 'This is your own invite.', blocked: 'You blocked them.', gone: 'That chat is not here.',
+  shared: 'Other people can read this Foldbase. Open one of your own first.', own: 'This is your own invite.', have: 'You have this chat already.', blocked: 'You blocked them.', gone: 'That chat is not here.',
 };
 export class PairError extends Error { constructor(code) { super(WORDS[code] || code); this.code = code; } }
 
@@ -81,7 +81,7 @@ export function inviteLink({ relays, secret }, base) {
 }
 /** a link, or only its code, or null */
 export function readInvite(text) {
-  const t = String(text || '').trim(), at = t.indexOf('#i='), code = at >= 0 ? t.slice(at + 3) : t;
+  const t = String(text || '').trim(), at = t.indexOf('#i='), code = (at >= 0 ? t.slice(at + 3) : t).match(/^[A-Za-z0-9_-]*/)[0];   // regex-ok: a link format; what a chat app adds after it is dropped
   try {
     const b = unb64u(code); if (b[0] !== 1 || b[1] < 1 || b[1] > 3) return null;
     let o = 2; const relays = [];
@@ -92,6 +92,8 @@ export function readInvite(text) {
 const inviteBox = async (relay, secret) => httpCarrier(relay, { spaceKey: hex(await bits(secret, 'invite')) });
 const pairSecret = async (s, r) => hex(await bits(s + r, 'pair'));
 const pairId = async (p) => hex(await bits(p, 'id')).slice(0, 24);
+/** which invite a talk came from, kept in one's own log, so that its link opened again leads to the talk */
+const fromInvite = async (secret) => hex(await bits(secret, 'seen')).slice(0, 32);
 const keyText = (id, side, w) => te.encode(JSON.stringify(['foldbase-pair-key/1', id, side, w]));
 
 /** a thing carried by a message: only the shapes this app knows, whatever the other side sent */
@@ -162,6 +164,8 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   async function look(link) {
     const i = readInvite(link); if (!i || i.relays.some((r) => r.startsWith('http://') && !relaysOf(routes()).includes(r))) throw new PairError('bad');   // a place on this very computer is nobody else's to name
     if (list().invites.some((x) => x.s && JSON.parse(x.s).secret === i.secret)) throw new PairError('own');
+    const from = await fromInvite(i.secret), had = list().pairs.find((x) => x.inv === from);
+    if (had) throw Object.assign(new PairError('have'), { pair: had.id });
     const box = await inviteBox(i.relays[0], i.secret); let bytes, names;
     try { bytes = await box.get('key/offer'); names = bytes ? [] : await box.list(); } catch { throw new PairError('offline'); }
     if (!bytes) throw new PairError(names.includes('accept') ? 'used' : 'ended');
@@ -176,7 +180,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     const box = await inviteBox(seen.relays[0], seen.secret);
     try { await box.putNew('accept', seen.answer); } catch (e) { throw new PairError(e.status === 409 ? 'used' : 'offline'); }
     const s = await pairSecret(seen.secret, seen.r), id = await pairId(s);
-    await space.appendSealed('dm-pair+', { id, name: short(name) || seen.name, me: short(me), side: 'b', relays: seen.relays, at: now(), ...(via ? { via } : {}), s, k: JSON.stringify({ ...seen.k, ...toldBoth({ b: seen.box, g: seen.g }) }) });
+    await space.appendSealed('dm-pair+', { id, name: short(name) || seen.name, me: short(me), side: 'b', relays: seen.relays, at: now(), inv: await fromInvite(seen.secret), ...(via ? { via } : {}), s, k: JSON.stringify({ ...seen.k, ...toldBoth({ b: seen.box, g: seen.g }) }) });
     if (seen.card || seen.x) await space.append('dm-in+', { id: id, pair: id, x: seen.x || '', at: now(), ...(seen.card ? { card: seen.card } : {}) });
     await box.del('key/offer').catch(() => {});   // read once: the inviter's device removes it too
     await wrote(); return id;
@@ -216,7 +220,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
       const a = bytes && await unseal(await keyFrom(secret), 'accept', bytes), r = a && a.at <= i.until && await unwrapKey(unhex(one), a.w);
       if (r && isHex(r, 64)) {
         const s = await pairSecret(secret, r), id = await pairId(s);
-        await space.appendSealed('dm-pair+', { id, name: i.name === 'Someone' ? short(a.name) : i.name, said: short(a.name), me: i.me, side: 'a', relays: i.relays, at: now(), ...(i.ct ? { ct: i.ct } : {}), s, k: JSON.stringify({ ...(k.sign ? k : await newKeys({ secret: unhex(one) })), ...toldBoth(a) }) });
+        await space.appendSealed('dm-pair+', { id, name: i.name === 'Someone' ? short(a.name) : i.name, said: short(a.name), me: i.me, side: 'a', relays: i.relays, at: now(), inv: await fromInvite(secret), ...(i.ct ? { ct: i.ct } : {}), s, k: JSON.stringify({ ...(k.sign ? k : await newKeys({ secret: unhex(one) })), ...toldBoth(a) }) });
         if (i.card || i.x) { await space.append('dm-out+', { id, pair: id, x: i.x || '', at: i.at || now(), ...(i.card ? { card: i.card } : {}) }); await space.append('dm-done+', { of: id, pair: id, st: 'got' }); }   // it went with the invite
         n++;
       } else if (!bytes && !i.over) continue;
@@ -261,7 +265,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   }
   /* ---- a new secret for a talk that goes on ---- */
   const keysOf = (p) => parse(p.k) || {};
-  const say = async (p, more) => { await space.appendSealed('dm-pair+', { id: p.id, name: p.name, ...(p.said ? { said: p.said } : {}), me: p.me, side: p.side, relays: p.relays, at: p.at, ...(p.via ? { via: p.via } : {}), ...(p.ct ? { ct: p.ct } : {}), ...(p.e ? { e: p.e } : {}), s: p.s, ...(p.k ? { k: p.k } : {}), ...more }); await settle(); };
+  const say = async (p, more) => { await space.appendSealed('dm-pair+', { id: p.id, name: p.name, ...(p.said ? { said: p.said } : {}), me: p.me, side: p.side, relays: p.relays, at: p.at, ...(p.via ? { via: p.via } : {}), ...(p.ct ? { ct: p.ct } : {}), ...(p.inv ? { inv: p.inv } : {}), ...(p.e ? { e: p.e } : {}), s: p.s, ...(p.k ? { k: p.k } : {}), ...more }); await settle(); };
   /** what the other side says its keys are, in a talk begun before both told each other */
   async function meet_(p, m) { const now_ = list().pairs.find((x) => x.id === p.id) || p, k = keysOf(now_), peer = peerIn(m); if (!k.one || (k.peer && k.peer.b === peer.b && k.peer.g === peer.g)) return; await say(now_, { k: JSON.stringify({ ...k, peer }) }); }
   /** the old secret goes once the other side was heard under the new one */

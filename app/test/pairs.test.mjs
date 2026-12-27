@@ -136,3 +136,15 @@ test('the first message goes inside the invite: the one who opens it reads it fi
   const words = (p) => p.P.list().pairs[0].messages.map((m) => `${m.mine ? '>' : '<'}${m.x}`);
   assert.deepEqual(words(b), ['<lunch friday?', '>yes! noon']); assert.deepEqual(words(a), ['>lunch friday?', '<yes! noon']);
 });
+
+test('a link tapped again leads to the talk it made, on both sides, and a stranger is still told it was used', async () => {
+  const { a, b, id, link } = await met(), c = await person();
+  for (const x of [a, b]) await assert.rejects(() => x.P.look(link), { code: 'have', pair: id });
+  await assert.rejects(() => c.P.look(link), { code: 'used' });
+});
+
+test('what a chat app puts after a link is dropped', async () => {
+  const a = await person(), { link } = await a.P.invite({ name: 'Bo', me: 'Al' }), secret = readInvite(link).secret;
+  for (const tail of ['.', ').', ',', '>', '。', ' thanks']) assert.equal(readInvite(link + tail).secret, secret, tail);
+  assert.equal(readInvite(link.slice(0, -6)), null);
+});

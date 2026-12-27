@@ -606,3 +606,8 @@
   .dm-groups .dm-what > b { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { .dm .dm-s, .dm-attn .dm-s { animation: none !important; } }
+
+/* ---- one's own device: its own look, apart from anything about other people ---- */
+.mineband { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border: 2px solid var(--warn); background: var(--warnbg); border-radius: var(--r-md); padding: 10px 12px; margin: 0 0 10px; }
+.mineband span { margin-left: auto; font-size: 13px; }
+.card.mine { border: 2px solid var(--warn); }

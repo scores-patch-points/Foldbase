@@ -413,8 +413,4 @@ button.hopen:hover { background: var(--sel); }
 .stlinks .srow>svg:last-child { width: 15px; height: 15px; color: var(--mut); }
 .sharewarn { font-size: 15px; line-height: 1.5; }
 .sharewarn+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-/* the line on its own, the ways to add under it: beside them on a phone it was squeezed to a sliver and lain over */
-.cxadd { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0; }
-.cxadd .note { flex: 0 0 100%; }
-.cxadd .b { flex: 1 1 auto; }
 .setpane .card>.mrow:first-child,.rowcard>.mrow:first-child,.stlinks>.srow:first-child { border-top: 0; }
