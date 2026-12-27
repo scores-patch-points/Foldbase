@@ -31,7 +31,7 @@ test('a door that goes down is said, and started again by the next message', asy
   assert.equal(f.runs.length, 2);
   f.chat.close();
 });
-test('notes sent to be read are not passed on, and no Elinor means no reader', async () => {
+test('notes sent to be read are not said to her as messages, and no Elinor means no reader', async () => {
   const f = fake(), got = [], say = (r, code, body) => got.push([code, body]);
   const req = (method, body) => Object.assign((async function* () { yield body; })(), { method, headers: { 'content-type': 'application/json' } });
   await readerRoute(req('POST', '{"message":"a note","attached":true}'), {}, new URL('http://x/reader/api/chat'), f.chat, say);
@@ -42,5 +42,22 @@ test('notes sent to be read are not passed on, and no Elinor means no reader', a
 });
 test('the kinds of line her page shows are all said', () => {
   const t = replyOf([{ begin: 1 }, { text: 'Once.', para: true }, { text: 'Then.' }, { offer: { sends: 'x' } }, { answer: { text: 'A lamp.', from: 'Wiktionary' } }]);
-  assert.match(t, /^Once\. Then\./); assert.match(t, /From: Wiktionary/); assert.match(t, /not in this chat yet/);
+  assert.match(t, /^Once\. Then\./); assert.match(t, /From: Wiktionary/); assert.doesNotMatch(t, /button|web/);
+});
+test('a web offer is held with its words, and only the offered id is pressed', async () => {
+  const asked = [], line = (x) => JSON.stringify(x) + '\n';
+  const spawn = () => Object.assign(new EventEmitter(), { stderr: new EventEmitter(), kill() {} });
+  const get = async (url, o) => {
+    if (url.includes('/v1/hyperlexicon')) return res({ schema: 'HyperlexiconDoor@1' });
+    if (o?.method === 'POST') { asked.push(new URL(url).pathname); return res(url.endsWith('/look') ? line({ note: 'Found it.' }) : line({ offer: { id: 'abc', sends: 'ladder' } })); }
+    return res('page');
+  };
+  const chat = makeElinorChat({ find: () => inst, spawn, get });
+  await chat.say('Who built it?');
+  assert.deepEqual(chat.offer(), { id: 'abc', sends: 'ladder' });
+  assert.equal((await chat.look('other')).handled, false);
+  assert.ok(!asked.includes('/look'));
+  assert.equal((await chat.look('abc')).text, 'Found it.');
+  assert.equal(chat.offer(), null);
+  chat.close();
 });
