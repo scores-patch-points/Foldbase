@@ -1,7 +1,6 @@
 // cloud-setup.mjs: set up a person's own inbox entirely from a web page. Cloudflare's API does not answer browsers, so the page makes its OWN sealed
 // (TLS) connection to it with libcurl.js, and a blind pipe (pipe/server.mjs) carries the sealed bytes. Cloudflare's certificate is checked here, in
 // the page: a pipe that tried to stand in for Cloudflare would be refused.
-import './vendor/pipe/no-wasm.mjs';
 import { libcurl } from './vendor/pipe/libcurl.mjs';
 import { setUpInbox, latestApp, connectionCode } from './setup/flow.mjs';
 import { sha256 } from './vendor/pharos/core.mjs';
