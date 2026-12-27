@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
-import { ask, serve, serveOnce, nodesFor } from '../infer.mjs';
+import { ask, serve, serveOnce, nodesFor, recordAsks } from '../infer.mjs';
 import { sharedModels } from '../agent-door.mjs';
 import { offers } from '../remote-chat.mjs';
 import { doer, share, nameOf } from '../work.mjs';
@@ -16,6 +16,7 @@ const cells = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(im
 const opened = [], relays = [], stops = [];
 const open = async (extra = {}) => { const sp = await openSpace({ name: 'eodb', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, ...extra }); opened.push(sp); return sp; };
 test.after(async () => { for (const s of stops) s(); for (const sp of opened) sp.close(); for (const r of relays) await r.close(); });
+const written = []; recordAsks((x) => { written.push(x); });   // what is sent to another device is written down first, as the app does (infer.mjs)
 async function pair() { const r = await startRelay({ port: 0 }); relays.push(r); const A = await open(), link = await A.share({ routes: [`relay:${r.url}`] }); await A.settle(); await A.syncOnce(); return [A, await open({ join: link })]; }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), how = { pollMs: 20, claimMs: 2000, waitMs: 20000 };
 const square = (ms, ran = []) => ({ name: 'square', v: 1, ran, async run(n) { ran.push(n); await wait(ms); return { n, sq: n * n }; } });
@@ -56,4 +57,9 @@ test('a device that only does work is never asked a question; one that does both
   const model = { def: 'tiny', async models() { return ['tiny']; }, async generate(r) { return { text: `said ${r.prompt}`, model: r.model }; } }, both = doer([k], model);
   await serveOnce(A, { generate: both }); await G.syncOnce(); assert.deepEqual([nodesFor(G)[0].def, nodesFor(G, nameOf(k)).length], ['tiny', 1]); assert.deepEqual([offers(G), sharedModels(G).map((m) => m.model)], [['tiny'], ['tiny']]);
   stops.push(serve(A, { generate: both, passMs: 20 })); assert.equal((await ask(G, { prompt: 'hello', ...how })).text, 'said hello'); assert.equal(k.ran.length, 0);
+});
+test('with nowhere to write it down, nothing is sent: it is all done here', async () => {
+  const [A, G] = await pair(), there = square(0), here = square(0); await serveOnce(A, { generate: doer([there]) }); stops.push(serve(A, { generate: doer([there]), passMs: 20 }));
+  recordAsks(null); try { assert.deepEqual(await share(trusted(G), here, work, how), want); } finally { recordAsks((x) => { written.push(x); }); }
+  assert.equal(there.ran.length, 0); assert.equal(here.ran.length, work.length);
 });
