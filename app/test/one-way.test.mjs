@@ -98,8 +98,8 @@ test('two devices of one person answer the same talk and take the same link: the
 test('a talk from an older copy, whose sides never told their keys: they tell each other, and can then change the secret', async () => {
   const a = await person('Al'), b = await person('Bo'), pair = await invited(a, b);
   for (const x of [a, b]) { const { k, all, messages, links, blocked, ts, ...p } = x.P.list().pairs[0]; await x.main.appendSealed('dm-pair+', p); await x.main.settle(); } await a.P.tick(); await b.P.tick();
-  assert.deepEqual(await a.P.renew(), ['Bo'], 'not yet, and it says whose'); await a.P.send(pair, 'one'); await b.P.send(pair, 'two'); await rounds(a, b, a, b); const s = a.P.list().pairs[0].s;
-  assert.deepEqual(await a.P.renew(), []); await rounds(b, a, b); assert.notEqual(a.P.list().pairs[0].s, s); assert.equal(a.P.list().pairs[0].s, b.P.list().pairs[0].s); await b.P.send(pair, 'three'); await rounds(b, a); assert.ok(said(a, pair).includes('<three'));
+  assert.deepEqual(await a.P.renew(), ['Bo'], 'not yet, and it says whose'); const s = a.P.list().pairs[0].s; await a.P.send(pair, 'one'); await b.P.send(pair, 'two'); await rounds(a, b, a, b);
+  await rounds(b, a, b); assert.notEqual(a.P.list().pairs[0].s, s); assert.equal(a.P.list().pairs[0].s, b.P.list().pairs[0].s); await b.P.send(pair, 'three'); await rounds(b, a); assert.ok(said(a, pair).includes('<three'));
 });
 test('it was one\'s own device after all: the talk goes with the link', async () => {
   const a = await person('Al'), b = await person('Al'), l = await coded(a, b); await b.C.befriend(l.b); await rounds(a, b); assert.equal(a.P.list().pairs.length, 1);

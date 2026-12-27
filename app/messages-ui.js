@@ -69,7 +69,7 @@ async function pairsNow() {
   const P = await import('./pairs.mjs'); if (MSG.pairs && MSG.pairsOf === ENGINE) return MSG.pairs;
   if (MSG.pairs) MSG.pairs.close();
   MSG.lib = P; MSG.pairsOf = ENGINE;
-  return (MSG.pairs = P.pairs(ENGINE, { routes: () => [...DEFAULT_ROUTES, ...ENGINE.shareRoutes()], base: () => linkBase() || location.href, onChange: () => { refreshLog(); talksNow(); msgDraw(); msgTick(); } }));
+  return (MSG.pairs = P.pairs(ENGINE, { routes: phoneWays, base: () => linkBase() || location.href, onChange: () => { refreshLog(); talksNow(); msgDraw(); msgTick(); } }));
 }
 function talksNow() { if (MSG.pairs && MSG.pairsOf === ENGINE) MSG.talks = MSG.pairs.list(); return MSG.talks; }
 /** collect and send: often while Messages is open, now and then otherwise (a relay that can tells at once: push-watch.mjs) */
@@ -77,7 +77,7 @@ async function pairTick() {
   if (!window.ENGINE && typeof ENGINE === 'undefined' || !ENGINE || !ENGINE.role || FRAMED || UNSAVED || ENGINE.mirror) return;
   const P = await pairsNow(), t = talksNow(); if (!t.pairs.length && !t.invites.length) return;
   const wait = U.sel === 'messages' && !document.hidden ? 5000 : 30000; if (Date.now() - (MSG.at || 0) < wait) return;
-  MSG.at = Date.now(); try { await P.tick(); } catch (e) { console.warn('messages:', e && e.message || e); }
+  MSG.at = Date.now(); try { await P.tick(); await cxFromTalks(P); } catch (e) { console.warn('messages:', e && e.message || e); }
 }
 setInterval(() => { pairTick().catch(() => {}); }, 2500);
 const pairOf = (id) => MSG.talks.pairs.find((p) => p.id === id);
@@ -185,10 +185,10 @@ function cardHtml(p, m) {
 /* what can be done with a person */
 function personOpts(id) {
   const p = pairOf(id), others = MSG.talks.pairs.filter((x) => x.id !== id && !x.blocked), row = (icon, word, f, bad) => '<button class="srow' + (bad ? ' danger' : '') + '" onclick="' + f + '">' + ic(icon) + '<span>' + word + '</span></button>';
-  msgSheet(p.name, '<div class="ibox">' + row('note-pencil', 'Rename', 'personRename(\'' + id + '\')') + (others.length && !p.blocked ? row('users-three', 'Introduce', 'personIntro(\'' + id + '\')') : '') + row('prohibit', p.blocked ? 'Unblock' : 'Block', 'personBlock(\'' + id + '\',' + !p.blocked + ')', !p.blocked) + '</div>');
+  msgSheet(p.name, '<div class="ibox">' + (p.blocked ? '' : row('users-three', 'Share', 'cxWith(\'' + id + '\')')) + row('note-pencil', 'Rename', 'personRename(\'' + id + '\')') + (others.length && !p.blocked ? row('users-three', 'Introduce', 'personIntro(\'' + id + '\')') : '') + row('prohibit', p.blocked ? 'Unblock' : 'Block', 'personBlock(\'' + id + '\',' + !p.blocked + ')', !p.blocked) + '</div>');
 }
 function personRename(id) { const n = prompt('Name', pairOf(id).name); closeM(); if (n && n.trim()) return msgTry(async () => { await (await pairsNow()).rename(id, n); }); }
-function personBlock(id, on) { closeM(); if (on && !confirm('Block ' + pairOf(id).name + '? Nothing they send arrives.')) return; return msgTry(async () => { await (await pairsNow()).block(id, on); }); }
+function personBlock(id, on) { closeM(); if (on && !confirm('Block ' + pairOf(id).name + '? Nothing they send arrives.')) return; return msgTry(async () => { await (await pairsNow()).block(id, on); if (on) await cxDrop(id); }); }
 function personIntro(id) { msgSheet('Introduce ' + pairOf(id).name + ' to', '<div class="ibox">' + MSG.talks.pairs.filter((x) => x.id !== id && !x.blocked).map((p) => '<button class="irow" onclick="closeM();msgTry(async()=>{await (await pairsNow()).introduce(\'' + id + '\',\'' + p.id + '\')})">' + avatar(p.name) + '<b>' + esc(p.name) + '</b></button>').join('') + '</div>'); }
 
 /* ---- radio ---- */
@@ -270,6 +270,7 @@ function msgNew() {
 function msgNewList() {
   const el = document.getElementById('nwl'), typed = val('nwq'), q = typed.toLowerCase(), hit = (n) => !q || String(n).toLowerCase().includes(q), rows = [], add = (name, sub, run, icon) => rows.push({ name, sub, run, icon });
   if (typed.includes('#i=')) add('Open invite', '', () => { closeM(); MSG.ask = { link: typed.slice(typed.indexOf('#i=')).split(' ')[0] }; msgAsk(); }, 'envelope');
+  else if (typed.startsWith('FBQ1.')) add('Use code', '', () => { closeM(); usePasted(typed); }, 'link-simple');
   else if ('@#!'.includes(typed[0] || ' ') && typed.includes(':')) add(typed, 'Matrix', () => (MSG.mx ? msgTry(async () => { const id = typed[0] === '@' ? await MSG.mx.start(typed) : await MSG.mx.join(typed); closeM(); MSG.open = { via: 'matrix', id }; }) : mxAsk()), 'chat-text');
   else if (q.length === 32 && [...q].every((c) => '0123456789abcdef'.includes(c))) add(typed.slice(0, 8), 'Radio', () => { closeM(); MSG.open = { via: 'lora', id: q }; msgDraw(); }, 'broadcast');
   else {

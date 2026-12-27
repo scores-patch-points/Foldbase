@@ -290,7 +290,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   async function renew() {
     mine(); const left = [];
     for (const i of list().invites) if (!i.over) await endInvite(i.id);   // that device could answer them
-    for (const p of list().pairs) if (p.s && !await renewOne(p)) left.push(p.name);
+    for (const p of list().pairs) if (p.s && !await renewOne(p)) { left.push(p.name); await say(p, { k: JSON.stringify({ ...keysOf(p), due: 1 }) }); }   // done as soon as they have told their keys
     await wrote(); await tick(); return left;
   }
   async function renewOne(p) {
@@ -343,7 +343,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
         do {
           again = false; try { mine(); } catch { return n; }
           n += await answers(); await settle();
-          for (const p of list().pairs) if (!p.blocked && p.s) { await keysHere(p); if (keysOf(p).again) { await renewOne(p); } await handOver(list().pairs.find((x) => x.id === p.id) || p); } await settle();
+          for (const p of list().pairs) if (!p.blocked && p.s) { await keysHere(p); if (keysOf(p).again || (keysOf(p).due && keysOf(p).peer)) { await renewOne(p); } await handOver(list().pairs.find((x) => x.id === p.id) || p); } await settle();
           let got = 0;
           const each = async (f) => { const l = list().pairs.filter((p) => !p.blocked && p.s); for (let i = 0; i < l.length && !shut; i += 6) for (const x of await Promise.all(l.slice(i, i + 6).map(f))) got += x; };
           await each(lookIn);
