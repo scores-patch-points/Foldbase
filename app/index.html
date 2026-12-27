@@ -26,6 +26,7 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 <script src="./google-ui.js"></script>
 <script src="./connect-ui.js"></script>
 <script src="./feeds-ui.js"></script>
+<script src="./hyphae-place.js"></script>
 <script src="./podcast-ui.js"></script>
 <script src="./gdrive-ui.js"></script>
 <script src="./drive.js"></script>
@@ -1183,7 +1184,7 @@ function render0(){
  if(U.sel.startsWith('doc:')){if(U.lastSel&&!U.lastSel.startsWith('doc:'))U.docFrom=U.lastSel;}U.lastSel=U.sel;   // back from a document returns to where it was opened from
  if(U.full&&U.sel!=='doc:'+U.full)U.full=null;document.body.classList.toggle('immersive',!!U.full||!!(U.view&&(U.vfull===U.view||U.vedit===U.view)));
  document.body.dataset.at=U.sel.startsWith('doc:')?'doc':TB(U.sel)?'table':U.sel;cacheLabel();side();tabbar();const m=document.getElementById('main');
- const view=drawn(()=>U.sel==='browser'?'<h1>Browse</h1>':U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='shared'?vShared():U.sel==='storage'?vStorage():String(U.sel).startsWith('fork:')?vFork():U.sel==='project'?vProject():U.sel==='chat'?vChat():U.sel==='messages'?vMessages():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='feeds'?vFeeds():U.sel==='cloud'?vCloud():/^(portals|seat)(:|$)/.test(U.sel)?vPortals():/^site(:|$)/.test(U.sel)?vSite():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='branches'?vBranches():U.sel==='home'?vHome():vTable());
+ const view=drawn(()=>U.sel==='browser'?'<h1>Browse</h1>':U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?(typeof hypFilesHtml==='function'?hypFilesHtml():'')+vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='shared'?vShared():U.sel==='storage'?vStorage():String(U.sel).startsWith('fork:')?vFork():U.sel==='project'?vProject():U.sel==='chat'?vChat():U.sel==='messages'?vMessages():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='feeds'?vFeeds():U.sel==='cloud'?vCloud():/^(portals|seat)(:|$)/.test(U.sel)?vPortals():/^site(:|$)/.test(U.sel)?vSite():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='branches'?vBranches():U.sel==='home'?vHome():vTable());
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();

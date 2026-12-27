@@ -2,12 +2,12 @@
 // One line above the chat says where answers come from; one switch shares this computer's model with the others.
 // This computer's OpenCode server can be shared the same way (opencodeGenerate / shareOpencode): a device of the space asks over the log, this
 // page's OpenCode agent runs the turn where the files are, and the answer is sealed back to the asking device. Nothing is dialed by the asker.
-import { askable, ask, serve, ollama, noted } from './infer.mjs';
+import { askable, ask, isWork, serve, ollama, noted } from './infer.mjs';
 import * as Opencode from './opencode.mjs';
 
-export const offers = (space) => [...new Set(askable(space).flatMap((n) => n.models))].sort();
+export const offers = (space) => [...new Set(askable(space).flatMap((n) => n.models))].filter((m) => !isWork(m)).sort();
 /** those offered by a device this person has reason to trust */
-export const ownOffers = (space) => [...new Set(askable(space).filter((n) => space.trustsDevice?.(n.card.pub)).flatMap((n) => n.models))].sort();
+export const ownOffers = (space) => [...new Set(askable(space).filter((n) => space.trustsDevice?.(n.card.pub)).flatMap((n) => n.models))].filter((m) => !isWork(m)).sort();
 /** which far model answers: the person's choice if it is still offered. Without a choice, one is taken only where this device cannot answer itself, and only from
  *  `own` devices: a question is never sent to someone else's device because it happened to offer a model. null: answer here, or ask the person to choose. */
 export function chosen(models, saved, localReady, own = []) {

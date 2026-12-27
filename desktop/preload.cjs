@@ -109,4 +109,6 @@ const disk = { status: () => zask('status'), open: (o) => zask('open', o), close
 const kept = process.argv.includes('--foldbase-vault') ? ipcRenderer.sendSync('foldbase:keep:settings') : null;
 if (kept) for (const [k, v] of kept) localStorage.setItem(k, v);
 if (kept) contextBridge.exposeInMainWorld('foldbaseKeep', { set: (k, v) => ipcRenderer.send('foldbase:keep:set', k, v), ask: (op, name, body, fresh) => invoke('foldbase:keep', op, name, body, fresh) });
-contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio, disk });
+// Foldbase running from a sealed drive (desktop/drive-boot.cjs): where its files are asked for, an address and a name; elsewhere there is none
+const drv = process.argv.find((a) => a.startsWith('--foldbase-drive=')), sealed = drv ? JSON.parse(decodeURIComponent(drv.slice(17))) : null;
+contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio, disk, sealed });
