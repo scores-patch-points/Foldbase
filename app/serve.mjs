@@ -105,6 +105,9 @@ const panini = async () => (PANINI ||= import('./panini-bridge.mjs').then((m) =>
 /** Elinor, the reader installed on this computer, asked to read a page (elinor-bridge.mjs); made when first asked for, so a copy installed without it still starts */
 let ELINOR = null;
 const elinor = async () => (ELINOR ||= import('./elinor-bridge.mjs').then((m) => { const one = m.makeElinor(process.env.FOLDBASE_ELINOR_DIR ? { dir: process.env.FOLDBASE_ELINOR_DIR } : {}); process.once('exit', () => one.close()); return { ...m, one }; }));
+/** AI Chat's reader is Elinor too (elinor-chat.mjs): her own chat door, carried to the page at ./reader/ */
+let TALK = null;
+const talk = async () => (TALK ||= import('./elinor-chat.mjs').then((m) => { const one = m.makeElinorChat(); process.once('exit', () => one.close()); return { ...m, one }; }));
 /** web search for the results page, over BRAVE_API_KEY or SEARXNG_URL when this server has one (the key stays here); made when first asked for, so a copy installed without it still starts */
 let SEARCH = null;
 const search = async () => (SEARCH ||= import('./search-bridge.mjs').then((m) => ({ ...m, one: m.makeSearch() })));
@@ -142,7 +145,7 @@ async function versionStamp() {
   }
   return VERSIONSTAMP;
 }
-/** /pair/bridge, /oc/*, /mail/*, /tts/*, /panini/*, /elinor/*, /search/*, /canon/*, /prepare/*, /scan/* and /vlc/*: everything that is behind the key */
+/** /pair/bridge, /oc/*, /mail/*, /tts/*, /panini/*, /elinor/*, /reader/*, /search/*, /canon/*, /prepare/*, /scan/* and /vlc/*: everything that is behind the key */
 function bridges(req, res, u) {
   // a page on another origin asks first without its key; the answer says which origins are welcome, and nothing else
   const cors = corsFor(req);
@@ -159,7 +162,7 @@ function bridges(req, res, u) {
   if (u.pathname === '/pair/bridge') {
     if (req.method !== 'POST') return say(res, 405, { error: 'method' });
     // sent only with the bridges' own addresses
-    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/tts', '/panini', '/elinor', '/search', '/canon', '/prepare', '/scan', '/vlc', '/ai-record']) });
+    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/tts', '/panini', '/elinor', '/reader', '/search', '/canon', '/prepare', '/scan', '/vlc', '/ai-record']) });
     return res.end();
   }
   if (u.pathname === '/ai-record') return aiRecord(req, res);
@@ -171,6 +174,7 @@ function bridges(req, res, u) {
   if (u.pathname.startsWith('/vlc/')) return vlc().then((m) => m.vlcRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no VLC bridge' }));
   if (u.pathname.startsWith('/canon/')) return canon().then((m) => m.canonRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no canon bridge' }));
   if (u.pathname.startsWith('/search/')) return search().then((m) => m.searchRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no search bridge' }));
+  if (u.pathname.startsWith('/reader/')) return talk().then((m) => m.readerRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no Elinor chat' }));
   if (u.pathname.startsWith('/elinor/')) return elinor().then((m) => m.elinorRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no Elinor bridge' }));
   if (u.pathname.startsWith('/panini/')) return panini().then((m) => m.paniniRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no Panini bridge' }));
   return say(res, 404, { error: 'not found' });
@@ -260,7 +264,7 @@ export const signInBack = { take: null };
 const server = http.createServer((req, res) => {
   if (!allows(GATE, clientAddress(req, { trustProxy: TRUST_PROXY }))) return send(res, 403, 'This copy answers only on its own network.');
   let u; try { u = new URL(req.url, 'http://x'); decodeURIComponent(u.pathname); } catch { return send(res, 400, 'bad address'); }
-  if (u.pathname === '/pair/bridge' || u.pathname === '/ai-record' || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/tts/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/elinor/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/')) return bridges(req, res, u);
+  if (u.pathname === '/pair/bridge' || u.pathname === '/ai-record' || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/tts/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/elinor/') || u.pathname.startsWith('/reader/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/')) return bridges(req, res, u);
   if (u.pathname.startsWith('/w/')) return watchPublic().then((handle) => handle(req, res, u)).then((done) => { if (!done) send(res, 404, 'not found'); }, () => send(res, 404, 'not found'));
   if (req.method === 'OPTIONS') return send(res, 204, '');
   if (u.pathname === '/health') return send(res, 200, 'ok');
