@@ -224,9 +224,9 @@ test("a space's name, which a share link chooses, is not written into a handler 
   }
 });
 test("a contact's address is not written into the handler of the button that writes to them", () => {
-  const cx = vm.createContext({ ic: () => '', emails: [`ana@example.com`, `a@b.c${JS}`], key: null });
-  const html = vm.runInContext([line('const esc='), "let h = '';", people("  h += '<div class=\"pbtns\">'", "  h += '<div class=\"gt\">MAIL</div>'"), 'h'].join('\n'), cx);
-  assert.deepEqual(handlersOf(html), ['compose(null,[this.dataset.to])', 'compose(null,[this.dataset.to])']);
+  const cx = vm.createContext({ ic: () => '', emails: [`ana@example.com`, `a@b.c${JS}`], key: null, msgTo: () => {}, strs: (x) => x || [], P: { mail: [] }, c: { id: `c1${JS}`, name: `Ana${JS}`, phones: [`1${JS}`] } });
+  const html = vm.runInContext([line('const esc='), "let h = '';", people("  h += '<div class=\"pbtns\">'", "  if (P.mail.length) h += '<div class=\"gt\">MAIL</div>'"), 'h'].join('\n'), cx);
+  assert.deepEqual(handlersOf(html), ['msgTo(this.dataset.n,this.dataset.c)', 'compose(null,[this.dataset.to])', 'compose(null,[this.dataset.to])']);
   assert.ok(html.includes('data-to="ana@example.com"') && html.includes(`data-to="a@b.c${JS}"`), html);
 });
 
