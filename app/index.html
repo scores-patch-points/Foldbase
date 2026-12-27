@@ -4150,7 +4150,7 @@ async function besideOpen(){
     try{const q=document.getElementById('besidesas');if(q&&window.EODB_BESIDE)q.textContent=await window.EODB_BESIDE.sasOf(h.code);}catch{}
     if(h.short){document.getElementById('besideshort').src=await qrFor(h.short.url);besideWait(h);}
     else if(video)videoBeside(run);else try{besideChirp();}catch{}
-    try{document.getElementById('besideqr').src=await qrFor(h.code);}catch(e){if(!video&&!h.short)throw e;}   // too long for one code: the moving one carries it
+    try{document.getElementById('besideqr').src=await qrFor(h.code);}catch(e){if(!video&&!h.short)throw e;document.getElementById('besideqr')?.remove();}   // too long for one code: the short or moving one carries it, and no empty box is left
     h.done.then(()=>{if(BESIDE!==h)return;besideSay(C.connected);NETC={};setTimeout(()=>{if(BESIDE===h){BESIDE=null;window.KEEP_CLOSE=null;openNetwork();}},1800);},e=>{if(BESIDE===h)besideSay(C.failed+': '+(e&&e.message||e)+'. '+C.stuck,true);});
   }catch(e){besideStop();closeM();alert(C.failed+': '+(e&&e.message||e));}
 }

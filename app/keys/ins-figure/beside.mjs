@@ -27,8 +27,7 @@ export function inviteText({ link, secret, offer }) {
   body.set(Uint8Array.from(secret.match(/../g), (x) => parseInt(x, 16)), 2 + l.length);   // regex-ok: hex format
   body.set(offer, 2 + l.length + 16);
   const text = INVITE + b64(body);
-  if (text.length > MOST) throw new Error('this network’s link is too long to show as one code');
-  return text;
+  return text;   // may be too long to draw (MOST): the screen then shows the short code, or the moving one, or the text
 }
 
 /** the text a person scanned or pasted -> { link, secret, offer }, or null if it is not one of ours */
