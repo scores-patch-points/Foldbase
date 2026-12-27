@@ -1377,7 +1377,6 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const undelivered = () => { const have = handOnly() ? inAFile : delivered(); return mine().filter((e) => !INFRA.has(e.kind) && !carried.has(e.id) && !have.has(e.id)).length; };
   // A box opened by a new key starts empty, so segment numbers carry on past those this device has used: a name used again would be taken for the old one
   // and skipped. What carries over is counted from what was sent here, not from the names seen at a removal: anyone with a box's pass can put a name there.
-  const sentAs = new Map();   // what a piece holds, under which key -> { the name it was given, the places that took it }
   let used = 0, heard = false;   // heard: this pass saw a segment from the device that made the space
   /* THE KEY RING. A key change makes a new epoch key; what was sealed under the earlier ones stays where it is. Devices that stay keep the keys they had, and a link made afterwards carries them (`oldKeys`), so
      an old object is read under its own epoch and is NOT sent again: removing someone no longer means sealing and sending the whole history once more. This is for a route with no box of its own (a mailbox, a
@@ -1459,7 +1458,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (ids && due.has(n)) {
         let bytes, answered = true; try { bytes = await r.carrier.get(n); } catch (e) { answered = false; }   // a read that failed says nothing about the piece: it is not taken for damage, and not asked again until the next time
         if (answered) {
-          if (!bytes || C.hash8(bytes) !== p.hash8) { segmentIds.delete(n); for (const [k, v] of sentAs) if (v.name === n) sentAs.delete(k); checked.delete(key(n)); repaired.add(n); continue; }   // answered, and not what was written: not held
+          if (!bytes || C.hash8(bytes) !== p.hash8) { segmentIds.delete(n); checked.delete(key(n)); repaired.add(n); continue; }   // answered, and not what was written: not held
           await note(r, n);
         }
       }
@@ -1475,30 +1474,24 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const waits = hold && hold.size && !r.direct && !r.live ? (e) => waitsIn(hold, e) : () => false;
     // a place that lacks something let go from memory here, and is to be given it, is given it whole: read back from this device's bytes
     const every = r.live && !r.direct, custody = custodyFor(r), whole = (every || custody ? core.trail(h).some((e) => e.gone && !held.has(e.id)) : [...goneMine].some((id) => !held.has(id))) ? core.awake(h) : undefined;
-    const sent = await send(r.carrier, mine(every, custody, whole).filter((e) => !held.has(e.id) && !waits(e) && !(watched && ladder.waitingEntry(r.uri, e.id))), top, held, r.direct, canCheck ? (n) => note(r, n) : null, watched ? r.uri : null, r.direct || r.live ? null : r.uri);
+    const sent = await send(r.carrier, mine(every, custody, whole).filter((e) => !held.has(e.id) && !waits(e) && !(watched && ladder.waitingEntry(r.uri, e.id))), top, held, r.direct, canCheck ? (n) => note(r, n) : null, watched ? r.uri : null);
     restoring.delete(r.uri);
     return sent;
   }
-  async function send(carrier, missing, top, held, inMemory, onPut = null, ladderUri = null, place = null) {
+  async function send(carrier, missing, top, held, inMemory, onPut = null, ladderUri = null) {
     let sent = 0;
     while (sent < missing.length) {
       const batch = []; let size = 0;
       while (sent + batch.length < missing.length) { const e = missing[sent + batch.length], n = core.recordBytes([e]).length; if (batch.length && size + n > SEGMENT_BYTES) break; batch.push(e); size += n; }
-      // The same entries go to every place under ONE name. (Each place gave them a name of its own until 26 Dec 2026, and every copy was then carried to every other place: n places, n copies at each.)
-      const bytes = core.recordBytes(batch), as = `${keyId(share.key)} ${C.hash8(bytes)} ${batch.length} ${batch[0].id}`; let given = place && sentAs.get(as), name = given && !given.at.has(place) ? given.name : null;   // a place that had it and lost it is given it under a new number
-      const next = () => { top = Math.max(top, used); if (top >= 999999) top = 0; used = ++top; const n = `${h.writer}/${String(top).padStart(6, '0')}-${batch.length}-${C.hash8(bytes)}.seg`; given = { name: n, at: new Set() }; if (place) sentAs.set(as, given); if (sentAs.size > 512) sentAs.delete(sentAs.keys().next().value); return n; };
-      // a name is never reused: one already taken (by what an earlier key sealed, say) is stepped past, unless what is there is this very piece
+      // Each place is given a name of its own, though this costs a copy at each place for each place. One name everywhere halves what is kept at two places, and lets somebody who sees both match one with
+      // the other by the time alone (test/join-attack 7c): the copies are what keeps that down.
+      const bytes = core.recordBytes(batch);
+      const next = () => { top = Math.max(top, used); if (top >= 999999) top = 0; used = ++top; return `${h.writer}/${String(top).padStart(6, '0')}-${batch.length}-${C.hash8(bytes)}.seg`; };
+      let name;
+      // a name is never reused: one already taken (by what an earlier key sealed, say) is stepped past
       // (a name holds six digits: past 999999 nobody can read it, so a name planted there starts the count again)
-      for (let tries = 0; ; tries++) {
-        const again = !!name; name ||= next();
-        try { await carrier.putNew(name, bytes); break; }
-        catch (e) {
-          if (!(e && e.status === 409) || tries >= 64) throw e;
-          if (again && typeof carrier.get === 'function') { const there = await carrier.get(name).catch(() => null); if (there && C.hash8(there) === C.hash8(bytes)) break; }
-          name = null;
-        }
-      }
-      if (place) given.at.add(place); top = C.parseName(name).seq;
+      for (let tries = 0; ; tries++) { name = next(); try { await carrier.putNew(name, bytes); break; } catch (e) { if (!(e && e.status === 409) || tries >= 64) throw e; } }
+      top = C.parseName(name).seq;
       used = Math.max(used, top); if (onPut) { try { await onPut(name); } catch (e) { /* only a note */ } }
       if (ladder && ladderUri) ladder.sentEntries(ladderUri, batch.map((e) => e.id));
       if (held) { segmentIds.set(name, batch.map((e) => e.id)); if (inMemory) fleeting.add(name); for (const e of batch) held.add(e.id); } sent += batch.length;

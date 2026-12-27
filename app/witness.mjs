@@ -126,7 +126,7 @@ export async function openWitness({ get, put, label = (uri) => uri, writer = nul
      */
     tap(r, epoch) {
       if (!canHead || r.carrier.verify === false) return r;   // a drop that only sends to others (a mail drop) cannot be listed or read back, so there is nothing to judge there and a head would be one more message sent to each person
-      if (epoch !== sentEpoch) { sent.clear(); pending.clear(); placed.clear(); putTop = 0; sentEpoch = epoch; }   // a new key is a new box: everything is news there again
+      if (epoch !== sentEpoch) { sent.clear(); pending.clear(); sentEpoch = epoch; }   // a new key is a new box: everything is news there again
       return { ...r, carrier: { ...r.carrier, async putNew(name, bytes) {
         await r.carrier.putNew(name, bytes);
         const p = parseName(name); if (!p || p.writer !== writer) return;
@@ -152,9 +152,9 @@ export async function openWitness({ get, put, label = (uri) => uri, writer = nul
         const log = entries(); for (let i = log.length - 1; i >= 0 && !sig; i--) { const x = log[i]; if (x.kind === 'signature' && x.by === writer && x.body && Array.isArray(x.body.ids) && x.body.ids.includes(e.id)) sig = x; }
       } catch (err) { return { ...out, why: String((err && err.message) || err).slice(0, 120) }; }
       if (!sig) return { ...out, why: 'not signed: it would not count anywhere' };
-      const bytes = recordBytes([e, sig]), lane = `${writer}${HEAD_LANE}`; let same = null;   // the same piece has one name at every place, or each place's copy would be carried to all the others
+      const bytes = recordBytes([e, sig]), lane = `${writer}${HEAD_LANE}`;
       for (const [uri, r] of at) {
-        try { const name = await putHead(r.carrier, lane, bytes, headFloor, same); same = name; headFloor = Math.max(headFloor, parseName(name).seq); out.wrote++; if (remember) { try { await remember(name, [e.id, sig.id], r); } catch (err) { /* only a note */ } } }
+        try { const name = await putHead(r.carrier, lane, bytes, headFloor); headFloor = Math.max(headFloor, parseName(name).seq); out.wrote++; if (remember) { try { await remember(name, [e.id, sig.id], r); } catch (err) { /* only a note */ } } }
         catch (err) { out.failed.push({ uri, why: String((err && err.message) || err).slice(0, 120) }); }
       }
       return out;
@@ -189,10 +189,8 @@ export async function openWitness({ get, put, label = (uri) => uri, writer = nul
 }
 
 /** put a head piece in `lane` at a place, under the next number past what is listed there and past `floor`: the same way the engine puts a data piece (a name already taken is stepped past). Returns the name. */
-async function putHead(carrier, lane, bytes, floor = 0, same = null) {
-  let listed = 0; for (const n of await carrier.list()) { const p = parseName(n); if (p && p.writer === lane && p.seq > listed) listed = p.seq; }
-  let top = Math.max(floor, listed);
-  if (same && parseName(same).seq > listed) { try { await carrier.putNew(same, bytes); return same; } catch (e) { if (!(e && e.status === 409)) throw e; } }
+async function putHead(carrier, lane, bytes, floor = 0) {
+  let top = floor; for (const n of await carrier.list()) { const p = parseName(n); if (p && p.writer === lane && p.seq > top) top = p.seq; }
   for (let tries = 0; ; tries++) {
     if (top >= MAX_SEQ) top = 0;
     const name = `${lane}/${String(++top).padStart(6, '0')}-2-${hash8(bytes)}.seg`;
