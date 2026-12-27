@@ -1,11 +1,11 @@
 // older-foldbase.mjs: Foldbases made by an earlier version of the app, opened by this one on the same storage: nothing may be missing, and talks, codes and devices go on.
 //
-//   node app/e2e/older-foldbase.mjs [commit]     (origin/main, the published one, when none is named)
+//   node app/e2e/older-foldbase.mjs [commit]     (c19f636 when none is named: the last published before connect, then merge; what a talk or a code from before it does is only shown against such a one)
 //
 // Real engines and a real relay in this process; made-up data; nothing leaves the computer.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import assert from 'node:assert/strict'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 const NEW = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fbo-')), OLD = path.join(tmp, 'app'), at = (d, f) => import(`${d}/${f}`);
-{ const cut = process.argv[2] || 'origin/main', tar = path.join(tmp, 'old.tar'); execFileSync('git', ['archive', '-o', tar, cut, 'app', 'package.json'], { cwd: path.join(NEW, '..') }); execFileSync('tar', ['xf', tar, '-C', tmp]); }
+{ const cut = process.argv[2] || 'c19f636', tar = path.join(tmp, 'old.tar'); execFileSync('git', ['archive', '-o', tar, cut, 'app', 'package.json'], { cwd: path.join(NEW, '..') }); execFileSync('tar', ['xf', tar, '-C', tmp]); }
 const Oe = await at(OLD, 'engine.mjs'), Ne = await at(NEW, 'engine.mjs'), Op = await at(OLD, 'pairs.mjs'), Np = await at(NEW, 'pairs.mjs'), OB = await at(OLD, 'vendor/pharos/browser-store.mjs'), { startRelay } = await at(NEW, 'relay.mjs'), One = await at(NEW, 'google-one.mjs');
 const cellsOf = (d) => JSON.parse(fs.readFileSync(`${d}/vendor/pharos/cells.json`, 'utf8'));
 const relay = await startRelay({ port: 0 }), R = [`relay:${relay.url}`]; const live = new Set();
