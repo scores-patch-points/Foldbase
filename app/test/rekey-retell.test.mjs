@@ -130,11 +130,13 @@ test('removed after an earlier change it never read: following the record gets i
 
 // Found while testing the above: a pass that took something in and then found every route failing left it unjudged, and it stayed so.
 test('what a pass took in is judged even when the route fails straight afterwards', async () => {
-  const { maker, members: [M] } = await room();
+  const { rs, maker, members: [M] } = await room(), had = rs[0].store.size;
   await say(maker, 'arrives as the route fails'); await sync(maker);
+  await say(maker, 'a second piece'); await sync(maker);   // a pass lists a place once, and reads a few pieces at once: the last is what fails
   const real = globalThis.fetch, here = () => M.s.raw().some((e) => e.kind === 'row' && e.body.id === 'arrives as the route fails');
   let failed = 0;
-  globalThis.fetch = (...a) => (here() ? (failed++, Promise.reject(new TypeError('gone'))) : real(...a));
+  let pieces = 0; const last = rs[0].store.size - had, gone = async (ms) => { failed++; await new Promise((r) => setTimeout(r, ms)); throw new TypeError('gone'); };
+  globalThis.fetch = (...a) => (failed || here() ? gone(0) : /\/o\//.test(String(a[0]?.url || a[0])) && ++pieces === last ? gone(300) : real(...a));   // regex-ok: url
   let r; try { r = await M.s.syncOnce(); } finally { globalThis.fetch = real; }
   assert.equal(r.error, 'every route failed', 'control: the pass did fail, after the row had arrived');
   assert.ok(failed > 0 && here());

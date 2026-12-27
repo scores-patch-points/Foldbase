@@ -995,6 +995,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     let held = null, heldAt = 0;
     const once = Object.assign(Object.create(raw), { list: (...a) => (a.length ? raw.list(...a) : (held && heldAt === (written.get(uri) || 0) ? held : (heldAt = written.get(uri) || 0, held = Promise.resolve(raw.list()).catch((e) => { held = null; throw e; })))) });
     for (const m of ['putNew', 'put', 'del', 'erase', 'delete', 'remove', 'compact', 'compactIfDue']) if (typeof raw[m] === 'function') once[m] = (...a) => { held = null; return raw[m](...a); };
+    if (typeof raw.get === 'function') once.get = async (...a) => { try { return await raw.get(...a); } catch (e) { if (unreachable(e) || (e && e.backoff)) held = null; throw e; } };   // a place that stopped answering is asked again, not taken as well because it once listed
     return once;
   };
   // THE VEIL (veil.mjs), writing is off by default (`veil: true`): every object a route holds is one of the sizes of a ladder. It sits above the seal, so the real length is inside the sealed bytes; `overhead` is what sealing adds. Reading is always on, so a device without it reads one with it.
