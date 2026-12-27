@@ -372,7 +372,22 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
     throw new Error('not something Foldbase does with that folder');
   }
 
-  const VERBS = { box, key, status, setup, signIn, cancel, signOut, get, driveStatus, driveSignIn, driveForget, drive, unread, pickup, view, place, hide, ownStatus, ownMake, copy, signInFull, outside };
+  /** their contacts, for Full access: one page of the list and nothing else (app/contacts-google.mjs peoplePath), read only */
+  async function contacts(page) {
+    const M = await import(pathToFileURL(nodePath.join(__dirname, '..', 'app', 'contacts-google.mjs')).href), safe = M.peoplePath(page);
+    if (!safe) throw new Error('not something Foldbase asks Google');
+    if (!isFull() || !signedIn(grants.mail)) throw Object.assign(new Error('Sign in to Google on this device.'), { code: 'signed-out' });
+    const where = await at();
+    for (let again = false; ; again = true) {
+      const t = await accessToken(grants.mail);
+      if (!t) return { status: 401, body: {} };
+      const r = await fetcher(where.people + safe, { headers: { authorization: `Bearer ${t}` }, signal: AbortSignal.timeout(WAIT_MS) });
+      if (r.status === 401 && !again) { grants.mail.access = null; continue; }
+      return { status: r.status, body: await r.json().catch(() => ({})) };
+    }
+  }
+
+  const VERBS = { contacts, box, key, status, setup, signIn, cancel, signOut, get, driveStatus, driveSignIn, driveForget, drive, unread, pickup, view, place, hide, ownStatus, ownMake, copy, signInFull, outside };
   /** what the page may ask, answered only to the app's own window. A refusal comes back as { error }, in words. */
   async function answer(what, arg, window) {
     try {
@@ -395,6 +410,7 @@ function createGmail({ safeStorage, fs, path, dir, openExternal, browserSession 
       if (what === 'outside') return await VERBS.outside();
       if (what === 'key') return await VERBS.key(arg);
       if (what === 'box') return await VERBS.box(arg);
+      if (what === 'contacts') return await VERBS.contacts(arg);
       if (what === 'html') return await VERBS.html(arg);
       if (what === 'view') return await VERBS.view(window, arg);
       if (what === 'place') return VERBS.place(window, arg);
