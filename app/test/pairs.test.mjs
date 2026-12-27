@@ -127,3 +127,15 @@ test('one failed look at the only relay is not a minute of silence', async () =>
   const real = globalThis.fetch; globalThis.fetch = async () => { throw new Error('no line'); }; try { await a.P.tick(); } finally { globalThis.fetch = real; }
   assert.deepEqual(said(a, id), []); await a.P.tick(); assert.deepEqual(said(a, id), ['<hello']);
 });
+
+test('a link tapped again leads to the talk it made, on both sides, and a stranger is still told it was used', async () => {
+  const { a, b, id, link } = await met(), c = await person();
+  for (const x of [a, b]) await assert.rejects(() => x.P.look(link), { code: 'have', pair: id });
+  await assert.rejects(() => c.P.look(link), { code: 'used' });
+});
+
+test('what a chat app puts after a link is dropped', async () => {
+  const a = await person(), { link } = await a.P.invite({ name: 'Bo', me: 'Al' }), secret = readInvite(link).secret;
+  for (const tail of ['.', ').', ',', '>', '。', ' thanks']) assert.equal(readInvite(link + tail).secret, secret, tail);
+  assert.equal(readInvite(link.slice(0, -6)), null);
+});

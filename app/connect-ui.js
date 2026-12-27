@@ -67,16 +67,22 @@ const cxWide = (label, call, main) => '<button class="b' + (main ? ' p' : '') + 
 const cxFail = (e) => cxSheet('It did not work', '<div class="note">' + esc((e && e.message) || e) + '</div>' + cxWide('Close', 'closeM()'));
 const cxFigures = (n) => '<div class="mono" id="cxnumber" aria-label="' + esc([...n].join(' ')) + '" style="font-size:34px;text-align:center;letter-spacing:4px;margin:12px 0">' + esc(n.slice(0, 3) + ' ' + n.slice(3)) + '</div>';
 
+/** the look of everything about one's own device, so it is never taken for talking to someone */
+const mineBand = () => '<div class="mineband">' + ic('device-mobile') + '<b>My device</b><span>Gets everything</span></div>';
 /** the device that showed the code: somebody scanned it */
 function cxCame(id) {
   if (CX.C) cxListen(CX.C, id, true);
-  cxSheet('Connected', '<div class="note" id="cxsaid">Nothing is shared yet. If it is your own device, choose \u201cThis is mine too\u201d on it.</div>' + cxNameBox() + cxWide('Share something', "cxShare('" + id + "')", true) + cxWide('Done', 'closeM()'));
+  cxSheet('Connected', mineBand() + '<div class="note" id="cxsaid">Nothing is shared yet. On your other device, press \u201cThis is mine too\u201d.</div>' + cxWide('Done', 'closeM()'));
 }
 /** the device that scanned it */
 function cxChoose(id) {
-  cxSheet('Connected', '<div class="note" id="cxsaid">Nothing is shared yet.</div>' + cxNameBox() + cxWide('This is a person', "cxPerson('" + id + "')", true) + cxWide('This is mine too', "cxMerge('" + id + "')") +
-    '<div class="note u-mt8">\u201cThis is mine too\u201d needs the other device\u2019s Foldbase password. Both then show everything.</div>');
+  cxSheet('Add this device?', mineBand() + '<div class="note" id="cxsaid">Only if the other screen is yours. It asks for that Foldbase\u2019s password.</div>' + cxWide('This is mine too', "cxMerge('" + id + "')", true) + cxWide('Not my device', "cxNotMine('" + id + "')"));
 }
+/** a device code that reached somebody else: said plainly, and nothing goes on without another press */
+function cxNotMine(id) {
+  cxSheet('That was a device code', '<div class="note" id="cxsaid">It is for someone\u2019s own devices. To chat, ask them to press Invite.</div>' + cxNameBox() + cxWide('Disconnect', "cxLeave('" + id + "')", true) + cxWide('Chat only', "cxPerson('" + id + "')"));
+}
+async function cxLeave(id) { try { const C = await connections(true); await C.disconnect(id); closeM(); render(); } catch (e) { cxFail(e); } }
 /** a code came: from the address, a paste or the camera. This device keeps its own Foldbase; the code opens a mailbox beside it */
 async function cxTake(text, via, from) {
   if (typeof GATE !== 'undefined' && GATE) { GATE.leave(); await new Promise((r) => setTimeout(r, 0)); }
@@ -156,7 +162,7 @@ function cxAsked(C, id, ask) {
   const close = () => document.getElementById('cxask')?.remove(); close();
   const o = document.createElement('div'); o.className = 'gcard'; o.id = 'cxask'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
   const draw = (h) => { o.innerHTML = '<div class="card">' + h + '</div>'; };
-  draw('<h2 class="u-m0">Is that your own device?</h2>' + cxFigures(ask.number) + '<div class="note">Say yes only if you are holding it and it shows this number. It gets everything here.</div><div class="note" id="cxasksaid" role="status"></div><button class="b p wide u-mt10" id="cxno" type="button">No</button><button class="b wide u-mt8" id="cxyes" type="button">Yes, it is mine</button>');
+  draw(mineBand() + '<h2 class="u-m0">Is that your own device?</h2>' + cxFigures(ask.number) + '<div class="note">Say yes only if you are holding it and it shows this number. It gets everything here.</div><div class="note" id="cxasksaid" role="status"></div><button class="b p wide u-mt10" id="cxno" type="button">No</button><button class="b wide u-mt8" id="cxyes" type="button">Yes, it is mine</button>');
   document.body.appendChild(o);
   o.querySelector('#cxno').onclick = () => { close(); ask.no().catch(() => {}); };
   o.querySelector('#cxyes').onclick = async () => {
@@ -191,9 +197,10 @@ async function cxRenew() { try { const C = await connections(true); if (C && C.l
 const cxPal = (r) => (r.pair ? talksNow().pairs.find((p) => p.id === r.pair) : null);
 const cxName = (r) => (cxPal(r) || {}).name || r.label || 'Connection of ' + new Date(r.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 function cxCard() {
-  if (!cxMay()) return ''; const L = CX.C && CX.of === ENGINE ? CX.C.list() : [];
+  if (!window.EODB_CONNECT || ENGINE.mirror || privatePocket()) return ''; const L = CX.C && CX.of === ENGINE ? CX.C.list() : [];
   return '<div class="gt">CONNECTIONS</div><div class="card rowcard" id="connections">' + L.map((r) => '<div class="mrow">' + ic('broadcast') + '<span><b>' + esc(cxName(r)) + '</b><div class="note">' + (r.shared.length ? 'You share ' + plural(r.shared.length, 'thing') : 'Nothing shared by you') + '</div></span><button class="b" type="button" onclick="cxOpen(\'' + r.id + '\')">Open</button></div>').join('') +
-    '<div class="mrow"><span class="u-grow"><div class="note">' + 'Each sees only what you share.</div></span><button class="b p" type="button" onclick="inviteSheet()">Invite a person</button><button class="b" type="button" onclick="besideOpen()">Add my device</button><button class="b" type="button" onclick="joinOpen()">Enter a code</button></div></div>';
+    '<div class="mrow"><span class="u-grow"><div class="note">Each sees only what you share.</div></span><button class="b p" type="button" onclick="inviteSheet()">Invite a person</button></div></div>'
+    + '<div class="gt">MY DEVICES</div><div class="card mine"><div class="note u-mb8">Your own devices get everything.</div><button class="b" type="button" onclick="besideOpen()">' + ic('device-mobile') + ' Add my device</button> <button class="b g" type="button" onclick="joinOpen()">Enter my device\u2019s code</button></div>';
 }
 const cxRow = (id) => (CX.C ? CX.C.list().find((r) => r.id === id) : null);
 async function cxOpen(id) {

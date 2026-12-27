@@ -21,12 +21,12 @@ try {
   await a.note('Lentil soup'); await a.note('Private diary'); await a.ev('keepNow().then(() => 1)');
   // ---- a friend scans, and gets a connection
   let c = await S.showCode(a); say(`the code took ${c.seconds.toFixed(1)} s`); ok('the code is there within a few seconds', c.seconds < 6, c.seconds + ' s'); await a.shot('1-code');
-  const f = await S.device(c.url, { name: 'the friend', width: 390 }); who.push(f); await f.ready(); await f.says('This is a person', 90000); await f.shot('2-friend-connected');
+  const f = await S.device(c.url, { name: 'the friend', width: 390 }); who.push(f); await f.ready(); await f.says('Not my device', 90000); await f.shot('2-friend-connected');
   await a.says('Connected', 60000); await a.shot('3-computer-connected');
   ok('the code gave the friend nothing: no document, no name of one', !(await dump(f)).includes('Lentil') && !(await f.titles()).includes('Lentil soup'));
   ok('the friend has their own Foldbase', (await f.ev('ENGINE.role')) !== 'guest' && (await namesOf(f)).root !== (await namesOf(a)).root);
-  // ---- "This is a person": the same connection is a chat, on both
-  await f.ev(`document.getElementById('cxme').value = 'Fern'`); await a.ev(`document.getElementById('cxme').value = 'Ada'; keepMyName('Ada')`); await f.press('This is a person');
+  // ---- "Not my device", then "Chat only": the same connection is a chat, on both
+  await f.press('Not my device'); await f.says('device code'); await f.shot('2b-not-my-device'); await f.ev(`document.getElementById('cxme').value = 'Fern'`); await a.ev(`keepMyName('Ada')`); await f.press('Chat only');
   const talk = (d) => d.ev(`pairsNow().then((P) => P.list().pairs.map((p) => ({ id: p.id, name: p.name, said: p.messages.map((m) => m.x) })))`), beat = (d) => d.ev('MSG.at = 0; cxTick().then(() => pairTick()).then(() => 1)');
   const meets = (x, y, what, ms = 90000) => waitFor(what, async () => { await beat(x); await beat(y); return (await talk(x)).length === 1 && (await talk(y)).length === 1; }, ms);
   await waitFor('the chat on the friend\u2019s screen', async () => (await talk(f)).length === 1); await meets(a, f, 'the same chat on both'); await waitFor('names', async () => { await beat(a); await beat(f); return (await talk(a))[0].name === 'Fern' && (await talk(f))[0].name === 'Ada'; }); ok('somebody met by a code is in Messages on both, under the name they gave', true);
@@ -34,7 +34,7 @@ try {
   // ---- the same code again
   const thief = await S.device(c.url, { name: 'a second reader' }); await waitFor('a no', async () => (await thief.ev('document.body.innerText')).includes('already used'), 60000); ok('a code already used is refused', true); await thief.shot('4-replayed'); await thief.close();
   // ---- one thing is shared
-  await a.press('Share something'); await a.says('Lentil soup'); await a.shot('5-share');
+  await a.ev(`connections(true).then((C) => cxShare(C.list()[0].id)).then(() => 1)`); await a.says('Lentil soup'); await a.shot('5-share');
   await a.ev(`[...document.querySelectorAll('#cxpick .mrow')].find((x) => x.innerText.includes('Lentil soup')).querySelector('input').click()`); await a.says('Shared.', 60000);
   const fl = (await links(f))[0]; await f.ev(`goSection('shared')`); await f.ev(`cxOpen('${fl.id}')`); await f.says('Lentil soup', 60000); await f.shot('6-friend-sees');
   let held = await dump(f); ok('the friend got what was shared, and only that', held.includes('the words of Lentil soup') && !held.includes('Private diary'));

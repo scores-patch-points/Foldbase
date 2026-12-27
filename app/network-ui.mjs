@@ -56,12 +56,12 @@ export const COPY = {
   },
 
   done: {
-    title: 'All set', add: 'Add a device or person', close: 'Done',
+    title: 'All set', add: 'Share everything by link', close: 'Done',
     nothing: 'Nothing is set up yet.',
   },
   details: {
     title: 'This network', networkId: 'Network ID', thisDevice: 'This device', places: 'Where it is kept', devices: 'Devices',
-    add: 'Add a device or person', addLine: 'Anyone who gets this link within a week can join, change things and keep what they receive, so share it only with people you trust.', copy: 'Copy link', send: 'Send…',
+    add: 'Share everything by link', addLine: 'Anyone who gets this link within a week can join, change things and keep what they receive, so share it only with people you trust.', copy: 'Copy link', send: 'Send…',
     guest: 'Ask whoever made this network to add devices or people.', setup: 'Set up network', change: 'Change set-up', none: 'Nothing yet.',
     working: 'Working', notWorking: 'Not answering', askedLess: 'Asked less often', notTried: 'Not tried yet', here: 'This device', copyId: 'Copy',
     missing: 'Some changes made on other devices are missing from the places you keep this network. Open Foldbase on those devices so they can put them back.',
@@ -69,7 +69,8 @@ export const COPY = {
   },
   // adding a device that is beside this one, with two codes and nothing in between. Plain words: "a code", "straight to each other"; never a link, a server or a key.
   beside: {
-    button: 'Add a device', buttonLine: 'Show a code on this screen and point the other device\u2019s camera at it.', title: 'Scan this code',
+    button: 'Add my device', buttonLine: 'Show a code on this screen and point your other device\u2019s camera at it.', title: 'Add my device',
+    mine: 'My device', gets: 'Gets everything',
     steps: ['On the other device, open Foldbase and choose \u201cEnter a code\u201d.', 'Scan the code below with it, or paste it there.', 'It will show a code of its own. Scan that one here.'],
     fine: 'The two devices connect straight to each other, so they need to be near each other, on the same Wi-Fi. Nothing goes through anyone else. While they are connected they can see each other\u2019s network address.',
     stuck: 'Check that both devices are online, or on the same Wi-Fi, and try again.',
@@ -77,8 +78,8 @@ export const COPY = {
     waiting: 'Waiting for the other device\u2026', connecting: 'Connecting\u2026', connected: 'Connected. The other device is now part of this network.', failed: 'It did not connect',
     notOurs: 'That is not a code made by this app.', noCamera: 'This browser cannot read a code with the camera. Paste it instead.', cameraRefused: 'The camera was not allowed. Paste the code instead.',
     copy: 'Copy the code', copied: 'Copied.', close: 'Close', making: 'Making the code\u2026',
-    shortLine: 'Point the other device’s camera at this.', offline: 'No internet?',
-    shortFine: 'The code works once, for ten minutes. It connects. It shares nothing.',
+    shortLine: 'Point your other device’s camera at this.', offline: 'No internet?',
+    shortFine: 'Only for a device you hold. The code works once, for ten minutes, and alone gives nothing.',
     expired: 'This code is more than ten minutes old. Close this and open it again for a new one.',
     sending: 'Connecting to your other device…', sendingLine: 'This can take a few seconds.',
     sasLabel: 'If asked, read these sixteen letters aloud:',
@@ -90,8 +91,8 @@ export const COPY = {
   },
   // the new device's side: it has scanned or pasted the first code, and shows its own
   join: {
-    title: 'Enter a code', line: 'Paste a link or a code from your other device, or scan its code with the camera.', scan: 'Scan a code', stopScan: 'Stop scanning', placeholder: 'Paste the link or code', go: 'Continue', cancel: 'Cancel',
-    notOurs: 'That is not a link or a code from this app.', noCamera: 'This browser cannot read a code with the camera. Paste it instead.', cameraRefused: 'The camera was not allowed. Paste it instead.',
+    title: 'My device’s code', line: 'Paste or scan the code your other device shows.', scan: 'Scan a code', stopScan: 'Stop scanning', placeholder: 'Paste the link or code', go: 'Continue', cancel: 'Cancel',
+    notOurs: 'That is not a code from your device.', noCamera: 'This browser cannot read a code with the camera. Paste it instead.', cameraRefused: 'The camera was not allowed. Paste it instead.',
     showTitle: 'Show this to the other device', showLine: 'On the device that showed you the first code, press \u201cScan its code\u201d and scan this one.', showCopy: 'Copy the code', showWaiting: 'Waiting for the other device\u2026',
     listen: 'Listen for it', stopListen: 'Stop listening', heardMatch: 'Heard, and they match. No need to read anything aloud.',
     heardDifferent: 'That is not the same code. Do not go on. Ask them to show it again.',
@@ -215,7 +216,8 @@ export function detailsHtml(summary, { link = '', invites = [], extra = null } =
 /** the first device's sheet: its code (a picture, set by the page), a way to read the other's code back, and what happens. `canScan`: this browser can read a code with the camera. `canNfc`, `canChirp`: this browser can write a tag, play the short code aloud. */
 export function besideHtml({ short = false, canScan = false, canNfc = false, canChirp = false } = {}, h) {
   const { esc, ic } = H(h), C = COPY.beside;
-  const head = `<div class="fh u-mb6"><h2>${esc(C.title)}</h2><button class="b g u-push" type="button" aria-label="${esc(C.close)}" onclick="besideClose()">${ic('x')}</button></div>`;
+  const head = `<div class="fh u-mb6"><h2>${esc(C.title)}</h2><button class="b g u-push" type="button" aria-label="${esc(C.close)}" onclick="besideClose()">${ic('x')}</button></div>`
+    + `<div class="mineband">${ic('device-mobile')}<b>${esc(C.mine)}</b><span>${esc(C.gets)}</span></div>`;
   // the long way: the whole code on the screen and a second one read back. It needs no internet, so it is the whole sheet when no short code could be made and a fold when one was
   const long = `<ol class="nhow">${C.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`
     + `<div style="display:flex;justify-content:center"><img id="besideqr" alt="${esc(C.title)}" style="width:min(340px,100%);aspect-ratio:1;background:#fff;border-radius:8px;border:1px solid var(--line)"></div>`
