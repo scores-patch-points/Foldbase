@@ -1,0 +1,10 @@
+export const sep = '/', delimiter = ':';
+export const normalize = (p) => { const abs = p.startsWith('/'), out = []; for (const x of p.split('/')) { if (x === '..' && out.length && out.at(-1) !== '..') out.pop(); else if (x && x !== '.' && !(x === '..' && abs)) out.push(x); } return (abs ? '/' : '') + out.join('/') || '.'; };
+export const join = (...a) => normalize(a.filter(Boolean).join('/'));
+export const resolve = (...a) => { let p = ''; for (let i = a.length - 1; i >= 0 && !p.startsWith('/'); i--) if (a[i]) p = p ? a[i] + '/' + p : a[i]; return normalize(p.startsWith('/') ? p : '/inst/' + p); };
+export const dirname = (p) => { const i = p.replace(/\/+$/, '').lastIndexOf('/'); return i < 0 ? '.' : i === 0 ? '/' : p.slice(0, i); };
+export const extname = (p) => { const b = basename(p), i = b.lastIndexOf('.'); return i > 0 ? b.slice(i) : ''; };
+export const basename = (p, ext) => { const b = p.replace(/\/+$/, '').split('/').pop(); return ext && b.endsWith(ext) ? b.slice(0, -ext.length) : b; };
+export const isAbsolute = (p) => p.startsWith('/');
+export const relative = (from, to) => { const a = resolve(from).split('/').filter(Boolean), b = resolve(to).split('/').filter(Boolean); let i = 0; while (i < a.length && a[i] === b[i]) i++; return [...Array(a.length - i).fill('..'), ...b.slice(i)].join('/'); };
+const path = { sep, delimiter, normalize, join, resolve, dirname, extname, basename, isAbsolute, relative }; export const posix = path; export default path;

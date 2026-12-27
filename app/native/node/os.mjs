@@ -1,0 +1,2 @@
+export const homedir = () => '/inst/home', tmpdir = () => '/inst/tmp', hostname = () => 'browser', platform = () => 'linux', EOL = '\n', cpus = () => Array(navigator.hardwareConcurrency || 1).fill({}), totalmem = () => (navigator.deviceMemory || 4) * 2 ** 30, freemem = () => totalmem() / 2, userInfo = () => ({ username: 'me' }), networkInterfaces = () => ({});
+export default { homedir, tmpdir, hostname, platform, EOL, cpus, totalmem, freemem, userInfo, networkInterfaces };
