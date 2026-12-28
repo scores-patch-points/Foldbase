@@ -96,7 +96,7 @@ export async function makeFlux(drive, { lock = null } = {}) {
       const m = lineOf(line).made.get(file); if (!m || m.note.t !== 'f' || !isRecipe(file)) throw bad(404, 'that is not an edit');
       if (m.size > 1 << 20) throw bad(409, 'that recipe is too long'); const folder = drive.folder && (line ? await drive.lineDisk(line) : drive.folder); if (!folder) throw bad(409, 'the drive is not shown as a disk here, so nothing can read the clips');
       const give = { ...process.env }; if (give.FOLD_LOG?.startsWith('drive:')) give.FOLD_LOG = path.join(drive.folder, give.FOLD_LOG.slice('drive:'.length));   // the log lies on the drive itself (desktop/fold-beside.cjs)
-      await drive.settled(line); return asked(async () => foldApart(JSON.parse(String(await drive.bytes(m, 0, m.size))), { folder: path.join(folder, path.dirname(file)), project: drive.name, sequence: `${line ? `${line}/` : ''}${file}` }, handed(give)));
+      await drive.settled(line); return asked(async () => foldApart(JSON.parse(Buffer.from(await drive.bytes(m, 0, m.size)).toString('utf8')), { folder: path.join(folder, path.dirname(file)), project: drive.name, sequence: `${line ? `${line}/` : ''}${file}` }, handed(give)));
     },
     async open({ file, line = '' }) { const m = lineOf(line).made.get(file); if (!drive.open || !m || m.note.t !== 'f') throw bad(404, 'it is not there'); await drive.settled(line); await drive.open(file, line); return { opened: true }; },
     async prove({ when, line = '' }) { const t = time(when); if (t === null) throw bad(400, 'say when'); lineOf(line); const { bad: wrong, ...p } = await prove(line, t, '', 250); return { ...p, bad: wrong.slice(0, 20), wrong: wrong.length }; },
