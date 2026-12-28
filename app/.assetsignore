@@ -23,3 +23,8 @@ vendor/tts/node_modules/
 vendor/tts/package.json
 vendor/tts/package-lock.json
 vendor/tts/voices.json
+
+# coding on a node (CODE.md): served by serve.mjs on your own computer, nothing here runs without it
+codenode/
+code.html
+CODE.md

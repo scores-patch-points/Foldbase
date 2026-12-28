@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Foldbase Code</title>
+<style>
+:root{--bg:#fff;--ink:#141416;--mut:#6b6b73;--line:#e4e4e8;--s2:#f4f4f6}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--ink:#f4f4f6;--mut:#9a9aa3;--line:#2c2c31;--s2:#202024}}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+header,.row{display:flex;gap:8px;align-items:center;padding:4px 12px;border-bottom:1px solid var(--line);min-height:52px}
+select,button,textarea{font:inherit;color:inherit;background:var(--s2);border:1px solid var(--line);border-radius:10px;min-height:44px;min-width:44px;padding:0 10px}
+select{min-width:0;flex:1}
+button.on{background:var(--ink);color:var(--bg)}
+main{flex:1;display:flex;min-height:0}
+section{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+#side{border-left:1px solid var(--line)}
+#log{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+#log>div{white-space:pre-wrap;word-break:break-word}
+.you{align-self:flex-end;background:var(--s2);padding:8px 12px;border-radius:12px;max-width:85%}
+.tool,.note{color:var(--mut);font-size:13px}
+.tool.bad{color:#c0392b}
+.changes{border:1px solid var(--line);border-radius:12px;padding:6px}
+.changes button{display:block;width:100%;text-align:left;background:none;border:0;font-size:14px}
+.changes .undo{width:auto;border:1px solid var(--line)}
+#now{display:flex;gap:8px;align-items:center;padding:4px 12px;font-size:13px;color:var(--mut);border-top:1px solid var(--line);white-space:nowrap;overflow:hidden}
+#now[hidden]{display:none}
+#now b{letter-spacing:3px;font-weight:400;opacity:.45}
+#now b i{font-style:normal;color:var(--ink);opacity:1}
+#diff{flex:1;overflow:auto;font:12px/1.5 ui-monospace,monospace;padding:8px;white-space:pre-wrap;word-break:break-word}
+#diff[hidden],#view[hidden]{display:none}
+#diff .p{background:#2ea04333}#diff .m{background:#f8514933}
+.ask{border:1px solid var(--line);border-radius:12px;padding:10px}
+.ask code{display:block;font-size:13px;margin-bottom:8px;white-space:pre-wrap}
+.ask button{margin-right:8px}
+form{display:flex;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+textarea{flex:1;resize:none;padding:10px;min-width:0}
+iframe{flex:1;border:0;background:#fff;width:100%}
+nav{display:none}
+@media (max-width:760px){
+ nav{display:flex;gap:4px}
+ #side{border:0}
+ body[data-tab=chat] #side,body[data-tab=page] #talk{display:none}
+}
+</style>
+</head>
+<body data-tab="chat">
+<header>
+ <select id="project" aria-label="Project"></select>
+ <button id="add" aria-label="New project">+</button>
+ <nav><button id="tchat" class="on">Chat</button><button id="tpage">Page</button></nav>
+</header>
+<main>
+ <section id="talk">
+  <div id="log" role="log" aria-live="polite"></div>
+  <div id="now" hidden></div>
+  <form id="say"><textarea id="text" rows="1" aria-label="Ask" placeholder="Ask"></textarea><button id="go">Send</button></form>
+ </section>
+ <section id="side">
+  <div class="row">
+   <select id="file" aria-label="File"></select>
+   <select id="ver" aria-label="Version"></select>
+   <button id="back" hidden>Restore</button>
+   <button id="sent">Sent</button>
+  </div>
+  <div id="diff" hidden></div>
+  <iframe id="view" title="Page" sandbox="allow-scripts allow-forms"></iframe>
+ </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let project='',session='',after=0,busy=false,ticket='',run=0;
+const api=async(path,body)=>{
+ const r=await fetch('code/'+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:undefined);
+ const j=await r.json().catch(()=>({}));
+ if(r.status===401){location.href='pair/bridge';throw new Error('pair this browser');}
+ if(!r.ok)throw new Error(j.error||('HTTP '+r.status));
+ return j;
+};
+const q=o=>'?'+new URLSearchParams(o);
+function add(cls,text){const d=document.createElement('div');d.className=cls;d.textContent=text;const l=$('log'),end=l.scrollHeight-l.scrollTop-l.clientHeight<80;l.appendChild(d);if(end)l.scrollTop=l.scrollHeight;return d;}
+const fail=e=>add('note',e.message);
+function tab(t){document.body.dataset.tab=t;$('tchat').className=t==='chat'?'on':'';$('tpage').className=t==='page'?'on':'';}
+let saying=null,doing='',stage=0,since=0,failed=false;
+const asks={},rows={};
+// foldcode's session mind: what runs is one of nine operators, in order
+const OPS=['∅','○','●','｜','⋈','△','⊢','⊨','◉'];
+const stageOf=(name,about)=>failed?8:name==='search'?1:name==='read_file'?2:name==='write_file'||name==='edit_file'?5:/\b(test|tsc|lint|build|check)\b/.test(about)?7:/^\s*(ls|cat|head|tail|grep|git (status|log|diff|show)|wc)\b/.test(about)?1:5;
+function tick(){
+ const n=$('now');n.hidden=!busy;if(!busy)return;
+ const b=document.createElement('b');OPS.forEach((g,i)=>{const e=document.createElement(i===stage?'i':'span');e.textContent=g;b.appendChild(e);});
+ n.replaceChildren(b,(doing||'thinking')+' · '+Math.round((Date.now()-since)/1000)+'s');
+}
+setInterval(tick,1000);
+const k=c=>c>=1000?Math.round(c/1000)+'k':String(c);
+function show(e){
+ if(e.type!=='text')saying=null;
+ if(e.type==='you'){add('you',e.text);doing='';stage=0;failed=false;since=Date.now();}
+ else if(e.type==='text'){saying=saying||add('claude','');saying.textContent+=e.text;$('log').scrollTop=$('log').scrollHeight;doing='writing';stage=5;}
+ else if(e.type==='note')add('note',e.text?'plan: '+e.text:'plan closed');
+ else if(e.type==='context'){add('note',(e.mode==='grow'?'added to ':'surfed ')+k(e.chars)+' of '+k(e.repo)+(e.files.length?' · '+e.files.join(', '):''));doing='thinking';stage=0;since=Date.now();}
+ else if(e.type==='tool'){rows[e.call]=add('tool','… '+e.name+' '+e.about);doing=e.name+' '+e.about;stage=stageOf(e.name,e.about);since=Date.now();}
+ else if(e.type==='result'){const d=rows[e.call]||add('tool','');d.textContent=(e.ok?'✓ ':'✗ ')+e.name+' '+e.about;if(!e.ok)d.classList.add('bad');failed=!e.ok;}
+ else if(e.type==='error')add('note',e.text);
+ else if(e.type==='changes'){
+  const d=add('changes','');
+  for(const f of e.files){const b=document.createElement('button');b.textContent=f.path+'  +'+f.added+' −'+f.removed;b.onclick=()=>changed(e.turn,f.path).catch(fail);d.appendChild(b);}
+  const u=document.createElement('button');u.className='undo';u.textContent='Undo';u.onclick=()=>api('undo',{project,turn:e.turn}).catch(fail);d.appendChild(u);rows['t'+e.turn]=u;
+  files(e.files.find(f=>f.path.endsWith('.html'))?.path).catch(fail);
+ }
+ else if(e.type==='undone'){if(rows['t'+e.turn]){rows['t'+e.turn].textContent='Undone';rows['t'+e.turn].disabled=true;}files().catch(fail);}
+ else if(e.type==='ask'){
+  const d=add('ask',''),c=document.createElement('code');c.textContent=e.text;d.appendChild(c);
+  for(const [label,yes,always] of [['Once',true],['Always',true,true],['No',false]]){const b=document.createElement('button');b.textContent=label;b.onclick=()=>api('answer',{project,ask:e.ask,yes,always}).catch(fail);d.appendChild(b);}
+  asks[e.ask]=d;tab('chat');doing='waiting for you';stage=6;
+ }
+ else if(e.type==='answered'&&asks[e.ask]){asks[e.ask].querySelectorAll('button').forEach(b=>b.remove());asks[e.ask].append(e.yes?'ran':'no');}
+ else if(e.type==='done'){if(e.sealed)add('note',e.sealed+' sealed');files().catch(fail);}
+}
+async function changed(turn,path){
+ const r=await api('diff'+q({project,turn,path}));
+ $('diff').replaceChildren(...r.lines.map(l=>{const d=document.createElement('div');d.textContent=l;d.className=l[0]==='+'?'p':l[0]==='-'?'m':'';return d;}));
+ $('diff').hidden=false;$('view').hidden=true;tab('page');
+}
+const setBusy=b=>{busy=b;$('go').textContent=b?'Stop':'Send';tick();};
+async function poll(mine){
+ while(mine===run){
+  try{
+   const r=await api('events'+q({project,session,after}));
+   if(mine!==run)return;
+   if(r.session!==session){session=r.session;$('log').textContent='';if(after){after=0;continue;}}
+   r.events.forEach(show);after=r.next;setBusy(r.busy);
+   if(!r.session)await new Promise(f=>setTimeout(f,1500));
+  }catch(e){await new Promise(f=>setTimeout(f,3000));}
+ }
+}
+async function files(prefer){
+ if(!project)return;
+ const r=await api('files'+q({project}));ticket=r.ticket;
+ const cur=prefer||$('file').value,pick=r.files.includes(cur)?cur:r.files.find(f=>f.endsWith('index.html'))||r.files[0]||'';
+ $('file').replaceChildren(...r.files.map(f=>new Option(f,f,false,f===pick)));
+ await versions();
+}
+async function versions(){
+ const path=$('file').value;
+ const v=path?(await api('versions'+q({project,path}))).versions:[];
+ $('ver').replaceChildren(new Option('now',''),...v.slice().reverse().map(x=>new Option('v'+x.n,x.n)));
+ draw();
+}
+function draw(){
+ const path=$('file').value,n=$('ver').value;$('back').hidden=!n;$('diff').hidden=true;$('view').hidden=false;
+ if(!path){$('view').removeAttribute('src');return;}
+ $('view').src='view/'+ticket+'/'+encodeURIComponent(project)+'/'+path.split('/').map(encodeURIComponent).join('/')+'?t='+Date.now()+(n?'&v='+n:'');
+}
+async function choose(name){
+ project=name;session='';after=0;$('log').textContent='';setBusy(false);
+ try{localStorage.setItem('eodb-code-project',name);}catch{}
+ const mine=++run;
+ await files();poll(mine);
+}
+async function projects(pick){
+ const r=await api('projects');
+ let want=pick;try{want=want||localStorage.getItem('eodb-code-project');}catch{}
+ if(!r.projects.includes(want))want=r.projects[0]||'';
+ $('project').replaceChildren(...r.projects.map(p=>new Option(p,p,false,p===want)));
+ if(want)await choose(want);else add('note','Tap + to start: a name, or owner/repo');
+}
+$('project').onchange=()=>choose($('project').value).catch(fail);
+$('file').onchange=()=>versions().catch(fail);
+$('ver').onchange=draw;
+$('tchat').onclick=()=>tab('chat');
+$('tpage').onclick=()=>{tab('page');if($('diff').hidden)draw();};
+$('add').onclick=async()=>{
+ const v=(prompt('Name, or owner/repo to clone')||'').trim();if(!v)return;
+ try{const r=await api('projects',v.includes('/')?{repo:v}:{name:v});await projects(r.project);}catch(e){fail(e);}
+};
+$('say').onsubmit=async ev=>{
+ ev.preventDefault();
+ try{
+  if(busy)return void await api('stop',{project});
+  const text=$('text').value.trim();if(!text||!project)return;
+  await api('ask',{project,text});$('text').value='';setBusy(true);
+ }catch(e){fail(e);}
+};
+$('back').onclick=async()=>{try{await api('restore',{project,path:$('file').value,n:Number($('ver').value)});await files();}catch(e){fail(e);}};
+$('sent').onclick=async()=>{
+ try{const r=await api('sent'+q({project}));tab('chat');add('note','Sent to Claude, as it left:\n'+(r.sent.map(x=>(x.system?x.system+'\n\n':'')+x.prompt).join('\n\n———\n\n')||'nothing yet'));}catch(e){fail(e);}
+};
+projects().catch(fail);
+</script>
+</body>
+</html>

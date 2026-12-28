@@ -119,3 +119,5 @@ The editors (editors/), the QR reader and writer, and the single files beside th
 
 matrix/: matrix-js-sdk 45.4.0 and matrix-sdk-crypto-wasm 19.3.1 (both Apache-2.0, LICENSE beside them), bundled with MIT parts by tools/matrix/build.sh. Not Element's code: Element is AGPL, which Foldbase never takes in.
 brotli/ is google/brotli v1.1.0 js/decode.js and LICENSE (MIT), never edited: Elinor's Wiktionary pack is brotli and a page cannot inflate it by itself (app/native).
+Also vendored, never edited: Gary, the keeper of what a model is handed, with Kondo and the firewall he is given (github.com/scores-patch-points/the-fold, vendor/khora/native/organs/), copied to gary/ from the commit below. gary/package.json is this app's and marks them as modules for Node. codenode/gary.mjs holds the coding prompts to his rules.
+the-fold commit: a8f486d180200fb1fec8379cf5b57033edc44cc1

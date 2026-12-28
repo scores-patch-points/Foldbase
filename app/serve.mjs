@@ -17,6 +17,7 @@
 //   EODB_RELAY_KEY=<secret> node app/serve.mjs    -> the relay takes new spaces only from whoever holds that secret (box.mjs)
 //   EODB_NO_BRIDGES=1 node app/serve.mjs          -> the OpenCode, mail and terminal bridges answer nobody (say this behind a Tor onion service)
 //   EODB_TERMINAL=1 node app/serve.mjs            -> also allow /term/*: a shell on this computer, behind the same key (off by default)
+//   EODB_CODE=1 node app/serve.mjs                -> also allow /code/*: Claude codes in folders on this computer (code.html), behind the same key (off by default)
 //   /tts speaks with an installed open voice; a cloud voice is refused (ai-doors.mjs)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -85,6 +86,9 @@ async function opencodeSeen() {
 /** the terminal bridge (/term/*): made when first asked for, so a server that never sees a terminal starts no shell */
 let TERM = null;
 const termRoutes = async () => (TERM ||= import('./term-bridge.mjs').then((m) => ({ ...m.makeTermRoutes({ env: { ...process.env, FOLDBASE_OPENCODE_BIN: bundledBinary({ env: OC_ENV }) }, home: os.homedir(), opencodeStatus: opencodeSeen }), make: m })));
+/** coding on this node (codenode/): off unless asked for, made when first used, so a copy without Anthropic's library still starts */
+let CODE = null;
+const code = async () => (CODE ||= import('./codenode/routes.mjs').then((m) => m.makeCodeRoutes()));
 // email: the server holds the mail password; the browser only ever names "fetch" or "send".
 const MAIL = {
   host: process.env.EODB_MAIL_HOST || '',
@@ -214,10 +218,11 @@ function bridges(req, res, u) {
   if (u.pathname === '/pair/bridge') {
     if (req.method !== 'POST') return say(res, 405, { error: 'method' });
     // sent only with the bridges' own addresses
-    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/tts', '/panini', '/elinor', '/reader', '/search', '/canon', '/prepare', '/scan', '/vlc', '/ai-record', '/term']) });
+    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/tts', '/panini', '/elinor', '/reader', '/search', '/canon', '/prepare', '/scan', '/vlc', '/ai-record', '/term', '/code']) });
     return res.end();
   }
   if (u.pathname === '/ai-record') return aiRecord(req, res);
+  if (u.pathname.startsWith('/code/')) return process.env.EODB_CODE === '1' ? code().then((c) => c.route(req, res, u, say)).catch((e) => say(res, 503, { error: 'code: ' + e.message })) : say(res, 403, { error: 'coding is off on this server (start it with EODB_CODE=1)' });
   if (u.pathname === '/term' || u.pathname.startsWith('/term/')) return termRoutes().then((t) => t.route(req, res, u, say)).catch((e) => say(res, 503, { error: 'terminal: ' + e.message }));
   if (u.pathname.startsWith('/oc/')) return opencode().then((oc) => proxyOc(req, res, oc, u)).catch((e) => say(res, 503, { error: 'no OpenCode server: ' + e.message }));
   if (u.pathname === '/mail/send' || u.pathname === '/mail/fetch') return mail(req, res, u);
@@ -313,7 +318,8 @@ export const signInBack = { take: null };
 const server = http.createServer((req, res) => {
   if (!allows(GATE, clientAddress(req, { trustProxy: TRUST_PROXY }))) return send(res, 403, 'This copy answers only on its own network.');
   let u; try { u = new URL(req.url, 'http://x'); decodeURIComponent(u.pathname); } catch { return send(res, 400, 'bad address'); }
-  if (u.pathname === '/pair/bridge' || u.pathname === '/ai-record' || u.pathname === '/term' || u.pathname.startsWith('/term/') || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/tts/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/elinor/') || u.pathname.startsWith('/reader/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/')) return bridges(req, res, u);
+  if (u.pathname === '/pair/bridge' || u.pathname === '/ai-record' || u.pathname === '/term' || u.pathname.startsWith('/term/') || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/tts/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/elinor/') || u.pathname.startsWith('/reader/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/') || u.pathname.startsWith('/code/')) return bridges(req, res, u);
+  if (u.pathname.startsWith('/view/') && process.env.EODB_CODE === '1') return code().then((c) => c.view(req, res, u)).catch(() => send(res, 404, 'not found'));
   if (u.pathname.startsWith('/w/')) return watchPublic().then((handle) => handle(req, res, u)).then((done) => { if (!done) send(res, 404, 'not found'); }, () => send(res, 404, 'not found'));
   if (req.method === 'OPTIONS') return send(res, 204, '');
   if (u.pathname === '/health') return send(res, 200, 'ok');
@@ -371,6 +377,7 @@ const HOLD = process.env.FOLDBASE_HOLD || '';
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => {
   try { TERM?.term?.closeAll?.(); } catch { /* gone */ }
   OC?.stop?.();
+  CODE?.then((c) => c.stop(), () => {});
   if (HOLD) try { const held = relay.held(); if (held) fs.writeFileSync(HOLD, serialize(held), { mode: 0o600 }); } catch (e) { console.error(`the relay's contents could not be handed on: ${e.message}`); }
   process.exit(0);
 });

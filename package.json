@@ -215,6 +215,9 @@
     "app/gmail-imap.mjs",
     "app/keys/ins-figure/recovery.mjs"
   ],
+  "optionalDependencies": {
+    "@anthropic-ai/sdk": "*"
+  },
   "engines": {
     "node": ">=18"
   }
