@@ -3583,6 +3583,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** the nodes a file is stored on, or null for all of them */
     keptAt: (hash) => placements()(hash),
+    /** how many places have this file now, by asking each what it has: what was sent is only sent when some place says so (one that takes no files says nothing of it) */
+    async placesWith(hash) {
+      const names = await Promise.all((blobApiRef ? blobApiRef.units(hash) : [hash]).map(blobName)); let n = 0;
+      for (const r of (await routes()).filter((x) => !x.direct && !x.live)) { try { const there = new Set(await r.raw.list()); if (names.every((x) => there.has(x))) n++; } catch (e) { /* not reachable: it says nothing */ } }
+      return n;
+    },
     /** say which nodes a file is stored on (null: all of them). Say it BEFORE putting the bytes, so that no sync sends them anywhere else first.
      *  Taking a node off does not delete the copy it already has. */
     keepAt(hash, nodes) {

@@ -263,7 +263,7 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
       const E = await engine(id);
       return turn(id, async () => {
         const key = await secretOf(E); await copyInto(E, main, rec(id).shared, key); await E.syncOnce();
-        if (file && E.fileProblems().some((p) => p.hash === file.body.hash && p.to === 'send')) throw fail('NOT_SENT', 'Not sent. No room, or no connection.');
+        if (file && !await E.placesWith(file.body.hash)) throw fail('NOT_SENT', 'Not sent. No room, or no connection.');
         return { src: await srcOf(main, item, key), kind: thing.kind, title: thing.title };
       });
     },
