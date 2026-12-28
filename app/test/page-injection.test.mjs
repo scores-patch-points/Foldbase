@@ -196,13 +196,19 @@ test("a calendar's name from another member is read by its checkbox, never run",
   assert.ok(!html.includes("Cal('") && !html.includes("refreshOne('"), html);
 });
 
+test('the page exposes fetchSharedFile for its classic script: a file link opens for a new device', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /import \{[^}]*\bfetchSharedFile\b[^}]*\} from '\.\/net\.mjs'/, 'net.mjs is imported in the module script');
+  assert.match(html, /window\.fetchSharedFile\s*=\s*fetchSharedFile/, 'and put where openSharedFile (a classic script) can call it');
+});
+
 // ---- a link to one file, opened on this origin. A blob address opened in a tab is a page of the origin that made it, run as whatever type it was given.
 test('a file opened from a link is handed over as bytes, whatever its sender says it is', async () => {
   for (const type of ['text/html', 'image/svg+xml', 'application/xhtml+xml', 'text/xml', '']) {
     let made = null, shown = '';
     const cx = vm.createContext({ Blob, ic: () => '', fmtSize: () => '1 B', fetchSharedFile: async () => ({ bytes: new Uint8Array([60]), name: 'invoice', type }),
       URL: { createObjectURL: (b) => { made = b.type; return 'blob:made'; } }, document: { body: { set innerHTML(v) { shown = v; } } } });
-    vm.runInContext([line('const esc='), between('async function openSharedFile(link){', 'async function showSignIn(')].join('\n'), cx);
+    vm.runInContext([line('const esc='), between('async function openSharedFile(link){', '// drawn as SVG, not on a canvas')].join('\n'), cx);
     await vm.runInContext("openSharedFile('x')", cx);
     assert.equal(made, 'application/octet-stream', type);
     assert.ok(shown.includes('href="blob:made" download="invoice"'), shown);

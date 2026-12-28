@@ -1,5 +1,4 @@
-// The ways of adding a device whose screen says it can change things must give it a device that can: Devices > "Add a device or person",
-// "Email a link to your phone", "By file" with a password, and the link the page makes quietly on opening (shown under Sharing as one that can change things).
+// The ways of adding a device whose screen says it can change things must give it a device that can: "By file" with a password, and the link the page makes quietly on opening (shown under Sharing as one that can change things).
 // The page's own functions (index.html) run in a vm over a REAL new Foldbase, and a second real device opens what they hand out.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,7 +21,7 @@ const line = (start) => { const a = page.indexOf(start); assert.ok(a >= 0, `${st
 const quietLine = page.split('\n').find((l) => l.includes('ENGINE.role===\'founder\'&&ENGINE.sharing&&!ENGINE.byHandOnly)ENGINE.share('));
 assert.ok(quietLine, 'the quiet link made on opening is no longer there');
 const QUIET = quietLine.slice(quietLine.indexOf('ENGINE.share('), quietLine.indexOf('.then('));
-const CODE = [line('async function shareSpace('), between('async function makeEmailLink(', '/* ---- by file'), between('async function makeFile(', 'const madeFile=')].join('\n');
+const CODE = [between('async function makeFile(', 'const madeFile=')].join('\n');
 
 const mk = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() });
 const opened = [], relays = [];
@@ -52,21 +51,6 @@ test('a plain link on a new Foldbase is view only (the control: the rules give t
   assert.equal(G.mirror, true);
 });
 
-test('Devices > "Add a device or person": the device that opens the link can change things', async () => {
-  const { A, cx, run } = await founder();
-  await run('shareSpace()');
-  assert.ok(A.shareEnds && A.shareEnds > new Date().toISOString(), 'the Sharing card can still say when the link ends');
-  const G = await joins(A, cx.U.shareLink);
-  assert.equal(G.mirror, false, 'the screen says whoever opens it can change things');
-});
-
-test('"Email a link to your phone": the phone can change things', async () => {
-  const { A, cx, run } = await founder();
-  await run('makeEmailLink()');
-  const G = await joins(A, cx.U.shareLink);
-  assert.equal(G.mirror, false);
-});
-
 test('"By file" with a password: the file carries a link that follows the rules (as its sheet says), not the maker\'s own standing way in', async () => {
   const { A, cx, run } = await founder();
   await run('makeFile()');
@@ -78,7 +62,7 @@ test('"By file" with a password: the file carries a link that follows the rules 
 
 test('the link made quietly on opening, shown under Sharing as one that can change things, can', async () => {
   const { A, cx, run } = await founder();
-  await run('shareSpace()');                                     // a link was handed out before, so the quiet one finds it
+  await A.share({ routes: cx.DEFAULT_ROUTES, edit: true });                                     // a link was handed out before, so the quiet one finds it
   const l = await run(QUIET);
   assert.ok(l, 'the quiet link was made');
   const G = await joins(A, l);

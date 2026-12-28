@@ -19,6 +19,7 @@ import { vetRoute, hostsOf, isLoopbackRoute, internalHost, unreachableHere, rout
 import { ids as networkIds, nodeId as nodeIdOf } from './network-id.mjs';
 import { plan as networkPlan } from './network-plan.mjs';
 import { routeMemory, unreachable } from './route-memory.mjs';
+import { deviceTrails } from './route-trails.mjs';
 import { routeActivity } from './route-activity.mjs';
 import { makeLane, wordOf, readAhead, turns as takeTurns } from './lane.mjs';
 import * as Sw from './sweep.mjs';
@@ -210,6 +211,7 @@ const DROP_MAX = 4096;   // the most a relay takes in a one-time drop (relay.mjs
 // browser to browser (peers.mjs). One address stands for whichever devices of the space are connected right now.
 const DIRECT = 'webrtc:peers';
 const LANE_FILE = 1024 * 1024;   // typed gap: hand-set. A file up to this goes to each place beside the pass (lane.mjs)
+const FETCH_GRACE_MS = 8000;   // typed gap: hand-set. How long a place is left to give a piece before another is asked for it too
 const LOOK_GRACE_MS = 500;   // typed gap: hand-set. How long a send waits for the OTHER places to say whether the key has changed (keyFirst)
 const CALM_BEATS = 24;   // typed gap: hand-set. While nothing changes a full pass still runs every this many beats, and at least every PUSH_SAFETY_MS
 const PUSH_SAFETY_MS = 60_000;   // typed gap: how long a place that pushes (push-watch.mjs) is left unasked at most
@@ -350,7 +352,7 @@ export function admission(inner, h, keptFn, roots = {}, addrOf = null) {
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, push = true, quick = true, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null, shelf = {}, google = null, adopt = null, as = null, pieces = true } = {}) {
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, push = true, quick = true, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null, shelf = {}, google = null, adopt = null, as = null, pieces = true, trails = deviceTrails } = {}) {
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // a kind's `scope` hook (kinds.mjs): whether an entry is a database, and which address prefixes it puts in a link made for chosen databases
@@ -976,15 +978,17 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const listedNow = (uri, names) => { const word = Array.isArray(names) ? wordOf(names) : '', had = lastList.get(uri); if (!had || had.word !== word) stir++; lastList.set(uri, { word, at: Date.now() }); };
   const guard = (uri, c) => {
     if (!c || typeof c.list !== 'function') return c;
-    const go = async (op, call) => {
+    const go = async (op, call, args) => {
       if (!memory.allow(uri)) throw Object.assign(new Error(memory.why(uri)), { backoff: true });   // fails at once, so the others are not held up behind it
+      const put = op === 'putNew' ? { kind: /^(blob|b1)\//.test(args[0]) ? 'file' : 'log', size: args[1]?.length || 0 } : null;   // regex-ok: object name format
+      if (put && !trails.allow(uri, put.kind, put.size)) throw Object.assign(new Error('this relay is full: it said no a moment ago'), { status: 507, backoff: true });
       const t0 = Date.now();
       const done = activity.begin(uri, op);
-      try { const r = await call(); memory.answered(uri, op === 'list' ? Date.now() - t0 : undefined); done(null, op !== 'get' || !!r); if (op === 'list') listedNow(uri, r); else if (op !== 'get' && op !== 'fetchable') { stir++; written.set(uri, (written.get(uri) || 0) + 1); } return r; }
-      catch (e) { if (unreachable(e)) memory.missed(uri, e); else memory.answered(uri); done(unreachable(e) || op === 'list' ? e : null); throw e; }
+      try { const r = await call(); if (put) trails.delivered(uri, put.kind, put.size, Date.now() - t0); memory.answered(uri, op === 'list' ? Date.now() - t0 : undefined); done(null, op !== 'get' || !!r); if (op === 'list') listedNow(uri, r); else if (op !== 'get' && op !== 'fetchable') { stir++; written.set(uri, (written.get(uri) || 0) + 1); } return r; }
+      catch (e) { if (unreachable(e)) { memory.missed(uri, e); trails.missed(uri); } else { memory.answered(uri); if (put && e.status === 507) trails.refused(uri, put.kind, put.size); } done(unreachable(e) || op === 'list' ? e : null); throw e; }
     };
     const g = Object.create(c); g.routeUri = boxedBase(uri) ?? uri;   // its own address: what salts the names sealed on a route with no account (net.mjs)
-    for (const k of ['list', 'get', 'putNew', 'del', 'erase', 'fetchable', 'compact', 'compactIfDue']) if (typeof c[k] === 'function') g[k] = (...a) => go(k, () => c[k](...a));
+    for (const k of ['list', 'get', 'putNew', 'del', 'erase', 'fetchable', 'compact', 'compactIfDue']) if (typeof c[k] === 'function') g[k] = (...a) => go(k, () => c[k](...a), a);
     return g;
   };
   // What the page is told of a route: whether it answered, and why not. It counts what goes through the sealed carrier, as it always has: one file that will not go is told of as that file
@@ -1229,7 +1233,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const PAGED_TYPE = 'application/vnd.sqlite3', PAGED_PIECE = 64 * 1024;   // a database is read a page at a time, so it is cut small. typed gap: a hand-set size
   // which files get a record of their own at which place: not one going to a phone, a connected browser or a file passed by hand, not one at a place that could never remove it, and not content that already has a removable key
   const recordsAt = async (r) => !r.direct && !r.live && !isHand(r.uri) && (await canRemove(r).catch(() => false));
-  async function sendBlobs(r, keyHex, names, placed, listed = null, most = Infinity) {
+  async function sendBlobs(r, keyHex, names, placed, listed = null, most = Infinity, only = null) {
     const { uri, raw, node } = r; let recorded = null;   // asked only once there is a file to send: finding out whether a place removes things is itself a request to it
     const b = blobApiRef, sent = new Set(), rest = new Set(); let moved = 0;
     // smallest first, so that a large file does not keep the small ones waiting
@@ -1245,7 +1249,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const h of fits) over.delete(h);
     }
     for (const [hash, v] of b.all().sort((x, y) => x[1].bytes.length - y[1].bytes.length)) {
-      if (v.bytes.length > most) continue;
+      if (v.bytes.length > most || (only && !only.has(hash))) continue;
       const k = `${uri} ${hash}`;
       if (over.has(hash) && !names.has(await blobName(hash))) {
         if (!stuck.has(k)) stuck.set(k, { uri, hash, to: 'send', why: 'it is too big for the shared network: choose where it should live', tries: 0, until: Infinity });
@@ -1261,6 +1265,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     }
     return moved;
   }
+  const fetching = new Map();   // hash -> the read of it under way: another place waits a moment for that one before reading it too
   const taking = new Map();   // hash -> when the lane began to take it from some place: another place is tried only if that one is slow
   async function getBlobs(r, keyHex, names, placed, listed = null, inLane = false) {
     const { uri, raw } = r, b = blobApiRef, erased = staysErased(), rest = new Set(); let moved = 0;
@@ -1274,13 +1279,14 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const n = await blobName(hash); if (!names.has(n)) { stuck.delete(k); if (asked.has(hash)) absent.set(k, Date.now()); continue; }   // asked, and this place does not have it
       absent.delete(k);
       if (rest.has(hash) || waitingStill(k) || (inLane && Date.now() - (taking.get(hash) || 0) < LOOK_GRACE_MS)) continue;
-      taking.set(hash, Date.now());
+      if (fetching.has(hash)) { await Promise.race([fetching.get(hash), new Promise((ok) => setTimeout(ok, FETCH_GRACE_MS))]); if (b.has(hash)) continue; }
+      taking.set(hash, Date.now()); let read; fetching.set(hash, new Promise((ok) => { read = ok; }));
       try {
         const fk = r.direct || r.live || isHand(uri) ? { key: await fileKeyOf(keyHex, hash), ring: null } : await records.forReading(raw, keyHex, hash, listed), got = await N.getFile(raw, fk.key, n, fk.ring), tl = got ? got[0] : 0, bytes = got && got.slice(1 + tl);
         if (!got || sha(bytes) !== hash) throw new Error('the copy there cannot be opened, or is not this file');
         b.put(hash, bytes, td.decode(got.subarray(1, 1 + tl)), { again: true }); stuck.delete(k); moved++;
       } catch (e) { noteStuck(uri, hash, 'get', e); restWithIt(uri, hash, 'get', e, (p) => !b.has(p) && !erased.has(p), rest); }
-      finally { taking.delete(hash); }
+      finally { taking.delete(hash); fetching.delete(hash); read(); }
     }
     return moved;
   }
@@ -1761,7 +1767,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const peers = direct(); if (peers) peers.tick(canIntroduce());   // meet devices not yet connected; they are used from the pass after
       if (ladder) ladder.begin(!!(opts && opts.paced));   // the ladder counts every timer-driven pass, including one pacing skips, so a wait is never longer than its passes; a pass someone asked for is let through whole
       forgetEnded();
-      const everyRs = lastResort(memory.order(await routes({ buffered: !!pulse }), (r) => r.direct || r.live)); let rs = everyRs;   // `rs` is what this pass visits; `everyRs` is every route there is
+      const everyRs = lastResort(trails.order(memory.order(await routes({ buffered: !!pulse }), (r) => r.direct || r.live))); let rs = everyRs;   // `rs` is what this pass visits; `everyRs` is every route there is
       // PACING (commons-pace.mjs). Only a timer-driven pass (`syncOnce({ paced: true })`) may skip a route that is not due, and never while this device has entries nobody holds yet
       // (a write is never paced) or a live link is up. A pass asked for with no options is always full. A quiet route is still visited at least every `ceiling` passes.
       if (pacer && opts && opts.paced) {
@@ -1825,8 +1831,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         got.entries += more.entries; if (more.segments) got.quarantined = more.quarantined;
       }
       const placesOnly = hold && hold.size ? T.union(rs.filter((x) => !x.direct && !x.live).map((x) => x.carrier), { minOk: 1 }) : all;   // while something waits, a phone beside this one is not a way for it into a place
-      if (!(guest && keyMoved())) for (const r of rs) { try { witness.bridged(r.uri, await T.bridge(r.direct || r.live ? all : placesOnly, ladder && !r.direct && !r.live ? ladder.gate(r.uri, r.carrier) : r.carrier), !r.direct && !r.live); } catch (e) { /* a route that is down is repaired next time */ } }   // every route ends up holding everything that does not wait; a place that was behind is told of by witness.state()
-      let blobsMoved = 0; for (const r of rs) { try { blobsMoved += await syncBlobs(r); } catch (e) { /* ditto */ } }                        // and so does every file kept there; one it will not take is noted (fileProblems)
+      // every place at once, so that a slow or full one holds up nobody else; phones beside this one first, as before
+      const bridge = async (r) => { try { witness.bridged(r.uri, await T.bridge(r.direct || r.live ? all : placesOnly, ladder && !r.direct && !r.live ? ladder.gate(r.uri, r.carrier) : r.carrier), !r.direct && !r.live); } catch (e) { /* a route that is down is repaired next time */ } };   // every route ends up holding everything that does not wait; a place that was behind is told of by witness.state()
+      if (!(guest && keyMoved())) { for (const r of rs.filter((x) => x.direct || x.live)) await bridge(r); await Promise.all(rs.filter((x) => !x.direct && !x.live).map(bridge)); }
+      let blobsMoved = 0; const files = async (r) => { try { blobsMoved += await syncBlobs(r); } catch (e) { /* ditto */ } }; for (const r of rs.filter((x) => x.direct || x.live)) await files(r); await Promise.all(rs.filter((x) => !x.direct && !x.live).map(files));                        // and so does every file kept there; one it will not take is noted (fileProblems)
       // what came from connected browsers is let go from memory once it is on disk; if it cannot be saved yet it is kept
       if (wired.length) { try { await store.flush(); if (blobApiRef) await blobApiRef.settled(); const here = new Set(await holds()); for (const r of wired) r.raw.letGo(here); } catch (e) { /* kept */ } }
       // what was taken in is judged whatever happens next: a pass that fails below would otherwise leave it unjudged, and nothing fetches it a second time
@@ -2544,7 +2552,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return list;
     },
     /** the network came back (the page's `online`), or the person asked: forget which routes did not answer, and sync now, so nothing waits out a backoff an outage caused */
-    networkBack() { memory.forget(); clearWaits(); if (lane && laneOpen()) lane.all().catch(() => {}); if (pacer) pacer.force(); return syncOnce(); },
+    networkBack() { memory.forget(); trails.forget(); clearWaits(); if (lane && laneOpen()) lane.all().catch(() => {}); if (pacer) pacer.force(); return syncOnce(); },
     /** bytes sent here by connected devices and still held in memory */
     directBytes() { return hub ? hub.held() : 0; },
     /** the devices connected browser to browser right now (their ids) */
@@ -3583,6 +3591,41 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** the nodes a file is stored on, or null for all of them */
     keptAt: (hash) => placements()(hash),
+    /** how many places have this file now, by asking each what it has: what was sent is only sent when some place says so (one that takes no files says nothing of it) */
+    /** what another end has put at the places, asked of all of them side by side, until `done()`: the first that has it answers for them all */
+    async takeNow(done) {
+      if (!share || share.removed || shut) return false;
+      const keyHex = await spaceKeyHexOf(), known = syncState.known;
+      if (!syncState.policy) syncState.policy = admission(gate(h, { roots }), h, function () { return kept; }, roots, addressed);
+      const rs = trails.order(memory.order(await routes())).filter((r) => !r.direct && !r.live && !isHand(r.uri) && !r.uri.startsWith('lora:'));
+      const from = async (r) => {
+        const names = await r.carrier.list();
+        const got = await C.fetch(h, readAhead(names.filter((n) => { const p = C.parseName(n); return p && p.writer !== h.writer && !known.has(n); }), { list: () => names, get: r.carrier.get }), { policy: syncState.policy, known });
+        if (got.segments) laneTook++;
+        if (got.entries) { recompute(); await openOwn(); await openOwnerFields(); changed(); }
+        if (!done()) await inTurn(`files ${r.uri}`, async () => { const listed = await r.raw.list(); await getBlobs(r, keyHex, objectNames(listed), placements(), new Set(listed)); });
+        if (!done()) throw new Error('not there');
+      };
+      try { await Promise.any(rs.map(from)); return true; } catch (e) { return false; }
+    },
+    /** what has been written here, and this file if one is named, put at the places side by side: resolves true as soon as ONE has all of it, so that the other end can find it there, while the
+     *  rest go on by themselves (independent copies). False when none took it. */
+    async sendNow(hash = null) {
+      if (!share || share.removed || shut) return false;
+      const keyHex = await spaceKeyHexOf(); ensureBox(); await ownBusy; signNow(); await store.flush();
+      const rs = trails.order(memory.order(await routes())).filter((r) => !r.direct && !r.live && !isHand(r.uri) && !r.uri.startsWith('lora:'));
+      const units = hash ? blobApi.units(hash) : [], placed = placements();
+      const to = async (r) => {
+        await deliver(witness.tap(r, keyId(share.key)));
+        if (units.length) await inTurn(`files ${r.uri}`, async () => {
+          const listed = await r.raw.list();
+          await sendBlobs(r, keyHex, objectNames(listed), placed, new Set(listed), Infinity, new Set(units));
+          const there = new Set(await r.raw.list());
+          for (const u of units) if (!there.has(await blobName(u))) throw new Error('not taken there');
+        });
+      };
+      try { await Promise.any(rs.map(to)); return true; } catch (e) { return false; }
+    },
     /** say which nodes a file is stored on (null: all of them). Say it BEFORE putting the bytes, so that no sync sends them anywhere else first.
      *  Taking a node off does not delete the copy it already has. */
     keepAt(hash, nodes) {
@@ -3605,7 +3648,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const r of await forThisSpace(rs)) if (!share.routes.includes(r) && !(share.dropped || []).includes(r)) { share.routes.push(r); Loc.announce(h, { scope: 'space', uri: r }); }
       const kept = share.routes.filter((r) => !isHand(r) && sendsTo(placements()(hash), r));
       if (!kept.length) throw new core.PharosError('NOT_STORED', 'this file is not stored on any relay: change where it is stored, then share it');
-      const units = new Set(blobApi.units(hash)); for (const x of stuck.values()) if (units.has(x.hash)) x.until = 0;   // the person is asking now: do not wait to try it again
+      const units = new Set(blobApi.units(hash)); for (const x of stuck.values()) if (units.has(x.hash)) x.until = 0; trails.forget();   // the person is asking now: do not wait to try it again
       await syncOnce();   // publish segments and blobs (each blob sealed under its own file key, named by a per-space keyed hash)
       const problems = fileProblems().filter((p) => p.hash === hash), via = kept.filter((r) => !problems.some((p) => p.uri === r));
       if (!via.length) throw new core.PharosError('NOT_STORED', `the file could not be stored on ${problems[0].where}: ${problems[0].why}`);

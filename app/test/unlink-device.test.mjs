@@ -7,7 +7,7 @@ import vm from 'node:vm';
 
 const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const cut = (a, b) => { const i = page.indexOf(a), j = page.indexOf(b, i); assert.ok(i > 0 && j > i, `markers: ${a}`); return page.slice(i, j); };
-const code = cut('function vDevices(){', 'function copyLink(){') + cut('function removeAsk(pub){', '/* who was given access, and when') + cut('async function removeNow(pub){', 'function removeAsk(pub){');
+const code = cut('function vDevices(){', '\nfunction ') + cut('function removeAsk(pub){', '/* who was given access, and when') + cut('async function removeNow(pub){', 'function removeAsk(pub){');
 
 function app({ role = 'founder', yes = true, same = [] } = {}) {
   const asked = [], removed = [];

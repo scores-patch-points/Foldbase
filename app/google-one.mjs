@@ -95,7 +95,7 @@ async function bringOnce(T, S, { uid = randomId } = {}) {
         if (t && t.fresh) await put('project+', { ...b, id: t.id, origin: key }, e); break;
       }
       case 'tb+': {
-        if (tb.has(b.id)) break; const key = originOf(b, b.id), w = ws.get(b.ws);
+        if (tb.has(b.id)) break; const key = originOf(b, b.id), w = b.ws === undefined ? wsOf(b.ws) : ws.get(b.ws);   // one that names no database (a thing given over a link, connect-copy.mjs) goes in this one's
         if (w == null) { tb.set(b.id, null); break; }   // its database is gone
         const t = thing(tb, 't', b, key);
         if (t && t.fresh) { await put('tb+', { ...b, id: t.id, ws: w, ...('projectId' in b ? { projectId: proj(b.projectId) } : {}), origin: key }, e); n.tables++; } break;

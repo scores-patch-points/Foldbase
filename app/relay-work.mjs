@@ -26,13 +26,15 @@ export const DEFAULTS = {
   boxBits: 16,            // starting a box, with the pool empty
   unitBytes: 64 * KB,     // past the allowance: unitBits for a put of up to this, and one bit more each time the put doubles
   unitBits: 12,
-  pressureBits: 10,       // added to every price in proportion to how full the pool is: nothing when it is empty, this when it is full
+  pressureBits: 6,        // added to every price in proportion to how full the pool is: nothing when it is empty, this when it is full. boxBits + this is at most MOST_BITS, so the price of a new box never passes what a device will pay (it could reach 26 before, and a busy relay refused every new device)
   reserve: 0.2,           // the share of the pool that is not sold
 };
 /** typed gap: hand-set. The most a device will compute for one put (2^22 hashes on average) before it says the relay asks too much. */
 export const MOST_BITS = 22;
 
 const num = (v, d) => { if (v === undefined || v === null || v === '') return d; const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : d; };
+/** what a relay may ask for one put: never more than a device will compute (MOST_BITS), however full the pool or however many boxes one address has started. Asking more is refusing every device. */
+export const askFor = (bits) => Math.min(MOST_BITS, Math.max(0, Math.floor(Number(bits) || 0)));
 /** the settings to use: what was given, over the defaults. Anything that is not a number of zero or more is ignored. */
 export const settings = (given = {}) => Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, num(given[k], DEFAULTS[k])]));
 /** the settings named in environment or Worker variables: <prefix>WORK_FREE_KB, WORK_BOX_BITS, WORK_UNIT_BITS, WORK_PRESSURE_BITS */
@@ -81,7 +83,7 @@ export function readAsk(body) {
   try { const w = JSON.parse(body).work; return w && Number.isInteger(w.bits) && w.bits > 0 && w.bits <= 256 && Number.isSafeInteger(w.hour) ? { bits: w.bits, hour: w.hour } : null; } catch (e) { return null; }
 }
 
-const BATCH = 256;
+const BATCH = 256, PREPAY_BYTES = 256 * KB;   // typed gap: hand-set. Below this a second sending costs less than work that may not be asked for
 /** do the work for one put: the header to send with it, or null if it is more than `most`, or `spend(hashes)` said to stop. The event loop is given back every few thousand hashes, so a page stays usable. */
 export async function solve({ box, name, size, hour, bits, most = MOST_BITS, spend = () => true }) {
   if (bits > most) return null;
@@ -101,11 +103,15 @@ export async function solve({ box, name, size, hour, bits, most = MOST_BITS, spe
  * send a put, and if the answer is that it costs work, do the work and send it again. `send(headers)` -> a Response; `of()` -> { box, name, size } of the put.
  * A price this device will not pay is thrown as a 507, which the sync pass reads as "that place is full" and never as "send smaller pieces".
  */
-export async function paying(send, of, again) {
-  let r = await send({});
+export async function paying(send, of, again, asked = null) {
+  // `asked`: what this place last wanted, kept by its carrier. A large body is then paid for before it goes, and so goes up once, not twice.
+  let first = {};
+  if (asked && asked.bits) { const o = await of(); if (o.size >= PREPAY_BYTES && o.size >= asked.size && asked.hour === hourOf(Date.now())) { const header = await solve({ ...o, hour: asked.hour, bits: asked.bits + Math.ceil(Math.log2(o.size / asked.size)) }); if (header) first = { [WORK_HEADER]: header }; } }
+  let r = await send(first);
   for (let tries = 0; r.status === 428 && tries < 3; tries++) {   // the price can rise between the asking and the paying
     const a = readAsk(await r.text().catch(() => '')); if (!a) break;
-    const header = await solve({ ...(await of()), ...a });
+    const o = await of(), header = await solve({ ...o, ...a });
+    if (asked) Object.assign(asked, a, { size: o.size });
     if (!header) throw Object.assign(new Error('this relay is busy enough that it asks for more work than this device will do'), { status: 507 });
     if (again) await again();   // the whole body goes out once more: a caller that counts what it sends counts this too
     r = await send({ [WORK_HEADER]: header });

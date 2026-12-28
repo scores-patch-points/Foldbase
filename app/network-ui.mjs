@@ -16,13 +16,13 @@ export const COPY = {
   account: {
     title: 'My devices, as one',
     intro: 'Link your own phone, laptop and other devices so Foldbase knows they are all you. Taking one away is then a single step, in every network it is in.',
-    start: 'Link my devices', join: 'Join my other devices', starting: 'Setting it up…', failed: 'Could not set it up',
+    start: 'Link my devices', join: 'Join a list', starting: 'Setting it up…', failed: 'Could not set it up',
     you: 'This device', unnamed: 'One of my devices', gone: 'Removed', waiting: 'Waiting to be added',
     remove: 'Remove', removeAsk: (name) => `Remove ${name || 'this device'} from your devices? It stops working in every network you share, and this cannot be undone.`,
-    add: 'Add another of my devices', open: 'Open my devices',
+    add: 'Add to this list', open: 'Open my devices',
     addHelp: 'Open this on the other device, then compare its short code here and mark it as yours. Nothing else to do.',
     addCare: 'Only show this to your own device: anyone who opens it can join.',
-    joinHelp: 'Paste the link from your other device.', joinGo: 'Add this device',
+    joinHelp: 'Paste the link from your other device.', joinGo: 'Join',
     count: (n) => (n === 1 ? '1 device' : `${n} devices`),
     // a computer of mine as the way out for my browsing (home-line.mjs): turned on at both ends
     via: 'Browse through it', viaStop: 'Stop browsing through it', serve: 'Let my devices browse through here', serveStop: 'Stop', serving: 'My devices can browse through here. Sites see this computer\u2019s address.',
@@ -56,20 +56,21 @@ export const COPY = {
   },
 
   done: {
-    title: 'All set', add: 'Share everything by link', close: 'Done',
+    title: 'All set', close: 'Done',
     nothing: 'Nothing is set up yet.',
   },
+  user: 'Connect with a user',
   details: {
     title: 'This network', networkId: 'Network ID', thisDevice: 'This device', places: 'Where it is kept', devices: 'Devices',
-    add: 'Share everything by link', addLine: 'Anyone who gets this link within a week can join, change things and keep what they receive, so share it only with people you trust.', copy: 'Copy link', send: 'Send…',
-    guest: 'Ask whoever made this network to add devices or people.', setup: 'Set up network', change: 'Change set-up', none: 'Nothing yet.',
+    add: 'Link',
+    setup: 'Set up network', change: 'Change set-up', none: 'Nothing yet.',
     working: 'Working', notWorking: 'Not answering', askedLess: 'Asked less often', notTried: 'Not tried yet', here: 'This device', copyId: 'Copy',
     missing: 'Some changes made on other devices are missing from the places you keep this network. Open Foldbase on those devices so they can put them back.',
     single: (n) => (n === 1 ? '1 file is kept in only one place' : `${n} files are kept in only one place`), onlyHere: 'Only on this device', onlyAt: (who) => `Only at ${who}`, nowhere: 'Not found at any place',
   },
   // adding a device that is beside this one, with two codes and nothing in between. Plain words: "a code", "straight to each other"; never a link, a server or a key.
   beside: {
-    button: 'Add my device', buttonLine: 'Show a code on this screen and point your other device\u2019s camera at it.', title: 'Add my device',
+    button: 'Add a device I control', buttonLine: 'Show a code on this screen and point your other device\u2019s camera at it.', title: 'Add a device I control',
     mine: 'My device', gets: 'Gets everything',
     steps: ['On the other device, open Foldbase and choose \u201cEnter a code\u201d.', 'Scan the code below with it, or paste it there.', 'It will show a code of its own. Scan that one here.'],
     fine: 'The two devices connect straight to each other, so they need to be near each other, on the same Wi-Fi. Nothing goes through anyone else. While they are connected they can see each other\u2019s network address.',
@@ -198,19 +199,17 @@ export function checkResultHtml(ok, h) {
     : `<div class="nstat warn">${ic('warning')}<div><b>${esc(C.bad)}</b></div></div>`;
 }
 
-export function detailsHtml(summary, { link = '', invites = [], extra = null } = {}, h) {
+export function detailsHtml(summary, { invites = [], extra = null } = {}, h) {
   const { esc, ic } = H(h), D = COPY.details, p = summary.plan;
   const places = p.places.length ? p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))} · ${esc(x.standing && x.standing.state === 'suspect' ? D.askedLess : x.down ? D.notWorking : D.working)}</div>${x.check && x.check.words ? `<div class="note wwarn">${esc(x.check.words)}</div>` : ''}${x.standing && x.standing.words ? `<div class="note">${esc(x.standing.words)}</div>` : ''}</span></div>`).join('') : `<div class="note">${esc(D.none)}</div>`;
   const devices = summary.nodes.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${named(n.name || n.nodeId, esc)}</b>${n.self ? ` <i class="chip c-ok u-upright">${esc(D.here)}</i>` : ''}<div class="note">${esc(n.nodeId)} · ${esc(roleName(n.role))}</div></span></div>`).join('');
-  const add = summary.founder && !summary.mirror
-    ? `<div class="gt">${esc(D.add)}</div><div class="note u-mb8">${esc(D.addLine)}</div>${link ? `<div style="display:flex;gap:8px"><input class="txt mono" readonly value="${esc(link)}" aria-label="${esc(D.add)}" onclick="this.select()"><button class="b" type="button" onclick="netCopyLink()">${esc(D.copy)}</button><button class="b p" type="button" onclick="netSendLink()">${esc(D.send)}</button></div>` : `<button class="b p" type="button" onclick="netMakeLink()">${esc(D.add)}</button>`}`
-    : `<div class="gt">${esc(D.add)}</div><div class="note">${esc(D.guest)}</div>`;
-  const nearby = summary.founder && !summary.mirror ? `<div class="note" style="margin:10px 0 6px">${esc(COPY.beside.buttonLine)}</div><button class="b" type="button" onclick="besideOpen()">${esc(COPY.beside.button)}</button>` : '';
+  // the two ways to link, and no other
+  const add = summary.mirror ? '' : `<div class="gt">${esc(D.add)}</div><button class="b" type="button" onclick="besideOpen()">${esc(COPY.beside.button)}</button> <button class="b" type="button" onclick="closeM();inviteSheet()">${esc(COPY.user)}</button>`;
   return `<div class="fh u-mb6"><h2>${esc(D.title)}</h2><button class="b g u-push" type="button" aria-label="Close" onclick="closeM()">${ic('x')}</button></div>`
     + invitesHtml(invites, h) + `<div class="netid"><div><span class="note">${esc(D.networkId)}</span><b class="mono">${esc(summary.ids.network)}</b></div><div><span class="note">${esc(D.thisDevice)}</span><b class="mono">${esc(summary.ids.node)}</b><small>${named(summary.deviceName, esc)} · ${esc(roleName(summary.role))}</small></div></div>`
     + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${summary.missing ? `<div class="note wwarn u-my6">${esc(D.missing)}</div>` : ''}${p.next.length ? `<div class="note u-my6">${p.next.map((n) => esc(n.say)).join(' ')}</div>` : ''}`
     + (summary.founder && !summary.mirror ? `<button class="b ${p.state === 'ready' ? 'g' : 'p'}" type="button" onclick="openWizard()">${esc(p.state === 'ready' ? D.change : D.setup)}</button>` : '')
-    + `<div class="gt">${esc(D.places)}</div>${places}${singleHtml(summary.redundancy && summary.redundancy.single, esc, ic)}<div class="gt">${esc(D.devices)}</div>${devices}${peopleHtml(summary.members, h, { founder: summary.founder && !summary.mirror, extra })}${add}${nearby}`;
+    + `<div class="gt">${esc(D.places)}</div>${places}${singleHtml(summary.redundancy && summary.redundancy.single, esc, ic)}<div class="gt">${esc(D.devices)}</div>${devices}${peopleHtml(summary.members, h, { founder: summary.founder && !summary.mirror, extra })}${add}`;
 }
 
 /** the first device's sheet: its code (a picture, set by the page), a way to read the other's code back, and what happens. `canScan`: this browser can read a code with the camera. `canNfc`, `canChirp`: this browser can write a tag, play the short code aloud. */
@@ -283,7 +282,7 @@ export function wizardHtml(state, summary, have = {}, h) {
   }
   const p = summary.plan, rows = p.places.map((x) => `<div class="mrow">${ic('broadcast')}<span><b>${esc(x.label)}</b><div class="note">${esc(roleName(x.role))}</div></span></div>`).join('') + p.servers.map((n) => `<div class="mrow">${ic('device-mobile')}<span><b>${named(n.name || n.nodeId, esc)}</b><div class="note">${esc(roleName('server'))}</div></span></div>`).join('');
   return head(C.done.title) + `<div class="nstat ${p.dot}"><div><b>${esc(p.headline)}</b><small>${esc(p.detail)}</small></div></div>${rows || `<div class="note">${esc(C.done.nothing)}</div>`}`
-    + `<div class="wnav"><button class="b g" type="button" onclick="wizBack()">${esc(B.back)}</button><button class="b" type="button" onclick="closeM();netMakeLink(true)">${esc(C.done.add)}</button><button class="b p" type="button" onclick="closeM()">${esc(C.done.close)}</button></div>`;
+    + `<div class="wnav"><button class="b g" type="button" onclick="wizBack()">${esc(B.back)}</button><button class="b p" type="button" onclick="closeM()">${esc(C.done.close)}</button></div>`;
 }
 
 /** every sentence a person can read in this module, for the test that checks the words */

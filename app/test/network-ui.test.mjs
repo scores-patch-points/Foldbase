@@ -55,7 +55,7 @@ test('the choices a person sees: a dead drop or a device that stays on, and the 
 test('the last screen says in plain words what is set up and how it stands, and offers to add someone', () => {
   const s = summary({ places: [relay, { ...store, role: 'personal' }], nodes: [{ id: 'a', nodeId: 'WXYZ-5678', self: true, role: 'server', name: 'amber fox' }] });
   const t = text(wizardHtml({ step: 'done', who: 'me', meet: ['relay'] }, s));
-  assert.match(t, /All set/); assert.match(t, /r\.example/); assert.match(t, /Dead drop/); assert.match(t, /Fastmail/); assert.match(t, /Personal storage/); assert.match(t, /amber fox/); assert.match(t, /Server/); assert.match(t, /Everyone can stay in sync/); assert.match(t, /Share everything by link/);   // regex-ok: reading our own rendered copy
+  assert.match(t, /All set/); assert.match(t, /r\.example/); assert.match(t, /Dead drop/); assert.match(t, /Fastmail/); assert.match(t, /Personal storage/); assert.match(t, /amber fox/); assert.match(t, /Server/); assert.match(t, /Everyone can stay in sync/);  assert.ok(!t.includes('by link'), 'and no link to everything');   // regex-ok: reading our own rendered copy
   assert.ok(!/dead-drop|personal\b/.test(t.replace(/Personal storage/g, '')), 'the raw role names never show');   // regex-ok: reading our own rendered copy
   assert.match(text(wizardHtml({ step: 'done', who: 'me', meet: [] }, summary({ places: [], nodes: [] }))), /Nothing is set up yet/);   // regex-ok: reading our own rendered copy
 });
@@ -63,24 +63,22 @@ test('the last screen says in plain words what is set up and how it stands, and 
 test('the badge shows the short device ID and how things stand, and the window shows both IDs, where it is kept, who is in it, and how to add someone', () => {
   const b = badgeHtml(summary()); assert.match(b, /class="netbadge nb-ok"/); assert.ok(b.includes('>WXYZ<')); assert.ok(b.includes('WXYZ-5678'), 'the full node ID is in its tip'); assert.match(b, /openNetwork\(event\)/);   // regex-ok: reading our own rendered markup
   assert.match(badgeHtml(summary({ places: [], nodes: [], plan: plan({ linked: false }) })), /nb-solo/); assert.match(badgeHtml(summary({ places: [{ ...relay, role: 'personal' }], plan: plan({ places: [{ ...relay, role: 'personal' }], linked: true }) })), /nb-warn/);   // regex-ok: same
-  const d = text(detailsHtml(summary({ nodes: [{ id: 'a', nodeId: 'WXYZ-5678', self: true, role: 'node', name: 'amber fox' }, { id: 'b', nodeId: 'QQQQ-9999', self: false, role: 'server', name: 'office mac' }] }), { link: 'https://app.example/#join=abc' }));
-  for (const w of ['This network', 'ABCD-1234', 'WXYZ-5678', 'amber fox', 'This device', 'QQQQ-9999', 'office mac', 'Server', 'Where it is kept', 'r.example', 'Dead drop', 'Working', 'Share everything by link', 'Copy link']) assert.ok(d.includes(w), w);
-  assert.ok(detailsHtml(summary(), { link: 'https://app.example/#join=abc' }).includes('value="https://app.example/#join=abc"'), 'the link is in a box to copy');
-  assert.match(d, /share it only with people you trust/);   // regex-ok: reading our own rendered copy
-  assert.match(detailsHtml(summary(), {}), /netMakeLink\(\)/, 'with no link yet there is a button to make one');   // regex-ok: reading our own rendered markup
+  const d = text(detailsHtml(summary({ nodes: [{ id: 'a', nodeId: 'WXYZ-5678', self: true, role: 'node', name: 'amber fox' }, { id: 'b', nodeId: 'QQQQ-9999', self: false, role: 'server', name: 'office mac' }] })));
+  for (const w of ['This network', 'ABCD-1234', 'WXYZ-5678', 'amber fox', 'This device', 'QQQQ-9999', 'office mac', 'Server', 'Where it is kept', 'r.example', 'Dead drop', 'Working', 'Add a device I control', 'Connect with a user']) assert.ok(d.includes(w), w);
+  assert.ok(!d.includes('by link') && !d.includes('Copy link'), 'no link to everything');
 });
 
 test('a device that joined cannot add people or change the set-up, only see; and what a place or device says is escaped', () => {
-  const g = text(detailsHtml(summary({ founder: false }), {})); assert.match(g, /Ask whoever made this network to add devices or people/); assert.ok(!/Set up network|Change set-up|Copy link/.test(g));   // regex-ok: reading our own rendered copy
+  const g = text(detailsHtml(summary({ founder: false }), {})); assert.ok(!/Set up network|Change set-up|Copy link/.test(g));   // regex-ok: reading our own rendered copy
   assert.ok(!/Set up network|Change set-up/.test(text(detailsHtml(summary({ mirror: true }), {}))), 'a view-only device does not change the set-up');   // regex-ok: same
   const evil = detailsHtml(summary({ places: [{ uri: 'relay:https://x.example', ok: true, label: '<img src=x onerror=alert(1)>' }], nodes: [{ id: 'a', nodeId: 'WXYZ-5678', self: true, role: 'node', name: '<b>x</b>' }] }), { link: '"><script>alert(2)</script>' });
   assert.ok(!/<img src=x|<script>|<b>x<\/b>/.test(evil), 'nothing from a name or a link is run');   // regex-ok: reading our own rendered markup
 });
 
 test('every button in the markup calls something the page defines, and these are all of them', () => {
-  const html = [wizardHtml({ step: 'who', who: 'me', meet: [] }, summary()), wizardHtml({ step: 'meet', who: 'me', meet: ['relay', 'server'], serverHow: 'browser' }, summary()), wizardHtml({ step: 'done', who: 'me', meet: ['relay'] }, summary()), detailsHtml(summary(), { link: 'x' }), detailsHtml(summary(), {}), badgeHtml(summary())].join('\n');
+  const html = [wizardHtml({ step: 'who', who: 'me', meet: [] }, summary()), wizardHtml({ step: 'meet', who: 'me', meet: ['relay', 'server'], serverHow: 'browser' }, summary()), wizardHtml({ step: 'done', who: 'me', meet: ['relay'] }, summary()), detailsHtml(summary(), {}), badgeHtml(summary())].join('\n');
   const called = new Set([...html.matchAll(/on(?:click|change)="([^"]+)"/g)].flatMap((m) => [...m[1].replace(/this\.\w+\(\)/g, '').matchAll(/([A-Za-z]+)\(/g)].map((x) => x[1])));   // regex-ok: finding the function names in our own markup
-  assert.deepEqual([...called].sort(), ['besideOpen', 'closeM', 'netCopyLink', 'netMakeLink', 'netSendLink', 'openNetwork', 'openWizard', 'wizBack', 'wizNext', 'wizPick', 'wizServer']);
+  assert.deepEqual([...called].sort(), ['besideOpen', 'closeM', 'inviteSheet', 'openNetwork', 'openWizard', 'wizBack', 'wizNext', 'wizPick', 'wizServer']);
 });
 
 test('the network window says so when changes made elsewhere are missing from the places it is kept, and says nothing otherwise', () => {

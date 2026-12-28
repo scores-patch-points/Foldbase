@@ -22,7 +22,7 @@ try {
   const a = await device('the inviter', S.base); await S.begin(a);
   // one field, then the chat: nothing is made until the first message, and nobody types their own name
   const first = async (who_, words) => { await a.ev(`draftChat(${JSON.stringify(who_)}, ''); 1`); await waitFor('the empty chat', () => a.ev('!!document.getElementById("msgq")')); await a.ev(`document.getElementById('msgq').value = ${JSON.stringify(words)}; msgSend(); 1`); };
-  await a.ev(`goSection('messages'); 1`); await a.press('New message'); await has(a, 'My own device?'); ok('one field asks who', (await a.ev(`document.querySelectorAll('#sheet input').length`)) === 1); await a.shot('invite-1-sheet');
+  await a.ev(`goSection('messages'); 1`); await a.press('Connect with a user'); await has(a, 'Add a device I control'); ok('one field asks who', (await a.ev(`document.querySelectorAll('#sheet input').length`)) === 1); await a.shot('invite-1-sheet');
   await a.ev(`closeM(); keepMyName('Ada'); 1`); await first('Bea', 'lunch friday?');
   await waitFor('the ways to send', () => a.ev('!!MSG.sending')); await has(a, 'For one person'); await a.shot('invite-2-send');
   const link = (await a.ev('MSG.sending.link')).replace(/^https?:\/\/[^/]+\//, S.base);
@@ -68,7 +68,7 @@ try {
   await a.press('Done'); const c2 = await S.showCode(a), mine = await device('my phone', c2.url); await mine.press('This is mine too'); await has(a, 'Is that your own device?', 90000); await has(a, 'It gets everything here'); await a.shot('device-8-confirm');
   // ---- a computer
   const desk = await device('a computer', S.base, { width: 1200 }); await S.begin(desk);
-  await desk.ev(`goSection('messages'); inviteSheet(); 1`); await has(desk, 'My own device?'); await desk.shot('desk-1-invite');
+  await desk.ev(`goSection('messages'); inviteSheet(); 1`); await has(desk, 'Add a device I control'); await desk.shot('desk-1-invite');
   await desk.ev(`closeM(); goSection('shared'); 1`); await has(desk, 'MY DEVICES'); await desk.shot('desk-2-shared');
   await S.showCode(desk); await has(desk, 'Gets everything'); await desk.shot('desk-3-my-device');
   ok('no page errors', !S.errors.length, S.errors.slice(0, 3).join(' | '));

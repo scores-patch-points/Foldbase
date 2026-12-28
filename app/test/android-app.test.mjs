@@ -57,11 +57,11 @@ test('the app offers no voice note, listening or scanning, which need a camera o
 });
 
 test('Send in the app, which has no share sheet, says the link was copied', async () => {
-  const said = [], ctx = vm.createContext({ navigator: { clipboard: { writeText: async () => {} } }, snack: (t) => said.push(t), ENGINE: {}, U: { shareLink: 'foldbase://link#join=x' }, spaceLabel: () => 'F' });
+  const said = [], ctx = vm.createContext({ navigator: { clipboard: { writeText: async () => {} } }, snack: (t) => said.push(t), ENGINE: {}, U: {} });
   vm.runInContext(between(page, 'async function sendShare(', 'async function shareFileLink('), ctx);
-  await vm.runInContext('sendSpace()', ctx); assert.deepEqual(said, ['Link copied']);
-  ctx.navigator.clipboard.writeText = async () => { throw new Error('no'); }; await vm.runInContext('sendSpace()', ctx); assert.match(said[1], /^Not copied/);
-  ctx.navigator.share = async () => {}; await vm.runInContext('sendSpace()', ctx); assert.equal(said.length, 2, 'a share sheet speaks for itself');
+  await vm.runInContext("sendShare('F', 'foldbase://link').then(sentSaid)", ctx); assert.deepEqual(said, ['Link copied']);
+  ctx.navigator.clipboard.writeText = async () => { throw new Error('no'); }; await vm.runInContext("sendShare('F', 'foldbase://link').then(sentSaid)", ctx); assert.match(said[1], /^Not copied/);
+  ctx.navigator.share = async () => {}; await vm.runInContext("sendShare('F', 'foldbase://link').then(sentSaid)", ctx); assert.equal(said.length, 2, 'a share sheet speaks for itself');
 });
 
 test('Add offers no Folder in the app, whose picker chooses files only', () => {

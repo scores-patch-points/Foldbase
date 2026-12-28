@@ -216,7 +216,7 @@ export async function serve(opts = {}) {
             // CHANGE (10): what one space may hold here. A stored object is written in hex, so it takes twice its size, and is counted so
             const full_ = mayPut({ ...ROOM, ...(opts.limits || {}), boxBytes: ROOM.boxBytes * 2, totalBytes: quota }, { size: declared * 2, use: { bytes: (held.get(box) || 0) + 2 * (coming.get(box) || 0), objects: heldObjects.get(box) || 0 }, isNew: false, boxes: 0, total: used, file: isFileObject(name) });
             if (full_) return no(full_.status, full_.why);
-            const L = { totalBytes: quota, boxes: 0 }, bits = Math.max(1, Work.price(W, L, { size: declared, isNew: !held.has(box), used: W.freeBytes, total: used })) + Member.extraBits(usual(), (held.get(box) || 0) + (coming.get(box) || 0) + declared - Back.given(box));
+            const L = { totalBytes: quota, boxes: 0 }, bits = Work.askFor(Math.max(1, Work.price(W, L, { size: declared, isNew: !held.has(box), used: W.freeBytes, total: used })) + Member.extraBits(usual(), (held.get(box) || 0) + (coming.get(box) || 0) + declared - Back.given(box)));
             if (!Work.paysFor(req.headers[Work.WORK_HEADER], { box, name, size: declared, bits, now: Date.now() })) { req.resume(); return send(res, 428, Buffer.from(Work.ask(bits, Date.now()))); }
             if (Work.room(W, L, { size: declared, total: used, paid: true })) return no(413, 'quota exceeded');
           }

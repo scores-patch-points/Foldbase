@@ -1,7 +1,7 @@
 // connect-ui.js: the screens of "connect, then merge" (connect.mjs holds the steps, CONNECT-MERGE-2026-12-26.md the reasons). A code connects two devices and gives nothing; after that a person shares chosen things,
 // or says "This is mine too" and types the Foldbase password. One tab at a time holds the links of a Foldbase (a lock of the browser's own): two would answer the same step twice.
 'use strict';
-const CX = { C: null, of: null, busy: null, free: null, turn: 0, tick: false, sheet: null, share: null };
+const CX = { C: null, of: null, busy: null, free: null, turn: 0, tick: false, sheet: null, pick: null };
 const CN_LOOK = 20_000;   // typed gap: how often the links are looked at while nothing is being done with them
 const cxMay = () => !!window.EODB_CONNECT && !!window.ENGINE && !UNSAVED && !ENGINE.mirror && !privatePocket();
 /** the browser's lock for this Foldbase's links. `take`: the person is doing something here, so another tab lets go */
@@ -78,20 +78,26 @@ function cxCame(id) {
 function cxChoose(id) {
   cxSheet('Add this device?', mineBand() + '<div class="note" id="cxsaid">Only if the other screen is yours. It asks for that Foldbase\u2019s password.</div>' + cxWide('This is mine too', "cxMerge('" + id + "')", true) + cxWide('Not my device', "cxNotMine('" + id + "')"));
 }
+/** a choice already made, or this tab closed: do not show the choose sheet again on a reload */
+function cxChooseClear() { try { localStorage.removeItem('eodb-choose'); sessionStorage.removeItem('eodb-choose'); } catch (e) { /* this browser only */ } }
 /** a device code that reached somebody else: said plainly, and nothing goes on without another press */
 function cxNotMine(id) {
-  cxSheet('That was a device code', '<div class="note" id="cxsaid">It is for someone\u2019s own devices. To chat, ask them to press Invite.</div>' + cxNameBox() + cxWide('Disconnect', "cxLeave('" + id + "')", true) + cxWide('Chat only', "cxPerson('" + id + "')"));
+  cxChooseClear();
+  cxSheet('That was a device code', '<div class="note" id="cxsaid">It is for someone\u2019s own devices. To chat, ask them to use Connect with a user.</div>' + cxNameBox() + cxWide('Disconnect', "cxLeave('" + id + "')", true) + cxWide('Chat only', "cxPerson('" + id + "')"));
 }
-async function cxLeave(id) { try { const C = await connections(true); await C.disconnect(id); closeM(); render(); } catch (e) { cxFail(e); } }
+async function cxLeave(id) { cxChooseClear(); try { const C = await connections(true); await C.disconnect(id); closeM(); render(); } catch (e) { cxFail(e); } }
 /** a code came: from the address, a paste or the camera. This device keeps its own Foldbase; the code opens a mailbox beside it */
 async function cxTake(text, via, from) {
   if (typeof GATE !== 'undefined' && GATE) { GATE.leave(); await new Promise((r) => setTimeout(r, 0)); }
   const wait = (t) => cxSheet('Connecting\u2026', '<div class="note" id="cxsaid" role="status">' + esc(t) + '</div>');
   wait('Keep Foldbase open on both.');
+  const slow = typeof setTimeout === 'function' ? setTimeout(() => { const e = document.getElementById('cxsaid'); if (e && document.getElementById('cxsheet')) e.textContent = 'Still connecting… This can take a little while. Keep Foldbase open on both.'; }, 15000) : 0;
+  const clearSlow = () => { try { if (slow && typeof clearTimeout === 'function') clearTimeout(slow); } catch (e) { /* none */ } };
   try {
-    if (UNSAVED && !await keepNow()) return closeM();
+    if (UNSAVED && !await keepNow()) { clearSlow(); return closeM(); }
     const B = await waitBoot(), i = EODB_BESIDE.readInvite(text);
     if (!i || !cxIsLink(B.spaceOf(i.link))) throw new Error('This code is from an older Foldbase. Update Foldbase on the other device, then make a new code.');
+    try { if (typeof choosePhoneWays === 'function') await choosePhoneWays(); if (CX.C && CX.of === ENGINE) cxShut(); } catch (e) { /* the usual routes */ }
     const C = await connections(true); if (!C) throw new Error('Connect from your own Foldbase, not from here.');
     const r = await C.take(text, { shown: async (reply, o) => {
       if (via) { try { await EODB_LINK.offerReply(via, reply, relayAt(from || location.origin)); return; } catch (e) { /* it could not be sent back, so it is shown, to be scanned */ } }
@@ -99,8 +105,9 @@ async function cxTake(text, via, from) {
       BESIDE_REPLY = reply; openSheet(EODB_NETUI.besideShowHtml({ esc, ic }));
       const img = document.getElementById('besideqr2'); if (img) img.src = await qrFor(reply);
     } });
-    cxListen(C, r.id); cxChoose(r.id);
-  } catch (e) { cxFail(e); }
+    clearSlow(); cxListen(C, r.id); cxChoose(r.id);
+    try { localStorage.removeItem('eodb-arrived'); sessionStorage.removeItem('eodb-arrived'); localStorage.setItem('eodb-choose', JSON.stringify({ id: r.id, at: Date.now() })); } catch (e) { /* this browser only */ }
+  } catch (e) { clearSlow(); cxFail(e); }
 }
 const cxIsLink = (name) => /^link-[0-9a-f]{16}$/.test(String(name || ''));   // regex-ok: our own name for a link's store
 
@@ -114,6 +121,7 @@ function cxTyped({ wrong, left }) {
   });
 }
 async function cxMerge(id) {
+  cxChooseClear();
   const key = '<div class="u-mt10"><button class="b g" type="button" onclick="cxByKey(\'' + id + '\')">Use the recovery key instead</button></div>'; let pw = '';
   try {
     const C = await connections(true); cxSheet('This is mine too', '<div class="note" role="status">Waiting for the other device. Keep Foldbase open there.</div>' + key);
@@ -199,13 +207,14 @@ const cxName = (r) => (cxPal(r) || {}).name || r.label || 'Connection of ' + new
 function cxCard() {
   if (!window.EODB_CONNECT || ENGINE.mirror || privatePocket()) return ''; const L = CX.C && CX.of === ENGINE ? CX.C.list() : [];
   return '<div class="gt">CONNECTIONS</div><div class="card rowcard" id="connections">' + L.map((r) => '<div class="mrow">' + ic('broadcast') + '<span><b>' + esc(cxName(r)) + '</b><div class="note">' + (r.shared.length ? 'You share ' + plural(r.shared.length, 'thing') : 'Nothing shared by you') + '</div></span><button class="b" type="button" onclick="cxOpen(\'' + r.id + '\')">Open</button></div>').join('') +
-    '<div class="mrow"><span class="u-grow"><div class="note">Each sees only what you share.</div></span><button class="b p" type="button" onclick="inviteSheet()">Invite a person</button></div></div>'
-    + '<div class="gt">MY DEVICES</div><div class="card mine"><div class="note u-mb8">Your own devices get everything.</div><button class="b" type="button" onclick="besideOpen()">' + ic('device-mobile') + ' Add my device</button> <button class="b g" type="button" onclick="joinOpen()">Enter my device\u2019s code</button></div>';
+    '<div class="mrow"><span class="u-grow"><div class="note">Each gets only what you send.</div></span><button class="b p" type="button" onclick="inviteSheet()">Connect with a user</button></div></div>'
+    + '<div class="gt">MY DEVICES</div><div class="card mine"><div class="note u-mb8">Your own devices get everything.</div><button class="b" type="button" onclick="besideOpen()">' + ic('device-mobile') + ' Add a device I control</button></div>';
 }
 const cxRow = (id) => (CX.C ? CX.C.list().find((r) => r.id === id) : null);
+const cxMine = (C, r) => { const all = C.givable(); return r.shared.length ? r.shared.map((x, i) => { const g = all.find((y) => ['doc', 'tb', 'file'].every((k) => (x[k] || '') === (y[k] || ''))); return '<div class="mrow">' + cxIcon(g && g.kind) + '<span><b>' + esc(g ? g.title : 'Deleted') + '</b></span><button class="b g" type="button" onclick="cxStop(\'' + r.id + '\',' + i + ')">Stop</button></div>'; }).join('') : '<div class="note">Nothing yet.</div>'; };
 async function cxOpen(id) {
   const C = await connections(true), r = C && cxRow(id); if (!r) return;
-  cxSheet(cxName(r), '<div class="gt">FROM THEM</div><div id="cxgiven"><div class="note">Looking\u2026</div></div><div class="gt">FROM YOU</div><div class="note">' + (r.shared.length ? esc(plural(r.shared.length, 'thing')) : 'Nothing yet.') + '</div>' + cxWide('Choose what to share', "cxShare('" + id + "')", true) +
+  cxSheet(cxName(r), '<div class="gt">FROM THEM</div><div id="cxgiven"><div class="note">Looking\u2026</div></div><div class="gt">FROM YOU</div>' + cxMine(C, r) + (r.pair ? cxWide('Send', "sendPick('" + r.pair + "')", true) : '') +
     '<details class="u-mt10"><summary class="note" style="cursor:pointer">More</summary>' + cxWide('Name it', "cxRename('" + id + "')") + cxWide('This is mine too', "cxMerge('" + id + "')") + cxWide('Disconnect', "cxEnd('" + id + "')") + '</details>');
   const show = async () => { const box = document.getElementById('cxgiven'); if (!box) return; let G = []; try { G = await C.given(id); } catch (e) { box.innerHTML = '<div class="note">' + esc((e && e.message) || e) + '</div>'; return; }
     box.innerHTML = G.length ? G.map((x) => '<div class="mrow">' + ic(x.file ? 'file' : x.tb ? 'table' : 'file-text') + '<span><b>' + esc(x.title) + '</b></span></div>').join('') + '<button class="b u-mt8" type="button" onclick="cxKeep(\'' + id + '\')">Keep a copy</button>' : '<div class="note">Nothing yet.</div>'; };
@@ -214,17 +223,71 @@ async function cxOpen(id) {
 async function cxKeep(id) { try { const C = await connections(true), line = EODB_GOOGLE_ONE.broughtLine(await C.keepCopy(id, { uid }), { locked: 0, later: 0 }); refreshLog(); D = fold(); render(); snack(line ? 'Copied into your Foldbase' : 'You have all of it already'); } catch (e) { alert('Not copied: ' + ((e && e.message) || e)); } }
 async function cxRename(id) { const r = cxRow(id); if (!r) return; const n = await askFor('A name for this connection. Only you see it.', (cxPal(r) || {}).name || r.label || ''); if (n === null) return; if (cxPal(r) && n.trim()) await (await pairsNow()).rename(r.pair, n.trim()); else await CX.C.rename(id, n.trim()); cxOpen(id); }
 async function cxEnd(id) { if (!confirm('Disconnect? They get nothing new. What they have stays with them.')) return; try { const C = await connections(true), r = cxRow(id); if (r && cxPal(r)) await (await pairsNow()).block(r.pair, true); await C.disconnect(id); closeM(); render(); } catch (e) { cxFail(e); } }
-async function cxShare(id) {
-  const C = await connections(true), r = C && cxRow(id); if (!r) return; const key = (x) => (x.doc ? 'd' + x.doc : x.tb ? 't' + x.tb : 'f' + x.file), on = new Set(r.shared.map(key)), L = C.givable().reverse(); CX.share = { id, L };
-  cxSheet('Share', L.length ? '<input class="txt u-mb8" style="width:100%" placeholder="Find" aria-label="Find" oninput="const q=this.value.toLowerCase();for(const b of document.querySelectorAll(\'#cxpick .mrow\'))b.hidden=!b.textContent.toLowerCase().includes(q)"><div id="cxpick" style="max-height:52vh;overflow:auto">' + L.map((x, i) => '<label class="mrow" style="cursor:pointer">' + ic(x.file ? 'file' : x.tb ? 'table' : 'file-text') + '<span>' + esc(x.title) + '</span><input type="checkbox"' + (on.has(key(x)) ? ' checked' : '') + ' onchange="cxGive(' + i + ',this)"></label>').join('') + '</div><div class="note u-mt8" id="cxsaid" role="status">They can copy what you share. Stopping does not take a copy back.</div>' + cxWide('Done', 'closeM()', true) : '<div class="note">There is nothing here to share yet.</div>' + cxWide('Done', 'closeM()', true));
+async function cxStop(id, i) { try { const C = await connections(true), r = cxRow(id); await C.unshare(id, r.shared[i]); await C.tend(); render(); cxOpen(id); } catch (e) { cxFail(e); } }
+
+/* ---- send one thing: from a chat, pick what; from a thing, pick who ---- */
+const cxIcon = (kind) => ic(kind === 'file' ? 'file' : kind === 'table' ? 'table' : kind === 'sheet' ? 'grid-nine' : kind === 'note' ? 'note-pencil' : 'file-text');
+const itemOf = (x) => (x.doc ? { doc: x.doc } : x.tb ? { tb: x.tb } : { file: x.file });
+/** from a chat */
+async function sendPick(pair) {
+  try {
+    await ENGINE.settle(); const C = await connections(true), p = pairOf(pair); if (!C || !p) return; const L = C.givable().reverse(); CX.pick = { pair, L };
+    cxSheet('Send to ' + p.name, '<label class="b p wide u-mt8" style="display:flex;width:100%;min-height:46px;justify-content:center;cursor:pointer">' + ic('upload-simple') + ' Photo or file<input type="file" id="cxfile" hidden onchange="sendFile(this.files[0])"></label>'
+      + (L.length ? '<input class="txt u-mt8" style="width:100%" placeholder="Find" aria-label="Find" oninput="const q=this.value.toLowerCase();for(const b of document.querySelectorAll(\'#cxpick .srow\'))b.hidden=!b.textContent.toLowerCase().includes(q)"><div class="ibox u-mt8" id="cxpick" style="max-height:48vh;overflow:auto">' + L.map((x, i) => '<button class="srow" type="button" onclick="sendRow(' + i + ')">' + cxIcon(x.kind) + '<span>' + esc(x.title) + '</span></button>').join('') + '</div>' : '')
+      + '<div class="note u-mt8">' + EODB_CONNECT.MAX_SEND / 1048576 + ' MB at most.</div>');
+  } catch (e) { cxFail(e); }
 }
-async function cxGive(i, box) {
-  const x = CX.share.L[i], item = x.doc ? { doc: x.doc } : x.tb ? { tb: x.tb } : { file: x.file }, on = box.checked, said = (t) => { const e = document.getElementById('cxsaid'); if (e) e.textContent = t; };
-  try { const C = await connections(true); await (on ? C.share(CX.share.id, item) : C.unshare(CX.share.id, item)); said('Sending\u2026'); await C.tend(); said(on ? 'Shared.' : 'No longer shared. A copy they made stays with them.'); render(); } catch (e) { box.checked = !on; said(String((e && e.message) || e)); }
+const sendRow = (i) => sendThing(CX.pick.pair, itemOf(CX.pick.L[i]));
+/** a file from the device: kept in one's own Foldbase, then sent */
+async function sendFile(f) {
+  const pair = CX.pick.pair; if (!f) return;
+  try {
+    if (f.size > EODB_CONNECT.MAX_SEND) throw new Error('Over ' + EODB_CONNECT.MAX_SEND / 1048576 + ' MB can\u2019t be sent.');
+    cxSheet('Sending\u2026', '<div class="note" role="status">Keep this open.</div>');
+    const bytes = new Uint8Array(await f.arrayBuffer()), h = await sha(bytes); let had = D.files.find((x) => x.hash === h);
+    if (!had) { BLOBS.set(h, { bytes, type: f.type }); const fe = await appendQ('file+', { ws: U.ws, hash: h, name: f.name, size: f.size, type: f.type || '', at: 'Today' }); await ingest({ ws: U.ws, hash: h, name: f.name, type: f.type || '', eid: fe.id }).catch(() => {}); refreshLog(); D = fold(); had = { eid: fe.id }; }
+    await sendThing(pair, { file: had.eid });
+  } catch (e) { cxFail(e); }
 }
+/** from a thing: a document or note (`doc`), a table, or a file by its hash */
+async function sendFrom(kind, key) {
+  try {
+    await pairsNow(); talksNow(); const people = MSG.talks.pairs.filter((p) => !p.blocked), f = kind === 'file' && D.files.find((x) => x.hash === key);
+    CX.pick = { item: kind === 'table' ? { tb: key } : f ? { file: f.eid } : { doc: key } };
+    cxSheet('Send to', (people.length ? '<div class="ibox">' + people.map((p) => '<button class="irow" type="button" onclick="sendThing(\'' + p.id + '\',CX.pick.item)">' + avatar(p.name) + '<b>' + esc(p.name) + '</b></button>').join('') + '</div>' : '') + cxWide('Connect with a user', 'closeM();inviteSheet()', !people.length));
+  } catch (e) { cxFail(e); }
+}
+const canSend = () => cxMay() && !FRAMED;
+async function sendThing(pair, item) {
+  cxSheet('Sending\u2026', '<div class="note" role="status">Keep this open.</div>');
+  try {
+    if (!await keepNow()) return closeM();
+    const P = await pairsNow(), p = P.list().pairs.find((x) => x.id === pair), C = await connections(true); if (!p || !C) throw new Error('Send from your own Foldbase.');
+    const r = await C.forPair(pair, { send: (card) => P.send(pair, 'I shared something with you. Update Foldbase to see it.', card), after: Math.max(0, ...p.links.map((m) => m.card.n)) }); cxListen(C, r.id);
+    const got = await C.give(r.id, item);
+    await P.send(pair, got.title, { k: 'thing', src: got.src, f: got.kind, t: got.title });   // the words are for a copy too old to show the card
+    askNotices(); closeM(); MSG.open = { via: 'pair', id: pair }; if (U.sel === 'messages') msgDraw(); else goSection('messages');
+  } catch (e) { cxFail(e); }
+}
+/** the card was pressed: that one thing comes into one's own Foldbase, and opens */
+async function thingOpen(pair, mid) {
+  try {
+    const m = (pairOf(pair) || { messages: [] }).messages.find((x) => x.id === mid), P = await pairsNow(); let C = await connections(true); if (!m || !C) return; const word = document.querySelector('#thing-' + mid + ' span'); if (word) word.textContent = 'Opening\u2026';
+    if (!C.ofPair(pair)) await cxFromTalks(P);
+    const r = C.ofPair(pair), got = r && await C.receive(r.id, m.card.src, { uid }); if (!got) return snack('Not here yet. Try again.'); if (got.gone) return snack('You deleted it.');
+    refreshLog(); D = fold(); NAVOPEN = false;
+    if (got.file) { const f = D.files.find((x) => x.hash === got.file); if (f && f.ws) U.ws = f.ws; openFile(got.file); }
+    else if (got.tb) openItemObj({ k: 'table', key: got.tb });
+    else { const d = DOC(got.doc); U.ws = d.ws; if (got.kind === 'note') { U.sel = 'notes'; render(); noteOpen(d.id); } else { U.sel = 'doc:' + d.id; render(); } }
+    window.scrollTo(0, 0);
+  } catch (e) { cxFail(e); }
+}
+
 /** after a Foldbase opens: a code that brought the person here, then the links */
 function connectStart() {
-  const a = window.EODB_ARRIVED; window.EODB_ARRIVED = null; if (a) return void cxTake(a.text, a.via, a.from);
+  const a = window.EODB_ARRIVED; window.EODB_ARRIVED = null; if (a) { try { localStorage.setItem('eodb-arrived', JSON.stringify({ ...a, at: a.at || Date.now() })); } catch (e) { /* this browser only */ } return void cxTake(a.text, a.via, a.from); }
+  let ch = null; try { const raw = localStorage.getItem('eodb-choose'); localStorage.removeItem('eodb-choose'); const x = raw && JSON.parse(raw); if (x && x.id && Date.now() - (x.at || 0) < 900000) ch = x.id; } catch (e) { /* none */ }
+  if (ch) return void connections().then((C) => { if (C && C.list().some((x) => x.id === ch)) { cxListen(C, ch); cxChoose(ch); } });
   setTimeout(cxTick, 1500);
   const was = 'eodb-google-open:' + ENGINE.rootPub; if (localStorage.getItem(was)) { localStorage.removeItem(was); alert('This Foldbase still opens with Google alone. Open Foldbase on the device that made it, and make a password when it asks.'); }
 }
