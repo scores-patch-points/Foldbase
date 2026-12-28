@@ -3,6 +3,7 @@
 //   node desktop/pack-drive.mjs <folder beside the drive's own> [--electron path/to/Electron.app] [--fold <folder holding proteus and pharos>]     with --fold, edits on the drive fold (fold-beside.cjs)
 // Built for the chip of the Electron it is given. Signed only "ad hoc". It is not updated: make it again.
 import { execFileSync } from 'node:child_process';
+import { carry } from './carry.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,7 +19,8 @@ try {
   const bundle = path.join(work, 'Foldbase.app'), res = path.join(bundle, 'Contents', 'Resources'), code = path.join(res, 'app'), plist = path.join(bundle, 'Contents', 'Info.plist'), buddy = (c) => run('/usr/libexec/PlistBuddy', ['-c', c, plist]);
   run('/usr/bin/ditto', ['--norsrc', '--noextattr', electron, bundle]); fs.rmSync(path.join(res, 'default_app.asar'), { force: true }); fs.rmSync(code, { recursive: true, force: true }); fs.mkdirSync(code);
   fs.copyFileSync(path.join(here, 'drive-boot.cjs'), path.join(code, 'drive-boot.cjs')); fs.copyFileSync(path.join(here, 'hyphae-drive.cjs'), path.join(code, 'hyphae-drive.cjs')); fs.copyFileSync(path.join(here, 'fold-beside.cjs'), path.join(code, 'fold-beside.cjs'));
-  if (fold) for (const part of ['proteus', 'pharos']) fs.cpSync(path.join(fold, part), path.join(code, 'fold', part), { recursive: true, filter: (p) => !['.git', '.github', 'node_modules', 'test', 'docs'].includes(path.basename(p)) }); const root = path.join(here, '..'), seed = path.join(code, 'seed'), keep = (f) => !['node_modules', 'test'].includes(path.basename(f));
+  if (fold) for (const part of ['proteus', 'pharos']) fs.cpSync(path.join(fold, part), path.join(code, 'fold', part), { recursive: true, filter: (p) => !['.git', '.github', 'node_modules', 'test', 'docs'].includes(path.basename(p)) });
+  if (fold) { const got = carry(['ffmpeg', 'ffprobe', 'mutool'].map((n) => execFileSync('which', [n], { encoding: 'utf8' }).trim()), path.join(code, 'fold')); console.log(`carried ffmpeg, ffprobe and mutool with ${got.libraries} libraries, ${(got.bytes / 1e6).toFixed(0)} MB`); } const root = path.join(here, '..'), seed = path.join(code, 'seed'), keep = (f) => !['node_modules', 'test'].includes(path.basename(f));
   for (const part of ['app', 'desktop', 'extension']) fs.cpSync(path.join(root, part), path.join(seed, part), { recursive: true, filter: keep });
   fs.copyFileSync(path.join(root, 'app', 'local', 'update.mjs'), path.join(seed, 'update.mjs')); fs.writeFileSync(path.join(seed, 'VERSION'), run('git', ['-C', root, 'rev-parse', 'HEAD']));
   fs.writeFileSync(path.join(code, 'package.json'), JSON.stringify({ name: 'foldbase-drive', productName: 'Foldbase', version: '0.1.0', main: 'drive-boot.cjs' }));
