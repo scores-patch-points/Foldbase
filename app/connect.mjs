@@ -150,7 +150,9 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
       if (in_.length === 1 && in_[0].ready) break; if (shut || Date.now() > end) throw stop('LATE'); await pause(lookMs);
     }
     await E.syncOnce(); await E.rotateKeys(); if (E.devices().length !== 1) throw stop('TWICE');
-    if (E.shareRoutes().some((u) => !u.startsWith('webrtc:'))) await E.setDirect(false);   // it was for meeting: a straight connection shows each side the other's address
+    // A straight connection shows each side the other's address, so it was for meeting only: turn it off when a relay place is there to carry what follows. Where no relay took the link (a full or busy one), keep the straight connection, or the steps after this never arrive.
+    const relaysOk = E.routeList().some((r) => r.ok === true && !String(r.uri).startsWith('webrtc:')), straight = E.directPeers().length > 0;
+    if ((!straight || relaysOk) && E.shareRoutes().some((u) => !u.startsWith('webrtc:'))) await E.setDirect(false);
     await hello(E);
   }
 

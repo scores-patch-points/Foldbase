@@ -114,7 +114,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
       if (size > maxBytes) return refuse(413, 'too large');
       if (!boxes.get(box)?.has(name)) {
         const isNew = !boxes.has(box); if (isNew) sweep(true);
-        const bits = Work.price(W, L, { size, isNew, used: use.get(box)?.bytes || 0, total, boxes: boxes.size });
+        const bits = Work.askFor(Work.price(W, L, { size, isNew, used: use.get(box)?.bytes || 0, total, boxes: boxes.size }));
         if (bits && !Work.paysFor(req.headers[Work.WORK_HEADER], { box, name, size, bits, now: now() })) return refuse(428, Work.ask(bits, now()));
         const full = Work.room(W, L, { size, total, paid: bits > 0 }); if (full) return refuse(full.status, full.why);
       }

@@ -171,6 +171,17 @@ test('the price: free inside the allowance, more for a larger put, more as the p
   assert.deepEqual(W.settings({ boxBits: 'lots', unitBits: -3 }), W.DEFAULTS, 'nonsense changes nothing');
 });
 
+test('no relay ever asks more work than a device will compute (askFor caps at MOST_BITS)', () => {
+  assert.equal(W.askFor(19), 19); assert.equal(W.askFor(W.MOST_BITS), W.MOST_BITS); assert.equal(W.askFor(99), W.MOST_BITS); assert.equal(W.askFor(-1), 0); assert.equal(W.askFor('x'), 0);
+});
+
+test('the dearest a new box can be is what a device will pay: the defaults and the shipped Worker agree with MOST_BITS', () => {
+  assert.ok(W.DEFAULTS.boxBits + W.DEFAULTS.pressureBits <= W.MOST_BITS, `defaults ask ${W.DEFAULTS.boxBits} + ${W.DEFAULTS.pressureBits} bits, more than MOST_BITS ${W.MOST_BITS}`);
+  const toml = fs.readFileSync(path.join(root, 'cloudflare', 'wrangler.toml'), 'utf8'), vars = Object.fromEntries([...toml.split('[vars]')[1].matchAll(/^(\w+) = "([^"]*)"$/gm)].map((m) => [m[1], m[2]]));
+  const S = W.settings(W.fromVars(vars, ''));
+  assert.ok(S.boxBits + S.pressureBits <= W.MOST_BITS, `the shipped Worker asks ${S.boxBits} + ${S.pressureBits} bits, more than MOST_BITS ${W.MOST_BITS}`);
+});
+
 test('a relay with an owner key asks nobody for work', async () => {
   const r = await startRelay({ ownerKey: 'mine', work: PRICE }); closers.push(() => r.close());
   const res = await fetch(`${r.url}/o/${encodeURIComponent(seg(1))}`, { method: 'PUT', body: new Uint8Array(10), headers: { [BX.PASS_HEADER]: 'c'.repeat(64), [BX.KEY_HEADER]: 'mine' } });

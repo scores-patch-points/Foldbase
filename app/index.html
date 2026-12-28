@@ -80,7 +80,8 @@ import * as Gmail from './gmail-read.mjs';window.EODB_GMAIL=Gmail;   // reading 
 import * as OwnApp from './setup/own-app.mjs';window.EODB_OWNAPP=OwnApp;import * as VideoLink from './video-link.mjs';window.EODB_VIDEO=VideoLink;import * as DriveHtml from './drive-html.mjs';window.EODB_DHTML=DriveHtml;import * as GoogleKey from './google-key.mjs';window.EODB_GKEY=GoogleKey;window.EODB_GKEY_BOX=GoogleKey.deviceBox();EODB_GKEY_BOX.load().then(k=>{window.EODB_GKEY_HELD=k;});   // how a person makes their own Google app (gmail-ui.js)
 import {browserCache} from './cache.mjs';
 import * as SpaceFile from './space-file.mjs';window.EODB_FILE=SpaceFile;
-import {fetchSharedFile,httpCarrier,mailboxCarrier,parseMailboxRoute} from './net.mjs';window.EODB_HTTP=httpCarrier;window.EODB_MAILBOX={mailboxCarrier,parseMailboxRoute};
+import {fetchSharedFile,httpCarrier,mailboxCarrier,parseMailboxRoute} from './net.mjs';window.fetchSharedFile=fetchSharedFile;window.EODB_HTTP=httpCarrier;window.EODB_MAILBOX={mailboxCarrier,parseMailboxRoute};
+import {MOST_BITS as WORK_MOST} from './relay-work.mjs';window.EODB_WORK_MOST=WORK_MOST;
 import {isLoopbackRoute} from './route-policy.mjs';window.EODB_LOOPBACK=isLoopbackRoute;
 import * as KeyLogin from './keys/ins-pattern/keylogin.mjs';window.EODB_KEYLOGIN=KeyLogin;
 import * as Guide from './security-guide.mjs';window.EODB_GUIDE=Guide;
@@ -115,7 +116,7 @@ const cells=await (await fetch('./vendor/pharos/cells.json')).json();
 const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[]);
 let join=new URLSearchParams(location.hash.slice(1)).get('join')||undefined;
 {const b=new URLSearchParams(location.hash.slice(1)).get('beside');if(b){window.EODB_ARRIVED={text:b,via:new URLSearchParams(location.hash.slice(1)).get('via')||undefined};join=undefined;}}   // a code that connects two devices (connect.mjs): this device opens its own Foldbase, and connects from there
-{let a=null;try{a=JSON.parse(sessionStorage.getItem('eodb-arrived'));}catch{}sessionStorage.removeItem('eodb-arrived');if(a&&a.text){window.EODB_ARRIVED=a;join=undefined;}}   // one collected inside the app (openCodeLink), over the reload
+{let a=null;try{const raw=sessionStorage.getItem('eodb-arrived')||localStorage.getItem('eodb-arrived'),p=raw&&JSON.parse(raw);if(p&&p.text&&(!p.at||Date.now()-p.at<900000))a=p;}catch{}try{sessionStorage.removeItem('eodb-arrived');localStorage.removeItem('eodb-arrived');}catch{}if(a&&a.text){window.EODB_ARRIVED=a;join=undefined;}}   // one collected inside the app (openCodeLink), over the reload
 if(join||window.EODB_ARRIVED)history.replaceState(history.state,'',location.pathname+location.search);   // a link that lets a device in is read once and leaves the address bar at once: a reload is not another join
 const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
 // "Remove this space" queues the space's stores; they go before anything is opened (nothing holds them yet).
@@ -188,7 +189,7 @@ if(code&&!join&&!file){history.replaceState(history.state,'',location.pathname+l
  const had=await codeKnown(code,keymodeFor);
  if(had){if(had.done)rememberSpace(had.name,null);else sessionStorage.setItem('eodb-space',had.name);window.EODB_AT.show(had.name);}
  else try{const t=await Link.takeCode(code,relayAt(location.origin)),i=BesideCode.readInvite(t),link=i?i.link:t,with_=await Link.takeExtra(code,relayAt(location.origin));if(with_)sessionStorage.setItem('eodb-link-key',with_);   // their Google key, where one rode along
-  if(i)window.EODB_ARRIVED={text:t,via:code};else{await codeNote(code,parseJoin(link).root);join=link;}
+  if(i){window.EODB_ARRIVED={text:t,via:code};try{localStorage.setItem('eodb-arrived',JSON.stringify({text:t,via:code,from:location.origin,at:Date.now()}))}catch(e){/* reload recovery */}}else{await codeNote(code,parseJoin(link).root);join=link;}
  }catch(e){codeSaid=String(e&&e.message||e);}
  code=undefined;}
 window.__EODB_BOOT={codeSaid,openLink,dropLink,joinWhole,findPhone:beside?(space,gaveUp)=>nearby.whenReady(space,parseJoin(join).key,{timeoutMs:Infinity,cancelled:gaveUp}):null,addFromFile,addFromAccount,readSpace,endsOf:link=>parseJoin(link).ends||null,rootOf:link=>parseJoin(link).root,inviteOf:link=>parseJoin(link).invite,spaceOf:link=>parseJoin(link).space,join,sealed:new URLSearchParams(location.hash.slice(1)).get('pjoin')||undefined,code,file,open,keymodeFor,joinSpace};
@@ -250,6 +251,7 @@ window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own,
 <link rel="stylesheet" href="./styles/90-utilities.css">
 </head><body>
 <noscript><style>.app{display:none}</style><p style="padding:24px;font:16px/1.5 system-ui">Foldbase needs JavaScript: your data is opened and encrypted in your browser. In Tor Browser, choose Standard or Safer under the shield icon, then reload.</p></noscript><div class="app"><aside id="side"></aside><section class="main" id="main"><div class="bootwrap"><div class="bootcard"><span class="spin"></span><h2>Preparing…</h2></div></div></section><nav id="tabbar"></nav></div>
+<script>{const h2=document.querySelector(".bootcard h2");if(h2&&/[#&](p|join|beside)=/.test(location.hash)){h2.textContent="Connecting to your other device…";const p=document.createElement("p");p.className="sub";p.textContent="Keep Foldbase open on both devices.";h2.after(p);}}</script>
 <script>/* boot watchdog: no imports, no app code. If the module below never boots (a half-updated deploy, a cached mix of files), the spinner would spin forever with nothing said. After 30 seconds of no boot screen, say so and offer a clean reload. A slow-but-healthy boot overwrites this when it proceeds. */
 setTimeout(function(){if(window.__EODB_BOOTED)return;var m=document.querySelector('.bootcard');if(!m)return;m.innerHTML='<h2>Still preparing…</h2><p style="font:14px/1.5 system-ui;color:var(--mut)">The page may have loaded a mix of old and new files while an update was publishing. Reloading fetches one clean set.</p><button class="b p u-mt8" onclick="location.reload()">Reload</button>';},30000);</script>
 <div class="modal" id="modal" onclick="if(event.target===this)closeM()"><div class="sheet" id="sheet"></div></div>
@@ -2643,7 +2645,7 @@ function openSealedLink(token){
 async function openCodeLink(code,from){history.replaceState(null,'',location.pathname+location.search);
  const had=await codeKnown(code);if(had){if(had.done)rememberSpace(had.name,null);if(window.EODB_AT)EODB_AT.show(had.name);location.reload();return;}
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Linking this device</h2><p class="sub" id="cmsg">Collecting your link…</p></div></div>');
- try{const t=await EODB_LINK.takeCode(code,relayAt(from||location.origin));const i=EODB_BESIDE.readInvite(t),with_=await EODB_LINK.takeExtra(code,relayAt(from||location.origin));if(i){sessionStorage.setItem('eodb-arrived',JSON.stringify({text:t,via:code,from}));location.reload();return;}if(with_)sessionStorage.setItem('eodb-link-key',with_);try{await codeNote(code,window.__EODB_BOOT.rootOf(t));}catch(x){/* not a link: the open says so */}goJoin(t);}catch(x){document.getElementById('cmsg').textContent=x.message;}}
+ try{const t=await EODB_LINK.takeCode(code,relayAt(from||location.origin));const i=EODB_BESIDE.readInvite(t),with_=await EODB_LINK.takeExtra(code,relayAt(from||location.origin));if(i){localStorage.setItem('eodb-arrived',JSON.stringify({text:t,via:code,from,at:Date.now()}));location.reload();return;}if(with_)sessionStorage.setItem('eodb-link-key',with_);try{await codeNote(code,window.__EODB_BOOT.rootOf(t));}catch(x){/* not a link: the open says so */}goJoin(t);}catch(x){document.getElementById('cmsg').textContent=x.message;}}
 function besideGo(text,via){if(!EODB_BESIDE.readInvite(text))return false;cxTake(String(text).replace(/\s+/g,''),via);return true;}   // regex-ok: whitespace in a pasted code
 function usePasted(text){const inv=String(text||'').indexOf('#i=');if(inv>=0){MSG.ask={link:String(text).slice(inv).split(' ')[0]};closeM();msgAsk();return true;}if(/^\s*FBQ1\./.test(String(text||'')))return besideGo(text);const v=globalThis.EODB_VIDEO&&EODB_VIDEO.readVideoLink(text);if(v){goVideo(v);return true;}const p=EODB_LINK.readPasted(text);if(!p)return false;if(p.join)goJoin(p.join);else if(p.code){let from;if(window.EODB_SHELL||onThisComputer())try{from=new URL(text.trim()).origin;}catch{}openCodeLink(p.code,from);}else openSealedLink(p.sealed);return true;}
 function pasteLink(){joinOpen();}
@@ -4247,6 +4249,7 @@ async function besideOpen(){
   if(UNSAVED&&!await keepNow())return;
   try{
     besideStop();openSheet('<div class="note">'+esc(C.making)+'</div>');window.KEEP_CLOSE=besideStop;
+    try{await choosePhoneWays();if(CX.C&&CX.of===ENGINE)cxShut();}catch(e){/* the usual routes */}
     const run=++BESIDE_RUN,K=await connections(true);if(!K)throw new Error('Connect from your own Foldbase, not from here');if(run!==BESIDE_RUN)return;
     const h=await K.show();if(run!==BESIDE_RUN){h.cancel();return;}BESIDE=h;   // it waits for nothing of this Foldbase's: the link meets at the relays every copy knows, so the code is there at once
     h.short=await besideShort(h.code);if(BESIDE!==h)return;
@@ -4291,7 +4294,19 @@ function videoReceive(key){
    which hold sealed bytes only, and the phone's camera opens foldbase.org. Not with "Use no outside services" */
 const desktopOut=()=>!!window.foldbaseHost&&!guard('private');
 function phoneBase(){return window.EODB_PHONE_BASE||linkBase()||(desktopOut()?'https://foldbase.org/':null);}
-function phoneWays(){return DEFAULT_ROUTES.length||!desktopOut()?DEFAULT_ROUTES:['relay:'+FILES_ONLY['https://foldbase.org'],...MORE_RELAYS];}
+/** relay routes a code on a screen may use: relays only, not mailboxes or public introducers */
+function relayWaysForPhone(){const all=DEFAULT_ROUTES.length||!desktopOut()?DEFAULT_ROUTES:['relay:'+FILES_ONLY['https://foldbase.org'],...MORE_RELAYS],rs=all.filter(u=>/^(relay|http):/.test(String(u)));return rs.length?rs:all;}
+let PHONE_WAYS=null;
+/** pick relays that can start a new box at a price this device will pay (relay-work.mjs MOST_BITS). A code always needs a new box, so a relay full enough to ask for more than that cannot carry one now; a cheaper one can. */
+async function choosePhoneWays(){
+ const cands=relayWaysForPhone();if(cands.length<2||typeof fetch!=='function'){PHONE_WAYS=cands;return cands;}
+ const rnd=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>b.toString(16).padStart(2,'0')).join('');
+ const pass=rnd(32),tag=rnd(6),max=window.EODB_WORK_MOST||22;
+ const probe=async uri=>{try{const base=String(uri).replace(/^(relay|http):/,'').replace(/\/+$/,'');const r=await fetch(base+'/o/s1%2F'+tag,{method:'PUT',headers:{'x-relay-pass':pass},body:new Uint8Array([0])});if(r.ok)return{uri,bits:0};if(r.status===428){let b=null;try{b=(JSON.parse(await r.text()).work||{}).bits}catch(e){}return{uri,bits:Number.isInteger(b)?b:99}}return{uri,bits:99}}catch(e){return{uri,bits:99}}};
+ const got=await Promise.all(cands.map(probe)),ok=got.filter(x=>x.bits<=max).sort((a,b)=>a.bits-b.bits).map(x=>x.uri);
+ PHONE_WAYS=(ok.length?ok:cands).slice(0,1);return PHONE_WAYS;   // one place is enough for a code: every relay a code names is a box a device has to pay to start
+}
+function phoneWays(){if(PHONE_WAYS&&PHONE_WAYS.length)return PHONE_WAYS;return relayWaysForPhone();}
 /* "Add a device" shows the code at once: scan, then one choice there. The other ways are one press further */
 function addDeviceSheet(){return besideOpen();}
 function moreWays(){besideStop();
