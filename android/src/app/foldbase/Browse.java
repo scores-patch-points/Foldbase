@@ -165,6 +165,11 @@ final class Browse {
         return true;
     }
 
+    /** is any tab here? Every web view of an app may share one renderer, so what ends it may be a page of the web */
+    boolean any() {
+        return !tabs.isEmpty();
+    }
+
     void closeAll() {
         leaveFull();
         for (String id : tabs.keySet().toArray(new String[0])) close(id);

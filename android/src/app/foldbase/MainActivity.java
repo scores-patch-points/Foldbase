@@ -258,7 +258,7 @@ public final class MainActivity extends Activity {
         public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
             if (!stuck && updates.copies.onTrial()) {
                 if (detail.didCrash()) updates.copies.back();
-            } else if (!stuck && !(detail.didCrash() && updates.copies.crashed(System.currentTimeMillis()))) {
+            } else if (!stuck && !browse.any() && !(detail.didCrash() && updates.copies.crashed(System.currentTimeMillis()))) {   // with pages of the web open, one of them may have taken the renderer down: that is not the app's version failing
                 return false;
             }
             recreate();
