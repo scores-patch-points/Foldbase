@@ -1,7 +1,7 @@
 // edit.mjs: an edit is woven once, woven anew when it changes, and what comes of it is read off the log. A stand-in log and a stand-in folder: nothing of another repo is used.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkRecipe, fold, foldApart, handed, isRecipe } from '../edit.mjs';
+import { checkRecipe, readRecipe, fold, foldApart, handed, isRecipe } from '../edit.mjs';
 
 function stand(answer) {
   const log = []; let n = 0; const gone = () => new Set(log.filter((e) => e.kind === 'retract').flatMap((e) => e.of));
@@ -26,7 +26,7 @@ test('a refusal is said; nobody watching is said; a recipe that reaches outside 
   const no = stand((log, p) => queueMicrotask(() => log.push({ id: 'r', kind: 'vfile-refused', body: { project: 'd', sequence: 'cut.fold.json', why: 'no such file' }, of: [p.id] })));
   await assert.rejects(fold(recipe(3), at, door, { P: no.P, every: 5 }), /no such file/);
   await assert.rejects(fold(recipe(3), at, door, { P: stand(() => {}).P, every: 5, wait: 30 }), /is Proteus watching/);
-  for (const c of [{ file: '../a.mov', from: 0, to: 1 }, { file: 'a.wav', from: 0, to: 1 }, { file: 'a.mov', from: 2, to: 1 }, { file: 'a.mov' }]) assert.throws(() => checkRecipe({ fold: 1, clips: [c] }), undefined, c.file);
+  for (const c of [{ file: '../a.mov', from: 0, to: 1 }, { file: 'a.pdf', from: 0, to: 1 }, { file: 'a.mov', from: 2, to: 1 }, { file: 'a.mov' }]) assert.throws(() => checkRecipe({ fold: 1, clips: [c] }), undefined, c.file);
   assert.throws(() => handed({}), /FOLD_LOG_LIB, FOLD_LOG, PROTEUS_DOOR/); assert.equal(isRecipe('A.FOLD.JSON'), true); assert.equal(isRecipe('a.json'), false);
 });
 
@@ -35,4 +35,18 @@ test('on a thread of its own: the log library is loaded there, and what it says 
   const lib = path.join(d, 'lib.mjs'); fs.writeFileSync(lib, "const log = []; export const open = () => ({}), ground = () => ({ kinds: [] }), weave = (h, x) => { const e = { ...x, id: 'e' + log.length }; log.push(e); if (x.kind === 'placement') log.push({ id: 'v', kind: 'vfile', body: { project: 'd', sequence: 'cut.fold.json', recipe: 'ef'.repeat(32) }, of: [e.id] }); return e; }, fold = (h, { kind }) => ({ entries: log.filter((e) => e.kind === kind) });");
   assert.equal((await foldApart(recipe(3), at, { lib, dir: d, door: 'http://127.0.0.1:1' })).url, `http://127.0.0.1:1/v/${'ef'.repeat(8)}.mp4`);
   await assert.rejects(foldApart({ fold: 2 }, at, { lib, dir: d, door: 'x' }), /a recipe is/);
+});
+
+test('sound goes on its own track, a picture is a still for as long as it is given, text is a document named by what it says', async (t) => {
+  assert.deepEqual(readRecipe({ fold: 1, clips: [{ file: 'p.jpg', to: 3 }, { file: 'a.mov', from: 1, to: 2 }] }).kind, 'picture');
+  assert.throws(() => readRecipe({ fold: 1, clips: [{ file: 'a.wav', from: 0, to: 1 }, { file: 'a.mov', from: 0, to: 1 }] }), /one edit is/);
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'doc-')); t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(d, 'n.md'), '# Title\n\nfirst line\n- item\nlast\n');
+  const s = stand(() => {}), answer = (kind, body) => setTimeout(() => s.log.push({ id: `v${s.log.length}`, kind: 'vfile', body: { recipe: '12'.repeat(32), ...body }, of: s.log.filter((e) => e.kind === kind).map((e) => e.id) }), 10);
+  const where = { folder: d, project: 'd', sequence: 'n.fold.json' }; answer('doc-block', {});
+  const pending = fold({ fold: 1, clips: [{ file: 'n.md', from: 0, to: 4 }] }, where, door, { P: s.P, every: 5 }); await new Promise((r) => setTimeout(r, 5)); const doc = s.log.find((e) => e.kind === 'doc-block').body.doc; s.log.filter((e) => e.kind === 'vfile').forEach((e) => { e.body.project = doc; });
+  setTimeout(() => s.log.filter((e) => e.kind === 'vfile').forEach((e) => { e.body.project = doc; }), 15); const out = await pending; assert.ok(out.url.endsWith('.docx'));
+  assert.deepEqual(s.log.filter((e) => e.kind === 'doc-block').map((e) => [e.body.style, e.body.text]), [['h1', 'Title'], ['p', 'first line'], ['li', 'item']]);
+  answer('placement', { project: 'd', sequence: 'n.fold.json' }); const w = await fold({ fold: 1, clips: [{ file: 'a.wav', from: 1, to: 2 }] }, where, door, { P: s.P, every: 5 });
+  assert.ok(w.url.endsWith('.wav')); assert.equal(s.log.find((e) => e.kind === 'placement').body.track, 'A1');
 });
