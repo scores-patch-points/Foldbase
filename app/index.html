@@ -5652,7 +5652,7 @@ async function webGo(text){const c=BZC?BZC.classify(text,bzOpts()):{kind:'empty'
  // a browser tab that could have the extension and has not: searching and browsing wait for it, and the Browser says so
  if(typeof needsExtension==='function'&&needsExtension()){await openBrowser();return;}
  // a search, where nothing can show a search engine (no desktop Chromium, no extension): its results are drawn by the app (searchpage.js), because a search engine refuses a frame and the Browser would show a blank
- if(c.kind==='search'&&!(window.foldbaseHost&&window.foldbaseHost.browser)&&!(typeof extensionHere==='function'&&extensionHere())&&!(shellPages()&&!readsPrivately())&&typeof openSearch==='function'){openSearch(text);return;}
+ if(c.kind==='search'&&!(window.foldbaseHost&&window.foldbaseHost.browser)&&!(typeof extensionHere==='function'&&extensionHere())&&!(window.EODB_SHELL&&window.EODB_SHELL.browser&&!readsPrivately())&&typeof openSearch==='function'){openSearch(text);return;}
  await openBrowser();if(!(BZ&&BZ.command))return;
  const st=BZ.state?BZ.state():null,blank=!!(st&&st.tabs&&st.tabs.length===1&&!st.tabs[0].url);   // the Browser starts with one empty tab: the address takes its place, not a second tab beside it
  BZ.command('open',text);if(blank){BZ.command('select',1);BZ.command('closetab');}}   // always in the app's own Browser, a new tab there: the Browser itself offers a browser tab of its own for a site that will not be shown in a frame
