@@ -186,7 +186,9 @@ export function answerShape(tools, { reply = true, limit = 16_000 } = {}) {
   if (JSON.stringify(exact).length <= limit) return exact;
   return { type: 'object', properties: { tool: { type: 'string', enum: [...toolNames(tools), ...(reply ? ['reply'] : [])] }, arguments: { type: 'object' }, text: { type: 'string' } }, required: ['tool'] };
 }
-const CONTRACT = (reply) => `Answer with one JSON object and nothing else. To use a tool: {"tool":"<name>","arguments":{...}}.${reply ? ' To say something to the person, or when the work is done: {"tool":"reply","text":"..."}.' : ''}`;
+// The shape of the reply is carried by `format` (the schema), never asked for as JSON in prose (Gary's no-json-ask): the first field chooses the tool
+// or reply, and the schema fixes the fields. These words state that fact only.
+const CONTRACT = (reply) => `The first field of the reply chooses a tool and gives its arguments.${reply ? ' To say something to the person, or when the work is done, it chooses reply and puts the words in the text field.' : ''}`;
 
 // ---- the fold ------------------------------------------------------------------------------------------------------------------------------
 const briefArgs = (args) => Object.fromEntries(Object.entries(args).map(([k, v]) => [k, typeof v === 'string' && v.length > F.briefArg ? `(${v.length} characters)` : v]));
@@ -304,7 +306,7 @@ export function foldTurn({ messages = [], tools = [], toolChoice = null, window 
   const out = built(block);
   const shape = offered.length ? answerShape(offered, { reply: mayReply, limit: formatLimit }) : format;
   return {
-    messages: out, format: shape || null, maxTokens: reply, toolNames: toolNames(offered),
+    messages: out, format: shape || null, maxTokens: reply, toolNames: toolNames(offered), own: offered.length ? CONTRACT(mayReply) : '',
     report: {
       received: (Array.isArray(messages) ? messages : []).reduce((n, m) => n + textOf(m && m.content).length + (m && m.tool_calls ? JSON.stringify(m.tool_calls).length : 0), 0) + (offered.length ? JSON.stringify(tools).length : 0),
       sent: size(out), window: w, steps: allSteps.length, repeated: allSteps.length - steps.length, recorded: older.length, inFull, named, left,
