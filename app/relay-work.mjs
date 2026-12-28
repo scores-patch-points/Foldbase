@@ -84,14 +84,9 @@ export function readAsk(body) {
 }
 
 const BATCH = 256;
-// several places may ask for work at once: the cheapest is done first, so that the place soonest ready is not held back by the dearest
-const waiting = new Set();
 /** do the work for one put: the header to send with it, or null if it is more than `most`, or `spend(hashes)` said to stop. The event loop is given back every few thousand hashes, so a page stays usable. */
 export async function solve({ box, name, size, hour, bits, most = MOST_BITS, spend = () => true }) {
   if (bits > most) return null;
-  const mine = { bits }; waiting.add(mine);
-  try { return await search(); } finally { waiting.delete(mine); }
-  async function search() {
   const head = about({ box, name, size, hour }), native = !own && globalThis.crypto?.subtle;
   for (let i = 0, n = 0; ;) {
     // in a browser the built-in hash is asked many at a time: a phone that runs JavaScript without its compiler (hardened browsers do) is 30 times slower at
@@ -100,8 +95,7 @@ export async function solve({ box, name, size, hour, bits, most = MOST_BITS, spe
     const hashes = native ? await Promise.all(nonces.map((x) => native.digest('SHA-256', te.encode(head + x)))) : [quick(te.encode(head + nonces[0]))];
     const at = hashes.findIndex((h) => zeroBits(native ? new Uint8Array(h) : h) >= bits);
     if (at >= 0) { spend(n + at + 1); return `${hour}.${nonces[at]}`; }
-    if ((n += nonces.length) >= 4096) { if (spend(n) === false) return null; n = 0; do await new Promise((r) => setTimeout(r, 0)); while ([...waiting].some((w) => w.bits < bits) && await new Promise((r) => setTimeout(r, 20, true))); }
-  }
+    if ((n += nonces.length) >= 4096) { if (spend(n) === false) return null; n = 0; await new Promise((r) => setTimeout(r, 0)); }
   }
 }
 

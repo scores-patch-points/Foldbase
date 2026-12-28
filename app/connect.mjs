@@ -37,7 +37,7 @@ const SAID = {
   NO: 'The other device said no.', TOO_MANY: 'Too many wrong passwords. Try again tomorrow, or use the recovery key.', GONE: 'That connection is gone.', OTHERS: 'Do this on the device that made the Foldbase.', CANT: 'The other device could not let this one in.',
 };
 const stop = (code) => fail(code, SAID[code] || SAID.CANT);
-const NEVER = { eras: { everyMs: Infinity }, rotation: { everyMs: 0 }, holdEverything: true, copies: 2 };   // several of a person's devices speak as one here: none changes the key by itself, or two would at once
+const NEVER = { eras: { everyMs: Infinity }, rotation: { everyMs: 0 }, holdEverything: true };   // several of a person's devices speak as one here: none changes the key by itself, or two would at once
 
 export function makeConnect({ main, openLink, dropLink = async () => {}, routes, keep, extra = async () => null, people = null, now = () => Date.now(), waitMs = 600_000, lookMs = 1500, onChange = () => {} }) {
   let state = null, shut = false; const engines = new Map(), asks = new Map(), held = new Map(), looks = new Map(), busy = new Map();
