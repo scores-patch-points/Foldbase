@@ -59,8 +59,12 @@ Both need Android 10 or later.
 - A file set to be stored only in particular places is not sent phone to phone.
 - A space made in the app has no relay. Add one under Settings, Backup routes, to sync over the internet too. A space made on the web can be opened in the app by
   copying its sign-in link and pasting it there.
-- **GrapheneOS with WebView JIT off** (App info, Exploit protection) has no WebAssembly. Sites still load, by a plain JavaScript copy of the sealed line, several times slower.
-- Saving files out of the app, voice notes, links to one file, and video held on another device do not work in it yet.
+- **The Browser** shows pages in web views of their own (`Browse.java`): scripts run, sign-ins last, files go to Downloads, Back goes back in the tab. A page is given no port,
+  no script interface, no files and no answer for the app's own address. **Sites see the phone**, not a relay. Google and some others refuse sign-in inside an app; the browser
+  does not disguise itself. Passkeys, camera, microphone and location do not work there. All web views share one renderer process and one cookie store, so a flaw in the
+  web view that a hostile page could use is closer to the app's own page than in a separate browser.
+- **Private reading** (Browser, Settings) goes through the relay instead, as before. With WebView JIT off there is no WebAssembly, and it runs a plain JavaScript copy, slower.
+- Voice notes, links to one file, and video held on another device do not work in it yet.
 - CSV import and spreadsheet formulas use two libraries the page loads from the internet, so with no internet they may be missing.
 - The debug build only: a computer the phone trusts for USB debugging can look inside it.
 

@@ -24,7 +24,7 @@ let classes = null;
 function compiled() {
   if (classes) return classes;
   classes = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-shell-'));
-  const pure = ['Frames', 'Link', 'Bridge', 'Finder', 'Site', 'FileList', 'Copies', 'Updater'].map((n) => path.join(android, 'src', 'app', 'foldbase', `${n}.java`));
+  const pure = ['Frames', 'Link', 'Bridge', 'Finder', 'Site', 'Web', 'FileList', 'Copies', 'Updater'].map((n) => path.join(android, 'src', 'app', 'foldbase', `${n}.java`));
   const tests = ['ShellTests', 'UpdateTests', 'FakePhone'].map((n) => path.join(here, 'app', 'foldbase', `${n}.java`));
   execFileSync(tool('javac'), ['-nowarn', '-encoding', 'utf-8', '-d', classes, ...pure, ...tests]);
   return classes;
@@ -52,6 +52,24 @@ test('the page takes the radio only from the shell: a port that does not come wi
   assert.deepEqual(got, []);
   listener({ data: 'foldbase-radio-1234', ports: ['the shell\'s'] });
   assert.deepEqual(got, ['the shell\'s']);
+});
+
+test('the Browser\'s port is taken only by its own word, and what is said before it is there is not lost', () => {
+  const src = fs.readFileSync(path.join(android, 'web', 'config.js'), 'utf8');
+  let listener = null;
+  const win = { addEventListener: (kind, f) => { listener = f; } };
+  new Function('window', src)(win);
+  const heard = [], sent = [], port = { postMessage: (t) => sent.push(JSON.parse(t)) };
+  win.EODB_SHELL.browser.listen((o) => heard.push(o));
+  win.EODB_SHELL.browser.send({ c: 'open', id: 't1' });
+  win.__browserWord = 'foldbase-browser-12';
+  listener({ data: 'foldbase-browser-99', ports: [port] });
+  assert.deepEqual(sent, []);
+  listener({ data: 'foldbase-browser-12', ports: [port] });
+  assert.deepEqual(sent, [{ c: 'open', id: 't1' }]);
+  port.onmessage({ data: '{"t":"closed","id":"t1"}' });
+  port.onmessage({ data: 'not ours' });
+  assert.deepEqual(heard, [{ t: 'closed', id: 't1' }]);
 });
 
 test('what the site publishes and what the shell asks of the page fit the shell', () => {

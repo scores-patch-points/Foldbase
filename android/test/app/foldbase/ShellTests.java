@@ -19,6 +19,24 @@ import java.util.concurrent.TimeUnit;
 public final class ShellTests {
     private static int failed, ran;
 
+    private static void browser() {
+        test("the browser goes to the web and never to the app's own address", () -> {
+            yes(Web.allowed("https://example.com/a?b#c") && Web.allowed("http://example.com") && Web.allowed("about:blank"), "web pages");
+            for (String no : new String[] { "file:///etc/hosts", "content://x/y", "javascript:alert(1)", "data:text/html,x", "intent://x", "foldbase://link#join=x", null,
+                    Site.HOME, "http://" + Site.HOST + "/index.html", "https://user@" + Site.HOST.toUpperCase(java.util.Locale.ROOT) + ":443/x", "https://" + Site.HOST + "./x", "https://appassets%2Eandroidplatform.net/" })
+                yes(!Web.allowed(no), "refused: " + no);
+            yes(Web.allowed("https://example.com/?u=https://" + Site.HOST + "/"), "the name in a query is only words");
+        });
+        test("a downloaded file's name stays inside Downloads", () -> {
+            is(Web.fileName("../../etc/passwd"), "passwd", "no folders");
+            is(Web.fileName("..\\.hidden"), "hidden", "not hidden");
+            is(Web.fileName("a\u0000b\u202egpj.exe"), "abgpj.exe", "no control or direction marks");
+            is(Web.fileName("r\u00e9sum\u00e9 \u65e5\u672c.pdf"), "r\u00e9sum\u00e9 \u65e5\u672c.pdf", "any language");
+            is(Web.fileName(""), "download", "never empty");
+            is(Web.fileName("x".repeat(400) + ".pdf").length(), 120, "not too long");
+        });
+    }
+
     interface Body { void run() throws Exception; }
 
     static void test(String name, Body body) {
@@ -101,6 +119,7 @@ public final class ShellTests {
     }
 
     public static void main(String[] args) throws Exception {
+        browser();
         test("a frame is 4 bytes of length, big end first, then the bytes: what app/tcp.mjs reads", () -> {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             write(out, "abc");

@@ -69,8 +69,10 @@ async function pairsNow() {
   const P = await import('./pairs.mjs'); if (MSG.pairs && MSG.pairsOf === ENGINE) return MSG.pairs;
   if (MSG.pairs) MSG.pairs.close();
   MSG.lib = P; MSG.pairsOf = ENGINE;
-  return (MSG.pairs = P.pairs(ENGINE, { routes: phoneWays, base: () => linkBase() || location.href, onChange: () => { refreshLog(); talksNow(); msgDraw(); msgTick(); } }));
+  return (MSG.pairs = P.pairs(ENGINE, { routes: () => [...phoneWays(), ...(window.EODB_MEET || [])], base: inviteBase, onChange: () => { refreshLog(); talksNow(); msgDraw(); msgTick(); } }));
 }
+/** where an invite link opens: an installed app's own address means nothing to anybody else, so it names the website */
+const inviteBase = () => window.EODB_SITE || linkBase() || location.href;
 function talksNow() { if (MSG.pairs && MSG.pairsOf === ENGINE) MSG.talks = MSG.pairs.list(); return MSG.talks; }
 /** collect and send: often while Messages is open, now and then otherwise (a relay that can tells at once: push-watch.mjs) */
 async function pairTick() {
@@ -153,7 +155,7 @@ function inAnotherApp() {
   if (window.EODB_SHELL || window.foldbaseHost) return false; const u = navigator.userAgent;
   return u.includes('; wv)') || ['FBAN/', 'FBAV/', 'Instagram', 'MicroMessenger', ' Line/'].some((x) => u.includes(x)) || ((u.includes('iPhone') || u.includes('iPad')) && !u.includes('Safari/') && !navigator.standalone);
 }
-const askUrl = () => new URL('link.html', linkBase() || location.href).href + MSG.ask.link.slice(MSG.ask.link.indexOf('#i='));
+const askUrl = () => new URL('link.html', inviteBase()).href + MSG.ask.link.slice(MSG.ask.link.indexOf('#i='));
 const askCopy = () => navigator.clipboard.writeText(askUrl()).then(() => snack('Copied'), () => openSheet('<input class="u-w100" readonly value="' + esc(askUrl()) + '" onclick="this.select()">'));
 function vAsk(a) {
   if (a.err) return '<div class="iask">' + ic('envelope') + '<h1>' + esc(a.err) + '</h1>' + (a.over ? '<p class="note">Ask them for a new one.</p>' : '') + (a.again ? '<button class="b p" onclick="msgAsk()">Try again</button>' : '') + '<button class="b" onclick="askNo()">Close</button></div>';
