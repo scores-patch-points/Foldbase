@@ -2,6 +2,15 @@
 
 Ordinary Git underneath. A commit may carry `EO:` lines saying which of the nine operators it did; `tools/eo-git.mjs merge` uses them. Plain Git, GitHub and a clone keep working and ignore them.
 
+## With plain Git
+
+    node tools/eo-git.mjs install ~/.local/bin      once on a computer (any folder on PATH)
+    git config pull.twohead eo                      once in a repository
+
+After that `git merge` and `git pull` use the records; `git merge -s eo branch` does it once without the setting. Records can be written with `git eo commit …` or plain `git commit --trailer 'EO: ["CON","a","b"]'`. When something stops the merge, Git leaves it unfinished as it does for a conflict: `git merge --abort`, or fix and `git commit`. A fast-forward merges nothing and is not looked at. A merge button on a server such as GitHub does not run it.
+
+## The same by hand
+
     node tools/eo-git.mjs commit -m "split the big file" --eo SEG all.js read.js write.js
     node tools/eo-git.mjs commit -m "rename" --eo REC rename lib.mjs getUser fetchUser
     node tools/eo-git.mjs commit -m "the two copies agree" --eo DEF copies same a.json b.json --eo EVA copies pass a.json

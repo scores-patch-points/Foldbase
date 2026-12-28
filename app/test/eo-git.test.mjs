@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { commit, merge, mergeTrees, history, judge, records, wrong } from '../../tools/eo-git.mjs';
+import { commit, merge, mergeTrees, history, judge, records, wrong, install } from '../../tools/eo-git.mjs';
 
 const TOOL = fileURLToPath(new URL('../../tools/eo-git.mjs', import.meta.url));
 const lines = (n, p = 'line') => Array.from({ length: n }, (_, i) => `${p} ${i}\n`).join('');
@@ -94,4 +94,20 @@ test('it stays Git: commits without records work, guesses are marked, and nothin
   const h = history(r.d); assert.deepEqual(h[0].recorded, [['NUL', 'a', 'done with']]); assert.deepEqual(h[1].guessed, [['INS', 'b']]); assert.equal(r.git('log', '-1', '--format=%s'), 'c');
   for (const bad of [['CON', '../x', 'y'], ['DEF', 'n', 'run', 'rm -rf /'], ['FOO', 'a'], ['SEG', 'a', 'b'], ['CON', 'a', '.git/config']]) assert.ok(wrong(bad), bad.join(' '));
   r.git('checkout', '-qb', 'side'); r.git('commit', '--allow-empty', '-qm', 'x\n\nEO: ["CON","../../etc","p"]'); r.git('checkout', '-q', 'main'); r.make({ c: '3\n' }); const m = await merge(r.d, 'side'); assert.ok(m.merged); assert.match(m.findings[0].say, /was not used/);
+});
+
+test('plain git: after one setting, git merge itself uses the records; a stop leaves the merge unfinished; a conflict is an ordinary one', async (t) => {
+  const r = repo(t, { 'all.txt': `${lines(10, 'alpha')}${lines(10, 'beta')}`, 'here.json': '1\n', 'there.json': '1\n', 'w.txt': 'w\n' }), bin = path.join(r.d, '..', `${path.basename(r.d)}-bin`), home = `${bin}-home`; t.after(() => { fs.rmSync(bin, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true }); });
+  const [eo] = install({ bin, home }); const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` }, run = (...a) => spawnSync('git', ['-C', r.d, ...a], { encoding: 'utf8', env });
+  assert.match(run('eo', 'log').stdout, /\(guess\)/); assert.ok(fs.statSync(eo).mode & 0o100);
+  run('config', 'pull.twohead', 'eo'); r.make({}, ['DEF', 'two copies', 'same', 'here.json', 'there.json']);
+  r.git('branch', 'base-point');
+  r.both(() => r.make({ 'all.txt': `${lines(10, 'alpha')}${lines(10, 'beta')}`.replace('beta 5\n', 'beta five\n') }), () => r.make({ 'all.txt': null, 'a.txt': lines(10, 'alpha'), 'b.txt': lines(10, 'beta') }, ['SEG', 'all.txt', 'a.txt', 'b.txt']));
+  const ok = run('merge', '--no-edit', 'side'); assert.equal(ok.status, 0, ok.stdout + ok.stderr); assert.match(r.read('b.txt'), /beta five/); assert.equal(r.git('rev-list', '--parents', '-n1', 'HEAD').split(' ').length, 3); assert.equal(r.git('status', '--porcelain'), '');
+
+  r.git('checkout', '-qb', 'breaks'); r.make({ 'here.json': '2\n' }); r.git('checkout', '-q', 'main'); r.make({ x: '1' });
+  const stop = run('merge', '--no-edit', 'breaks'); assert.notEqual(stop.status, 0); assert.match(stop.stdout, /stops {2}DEF/); assert.equal(run('rev-parse', '-q', '--verify', 'MERGE_HEAD').status, 0); assert.equal(run('merge', '--abort').status, 0); assert.equal(r.read('here.json'), '1\n');
+
+  r.git('checkout', '-qb', 'clash'); r.make({ 'w.txt': 'theirs\n' }); r.git('checkout', '-q', 'main'); r.make({ 'w.txt': 'ours\n' });
+  const c = run('merge', '--no-edit', 'clash'); assert.notEqual(c.status, 0); assert.match(r.git('status', '--porcelain'), /^UU w\.txt/m); assert.match(r.read('w.txt'), /<<<<<<<[\s\S]*ours[\s\S]*theirs/); assert.notEqual(run('commit', '-m', 'x').status, 0);
 });
