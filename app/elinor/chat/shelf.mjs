@@ -1,0 +1,22 @@
+// shelf.mjs: A QUESTION ANSWERED FROM TEXTS HANDED IN (a person's own notes, files, messages), OR FROM THE WEB AFTER A PRESS, by Tekne's own step on a log (its modules/research/asked-step.mjs). The hub loads no part:
+// it starts the steps (the reader's, khora's, janus's, Penelope's, the dictionary's, Tekne's), writes the question as an entry (elinor.to_answer) and takes the answer (tekne.answered) off the same log.
+// What is read from the texts is kept in the folder given (`dir`) and nowhere else: forget() lets the steps go and deletes it, so nothing of the texts is left in what she worked out.
+// A Tekne from before 2026-12-26 has no such step: the question fails and says so.
+import fs from "node:fs"; import path from "node:path"; import { offers } from "./place.mjs"; import { dictionaryStep, thinkingSteps } from "./dictionary-step.mjs"; import { readerSteps } from "./reader-step.mjs"; import { readerEntry } from "./which-reader.mjs";
+export const ASK = "elinor.to_answer", ANSWER = "tekne.answered", CELL = "INS·Figure", LOG = "answered";
+/** openShelf({ env, dir, P }) → { answer(question, files, tables) → Tekne's answer (tables: [{ title, file, rows }], a table as it is, for counting over it), look(question, shown) → what the web gave, forget(), rest() }. env: the instance's run/env.json. P: the log library. files: absolute paths of UTF-8 texts.
+ *  web: the step may ask the web (only looker.mjs says so). keep: the folder is used as it stands, so what was fetched before answers again; without it every start, and every forgetting, works in a folder never used before */
+export function openShelf({ env, dir: home, P, web = false, keep = false, wait = 900, many = 1, step = offers["research.asked"] ?? "", say = console.error }) {
+  // the log library keeps what it read of a path, so a path emptied and used again is not a new log to it
+  let dir = null, stop = null, h = null, reads = null, n = 0;
+  const fresh = () => { stop?.abort(); h = null; reads = null; if (keep) dir = home; else { fs.rmSync(home, { recursive: true, force: true }); dir = path.join(home, `g${Date.now()}`); } fs.mkdirSync(path.join(dir, "chatter"), { recursive: true }); stop = new AbortController(); }; fresh();
+  async function up() { if (h) return; if (!fs.existsSync(step)) throw Object.assign(new Error("this Tekne has no step that answers a question on the log, so I cannot answer from these texts"), { code: "no_step" }); /* said before anything is started */ const signal = stop.signal, own = { ...process.env, ...env, PHAROS: dir, PHAROS_CHATTER: path.join(dir, "chatter"), READS_DIR: path.join(dir, "reads"), RECALL_INDEX: "none" }; delete own.PHAROS_MEMBERS;
+    reads = readerSteps({ dir, env: own, many, signal, say }); thinkingSteps({ dir, env: own, signal, say }); dictionaryStep({ dir, env: own, signal, say });
+    if (!dictionaryStep({ dir, env: { ...own, ...(await readerEntry({ dir, env: own, say })) }, step, whose: "tekne", what: "tekne's step", does: "answers a question another part asks", flags: web ? ["--web"] : [], signal, say })) throw new Error("this Tekne has no step that answers a question on the log, so I cannot answer from these texts");
+    h = P.open(LOG, { dir, writer: "elinor", members: false }); if (!P.hasKind(h, ASK)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${ASK}`, body: { name: ASK, cell: CELL } }); }
+  async function ask(as, body) { await up(); const mine = h, done = reads?.wake(); try { const id = P.weave(mine, { cell: CELL, kind: ASK, addr: `to_answer:${n++}`, body: { as, ...body } }).id;
+      for (const until = Date.now() + wait * 1000; ; ) { const e = P.entries(mine).find((x) => x.kind === ANSWER && x.by === "tekne" && x.body.ask === id); if (e) { if (e.body.refused) throw new Error(e.body.refused); return JSON.parse(P.getBlob(mine, e.body.answer).toString("utf8")); }
+        if (mine !== h) throw new Error("what was read was thrown away while this was being answered"); if (Date.now() > until) throw new Error(`Tekne did not answer in ${wait} seconds`); await new Promise((ok) => setTimeout(ok, 25)); }
+    } finally { done?.(); } }
+  return { answer: (question, files, tables = []) => ask("texts", { question, files, ...(tables.length ? { tables } : {}) }), look: (question, shown) => ask("web", { question, shown }), forget: async () => fresh(), rest: async () => { stop?.abort(); h = null; reads = null; stop = new AbortController(); } };
+}

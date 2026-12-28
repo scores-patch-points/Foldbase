@@ -1,0 +1,14 @@
+// reader-step.mjs: the instance starts the reader's own step that reads what another part asks for on the one log (Panini chain/asked-read.mjs), for the library question (Tekne modules/research). The hub reads nothing
+// itself and answers nothing. Several stand side by side, and each ask is one's own to answer (its --share), so what is asked together is read together. They are started when a question comes, not before, and end by
+// themselves when nothing has been asked for `rest` seconds, and their memory with them. One that stops while a question is open is started again, five times for each question, and each time is said.
+// Without the step (a reader from before 2026-12-25 has none) nobody can be asked, and that is said too. TYPED GAPS: how many stand (two: each holds up to 1.9 GB while a question is open, and a third would take more memory than the reader did when it ran inside this process), and how long they rest, are hand-set.
+import fs from "node:fs"; import os from "node:os"; import { spawn } from "node:child_process"; import { offers } from "./place.mjs";
+/** readerSteps({ dir, env }) → { dir, wake() → done() } or null. dir: the log folder to ask on. wake(): a question is open, and the steps stand; done(): it is answered. `env`: the settings the reader is run with */
+export function readerSteps({ dir, env = process.env, step = offers["reader.asked"] ?? "", many = Math.min(2, Math.max(1, os.cpus().length >> 1)), rest = 600, say = console.error, again = 5, pause = 1000, signal = null }) {
+  if (!fs.existsSync(step)) { say("gap: this reader has no step that reads on the log what another part asks for"); return null; }
+  const up = Array(many).fill(null); let open = 0, left = again;
+  const start = (i) => { const c = (up[i] = spawn(process.execPath, [step, dir, "--stay", "--running", "--rest", String(rest), "--share", `${i}/${many}`], { env, stdio: ["pipe", "ignore", "pipe"] })); let err = "";
+    c.stderr.on("data", (b) => { err = (err + b).slice(-400); }); c.stdin.on("error", () => {}); for (const x of [c, c.stdin, c.stderr]) x.unref(); c.on("error", (e) => { err = String(e.message); });
+    signal?.addEventListener("abort", () => c.kill(), { once: true }); c.on("close", (code) => { if (up[i] === c) up[i] = null; if (signal?.aborted) return; if (code === 0 && !open) return; /* it had rested long enough */ const more = open > 0 && left > 0; if (more) left--; say(`gap: the reader's step on the log stopped (${code}): ${err.trim().split("\n").at(-1) || "it said nothing"}${more ? "; started again" : ""}`); if (more) setTimeout(() => { if (!up[i]) start(i); }, pause).unref(); }); };
+  return { dir, wake: () => { open++; left = again; up.forEach((c, i) => c ?? start(i)); let said = false; return () => { if (!said) { said = true; open--; } }; } };
+}

@@ -1,0 +1,9 @@
+// which-reader.test.mjs — the reader's step is started with the log's folder and the reader's settings, and only the entry's id comes back; a reader without the step, or one whose step fails, names none and says so.
+import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+const { readerEntry } = await import("../elinor/chat/which-reader.mjs");
+test("the id of the entry the step wrote is named, and nothing else of the reader's", async () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "which-")), step = path.join(d, "step.mjs"), gaps = [], ask = (body, env = { PATH: process.env.PATH, A_SETTING: "on" }) => { fs.writeFileSync(step, body); return readerEntry({ dir: path.join(d, "log"), env, step, say: (s) => gaps.push(s) }); }; try {
+  assert.deepEqual(await ask('console.log("a warning first"); console.log(JSON.stringify({ id: [process.argv[2].split("/").pop(), process.argv[3], process.env.A_SETTING].join(" "), stamp: "x" }));'), { READER_ENTRY: "log start on" }); assert.deepEqual(gaps, []);
+  assert.deepEqual(await ask('console.error("refused: no priors"); process.exit(2);'), {}); assert.match(gaps.at(-1), /refused: no priors/); // regex-ok: a message
+  assert.deepEqual(await ask('console.log("{ not json");'), {}); assert.deepEqual(await ask('console.log("{}");'), {}); assert.equal(gaps.length, 3); fs.rmSync(step);
+  assert.deepEqual(await readerEntry({ dir: d, step, say: (s) => gaps.push(s) }), {}); assert.match(gaps.at(-1), /has no step/); } finally { fs.rmSync(d, { recursive: true, force: true }); } }); // regex-ok: a message
+test("whoever keeps readings for the chat is handed the entry", () => { const s = fs.readFileSync(new URL("../elinor/chat/chat.mjs", import.meta.url), "utf8"); for (const who of ["openResearch({", "openWeb({"]) assert.ok(s.split(who)[1].split("log: env.PHAROS")[0].includes("...(await READ_BY)"), who); });

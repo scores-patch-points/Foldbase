@@ -14,6 +14,7 @@
   },
   "files": [
     "app/setup/",
+    "app/elinor/chat/",
     "app/inbox-worker.mjs",
     "app/keys/def-ground/box.mjs",
     "app/keys/def-pattern/agent-lease.mjs",

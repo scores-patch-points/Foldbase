@@ -1,0 +1,14 @@
+{
+ "offers": {
+  "chat": "app/elinor/chat/chat.mjs",
+  "looker": "app/elinor/chat/looker.mjs"
+ },
+ "tests": [
+  "app/test/elinor-door-gate.test.mjs",
+  "app/test/elinor-door-sourcing.test.mjs",
+  "app/test/elinor-door-reader-step.test.mjs",
+  "app/test/elinor-door-dictionary-step.test.mjs",
+  "app/test/elinor-door-shelf.test.mjs",
+  "app/test/elinor-door-which-reader.test.mjs"
+ ]
+}

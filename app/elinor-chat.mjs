@@ -8,7 +8,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn as nodeSpawn } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { findInstance, dictionaryGap } from './elinor-bridge.mjs';
 import { replyOf } from './elinor-reply.mjs';
@@ -31,7 +31,10 @@ const DESK = 'foldbase-elinor-desk-';
 /** a desk holds the person's words, so one left by a process that was killed is removed */
 function sweep() { for (const n of fs.readdirSync(os.tmpdir())) { const pid = n.startsWith(DESK) && Number(n.slice(DESK.length).split('-')[0]); if (pid) { try { process.kill(pid, 0); } catch (e) { if (e.code === 'ESRCH') fs.rmSync(path.join(os.tmpdir(), n), { recursive: true, force: true }); } } } }
 
-const hasDeskLibrary = (home) => { try { return fs.readFileSync(path.join(home, 'chat.mjs'), 'utf8').includes('ELINOR_DESK_LIBRARY'); } catch { return false; } };
+// an instance made before the door moved here has chat.mjs at its root; one made since has none, and the door is this repo's
+const OWN_DOOR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'elinor', 'chat');
+const doorOf = (home) => (fs.existsSync(path.join(home, 'chat.mjs')) ? home : OWN_DOOR);
+const hasDeskLibrary = (home) => { try { return fs.readFileSync(path.join(doorOf(home), 'chat.mjs'), 'utf8').includes('ELINOR_DESK_LIBRARY'); } catch { return false; } };
 
 export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn, get = fetch, waitMs = 45_000, replyMs = 60_000, stopMs = 10 * 60_000, idleMs = IDLE_MS } = {}) {
   let door = null, child = null, idle = null, talk = randomUUID(), last = '';
@@ -43,20 +46,20 @@ export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn,
 
   async function start(inst) {
     const node = nodeHere();
-    const env = { ...Object.fromEntries(PASSED.filter((k) => process.env[k]).map((k) => [k, process.env[k]])), ...node.env, ELINOR_DOOR: inst.env.HL_DOOR };
+    const env = { ...Object.fromEntries(PASSED.filter((k) => process.env[k]).map((k) => [k, process.env[k]])), ...node.env, ELINOR_DOOR: inst.env.HL_DOOR, INSTANCE_ROOT: inst.home };
     // a desk only for an Elinor whose door also asks the library beside it; an older one reads nothing of the space, and says so
-    if (fs.existsSync(path.join(inst.home, 'desk.mjs')) && hasDeskLibrary(inst.home)) { dropDesk(); sweep(); deskDir = fs.mkdtempSync(path.join(os.tmpdir(), `${DESK}${process.pid}-`)); Object.assign(env, { ELINOR_DESK: deskDir, ELINOR_DESK_LIBRARY: '1' }); }
+    if (fs.existsSync(path.join(doorOf(inst.home), 'desk.mjs')) && hasDeskLibrary(inst.home)) { dropDesk(); sweep(); deskDir = fs.mkdtempSync(path.join(os.tmpdir(), `${DESK}${process.pid}-`)); Object.assign(env, { ELINOR_DESK: deskDir, ELINOR_DESK_LIBRARY: '1' }); }
     env.ELINOR_LIBRARY_WAIT = String(LIBRARY_WAIT_S);
     env.ELINOR_STAGE_LIMIT_MS = String(STAGE_LIMIT_MS);   // on a busy computer a part can take minutes to load; the chat does not wait on it (inTurn)
     const run = (args) => spawn(node.bin, args, { cwd: inst.home, env, stdio: ['ignore', 'ignore', 'pipe'] });
     const said = (c) => { c.stderr?.on('data', (d) => { last = (last + d).slice(-600); if (process.env.FOLDBASE_ELINOR_LOG) fs.appendFileSync(process.env.FOLDBASE_ELINOR_LOG, d); }); return c; };
     // her dictionary first: her own start brings it up, on the port her own settings name
     if (await dictionaryGap(inst, get)) {
-      const s = said(run(['start.mjs']));
+      const s = said(run([fs.existsSync(path.join(inst.home, 'start.mjs')) || !inst.env.PHAROS_HOME ? 'start.mjs' : path.join(inst.env.PHAROS_HOME, 'instance', 'start.mjs')]));
       const code = await new Promise((ok) => { s.on('exit', ok); s.on('error', () => ok(-1)); });
       if (code !== 0) throw new Error(`Elinor could not start: ${last.trim().split('\n').pop() || 'no reason given'}`);
     }
-    const port = await freePort(), c = said(run(['chat.mjs', String(port)])); child = c;
+    const port = await freePort(), c = said(run([path.join(doorOf(inst.home), 'chat.mjs'), String(port)])); child = c;
     let gone = false; c.on('exit', () => { gone = true; if (child === c) { child = null; door = null; } });
     const url = `http://127.0.0.1:${port}`;
     for (;;) {
@@ -71,7 +74,7 @@ export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn,
   /** the desk made to hold just what was handed: what has gone is said to be gone (she then throws away what she read), what is new is left on it */
   async function lay(inst) {
     if (!desk) {
-      const Ph = await import(inst.env.PHAROS_LIB), { openDesk } = await import(pathToFileURL(path.join(inst.home, 'desk.mjs')).href);
+      const Ph = await import(inst.env.PHAROS_LIB), { openDesk } = await import(pathToFileURL(path.join(doorOf(inst.home), 'desk.mjs')).href);
       desk = openDesk({ dir: deskDir, P: Ph, writer: 'foldbase' });
     }
     const want = new Map([...handed].map((t) => [createHash('sha256').update(t).digest('hex'), t]));
