@@ -41,6 +41,7 @@ Tests: `node --test app/test/vault.test.mjs app/test/vault-home.test.mjs app/tes
 | Exports, Downloads, clipboard, words taught to the spellchecker | **Readable** |
 | Crash reports | **Perhaps readable**, not tested |
 | Foldbase in another browser | **Readable** |
+| A form’s visitor, on your own mini site: the page and, until sent, the sealed answer | On the visitor’s device, not yours |
 
 Extensions are not loaded.
 

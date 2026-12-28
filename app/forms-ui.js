@@ -1,14 +1,88 @@
 // forms-ui.js: the table's Form screen: questions, look, publish, and the raw definition, with a live preview. The logic is in forms.mjs.
 (function () {
-  let F = null, M = null, I = null, lib = null, mod = null, FU = null, previewTimer = null, saving = Promise.resolve(), collecting = false;
+  let F = null, M = null, I = null, G = null, W = null, L = null, gToken = null, lib = null, mod = null, FU = null, previewTimer = null, saving = Promise.resolve(), collecting = false;
   const NOT_HERE = 'A form is published from the device that made this Foldbase, or one marked there as yours.';
-  const load = async () => { if (!F) { [F, M, I] = await (mod || (mod = Promise.all([import('./forms.mjs'), import('./forms-matrix.mjs'), import('./inbox/client.mjs')]))); } return F; };
+  const load = async () => { if (!F) { [F, M, I, G, W, L] = await (mod || (mod = Promise.all([import('./forms.mjs'), import('./forms-matrix.mjs'), import('./inbox/client.mjs'), import('./forms-google.mjs'), import('./gmail-read.mjs'), import('./mini/links.mjs')]))); } return F; };
   const more = { site: () => import('./site-publish.mjs'), gate: () => import('./live-gate.mjs') };
   const HS = () => window.EODB_MATRIX || 'https://hyphae.social';
   // a person who has connected their own cloud means to use it
   // only an always-on server receives: Matrix stays for forms already published that way, and is not offered for new ones
   const viaOf = (c) => c.via || 'inbox';
-  const published = (c) => (viaOf(c) === 'matrix' ? !!(c.matrix && c.matrix.room) : !!c.server);
+  const published = (c) => (viaOf(c) === 'matrix' ? !!(c.matrix && c.matrix.room) : viaOf(c) === 'google' ? !!(c.google && c.google.formId) : !!c.server);
+  // Google Forms: answers wait in the owner's own Google, signed in with their own app (the one Mail's setup makes). A browser tab only.
+  const googleHere = () => !window.EODB_SHELL && !window.foldbaseHost;
+  const googleClient = () => String(window.EODB_GOOGLE_CLIENT_ID || localStorage.getItem('eodb-gmail-client') || '').trim();
+  // the person's own mini site, if they have one: short links, on their domain
+  const siteTyped = () => localStorage.getItem('eodb-mini-site') || '';
+  const googleScope = () => G.SCOPE + (siteTyped() && L.siteOf(siteTyped()) ? ' ' + L.SCOPE : '');
+  const googleHeld = () => (gToken && gToken.until > Date.now() && gToken.scope.includes(googleScope()) ? gToken.token : '');
+  // called straight from a tap: the browser only opens Google's window then, so nothing is awaited before it
+  function googleSignIn() {
+    if (googleHeld()) return Promise.resolve(gToken.token);
+    const scope = googleScope(), go = W.signInWeb({ clientId: googleClient(), scope, ask: { denied: 'Nothing was allowed.', missing: 'Tick the Google Drive box and try again.' } });
+    return go.done.then((t) => { gToken = { ...t, scope }; return t.token; });
+  }
+  const takenKey = (formId) => 'eodb-google-taken:' + formId;
+  function googleFrom(conf, token) {
+    const key = takenKey(conf.google.formId), taken = new Set(JSON.parse(localStorage.getItem(key) || '[]'));
+    return G.googleSource({ formId: conf.google.formId, token, taken, keepTaken: async () => localStorage.setItem(key, JSON.stringify([...taken])) });
+  }
+  const googleForm = (c, id) => ({ id, def: c.def, look: { ...c.look, css: '' }, pub: c.key.pub, action: c.google.action, entry: c.google.entry });
+  const googleLink = async (c, id) => c.google.link || G.linkFor(new URL('./form.html', location.href).href, googleForm(c, id));
+  async function publishGoogle(signing) {
+    const token = await signing, why = G.refusal(F.questions(FU.conf.def));
+    if (why) throw new Error(why);
+    if (!FU.conf.google) FU.conf.google = await G.makeForm({ token, title: TB(FU.tb).name });
+    else await G.setOpen({ token, formId: FU.conf.google.formId, open: true });
+    delete FU.conf.google.link;
+    const site = L.siteOf(siteTyped());
+    if (site) {
+      await save();   // the key the page seals to, before it is put up
+      const short = (FU.conf.google.short ||= L.newShort());   // kept, so a link already sent stays good
+      FU.conf.google.link = await L.publishShort({ token, site, project: await L.projectOf(site), short, form: googleForm(FU.conf, FU.id) });
+    }
+  }
+  /* ---- the mini site: set up and given a domain by pasting one command in Cloud Shell ---- */
+  const REPO = 'git -C fb pull -q 2>/dev/null || git clone -q --depth 1 https://github.com/scores-patch-points/Foldbase fb; ';
+  const miniProject = () => googleClient().split('-')[0];
+  function cloudShell(command) {
+    navigator.clipboard.writeText(command).catch(() => status('Copy this: ' + command));
+    window.open('https://shell.cloud.google.com/?show=terminal', '_blank', 'noopener');
+    status('Copied. Paste it in Cloud Shell and press Enter.');
+  }
+  async function miniAction(what) {
+    if (what === 'mini-setup') return cloudShell(REPO + 'bash fb/app/mini/deploy.sh ' + miniProject());
+    const site = L.siteOf(siteTyped());
+    if (!site) return status('Type your site or domain first.');
+    if (what === 'mini-domain') {
+      if (site.endsWith('.web.app')) return status('Type your own domain first, such as forms.example.com.');
+      return cloudShell(REPO + 'bash fb/app/mini/domain.sh ' + miniProject() + ' ' + new URL(site).host);
+    }
+    status('Checking…');
+    try { await L.projectOf(site); status('Your site is working. Publish to get a short link.'); } catch (e) { status('No mini site answers there yet.'); }
+  }
+  const miniBox = () => '<div class="gt">YOUR SITE</div>' + '<p class="note">For short links, and forms that open offline.</p>' +
+    '<input class="txt" data-mini value="' + esc(siteTyped()) + '" placeholder="name.web.app or your domain" autocomplete="off">' +
+    '<div class="fu-acts"><button class="b" data-do="mini-setup">Set up in Cloud Shell</button><button class="b" data-do="mini-domain">Add my domain</button><button class="b" data-do="mini-check">Check</button></div>';
+  // a client id begins with its project's number, so a project made before Forms was added is fixed by one command
+  const formsCommand = () => 'gcloud services enable forms.googleapis.com --project=' + googleClient().split('-')[0];
+  function formsShell() {
+    navigator.clipboard.writeText(formsCommand()).catch(() => status('Copy this: ' + formsCommand()));
+    window.open('https://shell.cloud.google.com/?show=terminal', '_blank', 'noopener');
+  }
+  function googlePanel(c) {
+    const up = published(c);
+    if (!googleHere()) return '<p class="note">Google Forms works from Foldbase in a browser tab.</p>';
+    if (!ENGINE.owner().here) return '<p class="note">' + esc(NOT_HERE) + '</p>';
+    const back = '<div class="fu-acts"><button class="b g" data-do="use-server">Use my server instead</button></div>';
+    if (!W.isClientId(googleClient())) return '<p class="note">Set up your Google app first: Mail, then Gmail.</p>' + back;
+    const off = FU.formsOff ? '<p class="note">Paste in Cloud Shell, press Enter, then Publish again.</p><p class="note mono">' + esc(formsCommand()) + '</p><div class="fu-acts"><button class="b p" data-do="forms-shell">Copy and open Cloud Shell</button></div>' : '';
+    return off + '<p class="note">No server. Answers wait, locked, in your Google Drive. Google sees when and from where, not what.</p>' +
+      '<div class="fu-acts"><button class="b p" data-do="publish">' + (up ? 'Update the form' : 'Publish') + '</button></div>' +
+      (up ? '<div class="gt">LINK</div><div class="fu-row"><input class="txt" readonly id="fu-link" placeholder="Making the link"><button class="b" data-do="copy">Copy</button></div>' +
+        '<div class="fu-acts"><button class="b" data-do="collect">Get answers</button><button class="b g" data-do="unpublish">Close the form</button></div>' +
+        '<p class="note">' + (c.google.link ? 'This link stays the same when you update.' : 'After changing questions, send the new link.') + '</p>' : '') + miniBox() + (up ? '' : back);
+  }
   // one receiving account for the space, kept with the forms so that any of your devices can collect
   const inboxAccount = async (hs) => {
     for (const x of (D.forms || [])) { const c = parse(x); if (c && c.matrix && c.matrix.inbox && c.matrix.inbox.hs === hs) return c.matrix.inbox; }
@@ -140,15 +214,17 @@
   function publishPanel() {
     const c = FU.conf, matrix = viaOf(c) === 'matrix', up = published(c), account = chosen(), elsewhere = up && !matrix && !inboxFor(c.server), link = !up || elsewhere ? '' : matrix ? matrixLink(c) : c.server + '/f/' + FU.id;
     let h;
+    if (viaOf(c) === 'google') return googlePanel(c);
+    const useGoogle = !up && googleHere() && ENGINE.owner().here ? '<div class="fu-acts"><button class="b" data-do="use-google">Use Google Forms (no server)</button></div>' : '';
     if (matrix && up) h = '<p class="note">This form was published through Matrix. Answers wait there, not on a server of yours. New forms need an always-on server.</p>' + (ENGINE.owner().here ? '<div class="fu-acts"><button class="b p" data-do="move">Move it to my always-on server</button></div>' : '');
     else if (!ENGINE.owner().here) h = '<p class="note">' + esc(NOT_HERE) + '</p>';
-    else if (!account) h = '<p class="note"><b>A form needs an always-on server to receive answers.</b> A phone or computer that sleeps cannot take them. Connect one under My cloud.</p><div class="fu-acts"><button class="b p" data-do="mycloud">Open My cloud</button></div>';
+    else if (!account) h = '<p class="note"><b>A form needs an always-on server to receive answers.</b> A phone or computer that sleeps cannot take them. Connect one under My cloud.</p><div class="fu-acts"><button class="b p" data-do="mycloud">Open My cloud</button></div>' + useGoogle;
     else {
       const list = servers();
       h = '<p class="note">Anyone with the link can answer, with no account. Answers are encrypted in the visitor\'s browser, and removed from your server once saved here. <a href="' + esc(account.server) + '/about-inbox" target="_blank" rel="noopener">What the server can see</a></p>' +
         (list.length > 1 ? field('Receives at', '<select data-k="server">' + list.map((x) => opt(x.server, x.server, account.server)).join('') + '</select>') : '<p class="note">Receives at <b>' + esc(account.server) + '</b></p>') +
         '<div class="fu-acts"><button class="b p" data-do="publish">' + (up ? 'Update the form' : 'Publish') + '</button></div>' +
-        (up ? '<div class="gt">AUTOMATION</div><div id="fu-auto"><p class="note">Checking…</p></div>' : '');
+        (up ? '<div class="gt">AUTOMATION</div><div id="fu-auto"><p class="note">Checking…</p></div>' : '') + useGoogle;
     }
     if (elsewhere) h += '<p class="note" style="color:var(--bad)">This form was published at <b>' + esc(c.server) + '</b>, which this device does not use, so its link is not shown. If that server is yours, add it under My cloud.</p>';
     else if (up && !matrix && !account) h += '<p class="note" style="color:var(--bad)">This form was published, but its server is no longer registered.</p>';
@@ -169,6 +245,8 @@
       (FU.tab === 'questions' ? questionsPanel() : FU.tab === 'look' ? lookPanel() : FU.tab === 'publish' ? publishPanel() : definitionPanel());
     panel.scrollTop = top;
     if (FU.tab === 'publish' && document.getElementById('fu-auto')) showAuto();
+    const at = FU, link = document.getElementById('fu-link');
+    if (link && viaOf(at.conf) === 'google' && at.conf.key) googleLink(at.conf, at.id).then((l) => { if (FU === at && link.isConnected) link.value = l; });
   }
 
   /* ---- automations on answers: on a machine of the owner's own, and nowhere else ---- */
@@ -230,6 +308,7 @@
   }
 
   function onChange(ev) {
+    if (ev.target.dataset && ev.target.dataset.mini !== undefined) { localStorage.setItem('eodb-mini-site', ev.target.value.trim()); return; }
     const t = ev.target, k = t.dataset.k; if (!k || !FU) return;
     const v = t.type === 'checkbox' ? t.checked : t.value, d = FU.conf.def;
     if (k === 'server') return draw();
@@ -290,6 +369,10 @@
       b.disabled = true; status('Putting it on IPFS\u2026');
       try { if (!await formGate()) { b.disabled = false; return status('Not published.'); } await ipfsForm(); draw(); status('On IPFS. It can take minutes to appear.'); } catch (e) { status(e.message); b.disabled = false; } return;
     }
+    if (what === 'forms-shell') return formsShell();
+    if (what.startsWith('mini-')) return miniAction(what);
+    if (what === 'use-google') { FU.conf.via = 'google'; save(); return draw(); }
+    if (what === 'use-server') { delete FU.conf.via; save(); return draw(); }
     if (what === 'theirs') {
       // the questions and the look only: the key answers are sealed to, the server and what is switched on stay the owner's
       const t = FU.theirs; FU.theirs = null; if (!t) return draw();
@@ -304,7 +387,7 @@
     if (what === 'download') return download();
     if (what === 'unpublish') {
       if (!confirm('Close the form? The link stops working. Answers already waiting stay on the server until collected.')) return;
-      try { if (viaOf(FU.conf) === 'matrix') await M.close({ inbox: FU.conf.matrix.inbox, room: FU.conf.matrix.room }); else await I.inboxClient(inboxFor(FU.conf.server)).off(FU.id); await siteState(); if (ipfsLink()) await siteM.endForm(siteSt, FU.id, siteOpts()); status('The form is closed. Publish again to reopen it at the same link.'); } catch (e) { status(e.message); }
+      try { if (viaOf(FU.conf) === 'google') await G.setOpen({ token: await googleSignIn(), formId: FU.conf.google.formId, open: false }); else if (viaOf(FU.conf) === 'matrix') await M.close({ inbox: FU.conf.matrix.inbox, room: FU.conf.matrix.room }); else await I.inboxClient(inboxFor(FU.conf.server)).off(FU.id); await siteState(); if (ipfsLink()) await siteM.endForm(siteSt, FU.id, siteOpts()); status('The form is closed. Publish again to reopen it at the same link.'); } catch (e) { status(e.message); }
     }
   }
 
@@ -334,20 +417,22 @@
     if (!ENGINE.owner().here) return status(NOT_HERE);
     button.disabled = true; status('Publishing…');
     try {
-      const via = viaOf(FU.conf);
+      const via = viaOf(FU.conf), signing = via === 'google' ? googleSignIn() : null;   // from the tap, before any await
       if (!F.questions(FU.conf.def).length) throw new Error('Add at least one question first.');
       const { add, map } = F.missingFields(TB(FU.tb), FU.conf, () => uid('f'));
       for (const f of add) await appendQ('fld+', { tb: FU.tb, ...f });
       FU.conf.map = map; D = fold(); await save();
-      if (via !== 'inbox') throw new Error('Move this form to your always-on server first.');
+      if (via !== 'google' && via !== 'inbox') throw new Error('Move this form to your always-on server first.');
       if (!await formGate()) { button.disabled = false; return status('Not published.'); }
-      await publishInbox(); await siteState(); if (ipfsLink() && ipfsHost()) await ipfsForm();
-      FU.conf.via = via; await save(); await ENGINE.settle();
+      if (via === 'google') await publishGoogle(signing);
+      else { await publishInbox(); await siteState(); if (ipfsLink() && ipfsHost()) await ipfsForm(); }
+      FU.formsOff = false; FU.conf.via = via; await save(); await ENGINE.settle();
       draw(); status('Published.');
-    } catch (e) { status(e && e.message || String(e)); button.disabled = false; }
+    } catch (e) { if (e && e.code === 'off') { FU.formsOff = true; draw(); } status(e && e.message || String(e)); button.disabled = false; }
   }
   // where a published form's answers are waiting
   function source(formId, conf) {
+    if (viaOf(conf) === 'google') return googleHeld() ? googleFrom(conf, gToken.token) : null;
     if (viaOf(conf) === 'matrix') return M.inboxOf({ inbox: conf.matrix.inbox, room: conf.matrix.room, formId });
     const account = inboxFor(conf.server) || inboxes().find((a) => a.addresses && a.addresses[formId]);   // moved by a linked device: still collected where this one knows it
     return account ? I.addressSource(account, formId) : null;
@@ -373,9 +458,11 @@
     }, saved: () => ENGINE.settle() });   // kept on this device before it is removed from the server
   }
   async function getAnswers() {
-    if (collecting) return; collecting = true; status('Getting answers…');
+    if (collecting) return;
+    const signing = viaOf(FU.conf) === 'google' ? googleSignIn() : null;   // from the tap, before any await
+    collecting = true; status('Getting answers…');
     try {
-      await saving;
+      await signing; await saving;
       const have = heldFor(FU.tb), conf = have && have.id === FU.id ? have.conf : FU.conf;
       const r = await collectInto(source(FU.id, conf), FU.id, FU.tb, conf);
       D = fold(); render();
