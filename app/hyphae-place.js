@@ -1,17 +1,21 @@
 // hyphae-place.js: the sealed drive Foldbase is running from, inside Files. The drive's own program (app/flux-capacitor.mjs) holds it; here its files are listed, opened, and their past looked at.
 // `foldbaseHost.sealed` is given by the desktop app only when Foldbase runs from a drive (desktop/preload.cjs). Elsewhere this shows nothing.
 const hypDrive=()=>window.foldbaseHost&&window.foldbaseHost.sealed;
-const HYP={dir:'',key:null,items:null,err:'',view:null,text:null};
+const HYP={dir:'',key:null,items:null,err:'',view:null,text:null,folded:null};
 /** what a file is shown with, by its name. null: look at its first bytes */
 const hypKind=(n)=>{const e=n.slice(n.lastIndexOf('.')+1).toLowerCase();return ['png','jpg','jpeg','gif','webp','heic','svg','avif','bmp'].includes(e)?'image':['mp4','mov','m4v','webm'].includes(e)?'video':['mp3','wav','m4a','aac','flac','ogg'].includes(e)?'audio':e==='pdf'?'pdf':null;};
 const HYP_TEXT=1e6;   // typed gap: the most of a text file that is shown
 const hypFile=(f)=>hypDrive().url+'file?'+new URLSearchParams({file:f,when:'now'});
 /** read a file's start: its text, or null when it is not text */
 async function hypPeek(file){const r=await fetch(hypFile(file),{headers:{range:'bytes=0-'+(HYP_TEXT-1)}});if(r.status===416)return {text:'',more:false};if(!r.ok)throw new Error((await r.json()).error||r.statusText);const b=new Uint8Array(await r.arrayBuffer());if(b.includes(0))return null;const total=+(String(r.headers.get('content-range')||'').split('/')[1]||b.length);return {text:new TextDecoder().decode(b),more:total>b.length};}
-async function hypShow(name,size){const file=hypPath(name);HYP.view={name,file,size};HYP.text=null;render();if(hypKind(name))return;
+const hypIsEdit=(n)=>n.toLowerCase().endsWith('.fold.json');
+async function hypShow(name,size){const file=hypPath(name);HYP.view={name,file,size};HYP.text=null;HYP.folded=null;render();
+ if(hypIsEdit(name)){try{const r=await hypAct('fold',{file});if(HYP.view&&HYP.view.file===file){HYP.folded={url:r.url};render();}}catch(e){HYP.folded={err:e.message};render();}return;}
+ if(hypKind(name))return;
  try{const t=await hypPeek(file);if(HYP.view&&HYP.view.file===file){HYP.text=t||{none:true};render();}}catch(e){HYP.text={none:true,err:e.message};render();}}
 function hypViewHtml(){const v=HYP.view,k=hypKind(v.name),src=hypFile(v.file),T=HYP.text;
- const body=k==='image'?'<img class="hypmedia" alt="" src="'+esc(src)+'">':k==='video'?'<video class="hypmedia" controls src="'+esc(src)+'"></video>':k==='audio'?'<audio controls src="'+esc(src)+'"></audio>':k==='pdf'?'<iframe class="hyppdf" title="'+esc(v.name)+'" src="'+esc(src)+'"></iframe>'
+ const F=HYP.folded;
+ const body=hypIsEdit(v.name)?(!F?'<p class="meta">Folding the edit…</p>':F.err?'<p class="meta">'+esc(F.err)+'</p>':'<video class="hypmedia" controls src="'+esc(F.url)+'"></video>'):k==='image'?'<img class="hypmedia" alt="" src="'+esc(src)+'">':k==='video'?'<video class="hypmedia" controls src="'+esc(src)+'"></video>':k==='audio'?'<audio controls src="'+esc(src)+'"></audio>':k==='pdf'?'<iframe class="hyppdf" title="'+esc(v.name)+'" src="'+esc(src)+'"></iframe>'
   :!T?'<p class="meta">Reading…</p>':T.none?'<p class="meta">'+esc(T.err||'Foldbase cannot show this kind of file yet. It can open in its own app.')+'</p>':'<pre class="hyptext">'+esc(T.text)+'</pre>'+(T.more?'<p class="meta">Only the start of it is shown.</p>':'');
  return '<section class="hyp"><div class="fh"><button class="b g" data-hyp="shut">'+ic('arrow-left')+'<span>Back</span></button><h2>'+esc(v.name)+'</h2><span class="meta">'+hypSize(v.size)+'</span><button class="b g u-push" data-hyp="outside"><span>Open in its app</span></button><button class="b g" data-hyp="vhistory">'+ic('clock-counter-clockwise')+'<span>History</span></button></div>'+body+'</section>';}
 const hypUrl=(what,q)=>hypDrive().url+'api/'+what+(q?'?'+new URLSearchParams(q):'');

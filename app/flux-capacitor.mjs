@@ -10,6 +10,7 @@ import path from 'node:path';
 import { KEEPING, roomOf } from './hyphae/pieces.mjs';
 import { makeNest } from './flux-nest.mjs';
 import { makeProof } from './flux-proof.mjs';
+import { fold, handed, isRecipe } from './hyphae/edit.mjs';
 import page from './flux-page.mjs';
 
 const TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', mp4: 'video/mp4', mov: 'video/quicktime', m4v: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', pdf: 'application/pdf' };
@@ -90,6 +91,12 @@ export async function makeFlux(drive, { lock = null } = {}) {
       turn = lock.open(passphrase); try { drive = await turn; state = drive.state; held = since = record = nest = null; } catch (e) { throw bad(403, e.message); } finally { turn = null; } return { open: true };
     },
     async lock() { if (!lock) throw bad(400, 'it is not locked here'); if (drive) { await lock.shut(); drive = null; state = null; held = null; } return { locked: true }; },
+    /** an edit (name.fold.json) folded by whoever watches the shared log (app/hyphae/edit.mjs): -> { url } */
+    async fold({ file, line = '' }) {
+      const m = lineOf(line).made.get(file); if (!m || m.note.t !== 'f' || !isRecipe(file)) throw bad(404, 'that is not an edit');
+      if (m.size > 1 << 20) throw bad(409, 'that recipe is too long'); const folder = drive.folder && (line ? await drive.lineDisk(line) : drive.folder); if (!folder) throw bad(409, 'the drive is not shown as a disk here, so nothing can read the clips');
+      await drive.settled(line); return asked(async () => fold(JSON.parse(String(await drive.bytes(m, 0, m.size))), { folder: path.join(folder, path.dirname(file)), project: drive.name, sequence: `${line ? `${line}/` : ''}${file}` }, handed()));
+    },
     async open({ file, line = '' }) { const m = lineOf(line).made.get(file); if (!drive.open || !m || m.note.t !== 'f') throw bad(404, 'it is not there'); await drive.settled(line); await drive.open(file, line); return { opened: true }; },
     async prove({ when, line = '' }) { const t = time(when); if (t === null) throw bad(400, 'say when'); lineOf(line); const { bad: wrong, ...p } = await prove(line, t, '', 250); return { ...p, bad: wrong.slice(0, 20), wrong: wrong.length }; },
     async back({ when, file, line = '' }) {
