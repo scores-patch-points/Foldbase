@@ -1,6 +1,7 @@
 // route-trails.mjs: what the routes have lately done with what was put on them, as ants keep it: a trail to a route that delivered, a mark on one that said no. Both fade.
 // It is this device's own, held in memory and shared by every Foldbase open on it (a relay full for one is full for all). Nothing is written to a log, a link or a place, so it maps nobody.
 //   a delivery   adds to the route's trail, more for more bytes and less for a slower answer
+//   a find       (something read from it) adds the same way, so the next search goes up toward where things are. It leaves a mark as it is: reading says nothing about room
 //   a refusal    (full; too large is about the one object, not the route) wipes the trail, so it is earned again, and repels puts from a quarter of that size up. Smaller ones still go: a full relay often takes a note.
 //   fading       the repulsion holds for one half-life, twice as long after each refusal in a row. Then ONE put goes to find out (the scout); if it is taken the mark is gone.
 // It never forbids a route that nothing has refused, and it never chooses one route over the others: they are all used side by side, and this only says which to leave alone and which to ask first.
@@ -29,6 +30,8 @@ export function routeTrails({ now = Date.now } = {}) {
       const x = of(uri), no = x.no[kind]; x.yes = 0;
       x.no[kind] = { at: now(), size: Math.min(size, no ? no.size : Infinity), times: no ? no.times + (no.scout || faded(1, no.at, half(no)) <= 0.5 ? 1 : 0) : 1 };
     },
+    /** something was found there: the trail toward it grows, so the next search asks there sooner. It says nothing about room, so a mark stays. */
+    found(uri, size, ms = 0) { const x = of(uri); x.yes = trail(uri) + Math.log2(2 + size / 1024) / (1 + ms / 1000); x.at = now(); },
     /** it did not answer: what it had earned is gone (route-memory.mjs says when to ask it again) */
     missed(uri) { const x = m.get(uri); if (x) x.yes = 0; },
     repel, trail,

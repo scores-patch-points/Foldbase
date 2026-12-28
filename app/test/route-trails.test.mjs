@@ -36,3 +36,11 @@ test('a note still goes where a large file was refused, and a delivery ends the 
   now += 61_000; assert.equal(t.allow('r', 'file', 900_000), true, 'the scout goes'); assert.equal(t.allow('r', 'file', 900_000), false, 'only one');
   t.delivered('r', 'file', 900_000); assert.equal(t.allow('r', 'file', 2_000_000), true);
 });
+
+test('what was found draws the next search there, fades, and does not say there is room', () => {
+  let now = 1; const t = routeTrails({ now: () => now }), ask = () => t.order([{ uri: 'a' }, { uri: 'b' }]).map((r) => r.uri).join();
+  t.found('b', 500_000, 100); assert.equal(ask(), 'b,a');
+  t.found('a', 500_000, 100); t.found('a', 500_000, 100); assert.equal(ask(), 'a,b', 'the trail walked more is the stronger');
+  const was = t.trail('a'); now += 30 * 60_000; assert.ok(t.trail('a') < was / 10, 'it fades');
+  t.refused('r', 'file', 900_000); t.found('r', 900_000); assert.equal(t.allow('r', 'file', 900_000), false);
+});

@@ -986,7 +986,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const put = op === 'putNew' ? { kind: /^(blob|b1)\//.test(args[0]) ? 'file' : 'log', size: args[1]?.length || 0 } : null;   // regex-ok: object name format
       const t0 = Date.now();
       const done = activity.begin(uri, op);
-      try { const r = await call(); if (put) trails.delivered(uri, put.kind, put.size, Date.now() - t0); memory.answered(uri, op === 'list' ? Date.now() - t0 : undefined); done(null, op !== 'get' || !!r); if (op === 'list') listedNow(uri, r); else if (op !== 'get' && op !== 'fetchable') { stir++; written.set(uri, (written.get(uri) || 0) + 1); } return r; }
+      try { const r = await call(); if (put) trails.delivered(uri, put.kind, put.size, Date.now() - t0); else if (op === 'get' && r) trails.found(uri, r.length || r.byteLength || 0, Date.now() - t0); memory.answered(uri, op === 'list' ? Date.now() - t0 : undefined); done(null, op !== 'get' || !!r); if (op === 'list') listedNow(uri, r); else if (op !== 'get' && op !== 'fetchable') { stir++; written.set(uri, (written.get(uri) || 0) + 1); } return r; }
       catch (e) { if (unreachable(e)) { memory.missed(uri, e); trails.missed(uri); } else { memory.answered(uri); if (put && e.status === 507) trails.refused(uri, put.kind, put.size); } done(unreachable(e) || op === 'list' ? e : null); throw e; }
     };
     const g = Object.create(c); g.routeUri = boxedBase(uri) ?? uri;   // its own address: what salts the names sealed on a route with no account (net.mjs)
