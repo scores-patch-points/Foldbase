@@ -176,11 +176,13 @@ export function runForm(cfg, seal, deliver) {
         const sid = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
         reply = { body, sealed: await seal(cfg.pub, cfg.id, { sid, at: Date.now(), answers: s.data }) };
       }
-      if (deliver) await deliver(reply);
+      let how = '';
+      if (deliver) how = await deliver(reply);
       else {
         const r = await fetch(cfg.submit, { method: 'POST', headers: { 'Content-Type': 'application/x-foldbase-sealed' }, body: reply.sealed });
         if (!r.ok) throw new Error(r.status === 404 ? 'This form is closed.' : r.status === 413 ? 'Your answer is too large. Remove or shrink the files.' : r.status === 429 ? 'Too many answers at once. Try again in a few minutes.' : 'The server did not take it (' + r.status + ').');
       }
+      if (how === 'queued') s.completedHtml = '<h3>Saved on this device. It will send when you are online and this page is open.</h3>';
       sent = true; say(''); s.doComplete();
     })().catch((e) => say((e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : 'Could not reach the server.') + ' Your answers are still here: press Send again.')).finally(() => { busy = false; });
   });

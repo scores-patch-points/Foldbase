@@ -14,7 +14,7 @@ Foldbase has no Google client of its own. Each person makes one in their own Goo
 
 The app walks you through them (Mail → Connect Gmail → **Full access instead** on the desktop; the setup dialog elsewhere). You sign in and press every button. By hand:
 
-1. `gcloud projects create <project>` and `gcloud services enable gmail.googleapis.com drive.googleapis.com calendar-json.googleapis.com people.googleapis.com --project=<project>` (Cloud Shell will do).
+1. `gcloud projects create <project>` and `gcloud services enable gmail.googleapis.com drive.googleapis.com calendar-json.googleapis.com people.googleapis.com forms.googleapis.com --project=<project>` (Cloud Shell will do).
 2. console.cloud.google.com, **Google Auth Platform** → Get started: app name, support email, **External**, contact email, agree, Create.
 3. **Branding:** home page `https://foldbase.org/`, privacy `https://foldbase.org/privacy.html`, terms `https://foldbase.org/terms.html`, authorised domain `foldbase.org`, Save.
 4. **Audience:** Publish app, Confirm. In Testing, Google ends each sign-in after 7 days.

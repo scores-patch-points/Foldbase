@@ -80,7 +80,7 @@ function screenOn(s) {
   const lib = { 'survey.core.min.js': '/*core*/', 'survey-js-ui.min.js': '/*ui*/', 'survey-core.min.css': '/*css*/', 'kem.min.js': '/*kem*/' };
   let n = 0;
   const ctx = vm.createContext({
-    STUB_F: F, STUB_M: M, STUB_I: I, STUB_S: {}, ENGINE: s, document, URL, Blob, TextEncoder, TextDecoder, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {},
+    STUB_F: F, STUB_M: M, STUB_I: I, STUB_S: {}, STUB_G: {}, STUB_W: {}, ENGINE: s, document, URL, Blob, TextEncoder, TextDecoder, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {},
     U: {}, D: {}, DEFAULT_ROUTES: [], esc: (x) => String(x), ic: () => '', render() {}, confirm: () => true, uid: (p) => `${p}_${++n}`,
     TB: table,
     appendQ: async (op, body) => (s.holdsOwnerFields(op) ? s.appendSealed(op, body) : s.append(op, body)),
@@ -92,7 +92,7 @@ function screenOn(s) {
   });
   ctx.window = ctx;
   const src = fs.readFileSync(path.join(here, '..', 'forms-ui.js'), 'utf8');
-  const stubbed = src.replace("import('./forms.mjs'), import('./forms-matrix.mjs'), import('./inbox/client.mjs'), import('./inbox-storage.mjs')", 'STUB_F, STUB_M, STUB_I, STUB_S');
+  const stubbed = src.replace("import('./forms.mjs'), import('./forms-matrix.mjs'), import('./inbox/client.mjs'), import('./inbox-storage.mjs'), import('./forms-google.mjs'), import('./gmail-read.mjs'), import('./mini/links.mjs')", 'STUB_F, STUB_M, STUB_I, STUB_S, STUB_G, STUB_W, STUB_G');
   assert.notEqual(stubbed, src, 'forms-ui.js no longer loads its modules the way this test hands them over');
   vm.runInContext(stubbed, ctx);
   const press = async (dataset) => { const b = { dataset, disabled: false, closest: () => null }; await handlers.click({ target: { closest: (sel) => (sel === 'button' ? b : null) } }); };
