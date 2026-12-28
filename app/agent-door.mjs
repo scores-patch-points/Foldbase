@@ -11,6 +11,7 @@
 
 import { ask, askable, isWork, whyNot, T } from './infer.mjs';
 import { foldTurn, readReply } from './agent-fold.mjs';
+import { agentDoor } from './agent-gary.mjs';
 
 export const WHAT_IS_KEPT = 'Files and command output an agent reads are written into the space sealed: only this device and the one that runs the model can read them, and the sealed copy is kept.';
 
@@ -35,12 +36,16 @@ export async function agentTurn(space, { model, messages, tools = [], toolChoice
   const no = whyNot(space, model);
   if (no) throw no;
   const f = foldTurn({ messages, tools, toolChoice, window: windowFor(space, model), maxTokens, format, limit: T.maxPrompt - 4000, formatLimit: T.maxFormat });
-  const got = await ask(space, { model, messages: f.messages, format: f.format || null, maxTokens: f.maxTokens, temperature, seed, waitMs, signal });
+  // Gary's door: credentials are struck and a prompt the words this program wrote make refusable is refused before anything is sent.
+  const door = agentDoor.hand(f.messages, { model, maxTokens: f.maxTokens, material: 1, window: f.report.window, own: f.own, kind: 'agent-door' });
+  if (door.refused.length) throw Object.assign(new Error(`Gary refused the prompt (${door.refused.map((x) => x.rule).join(', ')}): ${door.refused.map((x) => x.detail).join('; ').slice(0, 200)}`), { code: 'GARY_REFUSED', rules: door.refused.map((x) => x.rule) });
+  const got = await ask(space, { model, messages: door.messages, format: f.format || null, maxTokens: f.maxTokens, temperature, seed, waitMs, signal });
   const read = f.toolNames.length ? readReply(got.text, f.toolNames) : { content: got.text, call: null };
   return {
     content: read.content,
     toolCalls: read.call ? [{ id: callId(), name: read.call.name, arguments: read.call.arguments }] : [],
-    usage: got.usage || null, node: got.node, report: f.report,
+    usage: got.usage || null, node: got.node,
+    report: { ...f.report, gary: { findings: door.findings.map((x) => ({ rule: x.rule, severity: x.severity })), gaps: door.gaps.map((x) => x.type), struck: door.struck } },
   };
 }
 

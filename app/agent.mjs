@@ -9,6 +9,7 @@
 
 import { place } from './oc-find.mjs';
 import { makeGate, gateFs, live as leaseLive } from './hyphae/agent.mjs';
+import { agentDoor } from './agent-gary.mjs';
 
 export const VERSION = '1';   // the loop's behaviour; shown in the panel, bumped when a round of work changes it
 
@@ -106,9 +107,13 @@ export function makeTools(fs, { maxRead = 200000, maxWrite = 200000, maxResults 
 
 /** one round trip to an OpenAI-shaped chat-completions endpoint. Streaming is used when asked; tool calls are read either way. */
 async function chat({ url, key, model, messages, tools, signal, fetchImpl, stream }) {
+  // Gary's door: a credential in the task or in a tool's result is struck before it leaves; the words this program writes are not checked here
+  // (there are none): the client's own instructions are the client's. Nothing is refused for the transcript's shape: a tool's result is a normal last turn.
+  const door = agentDoor.hand(messages, { model, maxTokens: 0, material: messages?.length ? 1 : 0, window: null, own: '', kind: 'agent-page' });
+  if (door.refused.length) throw Object.assign(new Error(`Gary refused the prompt (${door.refused.map((x) => x.rule).join(', ')}): ${door.refused.map((x) => x.detail).join('; ').slice(0, 200)}`), { code: 'GARY_REFUSED', rules: door.refused.map((x) => x.rule) });
   const at = String(url || '').replace(/\/+$/, '');
   const headers = { 'content-type': 'application/json', ...(key ? { authorization: 'Bearer ' + key } : {}) };
-  const body = { model, messages, ...(tools?.length ? { tools, tool_choice: 'auto' } : {}) };
+  const body = { model, messages: door.messages, ...(tools?.length ? { tools, tool_choice: 'auto' } : {}) };
   if (stream) body.stream = true;
   const r = await fetchImpl(at + '/chat/completions', { method: 'POST', headers, body: JSON.stringify(body), signal });
   if (!r.ok) {
