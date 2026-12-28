@@ -95,6 +95,7 @@
     "app/keys/ins-figure/link.mjs",
     "app/net.mjs",
     "app/relay-work.mjs",
+    "app/relay-work-worker.mjs",
     "app/limits.mjs",
     "app/relay-pairs.mjs",
     "app/gate.mjs",

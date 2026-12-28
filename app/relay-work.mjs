@@ -84,18 +84,71 @@ export function readAsk(body) {
 }
 
 const BATCH = 256;
-/** do the work for one put: the header to send with it, or null if it is more than `most`, or `spend(hashes)` said to stop. The event loop is given back every few thousand hashes, so a page stays usable. */
-export async function solve({ box, name, size, hour, bits, most = MOST_BITS, spend = () => true }) {
-  if (bits > most) return null;
-  const head = about({ box, name, size, hour }), native = !own && globalThis.crypto?.subtle;
-  for (let i = 0, n = 0; ;) {
-    // in a browser the built-in hash is asked many at a time: a phone that runs JavaScript without its compiler (hardened browsers do) is 30 times slower at
-    // hashing in JavaScript, and starting one box took it from 20 seconds to minutes (measured 27 Dec 2026, Chromium with --jitless: 12,500 a second against 370,000)
-    const nonces = []; for (const end = i + (native ? BATCH : 1); i < end; i++) nonces.push(i.toString(36));
+/** try `count` numbers from `from` against one put: the first that pays `bits`, or null. In a browser the built-in hash is asked many at a time: a phone that runs JavaScript without its compiler (hardened
+ *  browsers do) is 30 times slower at hashing in JavaScript, and starting one box took it from 20 seconds to minutes (measured 27 Dec 2026, Chromium with --jitless: 12,500 a second against 370,000) */
+export async function search(head, bits, from, count) {
+  const native = !own && globalThis.crypto?.subtle;
+  for (let i = from, end = from + count; i < end;) {
+    const nonces = []; for (const stop = Math.min(end, i + (native ? BATCH : 1)); i < stop; i++) nonces.push(i.toString(36));
     const hashes = native ? await Promise.all(nonces.map((x) => native.digest('SHA-256', te.encode(head + x)))) : [quick(te.encode(head + nonces[0]))];
     const at = hashes.findIndex((h) => zeroBits(native ? new Uint8Array(h) : h) >= bits);
-    if (at >= 0) { spend(n + at + 1); return `${hour}.${nonces[at]}`; }
-    if ((n += nonces.length) >= 4096) { if (spend(n) === false) return null; n = 0; await new Promise((r) => setTimeout(r, 0)); }
+    if (at >= 0) return { nonce: nonces[at], tried: i - from - nonces.length + at + 1 };
+  }
+  return { nonce: null, tried: count };
+}
+
+// In a browser the work is done off the page, on several of the machine's cores (relay-work-worker.mjs). Each takes a run of numbers, and when it is done takes the next from the put that has waited
+// longest for one, so that no put is ever left behind another. Where workers cannot be had (a service worker, a page from a file, an older browser), and on Node, it is done here as before.
+const CHUNK = 4096, MOST_CORES = 4;   // typed gaps: hand-set
+let pool;
+const jobs = new Set();
+function hands() {
+  if (pool !== undefined) return pool;
+  pool = null;
+  if (own || typeof Worker !== 'function') return pool;
+  try {
+    pool = Array.from({ length: Math.min(MOST_CORES, Math.max(1, (globalThis.navigator?.hardwareConcurrency || 2) - 1)) }, () => {
+      const w = new Worker(new URL('./relay-work-worker.mjs', import.meta.url), { type: 'module' });
+      w.job = null; w.onmessage = ({ data }) => took(w, data); w.onerror = (e) => { e.preventDefault?.(); noHands(); };
+      return w;
+    });
+  } catch (e) { pool = null; }
+  return pool;
+}
+function feed(w) {
+  const job = jobs.values().next().value; if (!job) return;
+  jobs.delete(job); jobs.add(job);   // to the back of the line
+  w.job = job; w.postMessage({ head: job.head, bits: job.bits, from: job.next, count: CHUNK }); job.next += CHUNK;
+}
+function took(w, { nonce, tried }) {
+  const job = w.job; w.job = null;
+  if (job && jobs.has(job)) {
+    const enough = job.spend(tried) === false;
+    if (nonce !== null || enough) { jobs.delete(job); job.done(nonce); }
+  }
+  feed(w);
+}
+/** the workers cannot run here: what is waiting is done on the page instead */
+function noHands() {
+  for (const w of pool || []) w.terminate();
+  pool = null;
+  for (const job of jobs) job.done(undefined);
+  jobs.clear();
+}
+
+/** do the work for one put: the header to send with it, or null if it is more than `most`, or `spend(hashes)` said to stop. The page stays usable meanwhile. */
+export async function solve({ box, name, size, hour, bits, most = MOST_BITS, spend = () => true }) {
+  if (bits > most) return null;
+  const head = about({ box, name, size, hour });
+  if (hands()) {
+    const nonce = await new Promise((done) => { jobs.add({ head, bits, next: 0, spend, done }); for (const w of pool) if (!w.job) feed(w); });
+    if (nonce !== undefined) return nonce === null ? null : `${hour}.${nonce}`;
+  }
+  for (let from = 0; ; from += CHUNK) {
+    const { nonce, tried } = await search(head, bits, from, CHUNK);
+    if (nonce !== null) { spend(tried); return `${hour}.${nonce}`; }
+    if (spend(tried) === false) return null;
+    await new Promise((r) => setTimeout(r, 0));   // the event loop is given back every few thousand hashes
   }
 }
 
