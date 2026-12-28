@@ -110,7 +110,7 @@ function ownStore() {
   try { const l = globalThis.localStorage; l.getItem('bz'); return { get: (k) => l.getItem(k), set: (k, v) => l.setItem(k, v) }; } catch { return { get: (k) => mem.get(k) ?? null, set: (k, v) => void mem.set(k, v) }; }
 }
 
-export function mountBrowser({ root, host, space, store, device = '', name = 'This device', onExit, importBookmarks = null, mode = null }) {   // mode: { label, hint, on, set(on) }, another way of showing pages that can be chosen in Settings
+export function mountBrowser({ root, host, space, store, device = '', name = 'This device', mode = null, onExit, importBookmarks = null }) {   // mode: { label, hint, on, set(on) }, another way of showing pages that can be chosen in Settings
   const gaps = C.missing(host);
   if (gaps.length) { root.replaceChildren(el('div', { class: 'bz-empty', text: `This surface cannot show web pages yet: its host lacks ${gaps.join(', ')}.` })); return { command() {}, state: () => null, destroy() {} }; }
   const doc = root.ownerDocument;
