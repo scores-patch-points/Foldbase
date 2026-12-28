@@ -40,11 +40,12 @@ if (child) {
   const own = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-drive-')); app.setPath('userData', own);
   const beside = path.resolve(__dirname, '..', '..', '..', '..'), sealed = (d) => fs.existsSync(path.join(d, 'drive.json')) && fs.existsSync(path.join(d, 'tool', 'tools', 'seal-drive.mjs'));
   const found = () => (sealed(beside) ? [beside] : fs.readdirSync(beside, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => path.join(beside, e.name)).filter(sealed));
-  let hyphae = null, running = null, left = false, timer = null;
-  const lock = async () => (hyphae ? hyphae.stop() : true);
+  let hyphae = null, running = null, left = false, timer = null, folding = null;
+  const lock = async () => { if (folding) await folding.stop(); return hyphae ? hyphae.stop() : true; };   // what folds holds files of the disk: it goes first
   const launch = (it) => {
     const home = path.join(it.folder, '.foldbase'); fs.mkdirSync(home, { recursive: true });
     const env = { ...process.env, FOLDBASE_CHILD: home, FOLDBASE_DRIVE_URL: it.url, FOLDBASE_DRIVE_NAME: it.name }; delete env.ELECTRON_RUN_AS_NODE;
+    try { folding?.start(it.folder); } catch (e) { console.error(`edits will not fold: ${e.message}`); }
     running = spawn(process.execPath, [], { env, stdio: quiet ? 'inherit' : 'ignore' }); running.on('exit', () => { running = null; app.quit(); });
     hyphae.hide();
   };
@@ -56,6 +57,7 @@ if (child) {
     Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { label: 'File', submenu: [{ label: 'Read Me', click: () => shell.openPath(path.join(beside, 'README.html')) }, { role: 'close' }] }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }]));
     try {
       const [drive] = found(); if (!drive) throw new Error('There is no drive of files beside this app. Open Foldbase from the drive itself.');
+      folding = await require('./fold-beside.cjs').foldBeside(path.join(__dirname, 'fold')); if (folding) Object.assign(process.env, folding.env);   // before the drive's program starts: it is handed these
       hyphae = require('./hyphae-drive.cjs').createHyphaeDrives({ BrowserWindow, shell, spawn, fs, path, dir: path.join(drive, 'tool'), find: async () => found(), title: 'Foldbase' }); await hyphae.open(); watch();
     } catch (e) { await say('Foldbase could not open this drive', e.message); app.quit(); }
   });
