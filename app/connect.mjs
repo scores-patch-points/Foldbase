@@ -262,15 +262,17 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
       await change(id, (r) => { if (!r.shared.some((x) => same(x, item))) r.shared.push(item); });
       const E = await engine(id);
       return turn(id, async () => {
-        const key = await secretOf(E); await copyInto(E, main, rec(id).shared, key); await E.syncOnce();
-        if (file && !await E.placesWith(file.body.hash)) throw fail('NOT_SENT', 'Not sent. No room, or no connection.');
+        const key = await secretOf(E); await copyInto(E, main, rec(id).shared, key);
+        const sent = await E.sendNow(file ? file.body.hash : null);   // done when one place has it; the others, and the rest of the pass, go on behind
+        E.syncOnce().catch(() => {});
+        if (file && !sent) throw fail('NOT_SENT', 'Not sent. No room, or no connection.');
         return { src: await srcOf(main, item, key), kind: thing.kind, title: thing.title };
       });
     },
     /** one thing that was sent here, brought into this Foldbase: { doc | tb | file, kind } with its ids here; null when it has not arrived */
     async receive(id, src, o = {}) {
       const E = await engine(id), find = () => { const S = fromOther(E), e = S.view().find((x) => isMade(x) && x.body.src === src); return e && (e.op !== 'file+' || S.blobs.get(e.body.hash)) ? { S, e } : null; };
-      let got = find(); if (!got) { await turn(id, () => E.syncOnce()); got = find(); } if (!got) return null;
+      let got = find(); if (!got) { await E.takeNow(() => !!find()); got = find(); } if (!got) { await turn(id, () => E.syncOnce()); got = find(); } if (!got) return null;
       const { S, e } = got, item = e.op === 'doc+' ? { doc: e.body.id } : e.op === 'tb+' ? { tb: e.body.id } : { file: e.id }, pick = chosen([item]);
       await bringIn(main, { ...S, view: () => S.view().filter((x) => x.op === 'retract' || x.op === 'tomb+' || pick(x)) }, o); await main.settle();
       const L = main.view(), made = L.find((x) => isMade(x) && x.body.src === `${S.rootPub}:${e.id}`), gone = !made || L.some((x) => x.op === 'retract' && x.body.of === made.id);
@@ -296,7 +298,7 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
     async tend() {
       await load(); await hear();
       for (const r of [...state.links]) if (!r.gone) { try {
-        const E = await engine(r.id); await turn(r.id, async () => { await E.syncOnce(); await heed(r.id); });
+        const E = await engine(r.id); await E.syncOnce(); await turn(r.id, () => heed(r.id));   // the pass is the engine's own queue: a send does not wait behind it
         if (!state.links.some((x) => x.id === r.id && !x.gone)) continue;
         await turn(r.id, async () => { const n = await copyInto(E, main, r.shared, await secretOf(E)); if (n.wrote || n.withdrew) await E.syncOnce(); }); await tell(r);
       } catch (e) { r.error = e.message; } }
