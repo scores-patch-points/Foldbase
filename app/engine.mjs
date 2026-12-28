@@ -2365,11 +2365,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     refuseNarrow(sc, readsAll) { if (sc && readsAll !== true) throw new core.PharosError('SCOPE_READS_ALL', 'a link to some databases only cannot be made: it would carry the key to the whole space, so whoever holds it could read everything. Put what they need in a space of its own.'); },
     /** a link already made was copied or sent: it holds the automatic change of key for a while, as a new one does (auto-rotate.mjs) */
     linkHandedOut() { if (share && !guest) { share.linkAt = Date.now(); saveShare().catch(() => {}); } },
-    async share({ routes: rs = [], scope, until, readsAll, quiet = false, edit = false } = {}) {   // edit: the maker chose a link that lets people change things, whatever the rules give a plain link; it ends and is closed like any other // quiet: made for the screen, not given to anyone yet   // until: undefined joins for a week (scoped links expire by default); null asks for no end; a date is that date
+    async share({ routes: rs = [], scope, until, readsAll, quiet = false, edit = false, soon = false } = {}) {   // `soon`: ready when one place has it   // edit: the maker chose a link that lets people change things, whatever the rules give a plain link; it ends and is closed like any other // quiet: made for the screen, not given to anyone yet   // until: undefined joins for a week (scoped links expire by default); null asks for no end; a date is that date
       pinHold();
       var sc = this.normScope(scope);
       this.refuseNarrow(sc, readsAll);
-      await setUp(rs);
+      await setUp(rs, soon);
       const was = share.linkAt; if (quiet) queueMicrotask(() => { share.linkAt = was; saveShare().catch(() => {}); });
       if (!sc) {
         if (until === null) return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: await openInvite(), keys: share.oldKeys || [], eras: era.forLink() });
@@ -4206,7 +4206,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     }
   }
   /** the space, set up and in step, without a link being made for anyone */
-  async function setUp(rs) { await makeShare(rs); await syncOnce(); startSync(syncMs); if (!share.inviteEntry) await makeShare([]); }   // made again if the pass just ended every link
+  async function setUp(rs, soon = false) { await makeShare(rs); const pass = syncOnce(); await (soon ? Promise.race([pass, space.sendNow().then((ok) => ok || pass)]) : pass); startSync(syncMs); if (!share.inviteEntry) await makeShare([]); }   // made again if the pass just ended every link
   /** the founder's rules as this device holds them now (hyphae/rules.mjs): a rule counts only if the founder wrote it and the log vouches for it or this device wrote it itself */
   function rulesNow() { return Rules.effectiveRules(Rules.readRules(core.trail(h), { counted: (e) => okSet.has(e.id) || mineIds.has(e.id) })); }
   /** the space's invite and key, made the first time (or after the old link was revoked), with any new routes. Nothing is sent. */

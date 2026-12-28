@@ -1,11 +1,11 @@
 // route-trails.mjs: what the routes have lately done with what was put on them, as ants keep it: a trail to a route that delivered, a mark on one that said no. Both fade.
 // It is this device's own, held in memory and shared by every Foldbase open on it (a relay full for one is full for all). Nothing is written to a log, a link or a place, so it maps nobody.
 //   a delivery   adds to the route's trail, more for more bytes and less for a slower answer
-//   a refusal    (full; too large is about the one object, not the route) wipes the trail, so it is earned again, and repels puts of that size or more. Smaller ones still go: a full relay often takes a note.
+//   a refusal    (full; too large is about the one object, not the route) wipes the trail, so it is earned again, and repels puts from a quarter of that size up. Smaller ones still go: a full relay often takes a note.
 //   fading       the repulsion holds for one half-life, twice as long after each refusal in a row. Then ONE put goes to find out (the scout); if it is taken the mark is gone.
 // It never forbids a route that nothing has refused, and it never chooses one route over the others: they are all used side by side, and this only says which to leave alone and which to ask first.
 // Typed gaps (hand-set, not measured): the two half-lives and the longest wait. A repellent lasting about twice the attractant is from Robinson et al. 2008 (Pharaoh's ants), read second hand.
-export const YES_HALF_MS = 5 * 60_000, NO_HALF_MS = 60_000, NO_LONGEST_MS = 10 * 60_000;
+export const YES_HALF_MS = 5 * 60_000, NO_HALF_MS = 60_000, NO_LONGEST_MS = 10 * 60_000, NEAR = 4;   // NEAR: pieces are of many sizes, and a place too full for one is too full for one a quarter of it
 
 export function routeTrails({ now = Date.now } = {}) {
   const m = new Map();   // route -> { yes, at, no: { file, log } }
@@ -17,7 +17,7 @@ export function routeTrails({ now = Date.now } = {}) {
   return {
     /** may a put of `size` bytes of this kind ('file' or 'log') go to this route now? */
     allow(uri, kind, size) {
-      const no = m.get(uri)?.no[kind]; if (!no || size < no.size) return true;
+      const no = m.get(uri)?.no[kind]; if (!no || size < no.size / NEAR) return true;
       if (faded(1, no.at, half(no)) > 0.5) return false;
       no.at = now(); no.scout = true; return true;   // the scout: the others wait for what it finds
     },
