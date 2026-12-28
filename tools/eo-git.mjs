@@ -44,11 +44,10 @@ export function wrong(r) {
 
 /** the records of the commits in `range`, oldest first: [{ commit, record }]; lines that cannot be used are in `bad` */
 export function records(git, range) {
-  const out = [], bad = [];
-  for (const commit of git(['rev-list', '--reverse', '--topo-order', range, '--']).split('\n').filter(Boolean)) {
-    let text = git(['log', '-1', '--format=%(trailers:key=EO,valueonly,unfold)', commit]);
-    try { for (const l of git(['notes', '--ref=eo', 'show', commit]).split('\n')) if (l.startsWith('EO: ')) text += `\n${l.slice(4)}`; } catch { /* no note */ }
-    for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+  const out = [], bad = [], rows = git(['log', '--reverse', '--topo-order', '--notes=refs/notes/eo', '--format=%H%x00%(trailers:key=EO,valueonly,unfold)%x00%N%x00', range, '--']).split('\0');   // one git process, however long the history
+  for (let i = 0; i + 2 < rows.length; i += 3) {
+    const commit = rows[i].trim(), said = `${rows[i + 1]}\n${rows[i + 2].split('\n').filter((l) => l.startsWith('EO: ')).map((l) => l.slice(4)).join('\n')}`;
+    for (const line of said.split('\n').map((l) => l.trim()).filter(Boolean)) {
       let record = null; try { record = JSON.parse(line); } catch { /* said below */ }
       const why = record === null ? 'not readable' : wrong(record); if (why) bad.push({ commit, line, why }); else out.push({ commit, record });
     }
@@ -156,11 +155,12 @@ export async function mergeTrees(dir, ours, theirs) {
   for (const r of B.out) await replay(git, r, base, left, findings);
   const commit = (tree, parents) => git(['commit-tree', tree, ...parents.flatMap((p) => ['-p', p]), '-m', 'eo-git'], { env: { ...process.env, ...who } }).trim();
   const root = commit(writeTree(git, base), []), x = commit(writeTree(git, left), [root]), y = commit(writeTree(git, right), [root]);
-  let tree, conflicts = [];
-  try { tree = git(['merge-tree', '--write-tree', '--name-only', x, y]).split('\n')[0]; } catch (e) { if (e.status !== 1) throw e; const l = e.stdout.split('\n'), end = l.indexOf('', 1); tree = l[0]; conflicts = l.slice(1, end < 0 ? undefined : end).filter(Boolean); }
+  let tree, stages = [];   // stages: what git keeps for a file in conflict, as 'mode oid stage<TAB>path'
+  try { tree = git(['merge-tree', '--write-tree', x, y]).split('\n')[0]; } catch (e) { if (e.status !== 1) throw e; const l = e.stdout.split('\n'), end = l.indexOf('', 1); tree = l[0]; stages = l.slice(1, end < 0 ? undefined : end).filter(Boolean); }
+  const conflicts = [...new Set(stages.map((row) => row.slice(row.indexOf('\t') + 1)))];
   const before = records(git, b).out, order = [...before, ...A.out, ...B.out];
   findings.push(...judge(git, tree, order));
-  return { tree, conflicts, findings, ours: o, theirs: t };
+  return { tree, conflicts, stages, findings, ours: o, theirs: t };
 }
 
 /** merge `theirs` into the checked-out branch: a merge commit when nothing is in question, else nothing is changed */
@@ -186,9 +186,9 @@ export function commit(dir, message, list) {
 }
 
 /** the records of a range; a commit with none gets guesses from what it changed, each marked */
-export function history(dir, range = 'HEAD') {
+export function history(dir, range = 'HEAD', most = 50) {
   const git = gitAt(dir);
-  return git(['rev-list', '--topo-order', range, '--']).split('\n').filter(Boolean).map((c) => {
+  return git(['rev-list', '--topo-order', `--max-count=${most}`, range, '--']).split('\n').filter(Boolean).map((c) => {
     const recorded = records(git, `${c}^!`).out.map((x) => x.record), subject = git(['log', '-1', '--format=%s', c]).trim();
     if (recorded.length) return { commit: c, subject, recorded, guessed: [] };
     const rows = git(['diff-tree', '--root', '-r', '-M', '--name-status', '--no-commit-id', '-z', c]).split('\0').filter(Boolean), guessed = [];
@@ -197,9 +197,32 @@ export function history(dir, range = 'HEAD') {
   });
 }
 
+/** git's own merge asking us (git-merge-eo <base>... -- <head> <other>): the result goes into the index and the files; git makes the commit. -> 0 merged, 1 left for the person, 2 not ours to do */
+export async function strategy(dir, args) {
+  const split = args.indexOf('--'), heads = args.slice(split + 1), git = gitAt(dir);
+  if (split < 0 || heads.length !== 2) { console.error('eo merges two branches at a time'); return 2; }
+  const r = await mergeTrees(dir, heads[0], heads[1]);
+  git(['read-tree', '-m', '-u', r.ours, r.tree]);
+  if (r.stages.length) git(['update-index', '--index-info'], { input: `${[...r.conflicts.map((p) => `0 ${'0'.repeat(r.ours.length)}\t${p}`), ...r.stages].join('\n')}\n` });
+  for (const c of r.conflicts) console.log(`eo: conflict  ${c}`); for (const f of r.findings) console.log(`eo: ${f.stop ? 'stops' : 'note '}  ${f.op}  ${f.say}`);
+  return r.conflicts.length || r.findings.some((f) => f.stop) ? 1 : 0;
+}
+
+/** put `git eo` and the merge strategy where git finds them: a copy of this tool in `home`, two small launchers in `bin`. Nothing of git's settings is changed */
+export function install({ home = path.join(os.homedir(), '.local', 'share', 'eo-git'), bin }) {
+  if (!bin) throw new Error('say which folder on PATH: install <folder>');
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  fs.mkdirSync(path.join(home, 'eo-git'), { recursive: true }); fs.mkdirSync(bin, { recursive: true });
+  for (const f of ['eo-git.mjs', path.join('eo-git', 'js.mjs')]) fs.copyFileSync(path.join(here, f), path.join(home, f));
+  const quoted = (s) => `'${s.split("'").join("'\\''")}'`;
+  return [['git-eo', ''], ['git-merge-eo', ' --strategy']].map(([name, extra]) => { const at = path.join(bin, name); fs.writeFileSync(at, `#!/bin/sh\nexec ${quoted(process.execPath)} --expose-internals ${quoted(path.join(home, 'eo-git.mjs'))}${extra} "$@"\n`, { mode: 0o755 }); fs.chmodSync(at, 0o755); return at; });
+}
+
 async function main(argv) {
   const [cmd, ...rest] = argv, dir = process.cwd();
   const say = (r) => { for (const c of r.conflicts) console.log(`conflict  ${c}`); for (const f of r.findings) console.log(`${f.stop ? 'stops' : 'note '}  ${f.op}  ${f.say}`); };
+  if (cmd === '--strategy') { process.exitCode = await strategy(dir, rest); return; }
+  if (cmd === 'install') { for (const at of install({ bin: rest[0] && path.resolve(rest[0]) })) console.log(at); console.log('in a repository, to have plain `git merge` use it:  git config pull.twohead eo'); return; }
   if (cmd === 'commit') {
     let message = null; const list = [];
     for (let i = 0; i < rest.length; i++) { if (rest[i] === '-m') message = rest[++i]; else if (rest[i] === '--eo') { const r = []; while (i + 1 < rest.length && rest[i + 1] !== '--eo' && rest[i + 1] !== '-m') r.push(rest[++i]); list.push(r); } else throw new Error(`not understood: ${rest[i]}`); }
@@ -211,8 +234,8 @@ async function main(argv) {
   } else if (cmd === 'check') {
     const git = gitAt(dir), rev = rest[0] || 'HEAD', found = judge(git, rev, records(git, rev).out); say({ conflicts: [], findings: found }); if (found.some((f) => f.stop)) process.exitCode = 1; else console.log('nothing stops');
   } else if (cmd === 'log') {
-    for (const h of history(dir, rest[0] || 'HEAD').slice(0, 50)) { console.log(`${h.commit.slice(0, 10)} ${h.subject}`); for (const r of h.recorded) console.log(`    ${r.join(' ')}`); for (const r of h.guessed) console.log(`    ${r.join(' ')}   (guess)`); }
-  } else { console.log('eo-git commit -m "message" --eo OP ... | merge <branch> [--dry] | check [rev] | log [range]'); process.exitCode = 2; }
+    for (const h of history(dir, rest[0] || 'HEAD')) { console.log(`${h.commit.slice(0, 10)} ${h.subject}`); for (const r of h.recorded) console.log(`    ${r.join(' ')}`); for (const r of h.guessed) console.log(`    ${r.join(' ')}   (guess)`); }
+  } else { console.log('git eo commit -m "message" --eo OP ... | merge <branch> [--dry] | check [rev] | log [range] | install <folder on PATH>\n  plain git: git merge -s eo <branch>, or once per repository: git config pull.twohead eo'); process.exitCode = 2; }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
