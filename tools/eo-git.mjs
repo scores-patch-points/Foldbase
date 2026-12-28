@@ -154,7 +154,9 @@ export async function mergeTrees(dir, ours, theirs) {
   for (const r of A.out) await replay(git, r, base, right, findings);
   for (const r of B.out) await replay(git, r, base, left, findings);
   const commit = (tree, parents) => git(['commit-tree', tree, ...parents.flatMap((p) => ['-p', p]), '-m', 'eo-git'], { env: { ...process.env, ...who } }).trim();
-  const root = commit(writeTree(git, base), []), x = commit(writeTree(git, left), [root]), y = commit(writeTree(git, right), [root]);
+  // only a record that reshapes needs copies made ready; without one git merges the two commits themselves, exactly as it always would
+  let x = o, y = t;
+  if ([...A.out, ...B.out].some(({ record: [op, first] }) => op === 'CON' || op === 'SEG' || op === 'SYN' || (op === 'REC' && first === 'rename'))) { const root = commit(writeTree(git, base), []); x = commit(writeTree(git, left), [root]); y = commit(writeTree(git, right), [root]); }
   let tree, stages = [];   // stages: what git keeps for a file in conflict, as 'mode oid stage<TAB>path'
   try { tree = git(['merge-tree', '--write-tree', x, y]).split('\n')[0]; } catch (e) { if (e.status !== 1) throw e; const l = e.stdout.split('\n'), end = l.indexOf('', 1); tree = l[0]; stages = l.slice(1, end < 0 ? undefined : end).filter(Boolean); }
   const conflicts = [...new Set(stages.map((row) => row.slice(row.indexOf('\t') + 1)))];
@@ -215,7 +217,7 @@ export function install({ home = path.join(os.homedir(), '.local', 'share', 'eo-
   fs.mkdirSync(path.join(home, 'eo-git'), { recursive: true }); fs.mkdirSync(bin, { recursive: true });
   for (const f of ['eo-git.mjs', path.join('eo-git', 'js.mjs')]) fs.copyFileSync(path.join(here, f), path.join(home, f));
   const quoted = (s) => `'${s.split("'").join("'\\''")}'`;
-  return [['git-eo', ''], ['git-merge-eo', ' --strategy']].map(([name, extra]) => { const at = path.join(bin, name); fs.writeFileSync(at, `#!/bin/sh\nexec ${quoted(process.execPath)} --expose-internals ${quoted(path.join(home, 'eo-git.mjs'))}${extra} "$@"\n`, { mode: 0o755 }); fs.chmodSync(at, 0o755); return at; });
+  return [['git-eo', ''], ['git-merge-eo', ' --strategy']].map(([name, extra]) => { const at = path.join(bin, name); fs.writeFileSync(at, `#!/bin/sh\nexec node --expose-internals ${quoted(path.join(home, 'eo-git.mjs'))}${extra} "$@"\n`, { mode: 0o755 }); fs.chmodSync(at, 0o755); return at; });
 }
 
 async function main(argv) {

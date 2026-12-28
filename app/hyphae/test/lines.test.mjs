@@ -39,3 +39,16 @@ test('any two histories: what one side alone did is there afterwards, whatever t
     for (const p of names) { const a = rec(x.made, p), b = rec(m.made, p), o = rec(base, p), g = rec(goal, p); assert.equal(g, a === b ? a : a === o ? b : b === o ? a : chosen[p] === 'from' ? a : b); if (!did.x.has(p)) assert.equal(g, b); }
   }
 });
+
+test('a move on one line is followed: the other line\'s edit goes to the new name, not into a second file', () => {
+  const s = makePieces(), say = (...e) => s.apply(e), made = (n, p) => say('made', n, { size: 10, hash: '', recipe: [p], note: { t: 'f', mtime: 1, mode: 420 } });
+  for (let i = 0; i < 4; i++) say('piece', `m${i}`, 1, i * 10, 10);
+  say('at', new Date(1e12).toISOString(), true); made('a.txt', 0); made('still', 3);
+  say('line+', 'x', { name: 'x', from: '', at: null, in: '' }); say('on', 'x'); made('a.txt', 1);
+  say('on', ''); say('at', new Date(1e12 + 1e3).toISOString(), true); say('named', 'a.txt', 'b.txt'); say('named', 'still', 'moved');
+  const x = s.lines.get('x'), m = s.lines.get(''), old = compare(x, m); assert.equal(old.clashes.length, 1, 'without the moves it is a question and two files');
+  const c = compare(x, m, s.acts); assert.deepEqual([c.clashes, c.brings.map((b) => `${b.name} ${b.op}`)], [[], ['b.txt DEF']]);
+  const into = together(x, m, {}, 'x', s.acts); assert.deepEqual([...into.goal].map(([n, v]) => `${n}:${v.recipe}`).sort(), ['b.txt:1', 'moved:3']);
+  const back = together(m, x, {}, 'main', s.acts); assert.deepEqual([...back.goal].map(([n, v]) => `${n}:${v.recipe}`).sort(), ['b.txt:1', 'moved:3'], 'the other way round, the line that edited takes the move and keeps its edit'); assert.ok(back.only.has('a.txt') && back.only.has('b.txt'));
+  const left = together(m, x, { moved: 'into' }, 'main', s.acts); assert.ok(left.goal.has('still') && !left.goal.has('moved'), 'a move can be left');
+});

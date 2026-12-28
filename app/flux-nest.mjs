@@ -31,7 +31,7 @@ export function makeNest(state) {
   const brought = (L) => L.joins.reduce((t, [w, mine]) => (mine ? Math.max(t, w) : t), -Infinity), waits = (L) => L.last !== null && L.last > brought(L);
   /** what a line has that the one it came from has not: { files, bytes }, the bytes of pieces only it uses of the two */
   const ownOf = (L) => {
-    if (!L.parent || L.parent.closed !== null) return null; if (owns.has(L.id)) return owns.get(L.id); const c = compare(L, L.parent), names = [...c.brings, ...c.clashes].filter((x) => x.t !== 'd'), mine = new Set(); let bytes = 0;
+    if (!L.parent || L.parent.closed !== null) return null; if (owns.has(L.id)) return owns.get(L.id); const c = compare(L, L.parent, state.acts), names = [...c.brings, ...c.clashes].filter((x) => x.t !== 'd'), mine = new Set(); let bytes = 0;
     if (names.length) { let theirs = usedBy.get(L.parent.id); if (!theirs) { theirs = new Set(); for (const m of L.parent.made.fresh(new Set())) for (const n of m.recipe) theirs.add(n); usedBy.set(L.parent.id, theirs); } for (const { name } of names) for (const n of L.made.get(name)?.recipe || []) if (!theirs.has(n)) mine.add(n); }
     for (const n of mine) bytes += roomOf(state.pieces[n]); const o = { files: names.length, bytes }; owns.set(L.id, o); return o;
   };

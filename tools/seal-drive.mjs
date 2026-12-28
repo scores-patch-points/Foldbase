@@ -436,9 +436,9 @@ export async function show(out, at, passphrase, { mounting = mount, quiet = QUIE
           const then = t === null ? { made: S.get(from).made, gaps: [] } : store.state.asOf(t, S.get(from)); if (dir && !then.made.has(dir) && ![...then.made.keys()].some((p) => p.startsWith(`${dir}/`))) throw new Error('that folder was not there then');
           const id = crypto.randomBytes(6).toString('hex'); live.whole(); nowAt(); store.say(['line+', id, { name, from, at: t, in: dir }]); await alone(() => store.flush()); return { id, older: then.gaps.filter((p) => !dir || p.startsWith(`${dir}/`)).length };
         },
-        compare: async (from, into) => compare(...await both(from, into)),
+        compare: async (from, into) => compare(...await both(from, into), store.state.acts),
         async merge(from, into, chosen) {
-          const [a, b] = await both(from, into), { goal, only } = together(a, b, chosen, a.name || 'main'), l = await lineAt(into), changed = only.size ? await l.served.become('', goal, only) : 0; await l.live.settled();
+          const [a, b] = await both(from, into), { goal, only } = together(a, b, chosen, a.name || 'main', store.state.acts), l = await lineAt(into), changed = only.size ? await l.served.become('', goal, only) : 0; await l.live.settled();
           nowAt(); store.say(['merged', from, into]); await alone(() => store.flush()); return changed;
         },
         /** let a line go, or take it up again */
