@@ -22,6 +22,24 @@ export const phoneLike = (value) => { const d = String(value).replace(/\D/g, '')
 /** our own stand-ins: ⟦kind.8hex⟧, and the bracket forms a model may write for one */
 export const TOKEN = /(?:⟦|\[\[|【)\s*([a-z]+)\.([0-9a-fA-F]{8})\s*(?:⟧|\]\]|】)/g;   // regex-ok: our own stand-ins
 
+/** spans with what is already a stand-in cut out of them. The whole text is still what is read, so a shape keeps its context and
+ *  nothing around a stand-in goes unsealed; the stand-in itself is never sealed again, or one restore would not bring the value back. */
+function apart(text, spans) {
+  TOKEN.lastIndex = 0;
+  const standing = [...text.matchAll(TOKEN)].map((m) => [m.index, m.index + m[0].length]);
+  return spans.flatMap((s) => {
+    const out = [];
+    let at = s.start;
+    for (const [from, to] of standing) {
+      if (to <= at || from >= s.end) continue;
+      if (from > at) out.push({ ...s, start: at, end: from });
+      at = to;
+    }
+    if (at < s.end) out.push({ ...s, start: at });
+    return out;
+  });
+}
+
 /**
  * makeEgress({ key, names, roots }) -> { sealText, restoreText, sealMessages, restoreValue, stats, forget }
  *   key     32 bytes (a fresh random key per run: see freshKey in agent-frontier.mjs); the same key = the same stand-ins.
@@ -60,14 +78,13 @@ export function makeEgress({ key, names = [], roots = [] } = {}) {
   }
 
   const residual = (sealed) => {
-    const outside = sealed.replace(TOKEN, ' ');   // regex-ok: our own stand-ins
-    const left = shapesIn(outside).filter((s) => SEALED.has(s.kind) || (s.kind === 'number' && phoneLike(outside.slice(s.start, s.end))));
+    const left = apart(sealed, shapesIn(sealed).filter((s) => SEALED.has(s.kind) || (s.kind === 'number' && phoneLike(sealed.slice(s.start, s.end)))));
     if (left.length) throw new Error(`the seal left a ${left[0].kind} in the prompt; nothing was sent`);
   };
 
   function sealText(text) {
     if (typeof text !== 'string' || !text) return text;
-    const spans = spansFor(text);
+    const spans = apart(text, spansFor(text));
     if (!spans.length) return text;
     let out = '', at = 0;
     for (const s of spans) {

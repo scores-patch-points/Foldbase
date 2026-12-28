@@ -78,3 +78,27 @@ test('the sealed text is read again: a shape that survived is refused, and a key
   }
   assert.deepEqual(SEALED_KINDS.includes('number'), false, 'numbers are handled by phoneLike, never sealed whole');
 });
+
+test('what follows a stand-in is not mistaken for a secret', () => {
+  const e = makeEgress({ key: K(5) });
+  const plain = `password: hunter2hunter2 and then more words\nSERVICE_API_KEY=${AKIA}\nowner=someone`;
+  const sealed = e.sealText(plain);
+  assert.ok(sealed.includes(' and then more words') && sealed.includes('\nowner=someone'), sealed);
+  assert.ok(!sealed.includes('hunter2') && !sealed.includes(AKIA));
+  assert.equal(e.restoreText(sealed), plain);
+});
+
+test('sealing what is already sealed changes nothing, so one restore brings the value back', () => {
+  const e = makeEgress({ key: K(6) });
+  for (const plain of [`API_KEY=${AKIA}`, `SERVICE_TOKEN=${AKIA}\nnext line`, `password: ${AKIA} and more`]) {
+    const once = e.sealText(plain);
+    assert.equal(e.sealText(once), once, plain);
+    assert.equal(e.restoreText(e.sealText(once)), plain, plain);
+  }
+});
+
+test('a stand-in inside a key does not let the rest of the key out', () => {
+  const e = makeEgress({ key: K(7) });
+  const sealed = e.sealText('-----BEGIN PRIVATE KEY-----\nfirstpart ⟦email.1234abcd⟧ secondpart\n-----END PRIVATE KEY-----');
+  assert.ok(!sealed.includes('firstpart') && !sealed.includes('secondpart') && sealed.includes('⟦email.1234abcd⟧'), sealed);
+});
