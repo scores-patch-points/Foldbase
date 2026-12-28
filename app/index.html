@@ -200,6 +200,7 @@ import * as Project from './project.mjs';
 import * as Opencode from './opencode.mjs';
 import * as OcFind from './oc-find.mjs';
 import * as OcSession from './oc-session.mjs';
+import * as TermUI from './term-ui.mjs';
 import * as Agent from './agent.mjs';
 import * as AgentDoor from './agent-door.mjs';
 import * as AgentFs from './agent-fs.mjs';
@@ -214,6 +215,7 @@ window.Project=Project;
 window.Opencode=Opencode;
 window.OcFind=OcFind;
 window.OcSession=OcSession;
+window.TermUI=TermUI;
 window.Agent=Agent;
 window.AgentDoor=AgentDoor;
 window.AgentFs=AgentFs;
@@ -2915,11 +2917,13 @@ const NO_LINK='This copy runs on this computer only, so another device cannot op
 const EODB_MODEL=window.EODB_MODEL||{url:'http://127.0.0.1:11434',model:'gemma2:2b'};
 /* ---- OpenCode remote: drive this machine's opencode over its HTTP API (Basic auth). Hidden behind ?dev in the URL. ---- */
 const isDev=()=>new URLSearchParams(location.search).has('dev');
-function ocConfig(){if(!isDev())return null;
+function ocConfig(){
  try{if(CM){const aid=CM.activeChat(localStorage)||(CM.readConnection(localStorage,'opencode')?'opencode':null);
   if(aid){const c=CM.readConnection(localStorage,aid);
-   if(c&&c.url)return {url:c.url,password:c.password||c.token||c.access_token||'',username:c.username||'opencode',cwd:c.cwd||'',...(c.bridge?{bridge:true}:{}),...(c.pocket?{pocket:c.pocket}:{})};}}}catch{}
- try{const s=JSON.parse(localStorage.getItem('eodb-opencode')||'null');if(s&&s.url)return s;}catch{}
+   if(c&&c.url&&(isDev()||c.bridge))return {url:c.url,password:c.password||c.token||c.access_token||'',username:c.username||'opencode',cwd:c.cwd||'',...(c.bridge?{bridge:true}:{}),...(c.pocket?{pocket:c.pocket}:{})};}}}catch{}
+ try{const s=JSON.parse(localStorage.getItem('eodb-opencode')||'null');if(s&&s.url&&(isDev()||s.bridge||s.pocket))return s;}catch{}
+ let auto=false;try{auto=localStorage.getItem('eodb-term-oc')==='1';}catch{}
+ if(!isDev()&&!auto)return null;
  return {url:'/oc',password:'',username:'opencode',cwd:''};}
 // Browser-only: nothing can be started and no service.json can be read here, so the page asks a few addresses instead (oc-find.mjs).
 // This finds one that answers, keeps it in this browser, and says what to do when the answer is "locked" or "nothing at all".
@@ -2987,9 +2991,12 @@ function codeUse(){const oc=ocConfig();let s=null;try{s=JSON.parse(localStorage.
 function codePanel(){const c=agentCfg(),oc=ocConfig();
  let h='<div class="fh"><h2>Code</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>';
  h+='<p class="note">Ask for changes the way you ask anything else. Code picks how: OpenCode on your computer when it is connected, otherwise the agent here in this browser.</p>';
- h+=oc?'<p class="note">Using OpenCode'+(oc.url?' at '+esc(oc.url):'')+'. It works where your files are and can use a shell.</p>'
+ h+=oc?'<p class="note">Using OpenCode'+(oc.url?' at '+esc(oc.url):'')+'. It works where your files are and can use a shell.'+(!isDev()?' (Found on the computer running Foldbase, from the terminal.)':'')+'</p>'
   :'<p class="note">No OpenCode connected, so Code works here in this browser: it reads, searches, writes and edits text (agent v'+esc(window.Agent?window.Agent.VERSION:'?')+'), and it cannot run a shell, a test or git — a browser has no process.</p>';
  if(isDev()&&!oc)h+='<div class="fh"><button class="b" onclick="openOcPanel()">'+ic('code')+' Connect OpenCode</button></div>';
+ h+='<div class="gt">Terminal on the computer running Foldbase</div>';
+ h+='<p class="note">Open a shell on the computer where Foldbase\'s server runs (<span class="tag">serve.mjs</span>), from this device, if you hold its bridge key and it was started with <span class="tag">EODB_TERMINAL=1</span>. Run <span class="tag">opencode</span> there: the chat\'s Code mode uses the OpenCode server it starts.</p>';
+ h+='<div class="fh u-mb8"><button class="b p" onclick="openTerminal()">'+ic('code')+' Open terminal</button></div>';
  h+='<p class="note">Sealed on this device: what rests in the workspace is ciphertext, held by this browser until a Foldbase opens, then under this Foldbase\'s own key. File names stay visible; what is in them does not. Keep in this Foldbase adopts the files into this Foldbase, where they are versioned and synced like any other file.</p>';
  const shared=sharedModelList(),from=U.codeFrom!=null?U.codeFrom:c.space?c.model:'',own=!from||!shared.length&&!c.space;
  if(shared.length||c.space)h+='<div class="field"><label class="note" for="agfrom">Model from</label><select id="agfrom" onchange="codeFrom(this.value)"><option value="">an address</option>'+shared.map(m=>'<option value="'+esc(m.model)+'"'+(from===m.model?' selected':'')+'>'+esc(sharedLabel(m))+'</option>').join('')+(c.space&&!shared.some(m=>m.model===c.model)?'<option value="'+esc(c.model)+'"'+(from===c.model?' selected':'')+'>'+esc(c.model)+' \u00b7 not shared now</option>':'')+'</select></div>';
@@ -3218,6 +3225,104 @@ async function ocAutoRedeem(){if(!isDev())return;
   OC_FIND='That device gave its address ('+at.abs+') but no code: ask it for a link that carries one, or paste a password below.';openOcPanel();return;}
  const code=(hand&&hand.code)||(m&&m[1]);if(!code)return;
  const cfg={url:ocConfig()?ocConfig().url:'/oc'};try{const r=await window.Opencode.connect({url:cfg.url},code);ocSet({url:cfg.url,password:r.token,username:'opencode',cwd:'.'});U.chatBackend='opencode';history.replaceState(null,'',location.pathname+location.search);render();}catch(e){OC_FIND='That code did not connect: '+(e&&e.message||e);openOcPanel();}}
+/* ---- Terminal on the computer running Foldbase (term-ui.mjs, term-bridge.mjs, serve.mjs /term/*) ----
+   A real shell in a pseudo-terminal on the host, reached through the same bridge key as mail and OpenCode. Sessions start in
+   ~/.foldbase/opencode, the folder the OpenCode discovery also reads, so `opencode` typed here becomes the server the chat's
+   Code mode uses. Nothing here keeps a session after it closes; the page holds only the screen and the stream. */
+let TERM_UI={term:null,el:null,obs:null,poll:0,info:null,opencode:null,cols:0,rows:0,cfg:null,starting:false};
+function termCfg(){
+ let oc=null;try{oc=ocConfig();}catch(e){}
+ if(!oc){try{const s=JSON.parse(localStorage.getItem('eodb-opencode')||'null');if(s&&s.url&&(s.bridge||s.pocket))oc=s;}catch(e){}}
+ return {url:window.TermUI.termBase(oc),key:window.TermUI.bearerFor(oc)};
+}
+function termCellSize(el){
+ try{const sp=document.createElement('span');sp.className='tmeasure';sp.textContent='MMMMMMMMMM';el.appendChild(sp);const r=sp.getBoundingClientRect();sp.remove();return {w:(r.width/10)||8,h:r.height||16};}catch(e){return {w:8,h:16};}
+}
+function termLayout(el){
+ const r=el.getBoundingClientRect(),cs=termCellSize(el);
+ return {cols:Math.max(20,Math.min(300,Math.floor((r.width-24)/cs.w))),rows:Math.max(5,Math.min(120,Math.floor((r.height-20)/cs.h)))};
+}
+function termPaint(html){
+ const el=TERM_UI.el;if(!el)return;
+ const stick=el.scrollTop+el.clientHeight>=el.scrollHeight-24;
+ el.innerHTML=html;
+ if(stick)el.scrollTop=el.scrollHeight;
+}
+function termSetStat(msg,on){const el=document.getElementById('termstat');if(!el)return;el.textContent=msg;el.className='tstatus'+(on?' on':'');}
+function termRefreshStat(){
+ const oc=TERM_UI.opencode,host=TERM_UI.info?(' · '+(TERM_UI.info.cwd||'')):'';
+ if(oc&&oc.url){
+  try{localStorage.setItem('eodb-term-oc','1');}catch(e){}
+  window.__TERM_OC=true;
+  termSetStat('OpenCode at '+oc.url+' — the chat\'s Code mode uses it'+host,true);
+ }else{
+  try{localStorage.removeItem('eodb-term-oc');}catch(e){}
+  termSetStat('OpenCode not started yet — run `opencode` here and the chat will use it'+host,false);
+ }
+ const b=document.getElementById('termchat');if(b)b.style.display=oc&&oc.url?'':'none';
+}
+async function termPoll(){
+ if(!TERM_UI.term)return;
+ try{const st=await TERM_UI.term.status();TERM_UI.info=st;TERM_UI.opencode=st.opencode||null;termRefreshStat();}catch(e){/* a status miss is retried on the next tick */}
+}
+async function openTerminal(){
+ const modal=document.getElementById('modal'),sheet=document.getElementById('sheet');
+ modal.classList.remove('bottom','ctx','center');modal.classList.add('on','ful','term');
+ sheet.innerHTML='<div class="termwrap"><div class="tbar2"><b>Terminal</b><span id="termstat" class="tstatus">Connecting…</span><span class="u-push"></span>'
+  +'<button class="b" id="termoc" onclick="termStartOpencode()">'+ic('code')+' Run opencode</button>'
+  +'<button class="b" id="termchat" style="display:none" onclick="termUseInChat()">'+ic('code')+' Use in chat</button>'
+  +'<button class="b g" onclick="closeM()">'+ic('x')+' Close</button></div>'
+  +'<div id="termscreen" class="tscreen" tabindex="0" role="application" aria-label="Terminal on the computer running Foldbase"></div>'
+  +'<textarea id="tinput" class="tinput" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Terminal input"></textarea>'
+  +'<div class="tfoot">Typing goes to the shell on the computer running Foldbase. Ctrl-C interrupts; Ctrl-V or paste sends text. Closing ends this shell.</div></div>';
+ window.KEEP_CLOSE=closeTerminal;
+ const el=document.getElementById('termscreen'),inp=document.getElementById('tinput');
+ TERM_UI.el=el;TERM_UI.cfg=termCfg();TERM_UI.opencode=null;TERM_UI.info=null;
+ const lay=termLayout(el);TERM_UI.cols=lay.cols;TERM_UI.rows=lay.rows;
+ const term=new window.TermUI.Terminal({url:TERM_UI.cfg.url,key:TERM_UI.cfg.key,
+  onPaint:(html)=>{if(TERM_UI.el===el)termPaint(html);},
+  onStatus:(st)=>{if(!TERM_UI.term)return;if(st.state==='exit'){termSetStat('The shell ended'+(st.code!=null?' (exit '+st.code+')':'')+'. Close this panel and open a new terminal.',false);try{inp.disabled=true;}catch(e){}}},
+  onExit:()=>{}});
+ TERM_UI.term=term;
+ el.addEventListener('click',()=>{try{inp.focus({preventScroll:true});}catch(e){try{inp.focus();}catch(x){}}});
+ inp.addEventListener('keydown',(e)=>{if(term.closed)return;if(e.isComposing)return;if(term.key(e)){e.preventDefault();}});
+ inp.addEventListener('input',(e)=>{if(e.isComposing||TERM_UI.composing)return;const v=inp.value;if(v){term.send(v);inp.value='';}});
+ inp.addEventListener('compositionstart',()=>{TERM_UI.composing=true;});
+ inp.addEventListener('compositionend',(e)=>{TERM_UI.composing=false;if(e.data)term.send(e.data);try{inp.value='';}catch(x){}});
+ inp.addEventListener('paste',(e)=>{e.preventDefault();const t=(e.clipboardData&&e.clipboardData.getData('text'))||'';if(t)term.paste(t);});
+ const fit=()=>{if(!TERM_UI.el)return;const n=termLayout(TERM_UI.el);if(n.cols!==TERM_UI.cols||n.rows!==TERM_UI.rows){TERM_UI.cols=n.cols;TERM_UI.rows=n.rows;term.resize(n.cols,n.rows);}};
+ if(window.ResizeObserver){TERM_UI.obs=new ResizeObserver(()=>{clearTimeout(TERM_UI.rz);TERM_UI.rz=setTimeout(fit,120);});TERM_UI.obs.observe(el);}
+ TERM_UI.onResize=fit;window.addEventListener('resize',fit);
+ try{
+  const st=await term.status();
+  TERM_UI.info=st;TERM_UI.opencode=st.opencode||null;
+  const info=await term.start({cols:TERM_UI.cols,rows:TERM_UI.rows});
+  TERM_UI.info={...st,...info};
+  termRefreshStat();
+  clearInterval(TERM_UI.poll);TERM_UI.poll=setInterval(termPoll,4000);
+  try{inp.focus({preventScroll:true});}catch(e){}
+ }catch(e){
+  const msg=String(e&&e.message||e),why=/off on this server/.test(msg)?msg:/no terminal|HTTP 404/.test(msg)?'This server has no terminal bridge. Update Foldbase on the computer that runs it, then start it with EODB_TERMINAL=1.':msg;
+  termSetStat(why,false);el.innerHTML='<div class="note" style="padding:16px;color:#e5e5e5">'+esc(why)+'</div>';
+ }
+}
+function termStartOpencode(){if(TERM_UI.term)TERM_UI.term.send('opencode\r');}
+function termUseInChat(){
+ window.__TERM_OC=true;try{localStorage.setItem('eodb-term-oc','1');}catch(e){}
+ U.chatBackend='code';try{localStorage.setItem('eodb-backend','code');}catch(e){}
+ closeM();render();
+}
+function termSettingsHtml(){return '<div class="gt">TERMINAL ON THIS COMPUTER</div><div class="card"><div class="note u-mb8">Open a shell on the computer where Foldbase\'s server runs (<span class="tag">serve.mjs</span>, started with <span class="tag">EODB_TERMINAL=1</span>), from this device, if this browser holds its bridge key. Run <span class="tag">opencode</span> there and the chat\'s Code mode can use it.</div><button class="b" onclick="openTerminal()">'+ic('code')+' Open terminal</button></div>';}
+function closeTerminal(){
+ clearInterval(TERM_UI.poll);TERM_UI.poll=0;try{TERM_UI.obs&&TERM_UI.obs.disconnect();}catch(e){}TERM_UI.obs=null;
+ if(TERM_UI.onResize){try{window.removeEventListener('resize',TERM_UI.onResize);}catch(e){}TERM_UI.onResize=null;}
+ const t=TERM_UI.term;TERM_UI.term=null;TERM_UI.el=null;
+ if(t)try{t.close();}catch(e){}
+ const m=document.getElementById('modal');if(m)m.classList.remove('term');
+ const s=document.getElementById('sheet');if(s)s.innerHTML='';
+}
+window.openTerminal=openTerminal;window.termStartOpencode=termStartOpencode;window.termUseInChat=termUseInChat;window.closeTerminal=closeTerminal;
+
 /* ---- askOpenCode: one continuing session per chat thread, streamed deltas. The link (thread -> server session)
    is kept in this browser beside the log (oc-session.mjs): a session id is meaningful only to the server that
    holds it. The words themselves are entries like any other reply, written by askSend. ---- */
@@ -3462,6 +3567,7 @@ function vConnections(){
     return (say?'<div class="note" role="status">'+esc(say)+'</div>':'')
       +(cards.length?cards.join(''):'<div class="note">No service is connected on this device.</div>')
       +ocShareHtml()
+      +termSettingsHtml()
       +'<div class="mrow u-mt10">'+ic('envelope')+'<span>Read your email in Foldbase</span><button class="b" onclick="goSection(\'mail\')">Open Mail</button></div>'
       +more;
   }catch(e){return '<div class="note">Could not show connections: '+esc(e&&e.message||e)+'</div>';}

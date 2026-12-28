@@ -148,6 +148,17 @@ These were measured before requests were sealed; the log sizes below are smaller
 Over 80 agent steps the median step arrived with 27,000 characters of transcript and tools and sent the model 9,000 (most: 41,000 and
 11,000). 86 requests left about 3.6 MB of log on each device.
 
+## A terminal on the computer running Foldbase, and `opencode` typed in it
+
+The server that holds the key can also give a browser on another device a shell on **its own computer** (`app/term-bridge.mjs`, `app/term-pty.mjs`, `app/term-pty.py`, `app/term-screen.mjs`, `app/term-ui.mjs`; the page's **Terminal** button in the Code panel or chat header). It is a real pseudo-terminal, so full-screen programs work.
+
+- **Off by default.** Start the server with `EODB_TERMINAL=1` to allow it, and open `/pair/bridge` once in each browser that should use it (or reach this device from a pocket page with the same key). `EODB_NO_BRIDGES=1` shuts it with the rest. The key is the permission; the shell's environment has `EODB_BRIDGE_TOKEN`, `EODB_RELAY_KEY` and `EODB_OPENCODE_PASSWORD` removed, so holding the key is the right to open a terminal, not a secret handed to every command.
+- **How it runs.** `POST /term/open` starts a shell in `~/.foldbase/opencode` (or a folder the panel names); output travels over a Server-Sent Events stream (`GET /term/<id>/stream`), typing, resizing and closing are POSTs (`/input`, `/resize`, `/close`). `GET /term/status` says whether it is on, where it starts, and which OpenCode the host sees. Sessions end when the shell exits or the server stops; nothing is written to disk.
+- **The chat uses the OpenCode you start there.** `~/.foldbase/opencode` is one of the service files `oc-local.mjs` reads, and serve.mjs looks again every few seconds: run `opencode` in the terminal (the **Run opencode** button types it for you) and the next `/oc` request finds its `service.json`, stops the bundled fallback if one was started, and the chat's Code mode continues on that server. The terminal's status line says when it is found, and **Use in chat** sets the chat's backend.
+- **From another device.** Open Foldbase from this server's https address (same origin, cookie from `/pair/bridge`), or from a page that has a pocket `#oc=<this server>/oc#<key>` link: the terminal derives `<this server>/term` and sends the same key as a Bearer token. A plain-`http` address off this computer is refused as everywhere else.
+
+The reply is a terminal screen, not a log: `term-screen.mjs` handles cursor movement, clear, scroll regions, the alternate screen and SGR colour (16, 256 and 24-bit). It does not implement mouse reporting, and a paste is sent as bracketed paste when the program asked for it.
+
 ## In a browser alone (no server behind the page)
 
 A page opened from a static host, or from `file://`, has no process to start and no `service.json` to read. It asks instead —
