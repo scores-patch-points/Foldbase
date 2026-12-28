@@ -155,7 +155,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     const secret = hex(random(32)), k = await newKeys(), until = now() + INVITE_MS, id = newId();
     const offer = await seal(await keyFrom(secret), 'offer', { v: 1, name: short(me), x: String(x || '').slice(0, TEXT_MAX), card: cleanCard(card), box: pubOf(k).b, g: k.g, until });
     let at = null;
-    for (const r of relays) { try { await (await inviteBox(r, secret)).putNew('key/offer', offer); at = r; break; } catch { /* the next one */ } }
+    at = await Promise.any(relays.map(async (r) => { await (await inviteBox(r, secret)).putNew('key/offer', offer); return r; })).catch(() => null);   // the first that takes it; a slow one is not waited for
     if (!at) throw new PairError('offline');
     const meet = [at, ...relays.filter((r) => r !== at)];
     await space.appendSealed('dm-invite+', { id, name: short(name) || 'Someone', me: short(me), title: card ? short(card.title, 200) : '', ...(card ? { card: cleanCard(card) } : {}), ...(ct ? { ct } : {}), ...(x ? { x: String(x).slice(0, TEXT_MAX) } : {}), at: now(), relays: meet, until, s: JSON.stringify({ secret, ...k }) });
@@ -196,7 +196,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   async function send(pair, x, card = null, more = {}) {
     mine(); const p = find(pair); if (p.blocked) throw new PairError('blocked');
     const id = more.id || newId(); await space.append('dm-out+', { id, pair, x: String(x || '').slice(0, TEXT_MAX), at: Math.max(now(), ((p.messages.at(-1) || {}).at || 0) + 1), ...(card ? { card } : {}), ...(more.to ? { to: more.to } : {}) });
-    await wrote(); tick(); return id;
+    await wrote(); post(pair).catch(() => {}); tick(); return id;
   }
   const set = async (pair, change) => { mine(); const p = find(pair); await space.append('dm-pair=', { id: pair, name: p.name, blocked: p.blocked, ...change }); if (change.blocked) unwatch(pair); await wrote(); };
 
@@ -232,7 +232,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   }
 
   async function lookIn(p) {
-    const key = await keyOf(p), at = period(), first = Math.max(Math.floor(p.ts / PERIOD_MS) - 1, at - 3); let n = 0;
+    const key = await keyOf(p), at = period(), first = Math.max(Math.floor(p.ts / PERIOD_MS) - 1, at - 3); let n = 0, told = 0;
     const known = new Set(p.all.filter((m) => !m.mine).map((m) => m.id)), waiting = p.all.filter((m) => m.mine && !m.got); let end = (p.all.at(-1) || {}).at || 0, heard = false;
     await Promise.all(p.relays.map(async (relay) => { for (let k = at + ((now() % PERIOD_MS) > PERIOD_MS - 2 * DAY ? 1 : 0); k >= first; k--) {
       // this month at every look; last month now and then; older ones once
@@ -241,7 +241,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
       looked.set(mark, now());
       for (const m of waiting) if (!m.got && names.has(await nameFor(p, 'got', k, other(p.side), m.id))) { m.got = true; await space.append('dm-done+', { of: m.id, pair: p.id, st: 'got' }); n++; }
       const skip = new Set(); for (const m of p.all) { skip.add(await nameFor(p, 'msg', k, m.mine ? p.side : other(p.side), m.id)); skip.add(await nameFor(p, 'got', k, m.mine ? other(p.side) : p.side, m.id)); }
-      const receipt = async (id) => { const name = await nameFor(p, 'got', k, p.side, id); if (!names.has(name)) await put(box, name, await seal(key, name, {})).catch(() => {}); };
+      const receipt = async (id) => { const name = await nameFor(p, 'got', k, p.side, id); if (!names.has(name)) (async () => put(box, name, await seal(key, name, {})))().catch(() => {}); };   // not waited for: it may cost work at a full place
       for (const id of known) if (names.has(await nameFor(p, 'msg', k, other(p.side), id))) { heard = true; await receipt(id); }
       let took = 0; const fresh = [];
       for (const name of names) {
@@ -260,6 +260,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
         }
         await receipt(m.id);
       }
+      if (n > told) { told = n; await settle(); onChange(); }   // shown as soon as one place has it, not when the slowest has answered
     } }));
     if (heard || n) await forgetOld(p);
     return n;
@@ -340,6 +341,9 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     for (const p of near) if (!watchers.has(p.id)) { const spaceKey = hex(await bits(p.s, 'box|' + at)); if (shut) return; watchers.set(p.id, { at, w: watchRelay(p.relays[0], { spaceKey, onNotice: () => tick(), ...(WS ? { WS } : {}) }) }); }
   }
   /** answer, collect and send. One at a time; asked for meanwhile, it runs once more */
+  // what waits for one person goes out in its own turn: not behind a look at every talk and place
+  const posting = new Map();
+  const post = (pair) => { const next = (posting.get(pair) || Promise.resolve()).then(async () => { const p = list().pairs.find((x) => x.id === pair); if (shut || !p || p.blocked || !p.s) return 0; const n = await flush(p); if (n) { await settle(); onChange(); } return n; }); posting.set(pair, next.catch(() => 0)); return next; };
   function tick() {
     if (busy) { again = true; return busy; }
     return (busy = (async () => {
@@ -355,7 +359,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
           if (got) await settle();
           for (const p of list().pairs) if (!p.blocked && p.s) { await forward(p); }
           await settle();
-          await each(flush);
+          await each((p) => post(p.id));
           n += got; await settle(); if (!shut) await watch(list().pairs.filter((p) => !p.blocked && p.s));
         } while (again && !shut);
       } finally { busy = null; if (n) onChange(); }

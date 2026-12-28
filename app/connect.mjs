@@ -53,12 +53,15 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
   }
   const otherOf = (E) => { const o = E.members().filter((m) => !m.self); return o.length === 1 ? o[0] : null; };
   const place = (E, asking) => { const o = otherOf(E); if (!o) throw stop('GONE'); return { link: E.rootPub, asker: asking ? E.devicePub : o.pub, keeper: asking ? o.pub : E.devicePub }; };
-  const say = async (E, body) => { E.append('step+', body); await E.settle(); await E.syncOnce(); };
+  // a step is said when one place has it, and the other end's is read from whichever place has it first: nobody waits for the slowest
+  const sooner = (pass, quick) => Promise.race([pass, quick.then((got) => got || pass)]);
+  const say = async (E, body) => { E.append('step+', body); await E.settle(); await sooner(E.syncOnce(), E.sendNow()); };
+  const look = async (E) => { const had = theirs(E).length, pass = E.syncOnce(); await sooner(pass, E.takeNow(() => theirs(E).length > had)); };
   const steps = (E, pub) => E.view().filter((e) => e.op === 'step+' && e.ok !== false && e.body && typeof e.body.t === 'string' && E.authors(e).includes(pub));
   const theirs = (E) => { const o = otherOf(E); return o ? steps(E, o.pub) : []; }, ours = (E) => steps(E, E.devicePub);
   /** look until `find(steps of the other end)` gives something */
   async function until(E, find, ms = waitMs) {
-    for (const end = Date.now() + ms; !shut;) { await E.syncOnce(); const got = await find(theirs(E)); if (got) return got; if (Date.now() > end) break; await pause(lookMs); }
+    for (const end = Date.now() + ms; !shut;) { await look(E); const got = await find(theirs(E)); if (got) return got; if (Date.now() > end) break; await pause(lookMs); }
     throw stop('LATE');
   }
   // the promised numbers come from the link's own secret, so that any of the person's devices can keep a promise another one made
@@ -245,7 +248,7 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
     /** the link with somebody met by an invite, made when it is first needed. `send(card)` takes the way in to them over the talk */
     async forPair(pair, { send, after = 0 }) {
       await load(); const had = C.ofPair(pair); if (had) return had;
-      const name = `link-${random(8)}`, pass = random(32), E = await openLink(name, { ...NEVER, pass }); await E.beDm(1); const link = await E.share({ routes, edit: true, until: null });
+      const name = `link-${random(8)}`, pass = random(32), E = await openLink(name, { ...NEVER, pass }); await E.beDm(1); const link = await E.share({ routes, edit: true, until: null, soon: true });
       const r = fresh(E, name, { pass, pair }); engines.set(r.id, Promise.resolve(E)); state.links.push(r); await save(); await hello(E); await tell(r); await send({ k: 'link', link, n: Math.max(now(), after + 1) }); return { ...r };
     },
     /** the ways in that came and went over a talk ({ mine, card }): the newest is the one both use */
@@ -299,11 +302,11 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
     /** once round: what the person's other devices did, what the other ends said, what is given brought in step */
     async tend() {
       await load(); await hear();
-      for (const r of [...state.links]) if (!r.gone) { try {
+      await Promise.all([...state.links].filter((r) => !r.gone).map(async (r) => { try {   // each link by itself: one with a slow place holds up no other
         const E = await engine(r.id); await E.syncOnce(); await turn(r.id, () => heed(r.id));   // the pass is the engine's own queue: a send does not wait behind it
-        if (!state.links.some((x) => x.id === r.id && !x.gone)) continue;
+        if (!state.links.some((x) => x.id === r.id && !x.gone)) return;
         await turn(r.id, async () => { const n = await copyInto(E, main, r.shared, await secretOf(E)); if (n.wrote || n.withdrew) await E.syncOnce(); }); await tell(r);
-      } catch (e) { r.error = e.message; } }
+      } catch (e) { r.error = e.message; } }));
     },
   };
   return C;
