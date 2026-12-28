@@ -40,7 +40,7 @@ const fetchT = async (u, opts = {}, waitMs = TIMEOUT_MS) => {
 // may ask for before it starts a new box. `keeper()` gives what lets this device remove from the box, or null on a device that may not (box.mjs).
 export function httpCarrier(base, { spaceKey, ownerKey, keeper, waitMs, near } = {}) {
   const url = (p) => ((near && near()) || base).replace(/\/+$/, '') + p;   // `near`: a shorter way to the same relay, where this computer is the one that runs it. What opens a box is made from `base` all the same
-  let pass = null, plain = false; const asked = {};
+  let pass = null, plain = false;
   const call = async (p, opts = {}) => {
     const headers = { ...opts.headers, ...(spaceKey ? { [PASS_HEADER]: await (pass ||= passFor(spaceKey, base)) } : {}) }, key = opts.method === 'PUT' && ownerKey && ownerKey();
     if (key) headers[KEY_HEADER] = key;
@@ -67,7 +67,7 @@ export function httpCarrier(base, { spaceKey, ownerKey, keeper, waitMs, near } =
     async erase({ keepFiles = false } = {}) { const r = await call(keepFiles ? '/o?files=keep' : '/o', { method: 'DELETE' }); if (!r.ok) throw httpErr(r, 'erase'); },
     async putNew(name, bytes, { again } = {}) {
       // a relay that anyone may put into can ask for work first (relay-work.mjs): it is done here, and the put sent again
-      const r = await paying((headers) => call('/o/' + encodeURIComponent(name), { method: 'PUT', body: bytes, headers }), async () => ({ box: await boxOf(await (pass ||= passFor(spaceKey, base))), name, size: bytes.length }), again, asked);
+      const r = await paying((headers) => call('/o/' + encodeURIComponent(name), { method: 'PUT', body: bytes, headers }), async () => ({ box: await boxOf(await (pass ||= passFor(spaceKey, base))), name, size: bytes.length }), again);
       if (r.status === 409) throw Object.assign(new Error(`${name} exists with different bytes; carriers never overwrite`), { status: 409 });
       if (r.status === 403) throw Object.assign(new Error(OWNER_ONLY), { status: 403 });
       if (r.status === 507) throw Object.assign(new Error(await r.text().catch(() => 'this relay is full')), { status: 507 });   // full, not too big: never a reason to send smaller pieces (relay limits, limits.mjs)
@@ -86,7 +86,7 @@ export function mailboxCarrier(base, token, { waitMs, spaceKey, myStore } = {}) 
   const path = (name) => name.split('/').map(encodeURIComponent).join('/');      // slashes stay slashes: names are paths
   const bad = (r, what) => Object.assign(new Error(r.status === 401 ? `mailbox ${what}: the token was refused` : r.status === 413 ? `mailbox ${what}: full or too large` : r.status === 503 ? `mailbox ${what}: still connecting, try again soon` : `mailbox ${what} failed: ${r.status}`), { status: r.status });
   // `myStore` (https://host#token): a store of one's own, offered in return (commons-reciprocity.mjs). That store is told, with its token, that it is this box's; the store being used is told only its address.
-  let offered = null; const asked = {};
+  let offered = null;
   const offering = async (headers) => {
     const k = typeof spaceKey === 'function' ? spaceKey() : spaceKey;
     if (token || !myStore || !k || !/^(https:|http:\/\/(127\.0\.0\.1|localhost)[:/#])/.test(myStore)) return {};   // regex-ok: its token is not sent in clear
@@ -107,7 +107,7 @@ export function mailboxCarrier(base, token, { waitMs, spaceKey, myStore } = {}) 
     async putNew(name, bytes, { release, again } = {}) {
       const headers = await headed();
       Object.assign(headers, await offering(headers), release ? { [RELEASE_HEADER]: await releaseMark(await releaseWord(release, base, name)) } : {});
-      const r = await paying((more) => fetchT(`${root}/v1/objects/${path(name)}`, { method: 'PUT', headers: { ...headers, ...more }, body: bytes }, waitMs), async () => ({ box: (await boxOf(headers[PASS_HEADER])) || 'mailbox', name, size: bytes.length }), again, asked);   // the work is for this box alone. A mailbox nobody owns asks for work from whoever has no token
+      const r = await paying((more) => fetchT(`${root}/v1/objects/${path(name)}`, { method: 'PUT', headers: { ...headers, ...more }, body: bytes }, waitMs), async () => ({ box: (await boxOf(headers[PASS_HEADER])) || 'mailbox', name, size: bytes.length }), again);   // the work is for this box alone. A mailbox nobody owns asks for work from whoever has no token
       if (r.status === 409) throw Object.assign(new Error(`${name} exists; carriers never overwrite`), { status: 409 });
       if (!r.ok) throw bad(r, 'put');
     },
