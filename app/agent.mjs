@@ -106,10 +106,12 @@ export function makeTools(fs, { maxRead = 200000, maxWrite = 200000, maxResults 
 }
 
 /** one round trip to an OpenAI-shaped chat-completions endpoint. Streaming is used when asked; tool calls are read either way. */
-async function chat({ url, key, model, messages, tools, signal, fetchImpl, stream }) {
+async function chat({ url, key, model, messages, tools, signal, fetchImpl, stream, preDoor = true }) {
   // Gary's door: a credential in the task or in a tool's result is struck before it leaves; the words this program writes are not checked here
   // (there are none): the client's own instructions are the client's. Nothing is refused for the transcript's shape: a tool's result is a normal last turn.
-  const door = agentDoor.hand(messages, { model, maxTokens: 0, material: messages?.length ? 1 : 0, window: null, own: '', kind: 'agent-page' });
+  // A fetchImpl that is itself a door (agent-door's spaceFetch, agent-frontier's frontierFetch) folds and reads the prompt after this point, so the
+  // pre-door is skipped there: a credential is sealed restorably for a frontier model instead of being struck one-way here (run() sets preDoor).
+  const door = preDoor ? agentDoor.hand(messages, { model, maxTokens: 0, material: messages?.length ? 1 : 0, window: null, own: '', kind: 'agent-page' }) : { messages, findings: [], gaps: [], refused: [], struck: 0 };
   if (door.refused.length) throw Object.assign(new Error(`Gary refused the prompt (${door.refused.map((x) => x.rule).join(', ')}): ${door.refused.map((x) => x.detail).join('; ').slice(0, 200)}`), { code: 'GARY_REFUSED', rules: door.refused.map((x) => x.rule) });
   const at = String(url || '').replace(/\/+$/, '');
   const headers = { 'content-type': 'application/json', ...(key ? { authorization: 'Bearer ' + key } : {}) };
@@ -181,7 +183,7 @@ export async function run({ provider = {}, fs, task, history = [], maxSteps = 20
   for (let step = 1; step <= maxSteps; step++) {
     if (lease) { try { leaseLive(lease, { revoked }); } catch (e) { return { text: said(''), steps: step - 1, changes, stopped: 'lease', why: e.message }; } }
     onStep({ step, messages: messages.length });
-    const r = await chat({ ...provider, messages, tools: set.schema(), signal, fetchImpl });
+    const r = await chat({ ...provider, messages, tools: set.schema(), signal, fetchImpl, preDoor: fetchImpl === globalThis.fetch });
     if (r.text) onText(said(r.text));
     messages.push({ role: 'assistant', content: r.text || null, ...(r.toolCalls.length ? { tool_calls: r.toolCalls } : {}) });
     if (!r.toolCalls.length) return { text: said(r.text), steps: step, changes, stopped: 'answered', usage: r.usage };

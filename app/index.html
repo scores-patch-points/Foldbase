@@ -97,6 +97,7 @@ import * as Keeping from './keeping.mjs';window.EODB_KEEPING=Keeping;
 import * as Screen from './screen.mjs';window.EODB_SCREEN=Screen;
 import * as Doors from './ai-doors.mjs';window.EODB_DOORS=Doors;import {aiRow,fromLog} from './hyphae/ai-journal.mjs';window.EODB_AI_ROW=aiRow;window.EODB_AI_LOG=fromLog;
 import * as Far from './remote-chat.mjs';window.EODB_FAR=Far;import {recordAsks} from './infer.mjs';recordAsks(r=>aiNoted(r.door,r.agent));
+import {makeOwnModel} from './own-model.mjs';window.EODB_OWN=makeOwnModel();
 import * as Infer from './infer.mjs';window.EODB_INFER=Infer;
 import * as Outlook from './outlook.mjs';window.EODB_OUTLOOK=Outlook;
 import * as Jmap from './jmap.mjs';window.EODB_JMAP=Jmap;
@@ -203,6 +204,7 @@ import * as OcSession from './oc-session.mjs';
 import * as TermUI from './term-ui.mjs';
 import * as Agent from './agent.mjs';
 import * as AgentDoor from './agent-door.mjs';
+import * as AgentFrontier from './agent-frontier.mjs';
 import * as AgentFs from './agent-fs.mjs';
 import * as AgentSeal from './keys/ins-figure/agent-seal.mjs';
 import * as AgentKey from './keys/ins-ground/agent-key.mjs';
@@ -218,6 +220,7 @@ window.OcSession=OcSession;
 window.TermUI=TermUI;
 window.Agent=Agent;
 window.AgentDoor=AgentDoor;
+window.AgentFrontier=AgentFrontier;
 window.AgentFs=AgentFs;
 window.AgentSeal=AgentSeal;
 window.AgentKey=AgentKey;
@@ -3002,7 +3005,8 @@ function codePanel(){const c=agentCfg(),oc=ocConfig();
  if(shared.length||c.space)h+='<div class="field"><label class="note" for="agfrom">Model from</label><select id="agfrom" onchange="codeFrom(this.value)"><option value="">an address</option>'+shared.map(m=>'<option value="'+esc(m.model)+'"'+(from===m.model?' selected':'')+'>'+esc(sharedLabel(m))+'</option>').join('')+(c.space&&!shared.some(m=>m.model===c.model)?'<option value="'+esc(c.model)+'"'+(from===c.model?' selected':'')+'>'+esc(c.model)+' \u00b7 not shared now</option>':'')+'</select></div>';
  if(own){h+='<div class="field"><label class="note">Model address (anything OpenAI-shaped: OpenAI, Ollama, Groq, OpenRouter)</label><input id="agurl" value="'+esc(c.url||'http://127.0.0.1:11434/v1')+'" placeholder="http://127.0.0.1:11434/v1"></div>';
  h+='<div class="field"><label class="note">Model</label><input id="agmodel" value="'+esc(c.space?'qwen2.5-coder:7b':c.model)+'" placeholder="qwen2.5-coder:7b"></div>';
- h+='<div class="field"><label class="note">Key (kept in this browser only)</label><input id="agkey" type="password" value="'+esc(c.key||'')+'"></div>';}
+ h+='<div class="field"><label class="note">Key (kept in this browser only)</label><input id="agkey" type="password" value="'+esc(c.key||'')+'"></div>';
+ h+='<p class="note">On this computer: the real content, folded so the context does not grow, read by Gary\u2019s door. At an https address on another computer (a frontier model): the same folded, Gary-read prompt, sealed \u2014 secrets and addresses replaced by stand-ins and put back here, never sent.</p>';}
  else h+='<label class="kchk"><input type="checkbox" id="agkeep"'+(c.space&&agentReady(c)?' checked':'')+'> Files it reads are kept in this Foldbase, sealed to the device running the model</label>';
  h+='<div class="field"><label class="note">Workspace folder (in this browser)</label><input id="agroot" value="'+esc(c.root||'workspace')+'"></div>';
  h+='<div class="fh u-mt2"><button class="b p" onclick="codeSave()">'+ic('check')+' Use it</button><button class="b" onclick="agentWorkspace()">'+ic('search')+' Look in the workspace</button><button class="b" onclick="agentAdopt()">'+ic('archive')+' Keep in this Foldbase</button>'+(AGENT_CHANGES.length?'<button class="b" onclick="agentUndo()">Put back the last change ('+AGENT_CHANGES.length+')</button>':'')+'</div>';
@@ -3170,10 +3174,14 @@ async function askAgent(q,att,onChunk){
  let fs;try{fs=await agentSealedFs(cfg.root||'workspace');}
  catch(e){return no('The agent cannot open its workspace here: '+String(e&&e.message||e));}
  try{
-  if(!cfg.space){EODB_DOORS.refuseOffDevice(cfg.url,{base:location.href,model:cfg.model});aiNoted('agent',cfg.model);}   // one from the space is written down as it is asked (infer.mjs)
-  // a model from the space is asked through the log (agent-door.mjs), folded; the address is a stand-in nothing is sent to
-  const provider=cfg.space?{url:'https://space.invalid',model:cfg.model,stream:false}:{url:cfg.url,key:cfg.key,model:cfg.model,stream:true};
-  const r=await window.Agent.run({provider,...(cfg.space?{fetchImpl:window.AgentDoor.spaceFetch(ENGINE)}:{}),fs,task:q,maxSteps:20,
+  // direct: local keeps the real content; off this computer (frontier) is sent folded, Gary-read, sealed content only (agent-frontier.mjs)
+  const off=!cfg.space&&!EODB_DOORS.onDevice(cfg.url,{base:location.href}),frontier=off&&!!window.AgentFrontier;
+  if(!cfg.space){EODB_DOORS.refuseOffDevice(cfg.url,{base:location.href,model:cfg.model,sealed:frontier});aiNoted(frontier?'agent-sealed':'agent',cfg.model);}   // one from the space is written down as it is asked (infer.mjs)
+  // a model from the space is asked through the log (agent-door.mjs), folded and sealed in the log; direct goes through agent-frontier.mjs
+  const provider=cfg.space?{url:'https://space.invalid',model:cfg.model,stream:false}:{url:cfg.url,key:cfg.key,model:cfg.model,stream:false};
+  const direct=cfg.space||!window.AgentFrontier?null:window.AgentFrontier.frontierFetch({url:cfg.url,key:cfg.key,model:cfg.model,base:location.href,sealer:frontier?window.AgentFrontier.makeSealer():null});
+  const viaFetch=cfg.space?window.AgentDoor.spaceFetch(ENGINE):(direct||undefined);
+  const r=await window.Agent.run({provider,...(viaFetch?{fetchImpl:viaFetch}:{}),fs,task:q,maxSteps:20,
    onText:t=>{said.push(t);if(onChunk)onChunk(t);},
    onTool:t=>tools.push((t.ok?'\u2713 ':'\u2717 ')+t.name+(t.path?' '+t.path:'')+(t.text?' \u2014 '+String(t.text).split('\n')[0].slice(0,140):''))});
   AGENT_CHANGES=r.changes||[];
@@ -3350,7 +3358,7 @@ async function askCode(q,att,c,onChunk){
  if(!engines.length){openCodePanel();return {answer:'Code needs one engine: give the agent a model below, or connect OpenCode.',mech:true,code:true};}
  const which=engines[0];
  const r=which==='oc'?await askOpencode(q,c,onChunk):await askAgent(q,att,onChunk);
- const via=which==='oc'?'Coded with OpenCode on your computer.':agentCfg().space?'Coded here in this browser (no shell, no tests), with a model from this Foldbase.':'Coded here in this browser (no shell, no tests).';
+ const via=which==='oc'?'Coded with OpenCode on your computer.':ac.space?'Coded here in this browser (no shell, no tests), with a model from this Foldbase.':(ac.url&&EODB_DOORS&&!EODB_DOORS.onDevice(ac.url,{base:location.href})?'Coded here in this browser (no shell, no tests), with sealed content sent to a frontier model.':'Coded here in this browser (no shell, no tests).');
  return {...r,tools:[via,...(r.tools||[])]};}
 function ocToggle(){if(!isDev())return '';const cfg=ocConfig();const on=U.chatBackend==='opencode'&&!!cfg;
  return '<span class="ocseg u-push">'
@@ -5592,16 +5600,109 @@ function farBar(){if(!window.EODB_FAR||!ENGINE)return'';
   +(opts?'<label>Answers from <select class="txt" style="width:auto" onchange="farPick(this.value)">'+opts+'</select></label>':'<span>No model can be reached. On a computer that has one, open this Foldbase and switch on sharing.</span>')
   +'<label><input type="checkbox" '+(EODB_FAR.sharing()?'checked':'')+' onchange="farShare(this.checked)"> Share this computer\'s model (anyone in this Foldbase can ask it, while this page is open)</label>'
   +(SHARE_SAID?'<span>'+esc(SHARE_SAID)+'</span>':'')+'</div>';}
+/* ---- AI Chat's three modes: Elinor, a local model (this computer or a connected device), or an external model with the person's own key ---- */
+const CHAT_MODE='eodb-chat-mode', CHAT_LOCAL='eodb-chat-local', CHAT_EXT='eodb-chat-ext';
+let CHAT_LOCALS=null, CHAT_LOCALS_BUSY=false;
+const chatOld=()=>{try{return localStorage.getItem('eodb-chat-model')||'';}catch{return'';}};
+function chatMode(){let m='';try{m=localStorage.getItem(CHAT_MODE)||'';}catch{}
+ if(m==='elinor'||m==='local'||m==='external')return m;
+ const old=chatOld();return !old||old==='here'?'elinor':old==='key'?'external':old.startsWith('ollama:')?'local':old?'local':'elinor';}
+function chatLocalSaved(){let v='';try{v=localStorage.getItem(CHAT_LOCAL)||'';}catch{}
+ if(v)return v;const old=chatOld();if(old.startsWith('ollama:'))return old;if(old&&old!=='here'&&old!=='key')return 'device:'+old;return '';}
+function chatExtSaved(){let v='';try{v=localStorage.getItem(CHAT_EXT)||'';}catch{}
+ const all=window.EODB_OWN?EODB_OWN.entries():[];if(v&&all.some(e=>e.id===v))return v;
+ const cur=window.EODB_OWN&&EODB_OWN.saved();return cur?cur.id:'';}
+const notesToo=()=>{try{return localStorage.getItem('eodb-own-notes')==='on';}catch{return false;}};
+function ownNotes(on){try{localStorage.setItem('eodb-own-notes',on?'on':'off');}catch{}render();}
+function chatModePick(v){try{localStorage.setItem(CHAT_MODE,v);}catch{}
+ if(v==='local')CHAT_LOCALS=null;   // a fresh look at what this computer has
+ render();}
+function chatOptPick(v){
+ const mode=chatMode();
+ if(mode==='local'){try{localStorage.setItem(CHAT_LOCAL,v);}catch{}render();return;}
+ if(mode==='external'){
+  if(v==='__add'){externalAddSheet();return;}
+  try{localStorage.setItem(CHAT_EXT,v);}catch{}if(window.EODB_OWN)EODB_OWN.use(v);render();}
+}
+const chatLocalOptions=()=>{const out=[];
+ for(const m of (CHAT_LOCALS||[]))out.push({value:'ollama:'+m,label:m+' \u00b7 on this computer'});
+ const shared=window.EODB_FAR&&ENGINE?EODB_FAR.offers(ENGINE):[];
+ for(const m of shared)out.push({value:'device:'+m,label:m+' \u00b7 on a connected device'});
+ return out;};
+const chatLocalChosen=()=>{const opts=chatLocalOptions(),cur=chatLocalSaved();return opts.some(x=>x.value===cur)?cur:(opts[0]?opts[0].value:'');};
+const chatExtOptions=()=>{const out=(window.EODB_OWN?EODB_OWN.entries():[]).map(e=>{let host='';try{host=new URL(e.url).host;}catch{}return {value:e.id,label:(e.label||e.model)+(host&&host!==e.label?' \u00b7 '+host:'')};});
+ out.push({value:'__add',label:'Add an external model\u2026'});return out;};
+function chatModesHtml(){
+ if(!window.EODB_OWN||!ENGINE||ENGINE.mirror)return '';
+ if(U.chatBackend==='code'||U.chatBackend==='agent'||U.chatBackend==='opencode')return '';
+ const mode=chatMode(),o=(v,t,sel)=>'<option value="'+esc(v)+'"'+(sel?' selected':'')+'>'+esc(t)+'</option>';
+ let h='<div class="cmodes" style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:4px 12px">';
+ h+='<label class="note">Mode <select id="cmode" class="txt" style="width:auto" aria-label="Chat mode" onchange="chatModePick(this.value)">'+o('elinor','Elinor',mode==='elinor')+o('local','Local model',mode==='local')+o('external','External model',mode==='external')+'</select></label>';
+ if(mode==='local'){
+  if(CHAT_LOCALS===null&&!CHAT_LOCALS_BUSY){CHAT_LOCALS=[];CHAT_LOCALS_BUSY=true;EODB_OWN.locals().then(l=>{CHAT_LOCALS=l;CHAT_LOCALS_BUSY=false;if(U.sel==='chat')render();}).catch(()=>{CHAT_LOCALS=[];CHAT_LOCALS_BUSY=false;});}
+  const opts=chatLocalOptions(),cur=chatLocalChosen();
+  h+='<label class="note">Model <select id="copt" class="txt" style="width:auto" aria-label="Local model" onchange="chatOptPick(this.value)">'+(opts.length?opts.map(x=>o(x.value,x.label,cur===x.value)).join(''):'<option value="" disabled selected>No local model found</option>')+'</select></label>';
+  if(window.EODB_FAR)h+='<label class="note"><input type="checkbox" id="cshare" '+(EODB_FAR.sharing()?'checked':'')+' onchange="farShare(this.checked)"> Share this computer\u2019s model</label>';
+  if(SHARE_SAID)h+='<span class="note">'+esc(SHARE_SAID)+'</span>';
+ }
+ if(mode==='external'){
+  const opts=chatExtOptions(),cur=chatExtSaved();
+  h+='<label class="note">Model <select id="copt" class="txt" style="width:auto" aria-label="External model" onchange="chatOptPick(this.value)">'+opts.map(x=>o(x.value,x.label,cur?cur===x.value:x.value==='__add')).join('')+'</select></label>';
+  h+='<label class="note"><input type="checkbox" id="cnotes" '+(notesToo()?'checked':'')+' onchange="ownNotes(this.checked)"> Send my notes too (sealed)</label>';
+ }
+ return h+'</div>';}
+function externalAddSheet(){
+ openSheet(sheetHead('Add an external model')+'<p class="note">A model at an https address with the OpenAI chat-completions shape. The key is kept sealed on this device; only the question is sent unless you tick notes, and notes are sealed before they leave.</p>'
+  +'<div class="field"><label class="note">Address (https://\u2026/v1)</label><input id="exturl" class="txt" placeholder="https://api.openai.com/v1"></div>'
+  +'<div class="field"><label class="note">Model</label><input id="extmodel" class="txt" placeholder="a model name"></div>'
+  +'<div class="field"><label class="note">Key</label><input id="extkey" class="txt" type="password" autocomplete="off"></div>'
+  +'<button class="b p wide u-mt10" onclick="externalSave()">Keep it</button><div class="note" id="extsays" role="status"></div>');
+ focusId('exturl');}
+async function externalSave(){
+ const v=id=>(document.getElementById(id)||{}).value||'',says=t=>{const e=document.getElementById('extsays');if(e)e.textContent=t;};
+ try{const r=await EODB_OWN.save({url:v('exturl'),model:v('extmodel').trim(),key:v('extkey')});
+  try{localStorage.setItem(CHAT_EXT,r.id);localStorage.setItem(CHAT_MODE,'external');}catch{}
+  closeM();render();}
+ catch(e){says(String(e&&e.message||e));}}
 async function ask(q,att,c,onChunk){
  if(U.chatBackend==='code')return await askCode(q,att,c,onChunk);
  if(U.chatBackend==='agent')return await askAgent(q,att,onChunk);
  const gap=(text)=>{if(onChunk)onChunk(text);return {answer:text,cites:[],checks:[],account:{mode:'tell',asked:'person',parts:[{text,standing:'gap'}],refused:[]}};};
- const local=await READER.available(),far=window.EODB_FAR&&EODB_FAR.chosen(EODB_FAR.offers(ENGINE),farSaved(),local,EODB_FAR.ownOffers(ENGINE));
- if(far){if(onChunk)onChunk('Asking '+far+' on a connected device…');
-  try{const answer=await EODB_FAR.chatFar(ENGINE,{model:far,history:c&&c.msgs,q,files:att&&att.length?attachFacts(att):[],...(far===EODB_FAR.OPENCODE?{waitMs:330000}:{})});
-   return {answer,cites:[],checks:[],account:Chat.follows(answer,[],'answered by '+far+' on a connected device')};}
-  catch(e){return gap('The other device did not answer: '+String(e&&e.message||e));}}
- if(!local)return gap(window.EODB_FAR&&EODB_FAR.offers(ENGINE).length?'Choose which connected device\'s model should answer, above the chat.':'The chat is not running on this device, and no connected device is offering a model.');
+ const mode=chatMode();
+ if(mode==='local'){
+  const opt=chatLocalChosen();
+  if(opt.startsWith('ollama:')){
+   const model=opt.slice(7);
+   try{EODB_DOORS.refuseOffDevice(EODB_OWN.OLLAMA,{base:location.href,model});aiNoted('chat-local',model);
+    const text=await EODB_OWN.local(model,q);if(onChunk)onChunk(text);
+    return {answer:text,cites:[],checks:[],account:Chat.follows(text,[],'answered by '+model+' on this computer')};}
+   catch(e){return gap('The local model did not answer: '+String(e&&e.message||e));}
+  }
+  if(opt.startsWith('device:')){
+   const model=opt.slice(7);
+   if(onChunk)onChunk('Asking '+model+' on a connected device\u2026');
+   try{const answer=await EODB_FAR.chatFar(ENGINE,{model,history:c&&c.msgs,q,files:att&&att.length?attachFacts(att):[],...(model===EODB_FAR.OPENCODE?{waitMs:330000}:{})});
+    return {answer,cites:[],checks:[],account:Chat.follows(answer,[],'answered by '+model+' on a connected device')};}
+   catch(e){return gap('The other device did not answer: '+String(e&&e.message||e));}
+  }
+  return gap('Choose a local model above the chat.');
+ }
+ if(mode==='external'){
+  const id=chatExtSaved(),entry=id&&window.EODB_OWN?EODB_OWN.entries().find(x=>x.id===id):null;
+  if(!entry)return gap('Add an external model above the chat to use one.');
+  try{
+   EODB_DOORS.refuseOffDevice(entry.url,{base:location.href,model:entry.model,sealed:true});
+   aiNoted('chat-external',entry.model);
+   let notes='',sealer=null;
+   if(notesToo()){const given=await chatGiven(q,att);notes=given.docs.map(d=>d.paras.join('\n')).join('\n\n').slice(0,30000);if(notes&&window.AgentFrontier){sealer=window.AgentFrontier.makeSealer();notes=sealer.sealText(notes);}}
+   const r=await EODB_OWN.ask(q,{notes,id:entry.id});
+   const text=sealer?sealer.restoreText(r.text):r.text;if(onChunk)onChunk(text);
+   return {answer:text,cites:[],checks:[],account:Chat.follows(text,[],'answered by '+r.model+' at '+r.to+', with your key')};
+  }catch(e){return gap('The external model did not answer: '+String(e&&e.message||e));}
+ }
+ const local=await READER.available();
+ if(!local){const any=(window.EODB_FAR&&ENGINE?EODB_FAR.offers(ENGINE).length:0)||(window.EODB_OWN?EODB_OWN.entries().length:0);
+  return gap(any?'Elinor is not on this device. Choose a local model or an external model above the chat.':'The chat is not running on this device, and no local or external model is set up.');}
  if(att&&att.some(a=>a.kind==='table'))return gap('The chat cannot read tables yet.');
  const view=await chatGiven(q,att);
  let r;try{r=await READER.ask(q,view,chatKey()+':'+(att||[]).map(a=>a.id).join(','),{voice:talking()});}catch(e){return gap('The chat could not answer: '+String(e&&e.message||e));}
@@ -5625,7 +5726,7 @@ async function webLook(){const o=WEB_OFFER;if(!o||asking)return;asking=true;WEB_
   await putEntry(Chat.msgEntry(o.chat,uid('m'),{role:'sys',text:String(r.text||'Nothing came back.'),checks:[],facts:[],tools:[],cites:[],sources:[],statements:[]}));D=fold();}
  finally{asking=false;render();}}
 function vChat(){const c=curChat();
- const hd='<div class="chead"><button class="cicon sm cback" title="Conversations" aria-label="Conversations" onclick="chatList(true)">'+ic('arrow-left')+'</button><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+'</span></div>';
+ const hd='<div class="chead"><button class="cicon sm cback" title="Conversations" aria-label="Conversations" onclick="chatList(true)">'+ic('arrow-left')+'</button><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+'</span></div>'+chatModesHtml();
  return '<div class="cwrap'+(U.clist?' listing':'')+'"><nav class="clist" aria-label="Conversations"><div class="clhead"><button class="b p" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" onclick="newProject()">'+ic('folder-open')+' Project</button></div><div class="corg">'+chatListHtml()+'</div></nav><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+webOfferHtml()+(window.READER&&READER.getHtml&&U.chatBackend!=='code'&&U.chatBackend!=='agent'?READER.getHtml(()=>{if(U.sel==='chat')render();}):'')+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}

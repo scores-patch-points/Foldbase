@@ -24,6 +24,12 @@ test('the rule needs no switch: a model elsewhere is refused, and so is one Olla
   assert.ok(!mayCall('https://api.anthropic.com')); assert.throws(() => refuseOffDevice('https://api.anthropic.com'), /not sent off your devices/);
   refuseOffDevice('http://127.0.0.1:11434', { model: 'gemma2:2b' }); assert.throws(() => refuseOffDevice('http://127.0.0.1:11434', { model: 'gpt-oss:120b-cloud' }), /not on this computer/);
   assert.throws(() => ollama({ url: 'http://192.168.1.4:11434' }), /not on this computer/);
+  // the one exception: the coding agent's frontier door. It is allowed only at an encrypted address, and agent-frontier.mjs refuses an
+  // off-device address with no sealer and seals the folded prompt before it leaves (agent-frontier.test.mjs). Everything else stays shut.
+  refuseOffDevice('https://api.anthropic.com', { sealed: true });
+  assert.throws(() => refuseOffDevice('http://api.anthropic.com', { sealed: true }), /not sent off your devices/);
+  assert.throws(() => refuseOffDevice('http://127.0.0.1:11434', { sealed: true, model: 'x:cloud' }), /not on this computer/);
+  assert.throws(() => refuseOffDevice('https://api.anthropic.com'), /not sent off your devices/);
   const asked = [], o = ollama({ fetch: async (u) => { asked.push(u); return { ok: true, json: async () => (u.endsWith('/api/tags') ? { models: [{ name: 'here:1b' }, { name: 'far:1b', remote_host: 'https://ollama.example' }, { name: 'x:cloud' }] } : { capabilities: ['completion'] }) }; } });
   assert.deepEqual(await o.models(), ['here:1b']); asked.length = 0; await assert.rejects(o.generate({ model: 'x:cloud', prompt: 'Ada' })); assert.equal(asked.length, 0);
 });
@@ -32,6 +38,9 @@ test('the page asks every model through these doors and writes each question dow
   const body = (name) => page.slice(page.indexOf(`async function ${name}(`), page.indexOf('\nasync function ', page.indexOf(`async function ${name}(`) + 10));
   for (const [f, sends] of [['askModel', 'fetch('], ['askAgent', 'window.Agent.run(']]) { const b = body(f); assert.ok(b.indexOf('refuseOffDevice') > 0 && b.indexOf('refuseOffDevice') < b.indexOf('aiNoted(') && b.indexOf('aiNoted(') < b.indexOf(sends), f); }
   assert.ok(page.includes('recordAsks(r=>aiNoted(r.door,r.agent))')); assert.ok(page.includes("aiNoted('opencode','OpenCode');return O.chat("));
+  const agent = body('askAgent');
+  assert.ok(agent.includes('window.AgentFrontier.frontierFetch(') && agent.includes('sealed:frontier'), 'the agent path goes through the frontier door, which seals an off-device prompt');
+  assert.ok(agent.indexOf('AgentFrontier.frontierFetch(') < agent.indexOf('window.Agent.run('));
 });
 test('a model asked by an automation, a mail summary or a node: written down first, and not asked if it cannot be', async (t) => {
   const { noted, openaiCompatible } = await import('../infer.mjs'), { runAutomation } = await import('../automation.mjs');

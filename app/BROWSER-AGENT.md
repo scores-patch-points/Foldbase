@@ -93,9 +93,12 @@ handle, or a test's Map can stand in without touching the loop.
 ## The provider
 
 Anything that speaks the OpenAI chat-completions shape with tools: OpenAI, Ollama (`http://127.0.0.1:11434/v1`), Groq, OpenRouter,
-vLLM. The key is kept in this browser, sent only to that address, and the agent refuses a plain `http://` address on another
-machine for the same reason OpenCode does: the prompts are the whole point. Streaming is used when asked; tool calls are assembled
-from the deltas either way.
+vLLM. Every step goes through `agent-frontier.mjs`: the transcript is folded (`agent-fold.mjs`; the context does not grow), and the
+folded prompt is read by Gary's door for code (`agent-gary.mjs`). A model on this computer gets that real content. A model at an
+address on another computer (a frontier model) is sent only sealed content (`agent-egress.mjs`): secrets and addresses are replaced by
+stable stand-ins and put back here in the answer; code identifiers, keywords and short numbers stay, so coding ability is not reduced.
+The address must be https or .onion, and there is no unsealed fallback. The key is kept in this browser and sent only to that address.
+Tool calls are asked for as structured output (`response_format`), and the whole reply arrives at once.
 
 ## Updating
 
