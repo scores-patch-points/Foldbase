@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src * data: blob:; frame-src http: https: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="foldbase-reader" content="never"><!-- Elinor and any other reader on this computer never read this page: what a space holds may have come over Reticulum, whose licence keeps it out of AI training (desktop/page-text.cjs) -->
 <script>/* an iPhone zooms the page when a field is tapped; this stops that there, and pinch still works. Elsewhere it is left alone, where it would take pinch away too */if(window.CSS&&CSS.supports('-webkit-touch-callout','none'))document.querySelector('meta[name=viewport]').content+=',maximum-scale=1';</script>
 <title>Foldbase</title>
@@ -263,6 +263,7 @@ const CANVAS_HIDDEN='This browser is hiding picture data, so a saved picture wou
 const ic=n=>IC[n]||'';
 const MARK='<img class="mk mk-l" src="./brand/mark-light.svg" alt=""><img class="mk mk-d" src="./brand/mark-dark.svg" alt="">';
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const jsq=s=>String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\r/g,'\\r').replace(/\n/g,'\\n').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const fmtSize=b=>b<1024?b+' B':b<1048576?(b/1024).toFixed(1)+' KB':b<1073741824?(b/1048576).toFixed(1)+' MB':b<1099511627776?(b/1073741824).toFixed(1)+' GB':(b/1099511627776).toFixed(1)+' TB';
 const FT=[
  {g:'Basic',id:'text',n:'Single line text',i:'text-aa',d:'A short value such as a name'},{g:'Basic',id:'longtext',n:'Long text',i:'text-align-left',d:'Notes and descriptions'},

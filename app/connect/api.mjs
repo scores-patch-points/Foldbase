@@ -195,6 +195,9 @@ export function apiServer(session, { ctx = {}, auth = true, token, allowOrigins 
     if (onLease(session)) throw new Refused('not on a lease: a webhook writes to the space and runs automations', 403);
     if (req.method !== 'POST') throw new Refused('send a webhook with POST', 405);
     if (fromAnotherPage(req)) throw new Refused('webhooks are not taken from web pages', 403);
+    // a browser always says where the page came from; under DNS rebinding that Origin equals the attacker's Host, so require the
+    // Host to be the allowed kind whenever a page is asking. A server-to-server webhook sends no Origin and keeps working under any name.
+    if (req.headers.origin !== undefined && !hostAllowed(req.headers.host)) throw new Refused('webhooks are not taken from web pages', 403);
     const space = await current(session);
     if (space.mirror) throw new Refused('this server joined with a view-only link, so it cannot take webhooks', 403);
     let raw = null;

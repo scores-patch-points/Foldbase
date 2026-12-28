@@ -203,7 +203,7 @@ const callsInside = (body) => {
 const aiName = (name) => { if (name !== 'ai-audit' && name !== 'ai-leases') throw new Error('no such AI record'); return name; };
 // what a person's own mail accounts leave in a space (pim.mjs): a space with any of it is not opened to other people (setAudience)
 const PERSONAL_KINDS = new Set(['dm-pair', 'dm-invite', 'dm-in', 'dm-out', 'radio', 'radio-out', 'mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct', 'acct-rec', 'acct-join', 'acct-journal', 'acct-ai']);   // what a space holds that must stay among the person's own devices: their mail, and the list of those devices (the account's own log)
-const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name', 'rekey', 'ice-set']);   // the last says where devices send
+const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name', 'rekey', 'ice-set', 'device-set']);   // the last says where devices send and which are admins/always-on
 // a file passed by hand (space-file.mjs) is a route only while someone is holding it: a sync pass never dials it
 const BY_HAND = 'file:by-hand';
 const isHand = (uri) => uri.startsWith('file:');
@@ -334,7 +334,9 @@ export function admission(inner, h, keptFn, roots = {}, addrOf = null) {
       if (!no && guest) no = barredGuest(e, (id) => byId.get(id));
       if (!no && guest) {
         if (FOUNDER_ONLY.has(e.kind)) no = 'only the founder writes this';
+        else if (e.kind === 'tombstone' || e.kind === 'kept-at') no = 'a linked device cannot erase or move stored content';
         else if (e.kind === 'retract' && aboutOf(e, (id) => byId.get(id)).some((t) => t && (t.kind === 'capability' || FOUNDER_ONLY.has(t.kind)))) no = 'a linked device cannot withdraw grants or the schema';
+        else if (e.kind === 'retract' && aboutOf(e, (id) => byId.get(id)).some((t) => t && !String(t.by).startsWith('guest.'))) no = 'a linked device cannot withdraw another writer\'s entry';
         else if (e.kind === 'retract' && aboutOf(e, (id) => byId.get(id)).some((t) => !t)) no = 'what it withdraws has not arrived';   // judged when it has: let in now, it would hold against a target it may not touch
         else if ((e.kind === 'form' || e.kind === 'form-set') && callsInside(e.body)) no = 'a linked device cannot send others to a private address';
         else if (e.kind === 'profile' && !String(e.body && e.body.account).startsWith(String(e.by).split('.')[1])) no = 'a device may only describe itself';
@@ -1578,7 +1580,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   }
   /** what the founder has said about devices, newest last: that a mirror is always on, that a device is an administrator (it may read what administrators read: see oversight.mjs), that a device is theirs. A yes that anybody takes back is off; a no is turned round only by a later yes of the founder's. */
   function deviceMarks() {
-    const all = core.entries(h), made = byMaker(), takenBack = new Set(all.filter((e) => e.kind === 'retract' && !refused.has(e.id)).flatMap((e) => e.of || [])), out = { alwaysOn: new Map(), admin: new Map(), mine: new Map(), ours: new Map() };   // ours: which devices came in by the maker's codes for its own (ownDevices); read only where this side already knows the Foldbase is the person's
+    const all = core.entries(h), made = byMaker(), takenBack = new Set(all.filter((e) => e.kind === 'retract' && !refused.has(e.id) && !String(e.by).startsWith('guest.')).flatMap((e) => e.of || [])), out = { alwaysOn: new Map(), admin: new Map(), mine: new Map(), ours: new Map() };   // ours: which devices came in by the maker's codes for its own (ownDevices); read only where this side already knows the Foldbase is the person's
     for (const e of all) {
       if (e.kind !== 'device-set' || !plain(e.body) || !made(e)) continue;
       for (const [k, m] of Object.entries(out)) if (k in e.body) m.set(e.body.device, e.body[k] === true && !takenBack.has(e.id));

@@ -1,6 +1,7 @@
-// content.js — the eyes. Injected into every page; reads the page and hands its context to the background/popup on request.
-// Nothing here is sent anywhere automatically: it only responds when the popup (or a future sidebar) asks for the page.
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+// content.js — kept for older installed builds; the page is now read on demand through activeTab + scripting.executeScript in popup.js.
+// It answers only this extension and only when asked: nothing here is sent anywhere automatically.
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (sender && sender.id && chrome.runtime?.id && sender.id !== chrome.runtime.id) return;
   if (msg && msg.t === 'page') {
     try {
       const text = (document.body && document.body.innerText || '').replace(/\s+/g, ' ').trim();

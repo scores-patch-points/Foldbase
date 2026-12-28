@@ -123,7 +123,7 @@ export async function startBundled({ env = process.env, home = os.homedir(), fet
 }
 
 /** an address reached from another machine carries the prompts, the files read and the answers: it is used only encrypted. */
-function requireSealed(url, what) {
+export function requireSealed(url, what) {
   const p = place(url);
   if (!p.encrypted) throw new Error(`${what} names ${url}, which is not encrypted: what is said to it would be readable on the way. Use https, an .onion address, or a server on this computer`);
 }

@@ -20,7 +20,7 @@
 //   /tts speaks with an installed open voice; a cloud voice is refused (ai-doors.mjs)
 import http from 'node:http';
 import fs from 'node:fs';
-import { resolveOc, discover, answers, bundledBinary } from './oc-local.mjs';
+import { resolveOc, discover, answers, bundledBinary, requireSealed } from './oc-local.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { helped, failed } from './cli-start.mjs';
@@ -59,7 +59,7 @@ async function opencode(force = false) {
     OC_AT = now; return OC;
   }
   let found = null;
-  try { found = await discover(base); } catch { /* treat as none */ }
+  try { found = await discover(base); if (found) requireSealed(found.url, 'the server running on this computer'); } catch { found = null; }
   if (found) {
     const same = OC && OC.source === 'found' && OC.url === found.url && OC.password === found.password;
     if (!same) { if (OC && OC.source === 'bundled') { try { OC.stop?.(); } catch { /* already gone */ } } OC = found; }
@@ -100,7 +100,20 @@ const CORS = {
   'access-control-max-age': '600',
 };
 const MIME = { '.html': 'text/html; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.mjs': 'text/javascript', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.map': 'application/json' };
+const PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src * data: blob:; frame-src http: https: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+/** config.js may hold a client secret; a page reached through a tunnel gets a copy with every *_SECRET value blanked */
+function redactConfig(src) {
+  return String(src).split('\n').map((line) => /\b\w*SECRET\w*\s*=/.test(line) ? line.replace(/(=\s*)(['"`])(?:\\.|(?!\2).)*\2/, "$1''") : line).join('\n');   // regex-ok: a secret-named assignment in local config, not language
+}
+const loopbackHost = (host) => { try { const h = new URL(`http://${host}`); return ['localhost', '127.0.0.1', '[::1]'].includes(h.hostname) || h.hostname.endsWith('.localhost'); } catch { return false; } };
 const send = (res, code, body, type = 'text/plain') => { res.writeHead(code, { ...CORS, 'content-type': type }); res.end(body); };
+/** read a request body up to `max` bytes; rejects with status 413 over it */
+const readLimited = (req, max) => new Promise((resolve, reject) => {
+  const chunks = []; let n = 0;
+  req.on('data', (c) => { n += c.length; if (n > max) { reject(Object.assign(new Error('too large'), { status: 413 })); req.destroy(); return; } chunks.push(c); });
+  req.on('end', () => resolve(Buffer.concat(chunks)));
+  req.on('error', reject);
+});
 
 /* ---- the door to the bridges ---- */
 const guard = pageGuard({ allowHosts: String(process.env.FOLDBASE_ALLOW_HOST || '').split(','), allowOrigins: String(process.env.FOLDBASE_ALLOW_ORIGIN || '').split(','), sameOrigin: true });
@@ -258,14 +271,12 @@ async function mail(req, res, u) {
       .catch((e) => say(res, 502, { error: String(e && e.message || e) }));
   }
   if (u.pathname === '/mail/send' && req.method === 'POST') {
-    const chunks = []; req.on('data', (c) => chunks.push(c)); req.on('end', () => {
-      let p = {}; try { p = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { /* bad json */ }
-      if (!p.to || (!p.subject && !p.body)) return say(res, 400, { error: 'need to, subject/body' });
-      smtpSend({ host: MAIL.host, user: MAIL.user, pass: MAIL.pass, from: MAIL.from, to: p.to, subject: p.subject, body: p.body })
-        .then((r) => say(res, 200, { sent: r.accepted }))
-        .catch((e) => say(res, 502, { error: String(e && e.message || e) }));
-    });
-    return;
+    let raw; try { raw = await readLimited(req, 1024 * 1024); } catch (e) { return say(res, e.status || 400, { error: e.message || 'could not read the request' }); }
+    let p = {}; try { p = JSON.parse(raw.toString('utf8') || '{}'); } catch { /* bad json */ }
+    if (!p.to || (!p.subject && !p.body)) return say(res, 400, { error: 'need to, subject/body' });
+    return smtpSend({ host: MAIL.host, user: MAIL.user, pass: MAIL.pass, from: MAIL.from, to: p.to, subject: p.subject, body: p.body })
+      .then((r) => say(res, 200, { sent: r.accepted }))
+      .catch((e) => say(res, 502, { error: String(e && e.message || e) }));
   }
   return say(res, 405, { error: 'method' });
 }
@@ -279,9 +290,7 @@ async function ttsRoute(req, res, u) {
   if (u.pathname !== '/tts/speak' || req.method !== 'POST') return say(res, 404, { error: 'not found' });
   let p = {};
   try {
-    const chunks = [];
-    for await (const c of req) chunks.push(c);
-    p = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+    p = JSON.parse((await readLimited(req, 1024 * 1024)).toString('utf8') || '{}');
   } catch { return say(res, 400, { error: 'need provider, voice, text as JSON' }); }
   const provider = String(p.provider || 'kokoro'), voice = String(p.voice || '');
   const text = Tts.speakable(p.text || '');
@@ -310,21 +319,50 @@ const server = http.createServer((req, res) => {
   if (u.pathname === '/health') return send(res, 200, 'ok');
   if (u.pathname === '/google-callback.html' && signInBack.take?.(req, res, u)) return;
   if (u.pathname === '/version.json') return versionStamp().then((v) => (v ? send(res, 200, JSON.stringify(v), 'application/json') : send(res, 404, 'no version stamped')));
-  const publicOrigin = () => process.env.EODB_PUBLIC_ORIGIN || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
+  const publicOrigin = () => {
+    if (process.env.EODB_PUBLIC_ORIGIN) return process.env.EODB_PUBLIC_ORIGIN.replace(/\/+$/, '');
+    const proto = String(req.headers['x-forwarded-proto'] || 'http').toLowerCase();
+    const host = String(req.headers.host || '');
+    if (proto !== 'http' && proto !== 'https') return null;
+    if (!guard.hostAllowed(host)) return null;
+    return `${proto}://${host}`;
+  };
   if (u.pathname === '/extension.zip' || u.pathname === '/extension-firefox.zip') {   // build + serve the downloadable extension, once per browser and address it is asked at
-    const origin = publicOrigin(), browser = u.pathname === '/extension.zip' ? 'chromium' : 'firefox', made = `${browser} ${origin}`;
-    if (!extensionZips.has(made)) { const r = buildExtension(path.join(dir, '..', 'extension', 'dist'), { origin, browser }); extensionZips.set(made, fs.readFileSync(r.file)); }
+    const origin = publicOrigin();
+    if (!origin || !/^https?:\/\//i.test(origin)) return send(res, 403, 'this server does not know an address to build the extension for');
+    const browser = u.pathname === '/extension.zip' ? 'chromium' : 'firefox', made = `${browser} ${origin}`;
+    if (!extensionZips.has(made)) {
+      if (extensionZips.size >= 16) extensionZips.delete(extensionZips.keys().next().value);
+      const r = buildExtension(path.join(dir, '..', 'extension', 'dist'), { origin, browser }); extensionZips.set(made, fs.readFileSync(r.file));
+    }
     const zip = extensionZips.get(made);
     res.writeHead(200, { ...CORS, 'content-type': 'application/zip', 'content-length': zip.length, 'content-disposition': `attachment; filename="${browser === 'firefox' ? 'eodb-extension-firefox' : 'eodb-extension'}.zip"` });
     return res.end(zip);
   }
   if (u.pathname === '/extension.json') return send(res, 200, JSON.stringify({ stamp: stampOf() }), 'application/json');   // what an installed copy compares itself with; read fresh, so it is current as the app's files change
   if (relay.handle(req, res, u, (code, body, type) => send(res, code, body, type))) return;
-  // static
+  if (u.pathname === '/config.js') {   // local settings: secrets are blanked unless the page is opened on this computer itself
+    const local = loopbackHost(String(req.headers.host || ''));
+    return fs.readFile(path.join(dir, 'config.js'), 'utf8', (err, src) => {
+      if (err) return send(res, 404, 'not found');
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', vary: 'host' });
+      res.end(local ? src : redactConfig(src));
+    });
+  }
+  // static: stay inside app/, and never serve the mailbox data dir (case-insensitively: macOS filesystems ignore case)
   const p = u.pathname === '/' ? '/index.html' : u.pathname;
-  const f = path.normalize(path.join(dir, decodeURIComponent(p)));
-  if (!f.startsWith(dir + path.sep) || f.startsWith(path.join(dir, 'mailbox') + path.sep)) return send(res, 403, 'forbidden');
-  fs.readFile(f, (err, data) => { if (err) return send(res, 404, 'not found'); send(res, 200, data, MIME[path.extname(f).toLowerCase()] || 'application/octet-stream'); });
+  let dec; try { dec = decodeURIComponent(p); } catch { return send(res, 400, 'bad address'); }
+  const f = path.normalize(path.join(dir, dec));
+  const rel = path.relative(dir, f), segs = rel.split(path.sep);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || segs.some((s) => s.toLowerCase() === 'mailbox' || s.startsWith('.'))) return send(res, 403, 'forbidden');
+  fs.readFile(f, (err, data) => {
+    if (err) return send(res, 404, 'not found');
+    const type = MIME[path.extname(f).toLowerCase()] || 'application/octet-stream';
+    const headers = { 'content-type': type, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
+    if (type.startsWith('text/html')) headers['content-security-policy'] = PAGE_CSP;
+    res.writeHead(200, headers);
+    res.end(data);
+  });
 });
 
 // the bundled OpenCode server is this server's child, so it goes when this one does; a found one is not ours to stop. Terminals go too.

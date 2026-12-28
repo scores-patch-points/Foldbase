@@ -28,9 +28,10 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const exec = promisify(execFile);
 
@@ -41,6 +42,14 @@ const NEEDED = ['app/engine.mjs', 'app/serve.mjs', 'app/index.html', 'extension/
 const AGENT = 'foldbase-local-app';
 const isSha = (s) => /^[0-9a-f]{40}$/.test(s);   // regex-ok: a commit id, not language
 const exists = (p) => fs.existsSync(p);
+/** sha256 of a file, streamed so a large archive is never held in memory */
+const hashFile = (file) => new Promise((resolve, reject) => {
+  const h = crypto.createHash('sha256'), s = fs.createReadStream(file);
+  s.on('error', reject); s.on('data', (c) => h.update(c)); s.on('end', () => resolve(h.digest('hex')));
+});
+/** does an updater source text export `name`? (text check, so checking never runs downloaded code) */
+const offers = (src, name) => new RegExp(`\\bexport\\s+(?:async\\s+)?function\\s+${name}\\b|\\bexport\\s+(?:const|let|var)\\s+${name}\\b|\\bexport\\s*\\{[^}]*\\b${name}\\b`).test(src);   // regex-ok: updater exports, not language
+const loopbackUrl = (url) => { try { const u = new URL(url); return (u.protocol === 'http:' || u.protocol === 'https:') && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname); } catch { return false; } };
 const readTrim = (p) => (exists(p) ? fs.readFileSync(p, 'utf8').trim() : null);
 const say = (e) => String((e && e.message) || e).split('\n')[0].slice(0, 200);
 
@@ -128,10 +137,19 @@ async function recover(dir) {
 async function selfUpdate(dir) {
   const fresh = path.join(dir, 'app', 'local', 'update.mjs'), mine = path.join(dir, 'update.mjs');
   if (!exists(fresh)) return false;
-  if (exists(mine) && fs.readFileSync(fresh).equals(fs.readFileSync(mine))) return false;
-  // a syntax check is not enough: an empty or wrong file parses, and would end all later updates. It must load and offer what the launcher calls.
-  await exec(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(pathToFileURL(fresh).href)}); process.exit(typeof m.updateOnce === 'function' && typeof m.rollback === 'function' ? 0 : 1);`]);
-  const tmp = `${mine}.${process.pid}`; await fsp.copyFile(fresh, tmp); await fsp.rename(tmp, mine); return true;
+  const bytes = await fsp.readFile(fresh);
+  if (exists(mine) && bytes.equals(await fsp.readFile(mine))) return false;
+  // a syntax check is not enough: an empty or wrong file parses, and would end all later updates. It must offer what the launcher calls —
+  // checked as text, and syntax-checked in a subprocess, so checking never executes the downloaded file.
+  const src = bytes.toString('utf8');
+  if (!offers(src, 'updateOnce') || !offers(src, 'rollback')) throw new Error('the new updater does not offer updateOnce and rollback');
+  const tmp = `${mine}.${process.pid}.check.mjs`;
+  try {
+    await fsp.writeFile(tmp, bytes);
+    await exec(process.execPath, ['--check', tmp]);
+    await fsp.rename(tmp, mine);
+  } catch (e) { await fsp.rm(tmp, { force: true }).catch(() => {}); throw e; }
+  return true;
 }
 
 /** one run at a time. The lock names its process: one whose process is gone (killed, or the computer was switched off) is taken over at once, else only after `staleMs` */
@@ -176,7 +194,9 @@ export async function updateOnce({ dir, source = SOURCE, fetch = globalThis.fetc
     await fsp.rm(stage, { recursive: true, force: true }); await fsp.mkdir(stage, { recursive: true });
     const top = `${source.repo.split('/')[1]}-${sha}`;
     await download(source, sha, archive, { fetch, timeoutMs: limits.downloadMs, maxBytes: limits.archiveBytes });
+    const archiveHash = await hashFile(archive);
     const names = await inspect(archive, top);
+    if (await hashFile(archive) !== archiveHash) throw new Error('the downloaded archive changed before it was unpacked');
     // only the parts this archive really holds: an older one may have no desktop/, and tar fails on a name it was given that is not there
     const wanted = PARTS.map((p) => `${top}/${p}`).filter((n) => names.some((x) => x === n || x.startsWith(n + '/')));
     await exec('tar', ['-xzf', archive, '-C', stage, '--strip-components=1', '--no-same-owner', ...wanted]);
@@ -221,7 +241,9 @@ async function goBack(dir, bad) {
 }
 
 export function sourceFromEnv(env) {
-  return { repo: env.FOLDBASE_UPDATE_REPO || SOURCE.repo, branch: env.FOLDBASE_UPDATE_BRANCH || SOURCE.branch, api: env.FOLDBASE_UPDATE_API || SOURCE.api, codeload: env.FOLDBASE_UPDATE_CODELOAD || SOURCE.codeload };
+  // the test stand-in is local; honour overrides only when both addresses are loopback, never a remote mirror set by environment alone
+  if (!loopbackUrl(env.FOLDBASE_UPDATE_API) || !loopbackUrl(env.FOLDBASE_UPDATE_CODELOAD)) return { ...SOURCE };
+  return { repo: env.FOLDBASE_UPDATE_REPO || SOURCE.repo, branch: env.FOLDBASE_UPDATE_BRANCH || SOURCE.branch, api: env.FOLDBASE_UPDATE_API, codeload: env.FOLDBASE_UPDATE_CODELOAD };
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {   // real paths: the system may spell the same folder two ways (/var and /private/var)

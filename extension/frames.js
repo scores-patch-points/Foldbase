@@ -46,7 +46,7 @@ export function watchFrames(api = globalThis.chrome, { built = async () => (awai
   const inOrder = (f) => (queue = queue.then(f, f).catch(() => {}));
 
   const put = async (tabId, tab) => {
-    await api.declarativeNetRequest.updateSessionRules({ removeRuleIds: [tabId], addRules: [rule(tabId, [...new Set([hostOf(tab.origin), ...tab.hosts])])] });
+    await api.declarativeNetRequest.updateSessionRules({ removeRuleIds: [tabId], addRules: [rule(tabId, [...new Set([hostOf(tab.origin), ...tab.hosts])])] }).catch(() => {});   // no host permission yet: still a Foldbase tab, headers just stay on
     await api.storage.session.set({ [KEPT]: { ...(await kept()), [tabId]: tab } });
   };
   const add = (tabId, origin) => inOrder(() => put(tabId, { origin, hosts: [] }));
@@ -58,7 +58,7 @@ export function watchFrames(api = globalThis.chrome, { built = async () => (awai
   const forget = (tabId) => inOrder(async () => {
     const tabs = await kept();
     if (!(tabId in tabs)) return;
-    await api.declarativeNetRequest.updateSessionRules({ removeRuleIds: [tabId] });
+    await api.declarativeNetRequest.updateSessionRules({ removeRuleIds: [tabId] }).catch(() => {});
     delete tabs[tabId];
     await api.storage.session.set({ [KEPT]: tabs });
   });
