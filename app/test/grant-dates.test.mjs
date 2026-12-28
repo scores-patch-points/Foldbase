@@ -171,6 +171,7 @@ test('11. the answer is a function of the entries held, not of the order they ca
 });
 
 // ---- a space whose grants have no dates -------------------------------------------------------------------------------------------------------------------------------
+// No grant here is for all of `guest.*`: that is an invite key's, which since the security hardening may grant and not author (security-hardening.test.mjs), so the file from before judges it otherwise on purpose.
 const seeded = (seed) => { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 
 test('12. a log with no dated grants is judged exactly as before: the file as it was and the file as it is, on the same random logs (grants, handed-on grants, revocations, deletions, restores, any dates)', async () => {
@@ -187,7 +188,7 @@ test('12. a log with no dated grants is judged exactly as before: the file as it
     const keys = [w.root, w.dev], caps = [w.devCap], rows = [];
     for (let i = 0; i < 36; i++) {
       const r = rnd();
-      if (r < 0.22) { const by = pick(keys), g = w.grant({ writer: pick(['guest.*', 'guest.g.*', 'f.*', '*']), scope: pick(['*', ['note:'], ['other:']]), rights: pick([['read'], ['read', 'write'], ['read', 'write', 'grant'], ['read', 'grant']]) }, by); keys.push(g.key); caps.push(g.cap); }
+      if (r < 0.22) { const by = pick(keys), g = w.grant({ writer: pick(['guest.h.*', 'guest.g.*', 'f.*', '*']), scope: pick(['*', ['note:'], ['other:']]), rights: pick([['read'], ['read', 'write'], ['read', 'write', 'grant'], ['read', 'grant']]) }, by); keys.push(g.key); caps.push(g.cap); }
       else if (r < 0.30) A.revoke(w.h, pick(keys), pick(caps).id, 'x');
       else if (r < 0.42 && rows.length) rows.push(w.write(pick(keys), pick([INSIDE, '', AFTER]), { kind: 'retract', cell: 'NUL·Figure', addr: `retract:${i}`, of: [pick(rows).id], body: { why: 'x' }, by: pick(['guest.g.t1', 'f.t1']) }));
       else rows.push(w.write(pick(keys), pick([BEFORE, INSIDE, AFTER, '', 'not a date']), { by: pick(['guest.g.t1', 'guest.h.t1', 'f.t1', 'z.t1']), addr: pick([`note:${i}`, `other:${i}`, `third:${i}`]) }));

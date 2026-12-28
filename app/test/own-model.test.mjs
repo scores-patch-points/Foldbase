@@ -40,3 +40,16 @@ test('locals lists only models Ollama says can write text', async () => {
   assert.deepEqual(await M.locals(), ['chat:1b']);
   assert.ok(calls.includes('http://127.0.0.1:11434/api/tags'));
 });
+
+test('in the vault the sealing key is kept there, so a saved key still opens after a restart', async (t) => {
+  const kept = new Map(), ask = async (op, name, body, fresh) => {
+    if (op === 'put') { if (fresh && kept.has(name)) return { ok: false, code: 'EXISTS' }; kept.set(name, body); }
+    return { ok: true, there: kept.has(name), body: kept.get(name) };
+  };
+  globalThis.EODB_KEEP = { ask }; t.after(() => delete globalThis.EODB_KEEP);
+  const srv = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { content: req.headers.authorization } }] })); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close()); const store = mem();
+  await makeOwnModel({ store }).save({ url: 'http://127.0.0.1:' + srv.address().port + '/v1', model: 'm', key: 'not-a-real-key' });
+  assert.equal((await makeOwnModel({ store }).ask('hi')).text, 'Bearer not-a-real-key');
+  assert.equal(kept.size, 1);
+});

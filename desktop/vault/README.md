@@ -30,7 +30,7 @@ Tests: `node --test app/test/vault.test.mjs app/test/vault-home.test.mjs app/tes
 | Videos, podcast downloads, large files | Vault |
 | Elinor's own files in the browser, and what she has been told there (app/native; fetched by themselves once a download place exists) | Vault, as large files |
 | Workspace, voices | Vault |
-| Google keys, saved logins, kept sign-ins | Vault |
+| Google keys, saved logins, kept sign-ins, your keys for external models | Vault |
 | Session storage, reading cache, offline copies, open tabs | Memory, gone at lock or quit |
 | Folders you picked | Memory: pick again each start |
 | Graphics cache, port, program code | Disk, nothing private |

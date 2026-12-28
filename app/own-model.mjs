@@ -2,12 +2,16 @@
 // A key stays on this device, sealed: AES-GCM under a key this browser cannot hand out (not extractable, kept in IndexedDB); only sealed
 // bytes are in localStorage. What leaves is the model's name, the words, and notes only when the person ticked them. Each call is noted
 // here before it goes, and each external model is a row in a list (a name, an address, a model) the chat's dropdown shows.
+import { inVault, vaultPlace } from './vault-page.mjs';
+
 export const OLLAMA = 'http://127.0.0.1:11434';
 const LIST = 'eodb-own-models', CURRENT = 'eodb-own-current', SENT = 'eodb-own-sent', OLD = 'eodb-own-key', MOST = 50;   // typed gap: how many calls are remembered
 const te = new TextEncoder(), td = new TextDecoder(), b64 = (u) => btoa(String.fromCharCode(...new Uint8Array(u))), un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const trim = (u) => String(u || '').replace(/\/+$/, '');   // regex-ok: trailing slashes of an address
 
 function deviceKeys() {
+  // in the Mac's vault this window's IndexedDB is memory only, so a key kept there would be gone at quit and the sealed rows with it: the vault keeps it, one for each account
+  if (inVault()) { const place = vaultPlace(inVault().ask, (inVault().account?.() || '') + 'eodb-own-model'); return { get: async () => (await place.getOrCreateMeta('devicekeys')).aes }; }
   const open = () => new Promise((ok, no) => { const r = indexedDB.open('eodb-own-model', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   const req = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   return { async get() { const db = await open(); return req(db.transaction('k').objectStore('k').get('seal')); }, async put(v) { const db = await open(); return req(db.transaction('k', 'readwrite').objectStore('k').put(v, 'seal')); } };

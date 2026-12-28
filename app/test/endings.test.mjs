@@ -57,14 +57,15 @@ test('one guest cannot destroy what another guest added', async () => {
   assert.ok(K.blobs.has(hash));
 });
 
-test('a guest can destroy what they added themselves', async () => {
+// Since the security hardening a device let in by a link erases nothing at all (engine.mjs admission), not even what it added: endings.mjs's author rule stands behind that, and is tested on its own below.
+test('a linked device cannot erase stored content, even what it added: the owner does not heed it and keeps the bytes', async () => {
   const { O, G } = await trio();
   const hash = await put(G, 'the guests own file'); await rounds(G, O);
   const id = fileIn(O, hash).id;
   await end(G, id); await rounds(G, O);
-  assert.ok(O.viewAll().some((e) => e.op === 'tomb+' && e.body.of === id), 'the owner heeds it');
-  await settleSweeps(O, G);
-  assert.ok(!O.blobs.has(hash), 'and the bytes are gone there');
+  assert.ok(!O.viewAll().some((e) => e.op === 'tomb+'), 'the owner does not heed it');
+  await settleSweeps(O);
+  assert.ok(O.blobs.has(hash), 'and the bytes are still there');
 });
 
 test('the owner can destroy their own file, on every device', async () => {
@@ -92,13 +93,16 @@ test('a space nobody else is in: deleting for good works at once, before anythin
   assert.ok(O.viewAll().some((e) => e.op === 'tomb+'));
 });
 
-test('putting something in the bin is not destroying it: a guest may still do that, and it can be undone', async () => {
+test('a linked device may bin what it added, which can be undone; it cannot bin what the owner added', async () => {
   const { O, G } = await trio();
-  const hash = await put(O, 'binned'); await rounds(O, G);
-  const id = fileIn(G, hash).id;
-  G.append('retract', { of: id }); await G.settle(); await rounds(G, O); await settleSweeps(O);
-  assert.ok(O.viewAll().some((e) => e.op === 'retract' && e.body.of === id));
-  assert.ok(O.blobs.has(hash));
+  const owners = await put(O, 'the owners own'); await rounds(O, G);
+  const own = await put(G, 'binned by its maker'); await rounds(G, O);
+  const ownerId = fileIn(G, owners).id, ownId = fileIn(G, own).id;
+  G.append('retract', { of: ownerId }); G.append('retract', { of: ownId }); await G.settle(); await rounds(G, O); await settleSweeps(O);
+  const binned = new Set(O.viewAll().filter((e) => e.op === 'retract').map((e) => e.body.of));
+  assert.ok(binned.has(ownId), 'its own: the owner heeds it');
+  assert.ok(!binned.has(ownerId), 'the owner\'s: not taken');
+  assert.ok(O.blobs.has(owners) && O.blobs.has(own), 'binning destroys nothing');
 });
 
 test('the rule on its own: unknown target, unsigned deletion and a vouching signature are all refused', () => {

@@ -37,10 +37,20 @@ test('what was switched on runs', async () => {
   assert.deepEqual(n.asked, [MINE]);
 });
 
-test('somebody takes the steps away and puts their own where the trigger will find them: nothing runs', async () => {
+test('a guest cannot take the owner\'s steps away: what was switched on still runs, and nothing of the guest\'s', async () => {
   const { O, G } = await pair(), { def, approved } = await switchedOn(O);
   await rounds(O, G);
   G.append('retract', { of: def.id });
+  G.append('auto+', { name: def.id, ...steps(THEIRS) });
+  await G.settle(); await rounds(G, O);
+  const n = net();
+  await workerPass(O, { fetch: n.fetch }, { approved, owners: false });
+  assert.deepEqual(n.asked, [MINE]);
+});
+
+test('the steps are taken away and others put where the trigger will find them: nothing runs', async () => {
+  const { O, G } = await pair(), { def, approved } = await switchedOn(O);
+  O.append('retract', { of: def.id }); await O.settle(); await rounds(O, G);
   G.append('auto+', { name: def.id, ...steps(THEIRS) });
   await G.settle(); await rounds(G, O);
   for (const opts of [{ approved, owners: false }, { approved, owners: true }, {}]) {
