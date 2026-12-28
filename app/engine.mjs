@@ -985,7 +985,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const t0 = Date.now();
       const done = activity.begin(uri, op);
       try { const r = await call(); if (put) trails.delivered(uri, put.kind, put.size, Date.now() - t0); memory.answered(uri, op === 'list' ? Date.now() - t0 : undefined); done(null, op !== 'get' || !!r); if (op === 'list') listedNow(uri, r); else if (op !== 'get' && op !== 'fetchable') { stir++; written.set(uri, (written.get(uri) || 0) + 1); } return r; }
-      catch (e) { if (unreachable(e)) { memory.missed(uri, e); trails.missed(uri); } else { memory.answered(uri); if (put && (e.status === 507 || e.status === 413)) trails.refused(uri, put.kind, put.size); } done(unreachable(e) || op === 'list' ? e : null); throw e; }
+      catch (e) { if (unreachable(e)) { memory.missed(uri, e); trails.missed(uri); } else { memory.answered(uri); if (put && e.status === 507) trails.refused(uri, put.kind, put.size); } done(unreachable(e) || op === 'list' ? e : null); throw e; }
     };
     const g = Object.create(c); g.routeUri = boxedBase(uri) ?? uri;   // its own address: what salts the names sealed on a route with no account (net.mjs)
     for (const k of ['list', 'get', 'putNew', 'del', 'erase', 'fetchable', 'compact', 'compactIfDue']) if (typeof c[k] === 'function') g[k] = (...a) => go(k, () => c[k](...a), a);
@@ -3648,7 +3648,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       for (const r of await forThisSpace(rs)) if (!share.routes.includes(r) && !(share.dropped || []).includes(r)) { share.routes.push(r); Loc.announce(h, { scope: 'space', uri: r }); }
       const kept = share.routes.filter((r) => !isHand(r) && sendsTo(placements()(hash), r));
       if (!kept.length) throw new core.PharosError('NOT_STORED', 'this file is not stored on any relay: change where it is stored, then share it');
-      const units = new Set(blobApi.units(hash)); for (const x of stuck.values()) if (units.has(x.hash)) x.until = 0;   // the person is asking now: do not wait to try it again
+      const units = new Set(blobApi.units(hash)); for (const x of stuck.values()) if (units.has(x.hash)) x.until = 0; trails.forget();   // the person is asking now: do not wait to try it again
       await syncOnce();   // publish segments and blobs (each blob sealed under its own file key, named by a per-space keyed hash)
       const problems = fileProblems().filter((p) => p.hash === hash), via = kept.filter((r) => !problems.some((p) => p.uri === r));
       if (!via.length) throw new core.PharosError('NOT_STORED', `the file could not be stored on ${problems[0].where}: ${problems[0].why}`);
