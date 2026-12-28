@@ -983,7 +983,6 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const go = async (op, call, args) => {
       if (!memory.allow(uri)) throw Object.assign(new Error(memory.why(uri)), { backoff: true });   // fails at once, so the others are not held up behind it
       const put = op === 'putNew' ? { kind: /^(blob|b1)\//.test(args[0]) ? 'file' : 'log', size: args[1]?.length || 0 } : null;   // regex-ok: object name format
-      if (put && !trails.allow(uri, put.kind, put.size)) throw Object.assign(new Error('this relay is full: it said no a moment ago'), { status: 507, backoff: true });
       const t0 = Date.now();
       const done = activity.begin(uri, op);
       try { const r = await call(); if (put) trails.delivered(uri, put.kind, put.size, Date.now() - t0); memory.answered(uri, op === 'list' ? Date.now() - t0 : undefined); done(null, op !== 'get' || !!r); if (op === 'list') listedNow(uri, r); else if (op !== 'get' && op !== 'fetchable') { stir++; written.set(uri, (written.get(uri) || 0) + 1); } return r; }
@@ -1262,6 +1261,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (raw.maxFile && v.bytes.length > raw.maxFile) continue;   // too large to hold in another browser's memory: it goes by the other routes
       if (rest.has(hash) || waitingStill(k)) continue;
       const t = te.encode(v.type || ''); const out = new Uint8Array(1 + t.length + v.bytes.length); out[0] = t.length; out.set(t, 1); out.set(v.bytes, 1 + t.length);
+      // a place that lately said it is full is not offered files for a while (route-trails.mjs). Only files: what else is put there asks for itself
+      if (!trails.allow(uri, 'file', v.bytes.length)) { noteStuck(uri, hash, 'send', Object.assign(new Error('it has no more room'), { status: 507 })); continue; }
       try { if (recorded === null) recorded = await recordsAt(r); await N.putFile(raw, recorded && v.type !== SEALED_TYPE ? await records.forSending(raw, keyHex, hash, listed) : await fileKeyOf(keyHex, hash), n, out, { pieceName: (size, i) => keyedName(`piece/2|${hash}|${size}|${i}`), held: names, pieceMax: v.type === PAGED_TYPE ? PAGED_PIECE : undefined, pad: !!veil }); stuck.delete(k); sent.add(hash); moved++; }
       catch (e) { if (!e.later) { noteStuck(uri, hash, 'send', e); restWithIt(uri, hash, 'send', e, (p) => b.has(p) && !sent.has(p), rest); } }
     }
@@ -1833,10 +1834,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         got.entries += more.entries; if (more.segments) got.quarantined = more.quarantined;
       }
       const placesOnly = hold && hold.size ? T.union(rs.filter((x) => !x.direct && !x.live).map((x) => x.carrier), { minOk: 1 }) : all;   // while something waits, a phone beside this one is not a way for it into a place
-      // every place at once, so that a slow or full one holds up nobody else; phones beside this one first, as before
       const bridge = async (r) => { try { witness.bridged(r.uri, await T.bridge(r.direct || r.live ? all : placesOnly, ladder && !r.direct && !r.live ? ladder.gate(r.uri, r.carrier) : r.carrier), !r.direct && !r.live); } catch (e) { /* a route that is down is repaired next time */ } };   // every route ends up holding everything that does not wait; a place that was behind is told of by witness.state()
-      if (!(guest && keyMoved())) { for (const r of rs.filter((x) => x.direct || x.live)) await bridge(r); await Promise.all(rs.filter((x) => !x.direct && !x.live).map(bridge)); }
-      let blobsMoved = 0; const files = async (r) => { try { blobsMoved += await syncBlobs(r); } catch (e) { /* ditto */ } }; for (const r of rs.filter((x) => x.direct || x.live)) await files(r); await Promise.all(rs.filter((x) => !x.direct && !x.live).map(files));                        // and so does every file kept there; one it will not take is noted (fileProblems)
+      if (!(guest && keyMoved())) for (const r of rs) await bridge(r);
+      let blobsMoved = 0; const files = async (r) => { try { blobsMoved += await syncBlobs(r); } catch (e) { /* ditto */ } }; for (const r of rs) await files(r);                        // and so does every file kept there; one it will not take is noted (fileProblems)
       // what came from connected browsers is let go from memory once it is on disk; if it cannot be saved yet it is kept
       if (wired.length) { try { await store.flush(); if (blobApiRef) await blobApiRef.settled(); const here = new Set(await holds()); for (const r of wired) r.raw.letGo(here); } catch (e) { /* kept */ } }
       // what was taken in is judged whatever happens next: a pass that fails below would otherwise leave it unjudged, and nothing fetches it a second time
