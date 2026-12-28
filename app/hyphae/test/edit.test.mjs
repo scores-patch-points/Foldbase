@@ -6,7 +6,7 @@ import { checkRecipe, readRecipe, fold, foldApart, handed, isRecipe } from '../e
 function stand(answer) {
   const log = []; let n = 0; const gone = () => new Set(log.filter((e) => e.kind === 'retract').flatMap((e) => e.of));
   return { log, P: { open: () => ({}), ground: () => ({ kinds: log.filter((e) => e.kind === 'kind').map((e) => ({ name: e.body.name })) }), fold: (_h, { kind }) => ({ entries: log.filter((e) => e.kind === kind && !gone().has(e.id)) }),
-    weave: (_h, x) => { const e = { ...x, id: `e${n++}`.padEnd(20, '0') }; log.push(e); if (x.kind === 'placement') queueMicrotask(() => answer(log, e)); return e; } } };
+    weave: (_h, x) => { const e = { ...x, id: `e${n++}`.padEnd(20, '0') }; log.push(e); if (x.kind === 'placement' || x.kind === 'doc-block') queueMicrotask(() => answer(log, e)); return e; } } };
 }
 const at = { folder: '/disk', project: 'd', sequence: 'cut.fold.json' }, door = { lib: 'x', dir: '/log', door: 'http://127.0.0.1:1' }, recipe = (to) => ({ fold: 1, clips: [{ file: 'a.mov', from: 1, to }, { file: 'b.mov', from: 0, to: 2 }] });
 
@@ -42,11 +42,10 @@ test('sound goes on its own track, a picture is a still for as long as it is giv
   assert.throws(() => readRecipe({ fold: 1, clips: [{ file: 'a.wav', from: 0, to: 1 }, { file: 'a.mov', from: 0, to: 1 }] }), /one edit is/);
   const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'doc-')); t.after(() => fs.rmSync(d, { recursive: true, force: true }));
   fs.writeFileSync(path.join(d, 'n.md'), '# Title\n\nfirst line\n- item\nlast\n');
-  const s = stand(() => {}), answer = (kind, body) => setTimeout(() => s.log.push({ id: `v${s.log.length}`, kind: 'vfile', body: { recipe: '12'.repeat(32), ...body }, of: s.log.filter((e) => e.kind === kind).map((e) => e.id) }), 10);
-  const where = { folder: d, project: 'd', sequence: 'n.fold.json' }; answer('doc-block', {});
-  const pending = fold({ fold: 1, clips: [{ file: 'n.md', from: 0, to: 4 }] }, where, door, { P: s.P, every: 5 }); await new Promise((r) => setTimeout(r, 5)); const doc = s.log.find((e) => e.kind === 'doc-block').body.doc; s.log.filter((e) => e.kind === 'vfile').forEach((e) => { e.body.project = doc; });
-  setTimeout(() => s.log.filter((e) => e.kind === 'vfile').forEach((e) => { e.body.project = doc; }), 15); const out = await pending; assert.ok(out.url.endsWith('.docx'));
+  // the stand-in answers when the last of what it expects has been woven
+  const s = stand((log, p) => { const last = p.kind === 'doc-block' ? p.body.style === 'li' : p.kind === 'placement'; if (last) queueMicrotask(() => log.push({ id: `v${log.length}`, kind: 'vfile', body: { recipe: '12'.repeat(32), ...(p.kind === 'doc-block' ? { project: p.body.doc } : { project: p.body.project, sequence: p.body.sequence }) }, of: log.filter((e) => e.kind === p.kind).map((e) => e.id) })); });
+  const where = { folder: d, project: 'd', sequence: 'n.fold.json' }, out = await fold({ fold: 1, clips: [{ file: 'n.md', from: 0, to: 4 }] }, where, door, { P: s.P, every: 5, wait: 5000 }); assert.ok(out.url.endsWith('.docx'));
   assert.deepEqual(s.log.filter((e) => e.kind === 'doc-block').map((e) => [e.body.style, e.body.text]), [['h1', 'Title'], ['p', 'first line'], ['li', 'item']]);
-  answer('placement', { project: 'd', sequence: 'n.fold.json' }); const w = await fold({ fold: 1, clips: [{ file: 'a.wav', from: 1, to: 2 }] }, where, door, { P: s.P, every: 5 });
+  const w = await fold({ fold: 1, clips: [{ file: 'a.wav', from: 1, to: 2 }] }, where, door, { P: s.P, every: 5, wait: 5000 });
   assert.ok(w.url.endsWith('.wav')); assert.equal(s.log.find((e) => e.kind === 'placement').body.track, 'A1');
 });
