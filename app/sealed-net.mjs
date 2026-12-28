@@ -39,19 +39,27 @@ function secondByHand(w, first) {
 }
 
 /** one copy of the library. Two are used for two pipes, since the pipe it goes through is one setting for the whole copy */
-async function copy(module) {
-  const { libcurl } = await module;
+async function copy(get) {
+  if (typeof WebAssembly !== 'object') await import('./vendor/pipe/no-wasm.mjs');   // before the library looks
+  const { libcurl } = await get();
   await Promise.resolve(libcurl.load_wasm(new URL('./vendor/pipe/libcurl.wasm', import.meta.url).href)).catch(() => { throw new Error('The secure connection could not be prepared.'); });
   libcurl.logger = () => {};   // it would write the addresses of what is read to the console
   return libcurl;
 }
 async function carrier() {
   const pipe = pipeAddress(); if (!pipe) throw new Error('This copy of Foldbase has no pipe.');
-  loaded ||= copy(import('./vendor/pipe/libcurl.mjs')).catch((e) => { loaded = null; throw e; });
+  loaded ||= copy(() => import('./vendor/pipe/libcurl.mjs')).catch((e) => { loaded = null; throw e; });
   const lib = await loaded; lib.set_websocket(pipe); lib.transport = 'wsproxy'; return lib;
 }
 const HOP_MS = 15000, HOP_PIECE = 12000;   // typed in: how long the second pipe has to answer; the most sent at once inside a line (measured there, 25 Dec 2026)
 export const SECOND_DOWN = 'A relay did not answer.';
+export const RELAY_DOWN = 'Our relay did not answer. Is Network allowed for Foldbase?', OFFLINE = 'No internet.';
+/** why nothing came: the phone, our relay, or (null) the site. The relay is asked only after a failure, at its own /health */
+export async function whyNot(pipe = pipeAddress(), { fetch: ask = globalThis.fetch, online = globalThis.navigator?.onLine } = {}) {
+  if (online === false) return OFFLINE;
+  try { await ask(new URL('health', pipe.replace(/^ws/, 'http')), { cache: 'no-store', signal: AbortSignal.timeout(6000) }); return null; }   // regex-ok: scheme of an address
+  catch { return RELAY_DOWN; }
+}
 export { HOME_OFF, HOME_WORDS };
 /** what the inner copy takes for a WebSocket: a line to the second pipe (way() says which, for each new line: { at, down }), itself sealed and carried by the first. It names no origin: that could be
  * a person's own web name, and the second knows the first by its address */
@@ -86,7 +94,7 @@ async function siteLib({ home = true } = {}) {
     turn = { draw() { const t = Date.now(); this.at = secondOf(from, kept, { not: new Set([...missed].filter(([, at]) => t - at < REST_MS).map(([r]) => r)) }).at; } }; turn.draw();
   } else { if (!relayHop(first)) throw new Error(NOT_OURS); turn = { at: secondByHand(w, first) }; }
   const outer = await (first === pipeAddress(w.EODB_PIPE_WIDE) ? carrier() : carrierBy(first));
-  inner ||= copy(import(new URL('./vendor/pipe/libcurl.mjs?inner', import.meta.url).href)).catch((e) => { inner = null; throw e; });
+  inner ||= copy(() => import(new URL('./vendor/pipe/libcurl.mjs?inner', import.meta.url).href)).catch((e) => { inner = null; throw e; });
   const lib = await inner; if (lib.outer !== outer) { lib.outer = outer; lib.set_websocket('wss://second.invalid/'); lib.transport = hopThrough(outer, () => { if (!now) throw new Error('A line of no page.'); return now; }, { missed: (r) => missed.set(r, Date.now()) }); }
   return { lib, turn };
 }
@@ -100,14 +108,14 @@ export function homeOf(w = globalThis.window) {
 export const homeWay = (w = globalThis.window) => !!homeOf(w);
 let homeCopy = null, homeDown = 0, homeWhy = 'off';
 async function homeLib(way) {
-  homeCopy ||= copy(import(new URL('./vendor/pipe/libcurl.mjs?home', import.meta.url).href)).catch((e) => { homeCopy = null; throw e; });
+  homeCopy ||= copy(() => import(new URL('./vendor/pipe/libcurl.mjs?home', import.meta.url).href)).catch((e) => { homeCopy = null; throw e; });
   const lib = await homeCopy, id = `${way.relay} ${way.acct} ${way.home} ${way.me}`;
   if (lib.homeId !== id) { lib.homeId = id; lib.set_websocket('wss://home.invalid/'); lib.transport = homeThrough({ ...way, missed: (why) => { homeDown = Date.now(); homeWhy = why; } }); }
   return lib;
 }
 /** a copy of its own for a first relay that is not the one Gmail goes through: the two would change each other's */
 async function carrierBy(first) {
-  other ||= copy(import(new URL('./vendor/pipe/libcurl.mjs?first', import.meta.url).href)).catch((e) => { other = null; throw e; });
+  other ||= copy(() => import(new URL('./vendor/pipe/libcurl.mjs?first', import.meta.url).href)).catch((e) => { other = null; throw e; });
   const lib = await other; lib.set_websocket(first); lib.transport = 'wsproxy'; return lib;
 }
 /** ask; where the second relay did not answer, once more by another. The first stays, and it is never one alone */
@@ -135,7 +143,7 @@ export async function siteSession({ home = true } = {}) {
     async get(url, { signal, accept = '*/*' } = {}) {
       if (new URL(url).protocol !== 'https:') throw new Error('Only https addresses.'); signal?.throwIfAborted(); const started = Date.now();
       try { return await asked(turn, () => { signal?.throwIfAborted(); return s.fetch(url, { redirect: 'manual', signal, headers: { 'User-Agent': BROWSER, Accept: accept, 'Accept-Language': globalThis.navigator?.language || 'en' } }); }); }
-      catch (e) { signal?.throwIfAborted(); throw new Error(by.home && homeDown >= started ? HOME_WORDS[homeWhy] || HOME_OFF : turn?.down ? SECOND_DOWN : 'It could not be reached.'); }
+      catch (e) { signal?.throwIfAborted(); throw new Error(by.home && homeDown >= started ? HOME_WORDS[homeWhy] || HOME_OFF : turn?.down ? SECOND_DOWN : await whyNot() || 'It could not be reached.'); }
     },
     close: () => quit(s),
   };

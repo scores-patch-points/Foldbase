@@ -59,6 +59,7 @@ Both need Android 10 or later.
 - A file set to be stored only in particular places is not sent phone to phone.
 - A space made in the app has no relay. Add one under Settings, Backup routes, to sync over the internet too. A space made on the web can be opened in the app by
   copying its sign-in link and pasting it there.
+- **GrapheneOS with WebView JIT off** (App info, Exploit protection) has no WebAssembly. Sites still load, by a plain JavaScript copy of the sealed line, several times slower.
 - Saving files out of the app, voice notes, links to one file, and video held on another device do not work in it yet.
 - CSV import and spreadsheet formulas use two libraries the page loads from the internet, so with no internet they may be missing.
 - The debug build only: a computer the phone trusts for USB debugging can look inside it.
