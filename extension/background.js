@@ -17,9 +17,13 @@ let ready = boot().catch((e) => { console.error('eodb background boot failed', e
 // the keyboard shortcut for the browser panel (a side panel opens only from a person's own action, and this is one)
 chrome.commands?.onCommand?.addListener((command, tab) => { if (command !== 'open-browser' || !tab) return; if (chrome.sidePanel) chrome.sidePanel.open({ windowId: tab.windowId }); else chrome.sidebarAction?.toggle(); });   // Firefox has a sidebar, not a side panel
 
+// Only this extension's own pages (popup, side panel) may drive the store: not a content script running in a tab, not another extension.
+const fromOwnPage = (sender) => !sender || (sender.tab === undefined && (!sender.id || sender.id === chrome.runtime?.id) && (!sender.url || /^(?:chrome|moz)-extension:\/\//.test(sender.url)));   // regex-ok: an extension page's scheme, not language
+
 // The store is the one place that survives page loads; the popup / side panel / content scripts talk to it here.
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (String(msg?.t).startsWith('foldbase:')) return false;   // frames.js answers these
+  if (!fromOwnPage(sender)) { sendResponse({ ok: false, error: 'not from this extension page' }); return false; }
   if (msg?.t === 'newer') { newer.then((n) => sendResponse(n)); return true; }
   (async () => {
     const s = await ready; if (!s) return sendResponse({ ok: false, error: 'not booted' });

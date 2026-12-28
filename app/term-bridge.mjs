@@ -33,7 +33,7 @@ export const termWorkDir = (home = os.homedir()) => path.join(home, '.foldbase',
 /** the environment a shell gets: this server's own, less the keys it holds for the bridges, and marked as a terminal. */
 export function cleanEnv(base = process.env) {
   const env = { ...base };
-  for (const k of ['EODB_BRIDGE_TOKEN', 'EODB_RELAY_KEY', 'EODB_OPENCODE_PASSWORD']) delete env[k];
+  for (const k of ['EODB_BRIDGE_TOKEN', 'EODB_RELAY_KEY', 'EODB_OPENCODE_PASSWORD', 'EODB_MAIL_PASS', 'EODB_SPEECHIFY_KEY', 'EODB_GITHUB_CLIENT_SECRET', 'BRAVE_API_KEY', 'FOLDBASE_WEBHOOK_SECRET']) delete env[k];
   env.TERM = 'xterm-256color';
   env.COLORTERM = 'truecolor';
   env.FOLDBASE_TERMINAL = '1';

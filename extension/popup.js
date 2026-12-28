@@ -15,9 +15,9 @@ document.getElementById('panel').onclick=async()=>{
 const all={origins:['<all_urls>']},allow=document.getElementById('allow');
 chrome.permissions?.contains(all).then(has=>{allow.hidden=has;});
 allow.onclick=()=>chrome.permissions.request(all).then(has=>{allow.hidden=has;});
-// what the side panel's "read this page" did: captured only when asked, from the page you are on
+// what the side panel's "read this page" did: captured only when asked, from the page you are on (activeTab, no always-on content script)
 document.getElementById('read').onclick=async()=>{
  const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
- const r=await chrome.tabs.sendMessage(tab.id,{t:'page'}).catch(()=>null);
+ const r=tab&&await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{try{const text=(document.body&&document.body.innerText||'').replace(/\s+/g,' ').trim();return {ok:true,page:{title:document.title||'',url:location.href,text:text.slice(0,20000)}};}catch(e){return {ok:false,error:String(e)};}}}).then((a)=>a&&a[0]&&a[0].result).catch(()=>null);
  document.getElementById('pg').textContent=r&&r.ok?(''+r.page.title+'\n'+r.page.url+'\n\n'+r.page.text):'(this page cannot be read)';
 };

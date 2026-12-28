@@ -121,12 +121,21 @@ export function automations(space) {
   for (const e of standing(space, 'auto+')) {
     const b = e.body || {};
     if (!Array.isArray(b.nodes) || (b.name != null && typeof b.name !== 'string')) continue;   // from anyone who may write here
-    const g = { ...b, eid: e.id };
-    if (b.name) byName.set(b.name, g);
+    const guestE = String(e.by).startsWith('guest.');
+    const g = { ...b, eid: e.id, by: e.by };
+    // a guest-authored graph must not shadow a founder's graph by the same name
+    if (b.name) { const prev = byName.get(b.name); if (!prev || guestE === String(prev.by || '').startsWith('guest.') || !guestE) byName.set(b.name, g); }
     byId.set(e.id, g);
   }
   return { byName, byId };
 }
+
+/** a graph written by a guest runs without this host's bridge credentials */
+const ctxForGraph = (ctx, graph) => {
+  if (!graph || !String(graph.by || '').startsWith('guest.')) return ctx;
+  const { bridgeToken, ...rest } = ctx;
+  return rest;
+};
 
 /** webhook events no device has run yet: an event is "handled" once a run entry references its id. */
 export function unhandledEvents(space) {
@@ -167,7 +176,7 @@ const resolveGraph = (space, auto) => {
   if (typeof space.owner === 'function') {
     const who = space.owner();
     let found = null;
-    for (const e of standing(space, 'auto+')) if (e.body && e.body.nodes && e.body.name === auto && who.wrote(e)) found = { ...e.body, eid: e.id };
+    for (const e of standing(space, 'auto+')) if (e.body && e.body.nodes && e.body.name === auto && who.wrote(e)) found = { ...e.body, eid: e.id, by: e.by };
     if (found) return found;
   }
   return byName.get(auto);
@@ -184,7 +193,7 @@ export async function tick(space, ctx = {}, { now = NOW(), approved = null, owne
     if (!await mayAct(space, t, graph, { approved, owners })) { skipped.push({ trigger: b.id, why: NOT_SAID_YES }); continue; }
     const claim = space.append('auto-claim+', { trigger: b.id, worker: space.writer, at: now }, [t.id]);
     try {
-      const r = await space.runAutomation({ ...graph, trigger: { type: b.type, cron: b.cron, intervalMs: b.intervalMs, path: b.path } }, { ...ctx, unattended: true, triggerId: b.id, claimId: claim.id });
+      const r = await space.runAutomation({ ...graph, trigger: { type: b.type, cron: b.cron, intervalMs: b.intervalMs, path: b.path } }, { ...ctxForGraph(ctx, graph), unattended: true, triggerId: b.id, claimId: claim.id });
       ran.push({ trigger: b.id, claim: claim.id, runId: r.runId, ok: r.ok });
     } catch (e) { errors.push({ trigger: b.id, error: String(e && e.message || e) }); }
   }
@@ -209,7 +218,7 @@ export async function processEvents(space, ctx = {}, { now = NOW(), approved = n
       if (!await mayAct(space, t, graph, { approved, owners })) { skipped.push({ event: e.id, why: NOT_SAID_YES }); continue; }
       const claim = space.append('auto-claim+', { trigger: tb.id, event: e.id, worker: space.writer, at: now }, [t.id]);
       try {
-        const r = await space.runAutomation({ ...graph, trigger: { type: 'webhook', path: b.path } }, { ...ctx, unattended: true, triggerId: tb.id, eventId: e.id, claimId: claim.id, triggerData: { path: b.path, body: b.body, headers: b.headers } });
+        const r = await space.runAutomation({ ...graph, trigger: { type: 'webhook', path: b.path } }, { ...ctxForGraph(ctx, graph), unattended: true, triggerId: tb.id, eventId: e.id, claimId: claim.id, triggerData: { path: b.path, body: b.body, headers: b.headers } });
         ran.push({ trigger: tb.id, event: e.id, claim: claim.id, runId: r.runId, ok: r.ok });
       } catch (err) { errors.push({ event: e.id, error: String(err && err.message || err) }); }
     }
@@ -261,7 +270,7 @@ export async function processRows(space, ctx = {}, { now = NOW(), approved = nul
     if (!graph || !data) { skipped.push({ event, why: graph ? 'it is gone' : `no automation "${tb.auto}"` }); continue; }
     const claim = space.append('auto-claim+', { trigger: tb.id, event, worker: space.writer, at: now }, [t.id]);
     try {
-      const r = await space.runAutomation({ ...graph, trigger: { type: tb.type } }, { ...ctx, unattended: true, triggerId: tb.id, eventId: event, claimId: claim.id, triggerData: data });
+      const r = await space.runAutomation({ ...graph, trigger: { type: tb.type } }, { ...ctxForGraph(ctx, graph), unattended: true, triggerId: tb.id, eventId: event, claimId: claim.id, triggerData: data });
       ran.push({ trigger: tb.id, event, claim: claim.id, runId: r.runId, ok: r.ok });
     } catch (err) { errors.push({ event, error: String(err && err.message || err) }); }
   }

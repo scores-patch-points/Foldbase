@@ -77,6 +77,15 @@ const scopeCovers = (parent, child) => child.every((s) => parent.some((p) => p =
 const narrows = (d, c) => scopeCovers(d.scope, c.scope) && c.rights.every((r) => d.rights.includes(r)) && covers(d.writer, c.writer)
   && (d.until == null || (c.until != null && c.until <= d.until)) && (d.from == null || (c.from != null && c.from >= d.from));
 
+const guestLane = (w) => { const m = /^guest\.([0-9a-f]{8})(?:\.|$)/.exec(String(w)); return m ? m[1] : null; };   // regex-ok: a device-id lane, not language
+/** a capability for a guest device's lane may only be delegated to a key that is not that device by a grantor already inside that lane
+ *  (not by the top-level `guest.*` invite key, which could otherwise hand any guest's lane to a key of its choosing) */
+const laneGrantOk = (c, grantorWriter) => {
+  const x = guestLane(c.writer); if (!x) return true;
+  if (String(c.subject).toLowerCase().startsWith(x)) return true;   // the device's own key, e.g. an invite key admitting a new device
+  return String(grantorWriter) !== 'guest.*' && guestLane(grantorWriter) === x;
+};
+
 function validFrom(capEntries, roots) {
   const valid = []; const isRoot = (pub) => !!roots[pub];
   for (let changed = true; changed;) {
@@ -84,7 +93,8 @@ function validFrom(capEntries, roots) {
     for (const e of capEntries) {
       if (valid.includes(e)) continue;
       const c = e.body;
-      if (isRoot(c.grantedBy) || valid.some((d) => d.body.subject === c.grantedBy && d.body.rights.includes('grant') && narrows(d.body, c))) { valid.push(e); changed = true; }
+      if (isRoot(c.grantedBy)) { valid.push(e); changed = true; continue; }
+      if (valid.some((d) => d.body.subject === c.grantedBy && d.body.rights.includes('grant') && narrows(d.body, c) && laneGrantOk(c, d.body.writer))) { valid.push(e); changed = true; }
     }
   }
   return valid;
@@ -145,7 +155,10 @@ export function verifyAccess(h, { roots = {} } = {}) {
       if (roots[x.key]) { ok = true; break; }
       for (const c of caps.filter((k) => k.subject === x.key)) {
         let st = 1, why = 'key may not speak as this writer';
-        if (covers(c.writer, e.by)) { st = 2; why = 'key has no write right';
+        // a capability for the whole `guest.*` pattern is an INVITE key: it may grant devices their own lanes but may not author
+        // entries itself (otherwise the link's key could write under any guest's name)
+        if (c.writer === 'guest.*') { why = 'an invite key may grant, not author entries'; }
+        else if (covers(c.writer, e.by)) { st = 2; why = 'key has no write right';
           if (c.rights.includes('write')) { st = 3; why = 'outside the key\'s scope';
             if (scopeCovers(c.scope, [e.addr])) {
               if (c.from && e.at < c.from) { st = 4; why = 'capability not yet valid'; } else if (c.until && e.at > c.until) { st = 4; why = 'capability expired'; }

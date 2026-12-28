@@ -18,13 +18,37 @@ const HEX32 = /^[0-9a-f]{32}$/;                                               //
 const ONION_V3 = /^([a-z0-9-]+\.)*[a-z2-7]{56}\.onion\.?$/;                   // regex-ok: onion address format
 
 const v4 = (h) => { const p = h.split('.'); return p.length === 4 && p.every((x) => x !== '' && String(Number(x)) === x && Number(x) < 256) ? p.map(Number) : null; };
+const v4private = (a) => a[0] === 10 || a[0] === 127 || a[0] === 0 || (a[0] === 169 && a[1] === 254) || (a[0] === 172 && a[1] >= 16 && a[1] <= 31) || (a[0] === 192 && a[1] === 168) || (a[0] === 100 && a[1] >= 64 && a[1] <= 127) || (a[0] === 198 && (a[1] === 18 || a[1] === 19)) || (a[0] === 192 && a[1] === 0 && a[2] === 0) || a[0] >= 224;
+/** an IPv6 address as a 128-bit integer, or null */
+function v6int(addr) {
+  let s = String(addr).toLowerCase(); const z = s.indexOf('%'); if (z >= 0) s = s.slice(0, z);
+  const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(s);   // regex-ok: address framing
+  if (m) { const p = m[1].split('.').map(Number); return (0xffffn << 32n) | (BigInt(p[0]) << 24n) | (BigInt(p[1]) << 16n) | (BigInt(p[2]) << 8n) | BigInt(p[3]); }
+  const halves = s.split('::'); if (halves.length > 2) return null;
+  const side = (x) => (x === '' ? [] : x.split(':'));
+  const head = side(halves[0]), tail = halves.length === 2 ? side(halves[1]) : [];
+  if (halves.length === 1 ? head.length !== 8 : head.length + tail.length > 7) return null;
+  const groups = halves.length === 1 ? head : [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail];
+  let n = 0n; for (const g of groups) { if (g === '' || g.length > 4 || !/^[0-9a-f]+$/.test(g)) return null; n = (n << 16n) | BigInt(parseInt(g, 16)); }   // regex-ok: hex group
+  return n;
+}
 /** true when a host is a loopback, private, link-local, metadata or otherwise internal address or name */
 export function internalHost(host) {
-  const h = String(host).toLowerCase().replace(/^\[|\]$/g, '');
+  let h = String(host).toLowerCase().replace(/^\[|\]$/g, '');
+  // normalize numeric IPv4 (octal/hex/shorthand/integer) and IPv6 the way a URL parser will dial them
+  if (h.includes(':') || /^[0-9a-fx.]+$/.test(h)) {   // regex-ok: numeric-host characters, not language
+    try { const u = h.includes(':') ? new URL(`http://[${h}]/`) : new URL(`http://${h}/`); h = u.hostname.toLowerCase().replace(/^\[|\]$/g, ''); } catch { /* keep as written */ }
+  }
   if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal') || !h.includes('.') && !h.includes(':')) return true;
   const a = v4(h);
-  if (a) return a[0] === 10 || a[0] === 127 || a[0] === 0 || (a[0] === 169 && a[1] === 254) || (a[0] === 172 && a[1] >= 16 && a[1] <= 31) || (a[0] === 192 && a[1] === 168) || (a[0] === 100 && a[1] >= 64 && a[1] <= 127) || a[0] >= 224;
-  if (h.includes(':')) return h === '::1' || h === '::' || h.startsWith('fe80') || h.startsWith('fc') || h.startsWith('fd') || h.startsWith('::ffff:');
+  if (a) return v4private(a);
+  if (h.includes(':')) {
+    const n = v6int(h); if (n === null) return true;
+    if (n >> 32n === 0xffffn) { const v = Number(n & 0xffffffffn); return v4private([(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]); }
+    if (n === 0n || n === 1n || (n >> 96n) === 0n) return true;
+    const top = Number(n >> 112n);
+    return (top & 0xffc0) === 0xfe80 || (top & 0xfe00) === 0xfc00 || (top & 0xffc0) === 0xfec0 || (top & 0xff00) === 0xff00;
+  }
   return /^\d+$/.test(h) || /^0x/.test(h);   // regex-ok: numeric-host spellings (decimal/hex IPv4), not language
 }
 

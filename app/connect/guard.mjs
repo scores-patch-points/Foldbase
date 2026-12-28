@@ -87,7 +87,7 @@ export const bridgeToken = (env = process.env) => env.EODB_BRIDGE_TOKEN || keptT
 
 const THIS_COMPUTER = new Set(['localhost', '127.0.0.1', '[::1]']);
 /** is this address on this computer? A key kept here is shown to no other address. */
-export const onThisComputer = (url) => { try { return THIS_COMPUTER.has(new URL(url).hostname); } catch { return false; } };
+export const onThisComputer = (url) => { try { const u = new URL(url); return THIS_COMPUTER.has(u.hostname) && !u.username && !u.password && (u.pathname === '/' || u.pathname === '') && !u.search && !u.hash; } catch { return false; } };
 /** what a program on this computer shows a bridge (an automation's email node, run by a worker): the key, and only to an address on this computer, so
  *  that a flow someone else wrote into the space cannot send it away. Reads the key; never makes one. */
 export function bridgeTokenFor(url, env = process.env) {
