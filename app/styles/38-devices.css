@@ -611,3 +611,76 @@
 .mineband { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border: 2px solid var(--warn); background: var(--warnbg); border-radius: var(--r-md); padding: 10px 12px; margin: 0 0 10px; }
 .mineband span { margin-left: auto; font-size: 13px; }
 .card.mine { border: 2px solid var(--warn); }
+
+/* ---- term ---- */
+.modal.term { padding: 0; align-items: stretch; justify-content: stretch; background: #0b0b0d; }
+.modal.term .sheet {
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  height: 100dvh;
+  border-radius: 0;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #0e0e10;
+  color: #e5e5e5;
+  box-shadow: none;
+}
+.termwrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  position: relative;
+}
+.tbar2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  background: #16161a;
+  border-bottom: 1px solid #2a2a30;
+  color: #e5e5e5;
+}
+.tbar2 b { font: 600 14px system-ui, sans-serif; }
+.tstatus { font-size: 12px; color: #9a9aa5; }
+.tstatus.on { color: #6fd28a; }
+.tscreen {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px;
+  font: 13px/1.25 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre;
+  tab-size: 8;
+  background: #0e0e10;
+  color: #e5e5e5;
+  cursor: text;
+  outline: none;
+}
+.tscreen:focus { box-shadow: inset 0 0 0 1px #3a3a44; }
+.tscreen .trow { white-space: pre; height: 1.25em; }
+.tmeasure { position: absolute; visibility: hidden; white-space: pre; pointer-events: none; font: inherit; }
+.tinput {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  resize: none;
+  pointer-events: none;
+}
+.tfoot {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: #8a8a95;
+  background: #16161a;
+  border-top: 1px solid #2a2a30;
+}

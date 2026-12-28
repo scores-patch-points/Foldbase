@@ -33,6 +33,7 @@ export function serviceFiles({ env = process.env, cwd = process.cwd(), home = os
   return [...new Set([
     env.EODB_OPENCODE_SERVICE,
     path.join(cwd, 'service.json'),
+    path.join(home, '.foldbase', 'opencode', 'service.json'),   // where the Foldbase terminal starts, so `opencode` typed there is found
     path.join(home, '.local', 'state', 'opencode', 'service.json'),
     path.join(home, '.local', 'share', 'opencode', 'service.json'),
     path.join(home, 'Library', 'Application Support', 'ai.opencode.desktop', 'opencode', 'service.json'),

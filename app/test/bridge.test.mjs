@@ -80,10 +80,10 @@ test('a browser given the key once uses both bridges as before, and what they fo
     fetch: async (p, o) => { const r = await fetch(`http://${host}${p}`, o); jar = r.headers.getSetCookie(); return r; },
   });
   for (let i = 0; i < 200 && !at('say').textContent; i++) await new Promise((r) => setTimeout(r, 10));
-  assert.equal(at('say').textContent, 'This browser can now use mail and OpenCode here.');
+  assert.equal(at('say').textContent, 'This browser can now use mail, OpenCode and the terminal here.');
   assert.equal(shown, '/pair/bridge', 'the key does not stay in the address');
   assert.equal(at('go').hidden, false);
-  assert.deepEqual(jar.map((c) => c.split('; ')[1]).filter((p) => p !== 'Path=/prepare'), ['Path=/oc', 'Path=/mail', 'Path=/tts', 'Path=/panini', 'Path=/elinor', 'Path=/reader', 'Path=/search', 'Path=/canon', 'Path=/scan', 'Path=/vlc', 'Path=/ai-record'], 'the key is sent only with the bridges\' own addresses, the voice among them');
+  assert.deepEqual(jar.map((c) => c.split('; ')[1]).filter((p) => p !== 'Path=/prepare'), ['Path=/oc', 'Path=/mail', 'Path=/tts', 'Path=/panini', 'Path=/elinor', 'Path=/reader', 'Path=/search', 'Path=/canon', 'Path=/scan', 'Path=/vlc', 'Path=/ai-record', 'Path=/term'], 'the key is sent only with the bridges\' own addresses, the voice among them');
   for (const c of jar) assert.ok(c.includes('; HttpOnly; SameSite=Strict') && !c.includes('Secure'), c);
 
   // what the browser then sends by itself

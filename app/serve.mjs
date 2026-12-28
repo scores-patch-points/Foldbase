@@ -3,7 +3,7 @@
 // on the same host:port. The relay stores sealed bytes and never reads them. It ALSO proxies an OpenCode server at
 // /oc/* so a phone driving the app reaches opencode through this one origin (server holds the password; no CORS issue).
 //
-// WHO MAY USE THE BRIDGES (/oc/*, /mail/* and /tts/*). They act with this computer's own passwords, so they ask for a key, wherever the request seems to come from:
+// WHO MAY USE THE BRIDGES (/oc/*, /mail/*, /tts/*, /term/* when EODB_TERMINAL=1). They act with this computer's own passwords, so they ask for a key, wherever the request seems to come from:
 // a browser that was given it once (at /pair/bridge, which keeps it as a cookie), or a program that sends `Authorization: Bearer <key>`. The key is
 // EODB_BRIDGE_TOKEN, else made once and kept in ~/.foldbase/bridge-token (delete that file and restart to make a new one).
 //   FOLDBASE_ALLOW_HOST=<name,...>     host names to answer besides localhost and bare addresses (a tunnel's name);  EODB_BRIDGE_OPEN=1 answers any name
@@ -15,11 +15,12 @@
 //   already running here is found, else the copy bundled at app/vendor/opencode/bin/opencode is started — see oc-local.mjs)
 //   ngrok http <port>                  -> https://<host>.ngrok.app (all of it, over HTTPS)
 //   EODB_RELAY_KEY=<secret> node app/serve.mjs    -> the relay takes new spaces only from whoever holds that secret (box.mjs)
-//   EODB_NO_BRIDGES=1 node app/serve.mjs          -> the OpenCode and mail bridges answer nobody (say this behind a Tor onion service)
+//   EODB_NO_BRIDGES=1 node app/serve.mjs          -> the OpenCode, mail and terminal bridges answer nobody (say this behind a Tor onion service)
+//   EODB_TERMINAL=1 node app/serve.mjs            -> also allow /term/*: a shell on this computer, behind the same key (off by default)
 //   /tts speaks with an installed open voice; a cloud voice is refused (ai-doors.mjs)
 import http from 'node:http';
 import fs from 'node:fs';
-import { resolveOc } from './oc-local.mjs';
+import { resolveOc, discover, answers, bundledBinary } from './oc-local.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { helped, failed } from './cli-start.mjs';
@@ -41,11 +42,49 @@ import { stay } from './local/stay.mjs';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const relay = relayCalls({ ownerKey: process.env.EODB_RELAY_KEY || '', limits: fromVars(process.env, 'EODB_'), work: process.env.EODB_WORK === '1' ? workFromVars(process.env, 'EODB_') : null, pairWork: process.env.EODB_WORK !== '0', pairsPerSource: process.env.EODB_PAIRS_PER_SOURCE, trustProxy: process.env.EODB_TRUST_PROXY === '1', claimsFile: process.argv[1] && process.argv[1].endsWith('serve.mjs') ? claimsFileFrom(process.env, process.argv[2] || 8852) : '' });   // the same boxes, passes, pairing drops and limits (limits.mjs) as relay.mjs
 const extensionZips = new Map();   // origin -> its package, each built once: the package says where it came from, so an installed copy can ask whether a newer one exists
-// the OpenCode server: the one named by EODB_OPENCODE_URL, the one already running on this computer, else the copy bundled
-// beside the app (oc-local.mjs). Found once, when the first /oc request arrives, so a server nobody uses opens nothing.
+// the OpenCode server: the one named by EODB_OPENCODE_URL, the newest answering service.json on this computer (including
+// ~/.foldbase/opencode, where the Foldbase terminal starts), else the copy bundled beside the app (oc-local.mjs). Looked for
+// again every few seconds, so `opencode` started in the terminal is picked up by the chat; the bundled copy starts at boot.
 const OC_ENV = { ...process.env };   // read as this server loads, as its other settings are: a change to the environment later is not a change to what it uses
-let OC = null;
-const opencode = async () => (OC ||= await resolveOc({ env: OC_ENV }));
+let OC = null, OC_AT = 0;
+const OC_TTL = 3000;   // how long a look lasts before the running servers are looked at again (an `opencode` typed in the Foldbase terminal is found on the next look)
+/** the OpenCode server to use. Named addresses are fixed; otherwise the newest answering service.json is preferred, so a server the
+ *  person starts in the terminal on this computer (in ~/.foldbase/opencode, where terminals start) becomes the one the chat uses. */
+async function opencode(force = false) {
+  const now = Date.now();
+  if (OC && !force && now - OC_AT < OC_TTL) return OC;
+  const base = { env: OC_ENV, home: os.homedir(), cwd: process.cwd() };
+  if (OC_ENV.EODB_OPENCODE_POCKET || OC_ENV.EODB_OPENCODE_URL) {
+    if (!OC || force) OC = await resolveOc(base);
+    OC_AT = now; return OC;
+  }
+  let found = null;
+  try { found = await discover(base); } catch { /* treat as none */ }
+  if (found) {
+    const same = OC && OC.source === 'found' && OC.url === found.url && OC.password === found.password;
+    if (!same) { if (OC && OC.source === 'bundled') { try { OC.stop?.(); } catch { /* already gone */ } } OC = found; }
+    OC_AT = now; return OC;
+  }
+  if (OC) {
+    let live = false; try { live = await answers(OC); } catch { /* treat as gone */ }
+    if (live) { OC_AT = now; return OC; }
+    if (OC.source === 'bundled') { try { OC.stop?.(); } catch { /* already gone */ } }
+    OC = null;
+  }
+  OC = await resolveOc({ ...base, env: { ...OC_ENV, EODB_OPENCODE_POCKET: '', EODB_OPENCODE_URL: '' } });
+  OC_AT = now; return OC;
+}
+/** what OpenCode the host sees, without starting anything (for the terminal panel's status line) */
+async function opencodeSeen() {
+  if (OC_ENV.EODB_OPENCODE_POCKET) return { url: OC_ENV.EODB_OPENCODE_POCKET, source: 'EODB_OPENCODE_POCKET' };
+  if (OC_ENV.EODB_OPENCODE_URL) return { url: OC_ENV.EODB_OPENCODE_URL, source: 'EODB_OPENCODE_URL' };
+  try { const found = await discover({ env: OC_ENV, home: os.homedir(), cwd: process.cwd() }); if (found) return { url: found.url, source: 'found' }; } catch { /* none */ }
+  if (OC) { try { if (await answers(OC)) return { ...OC }; } catch { /* none */ } }
+  return null;
+}
+/** the terminal bridge (/term/*): made when first asked for, so a server that never sees a terminal starts no shell */
+let TERM = null;
+const termRoutes = async () => (TERM ||= import('./term-bridge.mjs').then((m) => ({ ...m.makeTermRoutes({ env: { ...process.env, FOLDBASE_OPENCODE_BIN: bundledBinary({ env: OC_ENV }) }, home: os.homedir(), opencodeStatus: opencodeSeen }), make: m })));
 // email: the server holds the mail password; the browser only ever names "fetch" or "send".
 const MAIL = {
   host: process.env.EODB_MAIL_HOST || '',
@@ -92,7 +131,7 @@ function bridgeRefusal(req) {
   const host = req.headers.host;
   if (!(process.env.EODB_BRIDGE_OPEN === '1' ? host : guard.hostAllowed(host))) return [403, 'this bridge does not answer to that host name. If the name is yours, start the server with FOLDBASE_ALLOW_HOST=<name>'];
   if (guard.fromAnotherPage(req)) return [403, 'this bridge does not answer another web page'];
-  if (!shownKeys(req, COOKIE).some((s) => same(s, theKey()))) return [401, 'mail and OpenCode ask for the server\'s key: open /pair/bridge at this address once in this browser'];
+  if (!shownKeys(req, COOKIE).some((s) => same(s, theKey()))) return [401, 'the bridges (mail, OpenCode, terminal) ask for the server\'s key: open /pair/bridge at this address once in this browser'];
   return null;
 }
 /** an answer from a bridge: never kept, and never readable by another page */
@@ -154,7 +193,7 @@ function bridges(req, res, u) {
   // EODB_NO_BRIDGES=1 shuts them whatever key is held: behind a Tor onion service every visitor is handed on from this machine, so the bridges are better not there at all
   if (process.env.EODB_NO_BRIDGES === '1') return say(res, 403, { error: 'the bridges are shut on this server (EODB_NO_BRIDGES=1)' });
   if (u.pathname === '/pair/bridge' && req.method === 'GET') {
-    return pairingPage(res, { endpoint: '/pair/bridge', title: 'Mail and OpenCode', done: 'This browser can now use mail and OpenCode here.', where: 'in the file ~/.foldbase/bridge-token on the computer that runs it, or its EODB_BRIDGE_TOKEN', links: [['/', 'Open Foldbase'], ['/?dev', 'Open it with OpenCode']] });
+    return pairingPage(res, { endpoint: '/pair/bridge', title: 'Mail, OpenCode and Terminal', done: 'This browser can now use mail, OpenCode and the terminal here.', where: 'in the file ~/.foldbase/bridge-token on the computer that runs it, or its EODB_BRIDGE_TOKEN', links: [['/', 'Open Foldbase'], ['/?dev', 'Open it with OpenCode']] });
   }
   // why the key could not be read names this computer's folders: said here, not to whoever asked
   let no; try { no = bridgeRefusal(req); } catch (e) { console.error(`bridge key: ${e.message}`); no = [500, 'the server could not read its key']; }
@@ -162,10 +201,11 @@ function bridges(req, res, u) {
   if (u.pathname === '/pair/bridge') {
     if (req.method !== 'POST') return say(res, 405, { error: 'method' });
     // sent only with the bridges' own addresses
-    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/tts', '/panini', '/elinor', '/reader', '/search', '/canon', '/prepare', '/scan', '/vlc', '/ai-record']) });
+    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/tts', '/panini', '/elinor', '/reader', '/search', '/canon', '/prepare', '/scan', '/vlc', '/ai-record', '/term']) });
     return res.end();
   }
   if (u.pathname === '/ai-record') return aiRecord(req, res);
+  if (u.pathname === '/term' || u.pathname.startsWith('/term/')) return termRoutes().then((t) => t.route(req, res, u, say)).catch((e) => say(res, 503, { error: 'terminal: ' + e.message }));
   if (u.pathname.startsWith('/oc/')) return opencode().then((oc) => proxyOc(req, res, oc, u)).catch((e) => say(res, 503, { error: 'no OpenCode server: ' + e.message }));
   if (u.pathname === '/mail/send' || u.pathname === '/mail/fetch') return mail(req, res, u);
   if (u.pathname.startsWith('/tts/')) return ttsRoute(req, res, u);
@@ -264,7 +304,7 @@ export const signInBack = { take: null };
 const server = http.createServer((req, res) => {
   if (!allows(GATE, clientAddress(req, { trustProxy: TRUST_PROXY }))) return send(res, 403, 'This copy answers only on its own network.');
   let u; try { u = new URL(req.url, 'http://x'); decodeURIComponent(u.pathname); } catch { return send(res, 400, 'bad address'); }
-  if (u.pathname === '/pair/bridge' || u.pathname === '/ai-record' || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/tts/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/elinor/') || u.pathname.startsWith('/reader/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/')) return bridges(req, res, u);
+  if (u.pathname === '/pair/bridge' || u.pathname === '/ai-record' || u.pathname === '/term' || u.pathname.startsWith('/term/') || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/tts/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/elinor/') || u.pathname.startsWith('/reader/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/')) return bridges(req, res, u);
   if (u.pathname.startsWith('/w/')) return watchPublic().then((handle) => handle(req, res, u)).then((done) => { if (!done) send(res, 404, 'not found'); }, () => send(res, 404, 'not found'));
   if (req.method === 'OPTIONS') return send(res, 204, '');
   if (u.pathname === '/health') return send(res, 200, 'ok');
@@ -287,10 +327,11 @@ const server = http.createServer((req, res) => {
   fs.readFile(f, (err, data) => { if (err) return send(res, 404, 'not found'); send(res, 200, data, MIME[path.extname(f).toLowerCase()] || 'application/octet-stream'); });
 });
 
-// the bundled OpenCode server is this server's child, so it goes when this one does; a found one is not ours to stop
+// the bundled OpenCode server is this server's child, so it goes when this one does; a found one is not ours to stop. Terminals go too.
 // started again on a newer version (local/stay.mjs), what the relay holds, all of it sealed, is handed on: it is in memory only
 const HOLD = process.env.FOLDBASE_HOLD || '';
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => {
+  try { TERM?.term?.closeAll?.(); } catch { /* gone */ }
   OC?.stop?.();
   if (HOLD) try { const held = relay.held(); if (held) fs.writeFileSync(HOLD, serialize(held), { mode: 0o600 }); } catch (e) { console.error(`the relay's contents could not be handed on: ${e.message}`); }
   process.exit(0);
