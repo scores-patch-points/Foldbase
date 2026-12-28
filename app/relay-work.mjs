@@ -26,13 +26,15 @@ export const DEFAULTS = {
   boxBits: 16,            // starting a box, with the pool empty
   unitBytes: 64 * KB,     // past the allowance: unitBits for a put of up to this, and one bit more each time the put doubles
   unitBits: 12,
-  pressureBits: 10,       // added to every price in proportion to how full the pool is: nothing when it is empty, this when it is full
+  pressureBits: 6,        // added to every price in proportion to how full the pool is: nothing when it is empty, this when it is full. boxBits + this is at most MOST_BITS, so the price of a new box never passes what a device will pay (it could reach 26 before, and a busy relay refused every new device)
   reserve: 0.2,           // the share of the pool that is not sold
 };
 /** typed gap: hand-set. The most a device will compute for one put (2^22 hashes on average) before it says the relay asks too much. */
 export const MOST_BITS = 22;
 
 const num = (v, d) => { if (v === undefined || v === null || v === '') return d; const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : d; };
+/** what a relay may ask for one put: never more than a device will compute (MOST_BITS), however full the pool or however many boxes one address has started. Asking more is refusing every device. */
+export const askFor = (bits) => Math.min(MOST_BITS, Math.max(0, Math.floor(Number(bits) || 0)));
 /** the settings to use: what was given, over the defaults. Anything that is not a number of zero or more is ignored. */
 export const settings = (given = {}) => Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, num(given[k], DEFAULTS[k])]));
 /** the settings named in environment or Worker variables: <prefix>WORK_FREE_KB, WORK_BOX_BITS, WORK_UNIT_BITS, WORK_PRESSURE_BITS */

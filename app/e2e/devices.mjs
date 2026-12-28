@@ -32,12 +32,12 @@ export async function start() {
   on((m) => { if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const evalIn = async (session, expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true, userGesture: true }, session); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result?.value; };
   /** a fresh browser at `url` */
-  async function device(url = base, { name = '', width = 1100 } = {}) {
+  async function device(url = base, { name = '', width = 1100, routes } = {}) {
     const contextId = (await cdp('Target.createBrowserContext')).browserContextId, { targetId } = await cdp('Target.createTarget', { url: 'about:blank', browserContextId: contextId });
     const tab = (await cdp('Target.attachToTarget', { targetId, flatten: true })).sessionId, ev = (x) => evalIn(tab, x);
     for (const d of ['Runtime', 'Page', 'Network']) await cdp(d + '.enable', {}, tab);
     await cdp('Emulation.setDeviceMetricsOverride', { width, height: 850, deviceScaleFactor: 1, mobile: width < 600 }, tab);
-    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.EODB_ROUTES=[${JSON.stringify('relay:' + relayUrl)}];window.EODB_KEY_RELAY=${JSON.stringify(relayUrl)};window.EODB_PHONE_BASE=${JSON.stringify(base)};window.__said=[];window.alert=(m)=>window.__said.push(String(m));window.confirm=()=>true;` }, tab);
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.EODB_ROUTES=${JSON.stringify(routes || ['relay:' + relayUrl])};window.EODB_KEY_RELAY=${JSON.stringify(relayUrl)};window.EODB_PHONE_BASE=${JSON.stringify(base)};window.__said=[];window.alert=(m)=>window.__said.push(String(m));window.confirm=()=>true;` }, tab);
     await cdp('Page.navigate', { url }, tab);
     const ready = () => waitFor('the app', () => ev('typeof ENGINE !== "undefined" && !!ENGINE && typeof D !== "undefined" && !!D'), 90000);
     const titles = () => ev('ENGINE.view().filter((e) => e.op === "doc+").map((e) => e.body.title)');

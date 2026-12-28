@@ -78,20 +78,26 @@ function cxCame(id) {
 function cxChoose(id) {
   cxSheet('Add this device?', mineBand() + '<div class="note" id="cxsaid">Only if the other screen is yours. It asks for that Foldbase\u2019s password.</div>' + cxWide('This is mine too', "cxMerge('" + id + "')", true) + cxWide('Not my device', "cxNotMine('" + id + "')"));
 }
+/** a choice already made, or this tab closed: do not show the choose sheet again on a reload */
+function cxChooseClear() { try { localStorage.removeItem('eodb-choose'); sessionStorage.removeItem('eodb-choose'); } catch (e) { /* this browser only */ } }
 /** a device code that reached somebody else: said plainly, and nothing goes on without another press */
 function cxNotMine(id) {
+  cxChooseClear();
   cxSheet('That was a device code', '<div class="note" id="cxsaid">It is for someone\u2019s own devices. To chat, ask them to use Connect with a user.</div>' + cxNameBox() + cxWide('Disconnect', "cxLeave('" + id + "')", true) + cxWide('Chat only', "cxPerson('" + id + "')"));
 }
-async function cxLeave(id) { try { const C = await connections(true); await C.disconnect(id); closeM(); render(); } catch (e) { cxFail(e); } }
+async function cxLeave(id) { cxChooseClear(); try { const C = await connections(true); await C.disconnect(id); closeM(); render(); } catch (e) { cxFail(e); } }
 /** a code came: from the address, a paste or the camera. This device keeps its own Foldbase; the code opens a mailbox beside it */
 async function cxTake(text, via, from) {
   if (typeof GATE !== 'undefined' && GATE) { GATE.leave(); await new Promise((r) => setTimeout(r, 0)); }
   const wait = (t) => cxSheet('Connecting\u2026', '<div class="note" id="cxsaid" role="status">' + esc(t) + '</div>');
   wait('Keep Foldbase open on both.');
+  const slow = typeof setTimeout === 'function' ? setTimeout(() => { const e = document.getElementById('cxsaid'); if (e && document.getElementById('cxsheet')) e.textContent = 'Still connecting… This can take a little while. Keep Foldbase open on both.'; }, 15000) : 0;
+  const clearSlow = () => { try { if (slow && typeof clearTimeout === 'function') clearTimeout(slow); } catch (e) { /* none */ } };
   try {
-    if (UNSAVED && !await keepNow()) return closeM();
+    if (UNSAVED && !await keepNow()) { clearSlow(); return closeM(); }
     const B = await waitBoot(), i = EODB_BESIDE.readInvite(text);
     if (!i || !cxIsLink(B.spaceOf(i.link))) throw new Error('This code is from an older Foldbase. Update Foldbase on the other device, then make a new code.');
+    try { if (typeof choosePhoneWays === 'function') await choosePhoneWays(); if (CX.C && CX.of === ENGINE) cxShut(); } catch (e) { /* the usual routes */ }
     const C = await connections(true); if (!C) throw new Error('Connect from your own Foldbase, not from here.');
     const r = await C.take(text, { shown: async (reply, o) => {
       if (via) { try { await EODB_LINK.offerReply(via, reply, relayAt(from || location.origin)); return; } catch (e) { /* it could not be sent back, so it is shown, to be scanned */ } }
@@ -99,8 +105,9 @@ async function cxTake(text, via, from) {
       BESIDE_REPLY = reply; openSheet(EODB_NETUI.besideShowHtml({ esc, ic }));
       const img = document.getElementById('besideqr2'); if (img) img.src = await qrFor(reply);
     } });
-    cxListen(C, r.id); cxChoose(r.id);
-  } catch (e) { cxFail(e); }
+    clearSlow(); cxListen(C, r.id); cxChoose(r.id);
+    try { localStorage.removeItem('eodb-arrived'); sessionStorage.removeItem('eodb-arrived'); localStorage.setItem('eodb-choose', JSON.stringify({ id: r.id, at: Date.now() })); } catch (e) { /* this browser only */ }
+  } catch (e) { clearSlow(); cxFail(e); }
 }
 const cxIsLink = (name) => /^link-[0-9a-f]{16}$/.test(String(name || ''));   // regex-ok: our own name for a link's store
 
@@ -114,6 +121,7 @@ function cxTyped({ wrong, left }) {
   });
 }
 async function cxMerge(id) {
+  cxChooseClear();
   const key = '<div class="u-mt10"><button class="b g" type="button" onclick="cxByKey(\'' + id + '\')">Use the recovery key instead</button></div>'; let pw = '';
   try {
     const C = await connections(true); cxSheet('This is mine too', '<div class="note" role="status">Waiting for the other device. Keep Foldbase open there.</div>' + key);
@@ -277,7 +285,9 @@ async function thingOpen(pair, mid) {
 
 /** after a Foldbase opens: a code that brought the person here, then the links */
 function connectStart() {
-  const a = window.EODB_ARRIVED; window.EODB_ARRIVED = null; if (a) return void cxTake(a.text, a.via, a.from);
+  const a = window.EODB_ARRIVED; window.EODB_ARRIVED = null; if (a) { try { localStorage.setItem('eodb-arrived', JSON.stringify({ ...a, at: a.at || Date.now() })); } catch (e) { /* this browser only */ } return void cxTake(a.text, a.via, a.from); }
+  let ch = null; try { const raw = localStorage.getItem('eodb-choose'); localStorage.removeItem('eodb-choose'); const x = raw && JSON.parse(raw); if (x && x.id && Date.now() - (x.at || 0) < 900000) ch = x.id; } catch (e) { /* none */ }
+  if (ch) return void connections().then((C) => { if (C && C.list().some((x) => x.id === ch)) { cxListen(C, ch); cxChoose(ch); } });
   setTimeout(cxTick, 1500);
   const was = 'eodb-google-open:' + ENGINE.rootPub; if (localStorage.getItem(was)) { localStorage.removeItem(was); alert('This Foldbase still opens with Google alone. Open Foldbase on the device that made it, and make a password when it asks.'); }
 }

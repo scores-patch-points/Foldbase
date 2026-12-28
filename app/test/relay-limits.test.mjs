@@ -12,7 +12,7 @@ import * as BX from '../keys/def-ground/box.mjs';
 import * as N from '../net.mjs';
 import { startRelay } from '../relay.mjs';
 import { openSpace } from '../engine.mjs';
-import { paying } from '../relay-work.mjs';
+import { paying, MOST_BITS } from '../relay-work.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import worker from '../../cloudflare/src/index.js';
 
@@ -190,6 +190,15 @@ test('a space whose first relay is full still syncs through the second: no loop,
   assert.equal(G.view().filter((e) => e.op === 'ws+').length, 6, 'a device joining sees everything, from the relay that has room');
   assert.ok(puts > 0 && puts < 30, `the full relay was tried ${puts} times: a handful, not a loop`);   // 13 measured before the Witness's head; 21 after: the head is one more name beside each piece for a full relay to refuse at each pass. The bound was 20; a loop would be many times this
   assert.ok([...full.relay.boxes.values()].every((m) => [...m.values()].reduce((n, b) => n + b.length, 0) <= 100), 'and it never held more than its limit');
+});
+
+test('no relay asks more work for a box than a device will pay: a price of 30 bits is asked at MOST_BITS (22)', async () => {
+  const cf = await cloudflare({ WORK: '1', WORK_BOX_BITS: '30', WORK_PRESSURE_BITS: '0' });
+  const r = await put(cf.url, PASS('a'), seg(1), 1, { 'cf-connecting-ip': '192.0.2.9' });
+  assert.equal(r.status, 428); assert.equal(JSON.parse(await r.text()).work.bits, MOST_BITS);
+  const m = await startRelay({ work: { boxBits: 30, unitBits: 30, pressureBits: 0, freeBytes: 0, unitBytes: 1 } }); closers.push(() => m.close());
+  const r2 = await put(m.url, PASS('b'), seg(1), 1);
+  assert.equal(r2.status, 428); assert.equal(JSON.parse(await r2.text()).work.bits, MOST_BITS);
 });
 
 // the public relay exactly as wrangler.toml ships it

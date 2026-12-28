@@ -16,6 +16,7 @@ database_id = "7bd16bba-a962-4f6c-bf4c-6e5bbd21d025"
 # IDLE_DAYS is left out on purpose: nothing a space keeps here is let go for being old.
 [vars]
 WORK = "1"
+WORK_PRESSURE_BITS = "6"
 RELAY_MB = "400"
 BOX_MB = "128"
 MAX_BOXES = "100000"
