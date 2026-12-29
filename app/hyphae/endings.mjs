@@ -9,7 +9,7 @@ const ENDING = 'tombstone';
 
 /**
  * `get(id)`: the raw entry, or undefined. `authors(e)`: the keys that wrote and signed an entry under their own name (a signature that only vouches for somebody's entry is not one).
- * `owners()`: the owner's device keys, as anything with `has(key)`.
+ * `owners(e)`: the keys that may end `e` for the owner, as anything with `has(key)`.
  */
 export function endings({ get, authors, owners }) {
   return function heeded(e) {
@@ -17,7 +17,7 @@ export function endings({ get, authors, owners }) {
     const target = e.body && typeof e.body.of === 'string' ? get(e.body.of) : undefined;
     if (!target) return false;
     const who = authors(e); if (!who.length) return false;
-    const owns = owners(); if (who.some((k) => owns.has(k))) return true;
+    const owns = owners(e); if (who.some((k) => owns.has(k))) return true;
     const theirs = new Set(authors(target));
     return who.some((k) => theirs.has(k));
   };

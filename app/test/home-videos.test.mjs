@@ -22,7 +22,7 @@ const world = (over = {}) => {
     shows: () => true, shownName: (n) => n, serverName: (sv) => (sv === 'aaaaaaaa' ? 'this device' : 'Nina'),
     U: {}, NAVOPEN: true, PICK: null, ENGINE: { mirror: false }, window: { scrollTo: () => calls.push('scrollTo') },
     render: () => calls.push(`render ${cx.U.sel}`), videoSheet: (id) => calls.push(`videoSheet ${id}`), TB: () => null, DOC: () => null,
-    srow: (icon, label) => `[${label}]`, bottomSheet: (title, body) => sheets.push({ title, body }), esc: (x) => x, closeM: () => {}, moveSheet: () => {}, compareWith: () => {}, changeLog: () => {}, trash: () => {},
+    srow: (icon, label) => `[${label}]`, delRow: (eid, name, run, word) => `[${word || 'Delete'}]`, bottomSheet: (title, body) => sheets.push({ title, body }), esc: (x) => x, closeM: () => {}, moveSheet: () => {}, compareWith: () => {}, changeLog: () => {}, trash: () => {},
     ...over,
   };
   vm.createContext(cx);

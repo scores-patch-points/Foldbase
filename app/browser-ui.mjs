@@ -528,6 +528,10 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
 
   // ---- panels: the browser's own pages ------------------------------------------------------------------------------------------------------
   const row = (title, sub, open, ...actions) => el('div', { class: 'bz-row' }, el('div', { class: 'main', onclick: open }, el('div', { class: 't', text: title }), el('div', { class: 'u', text: sub })), ...actions);
+  /** Delete (or Hide, for what is not this person's to delete), and the other kinds behind the dots where the app has them (delete-ui.js) */
+  const bookmarkActs = (m) => { const e = globalThis.ENGINE;
+    return [e && !e.canDelete(m.id) ? btn('Hide', 'Hide', () => globalThis.delHide(m.id)) : btn('Delete', 'Delete', () => save(C.write.remove(m.id, 'unbookmark'))),
+      ...(e && globalThis.delMore ? [btn('More', '\u22ef', () => globalThis.delMore(m.id))] : [])]; };
   const toggle = (key, label, hint) => el('div', { class: 'bz-set' }, el('div', { class: 'main' }, el('div', { text: label }), hint ? el('div', { class: 'bz-mut', text: hint }) : null),
     el('input', { type: 'checkbox', checked: !!settings()[key], 'aria-label': label, onchange: (e) => save(C.write.setting(key, e.target.checked)) }));
   const choose = (key, label, opts, hint) => el('div', { class: 'bz-set' }, el('div', { class: 'main' }, el('div', { text: label }), hint ? el('div', { class: 'bz-mut', text: hint }) : null),
@@ -585,7 +589,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
         host.surface && host.note ? el('p', { class: 'bz-mut', text: host.note }) : []],
       tabs: () => [el('h2', { text: 'Tabs' }), ...(b.tabs.length ? b.tabs.map((t) => row(t.title || host_of(t.url) || 'New tab', t.url, () => apply({ t: 'select', id: t.id }), btn('Close tab', '×', () => apply({ t: 'close', id: t.id })))) : [el('div', { class: 'bz-empty', text: 'No tabs open.' })]),
         folded.bookmarks.length ? [el('h3', { text: 'Bookmarks' }), ...folded.bookmarks.slice(0, 8).map((m) => row(m.title || host_of(m.url), host_of(m.url), () => open(m.url)))] : []],
-      bookmarks: () => [el('h2', { text: 'Bookmarks' }), ...(importBookmarks ? [el('div', { class: 'bz-act' }, btn('Bring in bookmarks from another browser', 'Bring in a bookmarks file\u2026', importBookmarks))] : []), ...(folded.bookmarks.length ? folded.bookmarks.map((m) => row(m.title || host_of(m.url), m.url, () => open(m.url), btn('Remove bookmark', 'Remove', () => save(C.write.remove(m.id, 'unbookmark'))))) : [el('div', { class: 'bz-empty', text: 'Nothing bookmarked yet. The ☆ in the address bar keeps a page here, on every device of this Foldbase.' })]),
+      bookmarks: () => [el('h2', { text: 'Bookmarks' }), ...(importBookmarks ? [el('div', { class: 'bz-act' }, btn('Bring in bookmarks from another browser', 'Bring in a bookmarks file\u2026', importBookmarks))] : []), ...(folded.bookmarks.length ? folded.bookmarks.map((m) => row(m.title || host_of(m.url), m.url, () => open(m.url), ...bookmarkActs(m))) : [el('div', { class: 'bz-empty', text: 'Nothing bookmarked yet. The ☆ in the address bar keeps a page here, on every device of this Foldbase.' })]),
         el('h3', { text: 'Reading list' }), ...(folded.later.length ? folded.later.map((m) => row(m.title || host_of(m.url), m.url, () => { open(m.url); save(C.write.remove(m.id, 'read')); }, btn('Remove from reading list', 'Remove', () => save(C.write.remove(m.id, 'read'))))) : [el('div', { class: 'bz-mut', text: 'Empty.' })])],
       history: () => {
         const own = has('history') && host.history, list = el('div');

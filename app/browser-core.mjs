@@ -249,7 +249,7 @@ export function dataOf({ space, store } = {}) {
   const changed = () => { cached = null; listeners.forEach((f) => f()); };
   const off = space?.onChange ? space.onChange(changed) : null;
   return {
-    get: () => (cached ??= (space ? fold(space.view(), chosenHere(space)) : fold(mem))),
+    get: () => (cached ??= (space ? fold(space.shown ? space.shown() : space.view(), chosenHere(space)) : fold(mem))),
     write(w) {
       if (!w) return;
       if (space) { space.append(w.op, w.body); return changed(); } // the engine says when ANOTHER tab or device wrote; this surface's own write it has to say itself

@@ -118,3 +118,4 @@ CTX_KINDS.folder = (key) => { if (typeof folderMenu !== 'function') return false
 CTX_KINDS.video = (key) => { if (typeof videoSheet !== 'function') return false; videoSheet(key); return true; };
 /** a database or a table in the sidebar: key is "ws:<id>" or "tb:<id>" */
 CTX_KINDS.data = (key) => { if (typeof dataMenu !== 'function') return false; const i = key.indexOf(':'); dataMenu(key.slice(0, i), key.slice(i + 1)); return 'menu'; };
+CTX_KINDS.msg = (key) => { if (typeof msgMore !== 'function') return false; msgMore(key); return 'menu'; };

@@ -15,6 +15,7 @@
 //   two things   one person, one way: a talk also carries the way into a link (connect.mjs), over which things are shared; and a link made by a code gives a talk (`propose`, `join`).
 //
 // typed gap: one secret between two renewals. Whoever gets it (a device of either person) can read what the relay still holds, up to 90 days of it, and until the renewal is heard can write as this person.
+import { deadSet } from './history.mjs';
 import { httpCarrier } from './net.mjs';
 import { watchRelay } from './push-watch.mjs';
 import { newBox, boxPublic, isWrapKey, wrapKey, unwrapKey } from './keys/con-figure/pq-wrap.mjs';
@@ -110,7 +111,8 @@ export function cleanCard(c) {
 /** everything the log says: people, invites still out, and messages. Only what the owner's own devices wrote counts. */
 export function talks(space, now = Date.now()) {
   const own = space.owner(), pairs = new Map(), sets = new Map(), invites = new Map(), ended = new Set(), msgs = new Map(), done = new Map();
-  for (const e of space.view()) {
+  const view = space.view(), dead = deadSet(view), away = space.outOfView ? space.outOfView().all : new Set();   // deleted, hidden or removed: not shown
+  for (const e of view) {
     if (!e.op.startsWith('dm-') || e.ok === false || !own.wrote(e)) continue;
     const b = e.body || {};
     if (e.op === 'dm-pair+') pairs.set(b.id, { ...b, ts: (pairs.get(b.id) || {}).ts || b.at });
@@ -118,13 +120,16 @@ export function talks(space, now = Date.now()) {
     else if (e.op === 'dm-invite+') invites.set(b.id, b);
     else if (e.op === 'dm-invite=') ended.add(b.id);
     else if (e.op === 'dm-done+') { const k = b.pair + ':' + b.of, d = done.get(k) || { at: {}, got: false }; if (b.st === 'sent') d.at[b.e || 0] = Math.max(d.at[b.e || 0] ?? -1, b.n ?? -1); done.set(k, { at: d.at, got: d.got || b.st === 'got' }); }
-    else if (e.op === 'dm-in+' || e.op === 'dm-out+') { const k = b.pair + ':' + e.op + ':' + b.id; if (!msgs.has(k)) msgs.set(k, { ...b, mine: e.op === 'dm-out+' }); }
+    else if (e.op === 'dm-in+' || e.op === 'dm-out+') { const k = b.pair + ':' + e.op + ':' + b.id; if (!msgs.has(k)) msgs.set(k, { ...b, eid: e.id, mine: e.op === 'dm-out+' }); }
   }
+  // taken back by the one who sent it (a `back` message can only take back that side's own)
+  const back = new Set([...msgs.values()].filter((m) => m.back).map((m) => `${m.pair}|${m.mine}|${m.back}`));
+  for (const m of msgs.values()) { m.taken = back.has(`${m.pair}|${m.mine}|${m.id}`); m.out = m.taken || !!m.back || dead.has(m.eid) || away.has(m.eid); }
   const by = new Map([...pairs.keys()].map((id) => [id, []]));
   for (const m of msgs.values()) if (by.has(m.pair)) { const d = done.get(m.pair + ':' + m.id) || { at: {}, got: false }; by.get(m.pair).push(m.mine ? { ...m, n: d.at[pairs.get(m.pair).e || 0] ?? -1, got: d.got } : m); }   // left under a secret since changed: left again
   return {
     pairs: [...pairs.values()].filter((p) => !(sets.get(p.id) || {}).gone).map((p) => { const all = by.get(p.id).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)), link = (m) => !!m.card && m.card.k === 'link';
-      return { ...p, name: (sets.get(p.id) || {}).name || p.name, blocked: !!(sets.get(p.id) || {}).blocked, all, messages: all.filter((m) => !link(m)), links: all.filter(link) }; }),
+      return { ...p, name: (sets.get(p.id) || {}).name || p.name, blocked: !!(sets.get(p.id) || {}).blocked, all, messages: all.filter((m) => !link(m) && !m.out), links: all.filter((m) => link(m) && !m.out) }; }),
     invites: [...invites.values()].filter((i) => !ended.has(i.id)).map((i) => ({ ...i, over: i.until < now })),
   };
 }
@@ -198,6 +203,13 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     const id = more.id || newId(); await space.append('dm-out+', { id, pair, x: String(x || '').slice(0, TEXT_MAX), at: Math.max(now(), ((p.messages.at(-1) || {}).at || 0) + 1), ...(card ? { card } : {}), ...(more.to ? { to: more.to } : {}) });
     await wrote(); post(pair).catch(() => {}); tick(); return id;
   }
+  /** unsend one of this side's messages: a place that still holds it loses it, and the other side is told to take it away. They may already have a copy */
+  async function takeBack(pair, of) {
+    mine(); const p = find(pair), m = p.all.find((x) => x.mine && x.id === of); if (!m || m.taken || !isHex(of, 24)) return;
+    await space.append('dm-out+', { id: newId(), pair, x: '', back: of, at: Math.max(now(), ((p.all.at(-1) || {}).at || 0) + 1) }); await wrote();
+    if (m.n >= 0 && !m.got) { const name = await nameFor(p, 'msg', m.n, p.side, of); await Promise.all(p.relays.map(async (r) => (await boxAt(r, p, m.n)).del(name).catch(() => {}))); }
+    post(pair).catch(() => {}); tick();
+  }
   const set = async (pair, change) => { mine(); const p = find(pair); await space.append('dm-pair=', { id: pair, name: p.name, blocked: p.blocked, ...change }); if (change.blocked) unwatch(pair); await wrote(); };
 
   /* two people who both know this person: each says yes, and the link between them passes through here once */
@@ -256,7 +268,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
       for (const m of fresh.sort((x, y) => (Number(x.at) || 0) - (Number(y.at) || 0))) {
         if (!known.has(m.id)) {
           known.add(m.id); const card = cleanCard(m.card); end = Math.max(Math.min(Number(m.at) || now(), now()), end + 1);
-          await space.append('dm-in+', { id: m.id, pair: p.id, x: String(m.x || '').slice(0, TEXT_MAX), at: end, ...(card ? { card } : {}) }); n++;
+          await space.append('dm-in+', { id: m.id, pair: p.id, x: String(m.x || '').slice(0, TEXT_MAX), at: end, ...(card ? { card } : {}), ...(isHex(m.back, 24) ? { back: m.back } : {}) }); n++;
         }
         await receipt(m.id);
       }
@@ -326,8 +338,8 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   async function flush(p) {
     const key = await keyOf(p), at = period(); let n = 0; const k = keysOf(p), tell = k.one && !k.both ? pubOf(k) : {};
     for (const m of p.all) {
-      if (!m.mine || m.got || (m.n >= 0 && m.n > at - 2)) continue;   // left where they no longer look, and never collected: left again
-      const name = await nameFor(p, 'msg', at, p.side, m.id), bytes = await seal(key, name, { id: m.id, x: m.x, at: m.at, ...(m.card ? { card: m.card } : {}), ...tell });
+      if (!m.mine || m.taken || m.got || (m.n >= 0 && m.n > at - 2)) continue;   // left where they no longer look, and never collected: left again
+      const name = await nameFor(p, 'msg', at, p.side, m.id), bytes = await seal(key, name, { id: m.id, x: m.x, at: m.at, ...(m.card ? { card: m.card } : {}), ...(m.back ? { back: m.back } : {}), ...tell });
       const ok = await Promise.any(p.relays.map(async (relay) => put(await boxAt(relay, p, at), name, bytes))).then(() => true, () => false);   // sent once one has it; the others go on taking it
       if (!ok) break;   // in order
       await space.append('dm-done+', { of: m.id, pair: p.id, st: 'sent', n: at, ...(p.e ? { e: p.e } : {}) }); n++;
@@ -366,5 +378,5 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
       return n;
     })());
   }
-  return { renew, propose, join, learn, ownBits, drop: (id) => set(id, { gone: true }), invite, look, accept, endInvite, linkOf, send, introduce, meet, rename: (id, name) => set(id, { name: short(name) }), block: (id, on = true) => set(id, { blocked: on }), tick, list, close() { shut = true; for (const id of [...watchers.keys()]) unwatch(id); } };
+  return { takeBack, renew, propose, join, learn, ownBits, drop: (id) => set(id, { gone: true }), invite, look, accept, endInvite, linkOf, send, introduce, meet, rename: (id, name) => set(id, { name: short(name) }), block: (id, on = true) => set(id, { blocked: on }), tick, list, close() { shut = true; for (const id of [...watchers.keys()]) unwatch(id); } };
 }

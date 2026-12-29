@@ -20,6 +20,7 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 <script src="./fileedit.js"></script>
 <script src="./past.js"></script>
 <script src="./disk-ui.js"></script>
+<script src="./delete-ui.js"></script>
 <script src="./people.js"></script>
 <script src="./messages-ui.js"></script>
 <script src="./gmail-ui.js"></script>
@@ -363,7 +364,7 @@ function safeEntry(e){if(!e.body||typeof e.body!=='object'||Array.isArray(e.body
    is the same entry, whatever happened to the rest of the log; a seq is the entry's position, which a foreign entry taken in at the middle shifts. What can change under the same id is ok and sig (who has vouched for it since), and they are copied over.
    An entry taken in at the middle or left out (a grant taken away), another branch, or a LOG that is not what this made, rebuilds it all, as before. Nothing but this and the clear in keepNow writes LOG; the clear shows as a different length. test/page-fold-incremental.test.mjs holds the oracle. */
 const LOGKEPT={ids:[],seqs:[],out:[],raw:[],nLog:0};   // the last view, by position: its id, its seq, and the safe entry made of it (null where it was left out)
-function refreshLog(){const V=ENGINE.view(),n0=LOGKEPT.ids.length;let keep=V.length>=n0&&LOG.length===LOGKEPT.nLog;
+function refreshLog(){const V=ENGINE.shown?ENGINE.shown(ENGINE.view()):ENGINE.view(),n0=LOGKEPT.ids.length;let keep=V.length>=n0&&LOG.length===LOGKEPT.nLog;
  for(let i=0;keep&&i<n0;i++){const v=V[i];if(v.id!==LOGKEPT.ids[i]||v.seq!==LOGKEPT.seqs[i])keep=false;else{const x=LOGKEPT.out[i];if(x){x.ok=v.ok;x.sig=v.sig;}}}
  if(keep&&ENGINE.holdsOwnerFields)for(let i=0;i<n0;i++){const x=LOGKEPT.out[i],v=V[i];if(!x||v.body===LOGKEPT.raw[i]||!ENGINE.holdsOwnerFields(v.op))continue;const at=LOG.indexOf(x);let y=null;try{y=safeEntry(v);}catch(err){/* left as it was */}if(y&&at>=0){LOG[at]=LOGKEPT.out[i]=y;LOGKEPT.raw[i]=v.body;}}   // a field sealed to the owner's devices was drawn before it was opened: the same id, and now its words
  if(!keep){LOG.length=LOGKEPT.ids.length=LOGKEPT.seqs.length=LOGKEPT.out.length=LOGKEPT.raw.length=0;}
@@ -2244,7 +2245,7 @@ function keepOpen(id){D=fold();const d=DOC(id);if(!d)return;const q="'"+id+"'";
   +'<button class="srow" onclick="archiveNote(\''+d.id+'\','+!d.archived+');keepOpen(\''+d.id+'\')">'+ic('archive')+'<span>'+(d.archived?'Unarchive':'Archive')+'</span></button>'
   +'<button class="srow" onclick="keepCopy('+q+')">'+ic('plus')+'<span>Duplicate</span></button>'
   +'<button class="srow" onclick="noteHist('+q+')">'+ic('clock-counter-clockwise')+'<span>Version history</span></button>'
-  +'<button class="srow danger" onclick="keepTrash('+q+')">'+ic('trash')+'<span>Delete</span></button>'
+  +delRow(d.eid,d.title,'keepTrash('+q+')')
   +'</div></details>';
  const bar='<div class="ned-bar">'+nedBtn('Back',ic('arrow-left'),'closeM()')+'<span class="sp"></span>'
   +(d.scribble?'<span class="chip c-p">'+ic('sparkle')+' Snap</span>'+nedBtn('Keep as a note',ic('note-pencil'),'keepAsNote('+q+')','','Keep as a note')
@@ -4775,7 +4776,7 @@ function vBranches(){
 /* ---- the recycle bin, the actions, undo, and deleting for good (history.mjs does the reading; these append what it says) ---- */
 let H=null;import('./history.mjs').then(m=>{H=m;if(U.sel==='bin'||U.sel==='actions'||U.sel==='home')render();else side();}).catch(()=>{});
 const binItems=()=>H?H.bin(LOG,{isSuperseded:id=>superseded().has(id)}):[];
-const KIND_ICON={note:'note-pencil',document:'file-text',spreadsheet:'grid-nine',file:'archive',video:'film-slate',table:'table',database:'database',field:'rows',folder:'folder',event:'calendar-blank',contact:'users-three',calendar:'calendar-blank',automation:'git-branch',row:'rows'};
+const KIND_ICON={message:'chat-text',email:'envelope',note:'note-pencil',document:'file-text',spreadsheet:'grid-nine',file:'archive',video:'film-slate',table:'table',database:'database',field:'rows',folder:'folder',event:'calendar-blank',contact:'users-three',calendar:'calendar-blank',automation:'git-branch',row:'rows'};
 const devOf=w=>{const p=String(w||'').split('.');return p.length>1?p.slice(0,-1).join('.'):p[0];};   // a writer is the device and the tab; each open is a new tab
 const whoIs=w=>devOf(w)===devOf(ENGINE.writer)?'You':'Another device';
 function vBin(){
@@ -4783,9 +4784,9 @@ function vBin(){
  const L=binItems();
  // the contract, where it cannot be missed: what stays, what brings one back, what ends it
  const contract='<p class="note">Deleted items stay here until you delete them forever. Restore brings one back where it was.</p>';
- if(!L.length)return '<h1>Recycle bin</h1>'+contract+'<div class="empty"><p>Nothing deleted.</p></div>';
+ if(!L.length)return '<h1>Recycle bin</h1>'+contract+'<div class="empty"><p>Nothing deleted.</p></div>'+hiddenHtml();
  return '<h1>Recycle bin</h1>'+contract+'<p class="note" role="status">'+L.length+' item'+(L.length===1?'':'s')+'</p>'
- +'<div class="dlist">'+L.map(x=>'<div class="drow"><span class="dic">'+ic(KIND_ICON[x.kind]||'archive')+'</span><div class="dnm">'+esc(x.name||x.kind)+'</div><div class="dmeta">'+esc(x.kind)+(x.size?' · '+fmtSize(x.size):'')+' · deleted '+ago(x.deletedAt)+'</div><div class="dact"><button class="b" onclick="restoreBin(\''+x.eid+'\')">'+ic('arrow-counter-clockwise')+' Restore</button>'+(ENGINE.mirror?'':'<button class="b g" style="color:var(--bad)" aria-label="Delete '+(esc(x.name||x.kind))+' forever" onclick="askForever(\''+x.eid+'\')">'+ic('trash')+'</button>')+'</div></div>').join('')+'</div>';
+ +'<div class="dlist">'+L.map(x=>'<div class="drow"><span class="dic">'+ic(KIND_ICON[x.kind]||'archive')+'</span><div class="dnm">'+esc(x.name||x.kind)+'</div><div class="dmeta">'+esc(x.kind)+(x.size?' · '+fmtSize(x.size):'')+' · deleted '+ago(x.deletedAt)+'</div><div class="dact">'+(ENGINE.canDelete(x.retractId)?'<button class="b" onclick="restoreBin(\''+x.eid+'\')">'+ic('arrow-counter-clockwise')+' Restore</button>':'')+(!ENGINE.ownerHere()?'':'<button class="b g" style="color:var(--bad)" aria-label="Delete '+(esc(x.name||x.kind))+' forever" onclick="askForever(\''+x.eid+'\')">'+ic('trash')+'</button>')+'</div></div>').join('')+'</div>'+hiddenHtml();
 }
 async function restoreBin(eid){const x=binItems().find(i=>i.eid===eid);if(!x||ENGINE.mirror)return;const r=H.restore(x);const e=await act(r.op,r.body);snack('Restored “'+String(x.name||x.kind).slice(0,40)+'”','Undo',()=>act('retract',{of:e.id,why:'undo'}));}
 function askForever(eid){
@@ -4818,7 +4819,7 @@ async function undoAction(id){
 let snackT=0,snackUndo=null;   // the last offered Undo: command-Z presses it, even after the notice is gone
 function snack(text,label,run){let b=document.getElementById('snack');if(b)b.remove();clearTimeout(snackT);b=document.createElement('div');b.id='snack';b.setAttribute('role','status');
  const t=document.createElement('span');t.textContent=text;b.appendChild(t);if(run){snackUndo=run;const u=document.createElement('button');u.textContent=label;u.onclick=()=>{b.remove();snackUndo=null;run();};b.appendChild(u);}document.body.appendChild(b);snackT=setTimeout(()=>b.remove(),7000);}
-async function trash(eid,name){if(ENGINE.mirror)return mirrorNote();const r=await act('retract',{of:eid});snack('Deleted “'+String(name||'item').slice(0,40)+'”','Undo',()=>act('retract',{of:r.id}));}
+async function trash(eid,name){if(ENGINE.mirror)return mirrorNote();if(!ENGINE.canDelete(eid))return delMore(eid);const r=await act('retract',{of:eid,why:'delete'});snack('Deleted “'+String(name||'item').slice(0,40)+'”','Undo',()=>act('retract',{of:r.id}));}
 async function archiveNote(id,on){await act('doc=',{id,archived:on});snack(on?'Note archived':'Note brought back','Undo',()=>act('doc=',{id,archived:!on}));}
 /* ---- a paragraph or a table cell changed on two devices at once: say so, and let a person choose (contested.mjs finds them and writes the choice; contested-ui.mjs says it) ---- */
 let CT=null,CTU=null,CTR=null;
@@ -5270,7 +5271,7 @@ function sendKey(x){if(x.k==='table')return ['table',x.key];if(x.k==='note'||x.k
 /** the actions of any note, document, spreadsheet, table, file, video or recording, from its More button or a right-click or a hold. `sec` is where it sits for Move ('home' on Home; '' for no Move). */
 let PICK_SEC='';
 function itemMenu(x,sec){PICK=x;PICK_SEC=sec;
- bottomSheet(x.name,srow('arrow-right','Open','closeM();openItemObj(PICK)')+(typeof canSend==='function'&&canSend()&&sendKey(x)?srow('users-three','Send','closeM();sendFrom(...sendKey(PICK))'):'')+(x.k==='file'?srow('git-branch','Compare with…','closeM();compareWith(PICK.key)'):'')+(x.k==='video'||x.k==='audio'?'':srow('clock-counter-clockwise','Change log','closeM();changeLog(PICK.k===\'file\'?\'file\':PICK.k===\'table\'?\'table\':\'doc\',PICK.key,PICK.name)'))+((x.k==='note'||x.k==='doc'||x.k==='file'&&waThing('file:'+x.key))&&typeof openRead==='function'?srow('file-text','Read as a page','closeM();readItem(PICK)'):'')+(ENGINE.mirror||!sec?'':srow('folder','Move to a folder','closeM();moveSheet(PICK_SEC,PICK_SEC===\'home\'?\'home:\'+PICK.key:PICK.key)'))+(ENGINE.mirror||x.k==='video'||x.k==='audio'||!(D.projects||[]).length?'':srow('folder-open','Move or copy to a project','closeM();projectSheet(PICK.key)'))+(!ENGINE.mirror&&U.sel==='project'&&entsOf(x.key).includes(U.project)?srow('x','Remove from this project','closeM();setEnt(PICK.key,U.project,false)'):'')+(ENGINE.mirror?'':(x.k==='note'?srow('star','Pin or unpin','closeM();act(\'doc=\',{id:PICK.key,pinned:!DOC(PICK.key).pinned})')+srow('file-text','Make this a document','closeM();keepToDoc(PICK.key)')+srow('archive','Archive or bring back','closeM();archiveNote(PICK.key,!DOC(PICK.key).archived)'):'')+((x.k==='note'||x.k==='doc'||x.k==='sheet')?srow('note-pencil','Rename','renameItem()'):'')+srow('trash',typeof isEntangled==='function'&&isEntangled(x.key,ownOf(x.key))?'Delete everywhere':'Delete','closeM();trash(PICK.eid,PICK.name)',' danger')));}
+ bottomSheet(x.name,srow('arrow-right','Open','closeM();openItemObj(PICK)')+(typeof canSend==='function'&&canSend()&&sendKey(x)?srow('users-three','Send','closeM();sendFrom(...sendKey(PICK))'):'')+(x.k==='file'?srow('git-branch','Compare with…','closeM();compareWith(PICK.key)'):'')+(x.k==='video'||x.k==='audio'?'':srow('clock-counter-clockwise','Change log','closeM();changeLog(PICK.k===\'file\'?\'file\':PICK.k===\'table\'?\'table\':\'doc\',PICK.key,PICK.name)'))+((x.k==='note'||x.k==='doc'||x.k==='file'&&waThing('file:'+x.key))&&typeof openRead==='function'?srow('file-text','Read as a page','closeM();readItem(PICK)'):'')+(ENGINE.mirror||!sec?'':srow('folder','Move to a folder','closeM();moveSheet(PICK_SEC,PICK_SEC===\'home\'?\'home:\'+PICK.key:PICK.key)'))+(ENGINE.mirror||x.k==='video'||x.k==='audio'||!(D.projects||[]).length?'':srow('folder-open','Move or copy to a project','closeM();projectSheet(PICK.key)'))+(!ENGINE.mirror&&U.sel==='project'&&entsOf(x.key).includes(U.project)?srow('x','Remove from this project','closeM();setEnt(PICK.key,U.project,false)'):'')+(ENGINE.mirror?'':(x.k==='note'?srow('star','Pin or unpin','closeM();act(\'doc=\',{id:PICK.key,pinned:!DOC(PICK.key).pinned})')+srow('file-text','Make this a document','closeM();keepToDoc(PICK.key)')+srow('archive','Archive or bring back','closeM();archiveNote(PICK.key,!DOC(PICK.key).archived)'):'')+((x.k==='note'||x.k==='doc'||x.k==='sheet')?srow('note-pencil','Rename','renameItem()'):'')+delRow(x.eid,x.name,'closeM();trash(PICK.eid,PICK.name)',typeof isEntangled==='function'&&isEntangled(x.key,ownOf(x.key))?'Delete everywhere':'Delete')));}
 function renameItem(){bottomSheet('Rename','<input id="rni" class="txt" aria-label="Name" value="'+esc(PICK.name)+'" onkeydown="if(event.key===\'Enter\')renameItemDone()"><button class="b p wide" onclick="renameItemDone()">Save</button>');focusId('rni');}
 async function renameItemDone(){const v=document.getElementById('rni').value.trim();closeM();if(v)await act('doc=',{id:PICK.key,title:v});}
 /* ---- a table on a phone: records as cards, a record as a form (the way a base app does it) ---- */
@@ -5281,7 +5282,7 @@ function recordSheet(tb,rid){D=fold();const t=TB(tb),ri=t?t.r.findIndex(r=>r.id=
   if(f.t==='checkbox')return '<label class="ff fck"><span class="fl">'+esc(f.n)+'</span><input type="checkbox" '+(v?'checked ':'')+on+'></label>';
   return '<label class="ff" data-c="'+esc(tb+'|'+rid+'|'+f.id)+'" for="'+id+'"><span class="fl">'+esc(f.n)+'</span>'+(f.t==='longtext'?'<textarea id="'+id+'" class="txt" rows="4" '+on+'>'+esc(v)+'</textarea>':'<input id="'+id+'" class="txt" type="'+(INPUTS[f.t]||'text')+'"'+(INPUTS[f.t]==='number'?' inputmode="decimal" step="any"':'')+' value="'+esc(v)+'" '+on+'>')+'</label>';};
  const row=LOG.find(e=>e.id===r.eid);
- bottomSheet(t.name,t.f.map(field).join('')+'<button class="b p wide" onclick="closeM();render()">Done</button>'+(!ENGINE.mirror&&row&&row.op==='row+'?'<button class="srow danger" onclick="closeM();trash(\''+r.eid+'\',\'record\')">'+ic('trash')+'<span>Delete record</span></button>':''));}
+ bottomSheet(t.name,t.f.map(field).join('')+'<button class="b p wide" onclick="closeM();render()">Done</button>'+(!ENGINE.mirror&&row&&row.op==='row+'?delRow(r.eid,'record','closeM();trash(\''+r.eid+'\',\'record\')'):''));}
 async function saveField(tb,rid,fid,ty,el){if(window.AT&&AT.blocked('cell=',{tb}))return AT.refuse();let v=ty==='checkbox'?el.checked:el.value;if(INPUTS[ty]==='number'&&v!=='')v=Number(v);await appendQ('cell=',{tb,rid,fid,v});D=fold();render();}
 /* ---- every control has a name, including the ones that are only a picture ---- */
 const ICON_NAMES=[['x','Close'],['plus','Add'],['trash','Delete'],['dots','More'],['arrow-left','Back'],['caret-down','Expand'],['paperclip','Attach'],['arrow-right','Send'],['magnifying-glass','Search'],['user','Your settings']];
@@ -5305,7 +5306,7 @@ function vAudio(){const L=audioItems().filter(x=>inHere('audio',x.hash));let h='
 /* ---- renaming a database or a table: click its name (or ⋯ beside it, or double-click it in the sidebar) ---- */
 function dataMenu(kind,id){if(ENGINE.mirror)return;const x=kind==='ws'?D.ws.find(w=>w.id===id):TB(id);if(!x)return;const what=kind==='ws'?'database':'table';
  bottomSheet(kind==='ws'?'Database':'Table','<input id="dmn" class="txt" aria-label="Name of the '+what+'" value="'+esc(x.name)+'" onkeydown="if(event.key===\'Enter\')dataRename(\''+kind+'\',\''+id+'\')"><button class="b p wide" onclick="dataRename(\''+kind+'\',\''+id+'\')">Rename</button>'+
-  (kind==='ws'?srow('plus','New table in this database','closeM();U.ws=\''+id+'\';openNewDialog(\'table\')'):'')+(kind==='ws'&&D.ws.length<2?'':srow('trash','Delete '+what,'closeM();dataDelete(\''+kind+'\',\''+id+'\')',' danger')));
+  (kind==='ws'?srow('plus','New table in this database','closeM();U.ws=\''+id+'\';openNewDialog(\'table\')'):'')+(kind==='ws'&&D.ws.length<2?'':delRow((kind==='ws'?D.ws.find(w=>w.id===id):TB(id)).eid,what,'closeM();dataDelete(\''+kind+'\',\''+id+'\')','Delete '+what)));
  if(!phone())document.getElementById('modal').classList.remove('bottom');const e=document.getElementById('dmn');setTimeout(()=>{e.focus();e.select();},0);}
 async function dataRename(kind,id){const v=document.getElementById('dmn').value.trim().slice(0,120);closeM();if(!v)return;try{await act(kind+'=',{id,name:v});}catch(e){alert('Could not rename: '+(e&&e.message||e)+'. If this is a linked device, reload the app on your first device, then try again.');}}
 function dataDelete(kind,id){const x=kind==='ws'?D.ws.find(w=>w.id===id):TB(id);if(!x)return;if(U.sel===id)U.sel='ws';if(kind==='ws'&&U.ws===id)U.ws=D.ws.find(w=>w.id!==id).id;trash(x.eid,x.name);}

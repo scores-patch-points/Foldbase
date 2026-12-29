@@ -55,6 +55,7 @@
     "app/local/roles.mjs",
     "app/local/vault-role.mjs",
     "app/hyphae/endings.mjs",
+    "app/owner-delete.mjs",
     "app/owner-fields.mjs",
     "app/tts.mjs",
     "app/tts-local.mjs",

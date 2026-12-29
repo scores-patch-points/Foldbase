@@ -32,10 +32,15 @@ const ITEMS = {
   'calsrc+': (b) => ({ kind: 'calendar', name: b.name }),
   'cal+': (b) => ({ kind: 'event', name: b.title }),
   'ct+': (b) => ({ kind: 'contact', name: b.name }),
+  'ct-out+': (b) => ({ kind: 'contact', name: b.name }),
   'auto+': (b) => ({ kind: 'automation', name: b.name }),
   'place+': (b) => ({ kind: 'place', name: b.name }),
   'browse+': (b) => ({ kind: b.k === 'bm' ? 'bookmark' : b.k === 'later' ? 'reading-list page' : 'page sent', name: b.title || b.url }),
   'chat+': (b) => ({ kind: 'conversation', name: b.title }),
+  'row+': () => ({ kind: 'row', name: '' }),
+  'mail+': (b) => ({ kind: 'email', name: b.subj }),
+  'dm-in+': (b) => ({ kind: 'message', name: b.x }),
+  'dm-out+': (b) => ({ kind: 'message', name: b.x }),
   'branch+': (b) => ({ kind: 'branch', name: b.name }),
 };
 export const isItem = (e) => !!ITEMS[e.op];
@@ -49,7 +54,9 @@ const named = (it) => (it ? `${it.kind}${it.name ? ` “${String(it.name).slice(
 export function bin(L, { isSuperseded = () => false } = {}) {
   const dead = deadSet(L), gone = tombstoned(L), by = new Map();
   for (const e of L) if (e.op === 'retract' && !dead.has(e.id) && !bySystem(e)) by.set(e.body.of, e);
-  return L.filter((e) => isItem(e) && by.has(e.id) && !gone.has(e.id) && !isSuperseded(e.id))
+  // a row or a message is in the bin only when a person pressed Delete on it (typing and syncing withdraw them too)
+  const asked = (e) => !['ct-out+', 'row+', 'mail+', 'dm-in+', 'dm-out+'].includes(e.op) || by.get(e.id).body.why === 'delete';
+  return L.filter((e) => isItem(e) && by.has(e.id) && asked(e) && !gone.has(e.id) && !isSuperseded(e.id))
     .map((e) => { const r = by.get(e.id); return { eid: e.id, retractId: r.id, op: e.op, ...itemOf(e), hash: e.body && e.body.hash, size: e.body && e.body.size, deletedAt: r.ts, deletedBy: r.writer }; })
     .sort((a, b) => b.deletedAt - a.deletedAt);
 }
@@ -58,7 +65,7 @@ export function bin(L, { isSuperseded = () => false } = {}) {
 export const restore = (item) => ({ op: 'retract', body: { of: item.retractId, why: 'restore' } });
 
 // what a person sees in the actions: only what they did, not the machinery under it
-const QUIET = new Set(['login-grant+', 'login-call+', 'login-done+', 'sinv+', 'splice-key+', 'chatmsg+', 'read', 'voice-t=', 'pim-claim+', 'pim-done+', 'pim-cred+', 'pim-key+', 'pim-acct=', 'pim-helper=', 'pim-ok=', 'mail+', 'mail-out+', 'mail-st+', 'cal-out+', 'ct-out+', 'pgp+', 'pgp-me=', 'auto-run+', 'auto-node+', 'auto-claim+', 'auto-event+', 'infer+', 'infer-node=', 'infer-claim+', 'infer-done+', 'ice=', 'browse=', 'pos=', 'space=', 'url-in+', 'rule=']);
+const QUIET = new Set(['dev=', 'hide+', 'dm-in+', 'dm-out+', 'dm-done+', 'login-grant+', 'login-call+', 'login-done+', 'sinv+', 'splice-key+', 'chatmsg+', 'read', 'voice-t=', 'pim-claim+', 'pim-done+', 'pim-cred+', 'pim-key+', 'pim-acct=', 'pim-helper=', 'pim-ok=', 'mail+', 'mail-out+', 'mail-st+', 'cal-out+', 'ct-out+', 'pgp+', 'pgp-me=', 'auto-run+', 'auto-node+', 'auto-claim+', 'auto-event+', 'infer+', 'infer-node=', 'infer-claim+', 'infer-done+', 'ice=', 'browse=', 'pos=', 'space=', 'url-in+', 'rule=']);
 const EDITS = new Set(['blk+', 'blk=', 'blkm=']);
 const WITHIN_MS = 90 * 1000;
 

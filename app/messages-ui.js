@@ -197,6 +197,16 @@ function cardHtml(p, m) {
   if (m.mine) return '<small>' + (c.k === 'intro' ? 'You introduced ' + esc(c.name) + '.' : 'You passed on an invite from ' + esc(c.name) + '.') + '</small>';
   return '<div class="icard"><span><b>Meet ' + esc(c.name) + '</b></span>' + (asksMe(p, m) ? '<button class="b p" onclick="cardTap(\'' + m.id + '\')">Accept</button>' : ic('check')) + '</div>';
 }
+/* ---- one message: delete, take back, hide ---- */
+const msgKey = (cur, m) => (cur.via === 'pair' ? (m.eid ? 'pair|' + cur.id + '|' + m.id : '') : cur.via === 'matrix' ? 'matrix|' + cur.id + '|' + m.id : m.eid ? 'lora|' + cur.id + '|' + m.eid : '');
+function msgMore(key) {
+  const [via, chat, id] = key.split('|');
+  if (via === 'matrix') { const m = MSG.mx && MSG.mx.messages(chat).find((x) => x.id === id); return delMore(id, { local: true, takeBack: m && m.mine ? () => msgTry(() => MSG.mx.takeBack(chat, id)) : null }); }
+  if (via === 'lora') return delMore(id, { del: true });
+  const m = pairOf(chat)?.messages.find((x) => x.id === id); if (!m) return;
+  delMore(m.eid, { del: true, takeBack: m.mine ? () => msgTry(async () => { await (await pairsNow()).takeBack(chat, id); }) : null });
+}
+
 /* what can be done with a person */
 function personOpts(id) {
   const p = pairOf(id), others = MSG.talks.pairs.filter((x) => x.id !== id && !x.blocked), row = (icon, word, f, bad) => '<button class="srow' + (bad ? ' danger' : '') + '" onclick="' + f + '">' + ic(icon) + '<span>' + word + '</span></button>';
@@ -207,9 +217,9 @@ function personBlock(id, on) { closeM(); if (on && !confirm('Block ' + pairOf(id
 function personIntro(id) { msgSheet('Introduce ' + pairOf(id).name + ' to', '<div class="ibox">' + MSG.talks.pairs.filter((x) => x.id !== id && !x.blocked).map((p) => '<button class="irow" onclick="closeM();msgTry(async()=>{await (await pairsNow()).introduce(\'' + id + '\',\'' + p.id + '\')})">' + avatar(p.name) + '<b>' + esc(p.name) + '</b></button>').join('') + '</div>'); }
 
 /* ---- radio ---- */
-const radioRows = () => { const out = new Map(), done = new Map(); for (const e of LOG) if (e.op === 'radio-done+') done.set(e.body.of, e.body);
-  for (const e of LOG) if (e.op === 'radio+' || e.op === 'radio-out+') { const mine = e.op === 'radio-out+', d = mine ? done.get(e.body.id) : null;
-    (out.get(e.body.peer) || out.set(e.body.peer, []).get(e.body.peer)).push({ mine, x: String(e.body.x), at: e.ts, state: mine ? (!d ? 'waiting for a radio' : d.ok ? '' : d.why) : '' }); }
+const radioRows = () => { const out = new Map(), done = new Map(), off = new Set(LOG.filter((e) => e.op === 'retract').map((e) => e.body.of)); for (const e of LOG) if (e.op === 'radio-done+') done.set(e.body.of, e.body);
+  for (const e of LOG) if ((e.op === 'radio+' || e.op === 'radio-out+') && !off.has(e.id)) { const mine = e.op === 'radio-out+', d = mine ? done.get(e.body.id) : null;
+    (out.get(e.body.peer) || out.set(e.body.peer, []).get(e.body.peer)).push({ eid: e.id, mine, x: String(e.body.x), at: e.ts, state: mine ? (!d ? 'waiting for a radio' : d.ok ? '' : d.why) : '' }); }
   return out; };
 /** on the desktop app this window carries: it writes what the radio heard, and sends what is waiting */
 async function radioTick() {
@@ -359,12 +369,12 @@ function beforeHtml(cur) {
 function threadHtml(cur) {
   if (cur.via === 'new' || cur.via === 'invite') return beforeHtml(cur);
   const p = cur.via === 'pair' ? pairOf(cur.id) : null; let day = '';
-  const rows = p ? p.messages : cur.via === 'matrix' ? (cur.invite ? [] : MSG.mx.messages(cur.id)) : radioRows().get(cur.id) || [], foot = !(cur.invite || (p && p.blocked));
+  const rows = p ? p.messages : cur.via === 'matrix' ? (cur.invite ? [] : MSG.mx.messages(cur.id).filter((m) => !ENGINE.outOfView().all.has(m.id))) : radioRows().get(cur.id) || [], foot = !(cur.invite || (p && p.blocked));
   return '<div class="msg-head"><button class="cicon sm iback" aria-label="Back" onclick="msgBack()">' + ic('arrow-left') + '</button>' + avatar(cur.name) + '<b>' + esc(cur.name) + viaMark(cur) + '</b>' + (p ? '<button class="cicon sm u-push" aria-label="More" onclick="personOpts(\'' + p.id + '\')">' + ic('dots') + '</button>' : '') + '</div>'
     + (cur.invite ? '<div class="msg-form"><button class="b p" onclick="msgTry(()=>MSG.mx.join(MSG.open.id))">Accept</button><button class="b" onclick="msgTry(async()=>{await MSG.mx.leave(MSG.open.id);MSG.open=null})">Decline</button></div>' : '')
     + '<div class="ithread" id="ithread">' + (cur.via === 'matrix' && !cur.invite ? '<button class="b g" onclick="msgTry(()=>MSG.mx.older(MSG.open.id))">Earlier</button>' : '') + (p && !rows.length ? '<p class="note iday">Connected. Only the two of you can read this.</p>' : '')
     + rows.map((m) => { const d = new Date(m.at).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }), head = d !== day ? '<div class="iday">' + esc(d) + '</div>' : ''; day = d;
-      return head + '<div class="ib ' + (m.mine ? 'me' : 'them') + (m.card && !m.x ? ' has' : '') + '">' + (!m.mine && cur.via === 'matrix' ? '<small>' + esc(m.name) + '</small>' : '') + (p ? cardHtml(p, m) : '') + (m.x && !(m.card && m.card.k === 'thing' && m.x === m.card.t) ? '<span>' + esc(m.x) + '</span>' : '') + '<em>' + esc(new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + (p && m.mine ? tickOf(m) : '') + (m.state ? ' ' + esc(m.state) : '') + '</em></div>'; }).join('')
+      return head + '<div class="ib ' + (m.mine ? 'me' : 'them') + (m.card && !m.x ? ' has' : '') + '"' + (msgKey(cur, m) ? ' data-menu="msg" data-key="' + esc(msgKey(cur, m)) + '"' : '') + '>' + (!m.mine && cur.via === 'matrix' ? '<small>' + esc(m.name) + '</small>' : '') + (p ? cardHtml(p, m) : '') + (m.x && !(m.card && m.card.k === 'thing' && m.x === m.card.t) ? '<span>' + esc(m.x) + '</span>' : '') + '<em' + (msgKey(cur, m) ? ' role="button" tabindex="0" aria-label="More" data-key="' + esc(msgKey(cur, m)) + '" onclick="msgMore(this.dataset.key)"' : '') + '>' + esc(new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + (p && m.mine ? tickOf(m) : '') + (m.state ? ' ' + esc(m.state) : '') + '</em></div>'; }).join('')
     + (p && p.blocked ? '<p class="note iday">Blocked</p>' : '') + '</div>'
     + (foot ? '<div class="msg-foot">' + (p && canSend() ? '<button class="cicon" aria-label="Send a file, photo or note" title="Send a file, photo or note" onclick="sendPick(\'' + p.id + '\')">' + ic('plus') + '</button>' : '') + '<textarea id="msgq" rows="1" aria-label="Message" placeholder="Message" onfocus="MSG.focus=true" onblur="setTimeout(()=>{if(this.isConnected)MSG.focus=false})" oninput="MSG.draft=this.value;msgFit(this)" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey&&!event.isComposing){event.preventDefault();msgSend()}">' + esc(MSG.draft) + '</textarea><button class="cicon isend" aria-label="Send" onclick="msgSend()">' + ic('arrow-right') + '</button></div>' : '');
 }

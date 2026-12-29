@@ -61,7 +61,7 @@ export async function openChat(session, { password = '', sdk, onChange = () => {
     const c = e.getContent();
     return e.getType() === 'm.room.message' && typeof c.body === 'string' ? (c.msgtype === 'm.text' || c.msgtype === 'm.notice' || c.msgtype === 'm.emote' ? c.body : `[file] ${c.body}`) : e.getType() === 'm.room.encrypted' ? '…' : null;
   };
-  const messagesOf = (room) => room.getLiveTimeline().getEvents().map((e) => ({ id: e.getId(), who: e.getSender(), name: room.getMember(e.getSender())?.name || e.getSender(), mine: e.getSender() === session.userId, x: textOf(e), at: e.getTs() })).filter((m) => m.x !== null);
+  const messagesOf = (room) => room.getLiveTimeline().getEvents().filter((e) => !e.isRedacted?.()).map((e) => ({ id: e.getId(), who: e.getSender(), name: room.getMember(e.getSender())?.name || e.getSender(), mine: e.getSender() === session.userId, x: textOf(e), at: e.getTs() })).filter((m) => m.x !== null);
   const room = (id) => { const r = client.getRoom(id); if (!r) throw new Error('That chat is gone.'); return r; };
 
   return {
@@ -74,6 +74,7 @@ export async function openChat(session, { password = '', sdk, onChange = () => {
     },
     messages: (id) => messagesOf(room(id)),
     send: (id, text) => client.sendTextMessage(id, text),
+    takeBack: (id, eventId) => client.redactEvent(id, eventId),
     older: (id) => client.scrollback(room(id), 30),
     join: async (idOrAlias) => (await client.joinRoom(idOrAlias)).roomId,
     leave: (id) => client.leave(id),

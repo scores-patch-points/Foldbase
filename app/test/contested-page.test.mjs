@@ -75,6 +75,7 @@ async function pageOn(space) {
     document: { getElementById: (id) => (id === 'modal' ? { dataset: {}, classList: { add() {} } } : id === 'cslot' ? cx.slot : id === 'ncslot' ? cx.nslot : null), querySelector: (q) => (cx.sheetOpen && q.includes('data-doc="' + cx.sheetOpen + '"') ? {} : null) },
     // the note sheet (keepOpen): what it opens is kept, and the rest of the sheet stands in empty
     nslot: null, sheetOpen: null, sheets: [], openSheet: (h) => { cx.sheets.push(h); }, history: { state: null, pushState() {}, replaceState() {} }, nedBtn: () => '', nedPanelOf: () => '', nedSwatches: () => '', nedTimes: () => '', nedTool: () => '',
+    delRow: () => '',
     NBIN: '', NPAL: '', NPIN: '', klabels: () => [], kbg: () => '', lastTouched: () => new Map(), nedGrowAll() {}, vanishWord: () => '', voicePlayer: () => '', TS: {}, transcriptBox: () => '',
   });
   vm.runInContext(CODE.replace(IMPORTS, 'Promise.all([Promise.resolve(__CT),Promise.resolve(__CTU)])'), cx);

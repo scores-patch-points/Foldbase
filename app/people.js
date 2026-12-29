@@ -138,6 +138,14 @@ function wantWords(m) {
   loadWords(m).catch((e) => TEXTS.set(m.id, { gap: e.gap || 'no-copy' })).finally(() => { LOADING.delete(m.id); redraw = redraw || setTimeout(() => { redraw = 0; render(); }, 40); });
 }
 async function fetchAttachment(hash) { snack('Downloading…'); if (!(await ENGINE.fetchFile(hash))) snack('It cannot be reached from here yet'); render(); }
+const threadIds = (t) => t.msgs.map((m) => m.eid);
+/** into the bin, for everyone who uses this Foldbase */
+async function binThread(id) {
+  const t = PIM().threads.find((x) => x.id === id); if (!t || ENGINE.mirror) return;
+  if (!threadIds(t).every((e) => ENGINE.canDelete(e))) return delMore(threadIds(t));
+  const done = []; for (const of of threadIds(t)) done.push(await appendQ('retract', { of, why: 'delete' })); U.mid = null; D = fold(); render();
+  snack('Deleted', 'Undo', async () => { for (const r of done) await appendQ('retract', { of: r.id, why: 'undo' }); D = fold(); render(); });
+}
 /** deleted for good: the key of each message's words is destroyed, here and wherever it was kept. The log is not rewritten */
 async function deleteThread(id) {
   const t = PIM().threads.find((x) => x.id === id); if (!t || ENGINE.mirror) return;
@@ -157,11 +165,12 @@ async function archiveThread(id, on) {
   for (const m of t.inbound) await pimPut('mail-st+', { of: m.id, s: on ? 'archived' : 'read' });
   D = fold(); U.mid = null; render(); snack(on ? 'Archived' : 'Moved back to the inbox', 'Undo', () => archiveThread(id, !on));
 }
+function threadMore(id) { const t = PIM().threads.find((x) => x.id === id); if (t) delMore(threadIds(t), { forever: () => deleteThread(id), done: () => { U.mid = null; render(); } }); }
 function vThread(t) {
   const last = t.last;
   let h = '<div class="vhead"><button class="b g back" onclick="U.mid=null;render()" aria-label="Back">&#8249;</button><span class="nm">' + esc(last.subj || '(no subject)') + '</span>' +
     (ENGINE.mirror ? '' : '<button class="b g" aria-label="' + (t.archived ? 'Move to inbox' : 'Archive') + '" onclick="archiveThread(\'' + t.id + '\',' + !t.archived + ')">' + ic(t.archived ? 'arrow-counter-clockwise' : 'archive') + '</button><button class="b g" aria-label="Make a note" onclick="mailToNote(\'' + last.id + '\')">' + ic('note-pencil') + '</button><button class="b g" aria-label="Reply" onclick="compose(\'' + last.id + '\')">' + ic('arrow-u-up-left') + '</button>') +
-    '<button class="b g" aria-label="Delete" onclick="deleteThread(\'' + t.id + '\')">' + ic('trash') + '</button></div>';
+    (threadIds(t).every((e) => ENGINE.canDelete(e)) ? '<button class="b g" aria-label="Delete" onclick="binThread(\'' + t.id + '\')">' + ic('trash') + '</button>' : '') + '<button class="b g" aria-label="More" onclick="threadMore(\'' + t.id + '\')">' + ic('dots') + '</button></div>';
   h += summaryCard(t);
   h += t.msgs.map((m) => vMessage(m)).join('');
   return '<div class="vfile mail">' + h + '</div>';
@@ -604,7 +613,7 @@ async function saveContact() {
   if (!name && !emails.length && !phones.length) return (document.getElementById('nerr').textContent = 'A name.');
   await pimAct('ct-out+', { id: c ? c.id : uid('ct') + Date.now().toString(36), name: name || emails[0] || phones[0], emails, phones, org: v('norg').trim(), notes: (c && c.notes) || '', book: (c && c.book) || '', ...(c && c.acct ? { acct: c.acct } : {}) }); closeM();
 }
-async function deleteContact(id) { const c = PIM().contacts.find((x) => x.id === id); if (!c || !confirm('Delete ' + (c.name || 'this contact') + '?')) return; U.pid = null; await appendQ('retract', { of: c.eid }); D = fold(); render(); snack('Deleted'); }
+async function deleteContact(id) { const c = PIM().contacts.find((x) => x.id === id); if (!c) return; if (ENGINE.canDelete(c.eid)) U.pid = null; await trash(c.eid, c.name); }
 
 /* ---- asking about all of it: Ask reads mail, events and contacts the way it reads files and tables ---- */
 const SNIP = 380;   // typed gap: how much of a message is quoted into an answer
@@ -633,7 +642,7 @@ function vPerson(c) {
   const P = PIM(), emails = strs(c.emails), mine = (m) => [m.from, ...strs(m.to), ...strs(m.cc)].some((a) => emails.includes(bare(a)));
   const threads = P.threads.filter((t) => t.msgs.some(mine)).slice(0, 8), key = P.keys.find((k) => strs(k.emails).some((e) => emails.includes(e)));
   let elsewhere = []; try { elsewhere = retrieve(c.name || emails[0] || '', []).filter((f) => !/^\[(mail|ct):/.test(f)).slice(0, 6); } catch (e) { elsewhere = []; }
-  let h = '<div class="vhead"><button class="b g back" onclick="U.pid=null;render()" aria-label="Back">&#8249;</button><span class="nm">' + esc(c.name || emails[0] || 'Contact') + '</span>' + (c.pending && !c.gid && !ENGINE.mirror ? '<button class="b g u-push" aria-label="Edit" title="Edit" data-c="' + esc(c.id) + '" onclick="newContact(this.dataset.c)">' + ic('note-pencil') + '</button><button class="b g" aria-label="Delete" title="Delete" data-c="' + esc(c.id) + '" onclick="deleteContact(this.dataset.c)">' + ic('trash') + '</button>' : '') + '</div>';
+  let h = '<div class="vhead"><button class="b g back" onclick="U.pid=null;render()" aria-label="Back">&#8249;</button><span class="nm">' + esc(c.name || emails[0] || 'Contact') + '</span>' + (c.pending && !c.gid && !ENGINE.mirror ? '<button class="b g u-push" aria-label="Edit" title="Edit" data-c="' + esc(c.id) + '" onclick="newContact(this.dataset.c)">' + ic('note-pencil') + '</button>' + (ENGINE.canDelete(c.eid) ? '<button class="b g" aria-label="Delete" title="Delete" data-c="' + esc(c.id) + '" onclick="deleteContact(this.dataset.c)">' + ic('trash') + '</button>' : '') : '<span class="u-push"></span>') + delDots(c.eid) + '</div>';
   h += '<div class="pcard">' + avatar(c.name || emails[0] || '?') + '<div><b>' + esc(c.name || '') + '</b><small>' + esc(c.org || '') + '</small></div></div>';
   h += '<div class="pbtns">' + (typeof msgTo === 'function' ? '<button class="b p" onclick="msgTo(this.dataset.n,this.dataset.c)" data-c="' + esc(c.id) + '" data-n="' + esc(c.name || emails[0] || 'Contact') + '">' + ic('chat-text') + ' Message</button>' : '') + strs(c.phones).map((t) => '<a class="b" href="tel:' + esc(t.split(' ').join('')) + '">' + ic('phone') + ' ' + esc(t) + '</a>').join('') + emails.map((e) => '<button class="b" onclick="compose(null,[this.dataset.to])" data-to="' + esc(e) + '">' + ic('envelope') + ' ' + esc(e) + '</button>').join('') + '<span class="note">' + (key ? ic('seal-check') + ' You hold their key.' : emails.length && P.mail.length ? 'No key yet: ' + 'add one in Mail → Keys to write encrypted.' : '') + '</span></div>';
   if (P.mail.length) h += '<div class="gt">MAIL</div>' + (threads.length ? threads.map(threadRow).join('') : '<p class="note" style="padding:0 2px">No mail with them yet.</p>');

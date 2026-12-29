@@ -12,15 +12,17 @@ const FORM_OWNERS = { again: 'form=', paths: [['json', 'key', 'priv']], bind: (b
 import { finishedSteps } from './forget.mjs';   // `trace`: when an entry of this kind is only a trace and may be let go from memory (forget.mjs)
 export const APP_KINDS = [
   // `scope` (read by the engine's scoped sharing, expandScope and normScope): which entries a link for chosen databases covers. `database` says an entry IS a database; `within(body, dbs)` lists the address prefixes this entry puts in the link when its database is among `dbs`.
-  { op: 'ws+', kind: 'ws', cell: 'INS·Figure', addr: (b) => `ws:${b.id}`, scope: { database: (b) => (b && b.id ? { id: b.id, name: b.name || b.id } : null), within: (b, dbs) => (b && b.id && dbs.includes(b.id) ? [`ws:${b.id}`] : []) } },
-  { op: 'tb+', kind: 'tb', cell: 'INS·Figure', addr: (b) => `tb:${b.id}`, scope: { within: (b, dbs) => (b && b.id && dbs.includes(b.ws) ? [`tb:${b.id}`, ...['fld', 'row', 'rows', 'cell', 'form', 'map', 'view'].map((k) => `${k}:${b.id}:`)] : []) } },
-  { op: 'fld+', kind: 'fld', cell: 'INS·Figure', addr: (b) => `fld:${b.tb}:${b.id}` },
+  // out of one's own view (engine hide): a word about a thing, never a change to it. `item`: a thing a person adds and deletes
+  { op: 'hide+', kind: 'hide', cell: 'DEF·Figure', addr: (b, n) => `hide:${b.of}:${n()}` },
+  { op: 'ws+', item: true, kind: 'ws', cell: 'INS·Figure', addr: (b) => `ws:${b.id}`, scope: { database: (b) => (b && b.id ? { id: b.id, name: b.name || b.id } : null), within: (b, dbs) => (b && b.id && dbs.includes(b.id) ? [`ws:${b.id}`] : []) } },
+  { op: 'tb+', item: true, kind: 'tb', cell: 'INS·Figure', addr: (b) => `tb:${b.id}`, scope: { within: (b, dbs) => (b && b.id && dbs.includes(b.ws) ? [`tb:${b.id}`, ...['fld', 'row', 'rows', 'cell', 'form', 'map', 'view'].map((k) => `${k}:${b.id}:`)] : []) } },
+  { op: 'fld+', item: true, kind: 'fld', cell: 'INS·Figure', addr: (b) => `fld:${b.tb}:${b.id}` },
   { op: 'fld=', kind: 'fld-set', cell: 'DEF·Figure', addr: (b) => `fld:${b.tb}:${b.id}` },
-  { op: 'row+', kind: 'row', cell: 'INS·Figure', addr: (b) => `row:${b.tb}:${b.id}` },
-  { op: 'rows+', kind: 'rows', cell: 'INS·Figure', addr: (b, n) => `rows:${b.tb}:${n()}` },
+  { op: 'row+', item: true, kind: 'row', cell: 'INS·Figure', addr: (b) => `row:${b.tb}:${b.id}` },
+  { op: 'rows+', item: true, kind: 'rows', cell: 'INS·Figure', addr: (b, n) => `rows:${b.tb}:${n()}` },
   { op: 'cell=', kind: 'cell-set', cell: 'DEF·Figure', addr: (b) => `cell:${b.tb}:${b.rid}:${b.fid}` },
-  { op: 'file+', kind: 'file', cell: 'INS·Figure', addr: (b, n) => `file:${b.hash || b.name}:${n()}`, bulk: { named: (b) => b.hash, keyed: (b) => (b.big && typeof b.big.k === 'string' ? b.big.k : null), apart: (b) => !!b.big, scan: true, own: (b) => b.hash }, scope: { within: (b, dbs) => (b && b.hash && dbs.includes(b.ws) ? [`file:${b.hash}:`] : []) } },
-  { op: 'doc+', kind: 'doc', cell: 'INS·Figure', addr: (b) => `doc:${b.id}` },
+  { op: 'file+', item: true, kind: 'file', cell: 'INS·Figure', addr: (b, n) => `file:${b.hash || b.name}:${n()}`, bulk: { named: (b) => b.hash, keyed: (b) => (b.big && typeof b.big.k === 'string' ? b.big.k : null), apart: (b) => !!b.big, scan: true, own: (b) => b.hash }, scope: { within: (b, dbs) => (b && b.hash && dbs.includes(b.ws) ? [`file:${b.hash}:`] : []) } },
+  { op: 'doc+', item: true, kind: 'doc', cell: 'INS·Figure', addr: (b) => `doc:${b.id}` },
   { op: 'doc=', kind: 'doc-set', cell: 'DEF·Figure', addr: (b) => `doc:${b.id}` },
   { op: 'cmt+', kind: 'cmt', cell: 'INS·Figure', addr: (b) => `cmt:${b.doc}:${b.id}` },
   { op: 'cmt=', kind: 'cmt-set', cell: 'DEF·Figure', addr: (b) => `cmt:${b.doc}:${b.id}` },
@@ -33,17 +35,17 @@ export const APP_KINDS = [
   { op: 'read', kind: 'read', cell: 'EVA·Figure', addr: (b, n) => `read:${b.hash}:${n()}`, bulk: { scan: true, placedWith: (b) => (b.textHash ? { hash: b.textHash, from: b.hash } : null) } },
   { op: 'map', kind: 'map', cell: 'CON·Figure', addr: (b) => `map:${b.src}:${b.col}` },
   // a table's public form: its definition, look and inbox key
-  { op: 'form+', kind: 'form', cell: 'INS·Figure', addr: (b) => `form:${b.tb}:${b.id}`, owners: FORM_OWNERS },
+  { op: 'form+', item: true, kind: 'form', cell: 'INS·Figure', addr: (b) => `form:${b.tb}:${b.id}`, owners: FORM_OWNERS },
   { op: 'form=', kind: 'form-set', cell: 'DEF·Figure', addr: (b) => `form:${b.tb}:${b.id}`, owners: FORM_OWNERS },
   // a saved view of a table: which view, what it filters, sorts and groups by (app/tableviews.js). Presentation only
-  { op: 'view+', kind: 'view', cell: 'INS·Figure', addr: (b) => `view:${b.tb}:${b.id}` },
+  { op: 'view+', item: true, kind: 'view', cell: 'INS·Figure', addr: (b) => `view:${b.tb}:${b.id}` },
   { op: 'view=', kind: 'view-set', cell: 'DEF·Figure', addr: (b) => `view:${b.tb}:${b.id}` },
   // a private inbox of this space: where it is, its keys and its addresses
   { op: 'inbox+', kind: 'inbox', cell: 'INS·Figure', addr: (b) => `inbox:${b.id}`, owners: INBOX_OWNERS },
   { op: 'inbox=', kind: 'inbox-set', cell: 'DEF·Figure', addr: (b) => `inbox:${b.id}`, owners: INBOX_OWNERS },
   // somewhere copies are sent: name and address, never a secret
-  { op: 'auto+', kind: 'auto', cell: 'INS·Figure', addr: (b, n) => `auto:${n()}` },
-  { op: 'place+', kind: 'place', cell: 'INS·Figure', addr: (b) => `place:${b.id}` },
+  { op: 'auto+', item: true, kind: 'auto', cell: 'INS·Figure', addr: (b, n) => `auto:${n()}` },
+  { op: 'place+', item: true, kind: 'place', cell: 'INS·Figure', addr: (b) => `place:${b.id}` },
   { op: 'auto-run+', kind: 'auto-run', cell: 'INS·Figure', addr: (b) => `auto-run:${b.id}` },
   { op: 'auto-node+', kind: 'auto-node', cell: 'INS·Figure', addr: (b, n) => `auto-node:${n()}`, trace: { finished: finishedSteps } },
   { op: 'auto-trigger+', kind: 'auto-trigger', cell: 'INS·Figure', addr: (b) => `auto-trigger:${b.id}` },
@@ -66,12 +68,12 @@ export const APP_KINDS = [
   { op: 'branch-merge+', kind: 'branch-merge', cell: 'INS·Figure', addr: (b) => `branch-merge:${b.id}` },
   { op: 'project+', kind: 'project', cell: 'INS·Figure', addr: (b) => `project:${b.id}` },
   // Ask: a conversation, its messages (kept in order), and a rename or move
-  { op: 'chat+', kind: 'chat', cell: 'INS·Figure', addr: (b) => `chat:${b.id}` },
+  { op: 'chat+', item: true, kind: 'chat', cell: 'INS·Figure', addr: (b) => `chat:${b.id}` },
   { op: 'chatmsg+', kind: 'chatmsg', cell: 'INS·Figure', addr: (b) => `chatmsg:${b.chat}:${b.id}` },
   { op: 'chat=', kind: 'chat-set', cell: 'DEF·Figure', addr: (b) => `chat:${b.id}:set` },
   { op: 'vfile+', kind: 'vfile', cell: 'INS·Figure', addr: (b) => `vfile:${b.project}:${b.sequence}` },
   // a video a device serves: its title, length and poster; the file stays on that device
-  { op: 'media+', kind: 'media', cell: 'INS·Figure', addr: (b) => `media:${b.id}` },
+  { op: 'media+', item: true, kind: 'media', cell: 'INS·Figure', addr: (b) => `media:${b.id}` },
   // a database or table renamed
   { op: 'ws=', kind: 'ws-set', cell: 'DEF·Figure', addr: (b) => `ws:${b.id}` },
   { op: 'tb=', kind: 'tb-set', cell: 'DEF·Figure', addr: (b) => `tb:${b.id}` },
@@ -97,17 +99,17 @@ export const APP_KINDS = [
   // unsealed: it is kept under their own passphrase.
   { op: 'mail+', kind: 'mail', cell: 'INS·Figure', addr: (b) => `mail:${b.id}`, bulk: { named: (b) => (b.part ? b.part.h : null), keyed: (b) => (b.part ? b.part.h : null) } },
   { op: 'mail-out+', kind: 'mail-out', cell: 'INS·Figure', addr: (b) => `mail-out:${b.id}`, bulk: { named: (b) => (b.part ? b.part.h : null), keyed: (b) => (b.part ? b.part.h : null) } },
-  { op: 'cal+', kind: 'cal', cell: 'INS·Figure', addr: (b, n) => `cal:${b.id}:${n()}` },
+  { op: 'cal+', item: true, kind: 'cal', cell: 'INS·Figure', addr: (b, n) => `cal:${b.id}:${n()}` },
   { op: 'cal-out+', kind: 'cal-out', cell: 'INS·Figure', addr: (b) => `cal-out:${b.id}` },
-  { op: 'ct+', kind: 'contact', cell: 'INS·Figure', addr: (b, n) => `ct:${b.id}:${n()}` },
-  { op: 'ct-out+', kind: 'contact-out', cell: 'INS·Figure', addr: (b) => `ct-out:${b.id}` },
+  { op: 'ct+', item: true, kind: 'contact', cell: 'INS·Figure', addr: (b, n) => `ct:${b.id}:${n()}` },
+  { op: 'ct-out+', item: true, kind: 'contact-out', cell: 'INS·Figure', addr: (b) => `ct-out:${b.id}` },
   { op: 'pim-claim+', kind: 'pim-claim', cell: 'INS·Figure', addr: (b) => `pim-claim:${b.of}` },
   { op: 'pim-done+', kind: 'pim-done', cell: 'INS·Figure', addr: (b) => `pim-done:${b.of}` },
   { op: 'pgp+', kind: 'pgp-key', cell: 'INS·Figure', addr: (b) => `pgp:${b.fp}` },
   { op: 'pgp-me=', kind: 'pgp-mine', cell: 'DEF·Figure', addr: (b) => 'pgp:mine' },
   { op: 'mail-st+', kind: 'mail-state', cell: 'INS·Figure', addr: (b, n) => `mail-st:${b.of}:${n()}` },
   // messages: in a conversation's own space (msg+); over radio (LoRa), in the person's own space: what came in, what to send, and what a radio did with it
-  { op: 'msg+', kind: 'msg', cell: 'INS·Figure', addr: (b) => `msg:${b.id}` },
+  { op: 'msg+', item: true, kind: 'msg', cell: 'INS·Figure', addr: (b) => `msg:${b.id}` },
   { op: 'radio+', kind: 'radio', cell: 'INS·Figure', addr: (b) => `radio:${b.id}` },
   { op: 'radio-out+', kind: 'radio-out', cell: 'INS·Figure', addr: (b) => `radio-out:${b.id}` },
   { op: 'radio-done+', kind: 'radio-done', cell: 'INS·Figure', addr: (b) => `radio-done:${b.of}` },
@@ -121,18 +123,18 @@ export const APP_KINDS = [
   { op: 'dm-done+', kind: 'dm-done', cell: 'INS·Figure', addr: (b) => `dm-done:${b.pair}:${b.of}:${b.st}` },
   { op: 'rule+', kind: 'mail-rule', cell: 'INS·Figure', addr: (b) => `rule:${b.id}` },
   // a calendar: one kept here, or one followed by its web address
-  { op: 'calsrc+', kind: 'calendar-source', cell: 'INS·Figure', addr: (b) => `calsrc:${b.id}` },
+  { op: 'calsrc+', item: true, kind: 'calendar-source', cell: 'INS·Figure', addr: (b) => `calsrc:${b.id}` },
   // a feed followed (feeds-ui.js), and its folder or that it was unfollowed. What it says is read again on each device, never kept in the log
   // `own`: a feed whose address is a secret (a paid podcast), followed in a space other people are in: { url, title } as JSON, for the owner's devices only
-  { op: 'feed+', kind: 'feed', cell: 'INS·Figure', addr: (b) => `feed:${b.id}`, owners: { paths: [['own']], bind: (b) => `feed|${b.id}` } },
+  { op: 'feed+', item: true, kind: 'feed', cell: 'INS·Figure', addr: (b) => `feed:${b.id}`, owners: { paths: [['own']], bind: (b) => `feed|${b.id}` } },
   { op: 'feed=', kind: 'feed-set', cell: 'DEF·Figure', addr: (b) => `feed:${b.id}:set` },
   // where a device is in a podcast episode, or its list of what is next (podcast.mjs `said`): for the owner's devices only. `slot` is made up on the device, one for each thing said, so the newest word is all that is kept
   { op: 'play=', kind: 'podcast-place', cell: 'DEF·Figure', addr: (b) => `play:${b.slot}`, owners: { paths: [['s']], bind: (b) => `play|${b.slot}` }, trace: { newest: (b) => b.n } },
   // a folder in a Drive section; its new name; where an item sits; a link a helper is asked to fetch
   // a big folder (big-folder.mjs): one entry however many files it holds; the list of them is with the data. `bigfolder=`: its name, how much is in it (said now and then), its places, the devices that write in it
-  { op: 'bigfolder+', kind: 'bigfolder', cell: 'INS·Figure', addr: (b) => `bigfolder:${b.id}`, bulk: { keyed: (b) => (typeof b.k === 'string' ? b.k : null), apart: () => true }, scope: { within: (b, dbs) => (b && b.id && dbs.includes(b.ws) ? [`bigfolder:${b.id}`] : []) } },
+  { op: 'bigfolder+', item: true, kind: 'bigfolder', cell: 'INS·Figure', addr: (b) => `bigfolder:${b.id}`, bulk: { keyed: (b) => (typeof b.k === 'string' ? b.k : null), apart: () => true }, scope: { within: (b, dbs) => (b && b.id && dbs.includes(b.ws) ? [`bigfolder:${b.id}`] : []) } },
   { op: 'bigfolder=', kind: 'bigfolder-set', cell: 'DEF·Figure', addr: (b) => `bigfolder:${b.id}` },
-  { op: 'folder+', kind: 'folder', cell: 'INS·Figure', addr: (b) => `folder:${b.id}` },
+  { op: 'folder+', item: true, kind: 'folder', cell: 'INS·Figure', addr: (b) => `folder:${b.id}` },
   { op: 'folder=', kind: 'folder-set', cell: 'DEF·Figure', addr: (b) => `folder:${b.id}:name` },
   { op: 'in=', kind: 'placed-in', cell: 'DEF·Figure', addr: (b) => `in:${b.ref}` },
   { op: 'pos=', kind: 'placed-at', cell: 'DEF·Figure', addr: (b) => `pos:${b.ref}` },
@@ -145,7 +147,7 @@ export const APP_KINDS = [
   { op: 'pim-helper=', kind: 'pim-helper', cell: 'DEF·Figure', addr: (b) => `pim-helper:${b.dev}` },
   { op: 'pim-ok=', kind: 'pim-approve', cell: 'DEF·Figure', addr: (b) => `pim-ok:${b.dev}` },
   // the browser (browser-core.mjs): a bookmark, a reading-list item or a page sent to a device; and a setting, what a site may do, or a device's open tabs
-  { op: 'browse+', kind: 'browse', cell: 'INS·Figure', addr: (b) => `browse:${b.k}:${b.id}` },
+  { op: 'browse+', item: true, kind: 'browse', cell: 'INS·Figure', addr: (b) => `browse:${b.k}:${b.id}` },
   { op: 'browse=', kind: 'browse-set', cell: 'DEF·Figure', addr: (b) => `browse:${b.key}` },
   // who says a name is, or is not, the referent the reader bound it to (mentions.js): ONE kind in ONE cell (pharos refuses a kind in two), with a polarity, as janus writes same_referent. A writer saying it again at the same address is that writer changing what it said; the author is the entry's own writer, never a field of the body.
   // what a device says it has to lend (resources.mjs): written only once the person shares that device

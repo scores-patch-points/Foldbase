@@ -403,6 +403,13 @@ pre.view {
   }
 }
 
+/* on a narrow screen a row with buttons puts its name on a line of its own, not squeezed away */
+@media (max-width:600px) {
+  .drow:has(.dact) { flex-wrap: wrap; }
+  .drow:has(.dact) .dnm { flex-basis: calc(100% - 40px); }
+  .drow:has(.dact) .dmeta { flex: 1; }
+}
+
 /* ---- dwhy ---- */
 .dsub {
   display: block;
