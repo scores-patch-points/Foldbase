@@ -33,7 +33,7 @@ function sweep() { for (const n of fs.readdirSync(os.tmpdir())) { const pid = n.
 
 // an instance made before the door moved here has chat.mjs at its root; one made since has none, and the door is this repo's
 const OWN_DOOR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'elinor', 'chat');
-const doorOf = (home) => (fs.existsSync(path.join(home, 'chat.mjs')) ? home : OWN_DOOR);
+const doorOf = (home) => (!fs.existsSync(path.join(home, 'chat.mjs')) && fs.existsSync(path.join(home, 'parts')) ? OWN_DOOR : home);
 const hasDeskLibrary = (home) => { try { return fs.readFileSync(path.join(doorOf(home), 'chat.mjs'), 'utf8').includes('ELINOR_DESK_LIBRARY'); } catch { return false; } };
 
 export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn, get = fetch, waitMs = 45_000, replyMs = 60_000, stopMs = 10 * 60_000, idleMs = IDLE_MS } = {}) {
@@ -59,7 +59,7 @@ export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn,
       const code = await new Promise((ok) => { s.on('exit', ok); s.on('error', () => ok(-1)); });
       if (code !== 0) throw new Error(`Elinor could not start: ${last.trim().split('\n').pop() || 'no reason given'}`);
     }
-    const port = await freePort(), c = said(run([path.join(doorOf(inst.home), 'chat.mjs'), String(port)])); child = c;
+    const port = await freePort(), c = said(run([doorOf(inst.home) === inst.home ? 'chat.mjs' : path.join(OWN_DOOR, 'chat.mjs'), String(port)])); child = c;
     let gone = false; c.on('exit', () => { gone = true; if (child === c) { child = null; door = null; } });
     const url = `http://127.0.0.1:${port}`;
     for (;;) {
