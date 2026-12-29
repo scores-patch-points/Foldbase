@@ -4319,7 +4319,7 @@ async function choosePhoneWays(){
  const pass=rnd(32),tag=rnd(6),max=window.EODB_WORK_MOST||22;
  const probe=async uri=>{try{const base=String(uri).replace(/^(relay|http):/,'').replace(/\/+$/,'');const r=await fetch(base+'/o/s1%2F'+tag,{method:'PUT',headers:{'x-relay-pass':pass},body:new Uint8Array([0])});if(r.ok)return{uri,bits:0};if(r.status===428){let b=null;try{b=(JSON.parse(await r.text()).work||{}).bits}catch(e){}return{uri,bits:Number.isInteger(b)?b:99}}return{uri,bits:99}}catch(e){return{uri,bits:99}}};
  const got=await Promise.all(cands.map(probe)),ok=got.filter(x=>x.bits<=max).sort((a,b)=>a.bits-b.bits).map(x=>x.uri);
- PHONE_WAYS=(ok.length?ok:cands).slice(0,1);return PHONE_WAYS;   // one place is enough for a code: every relay a code names is a box a device has to pay to start
+ PHONE_WAYS=(ok.length?ok:cands).slice(0,3);return PHONE_WAYS;   // several, cheapest first: a device that cannot reach one meets at another (each is a box it pays to start)
 }
 function phoneWays(){if(PHONE_WAYS&&PHONE_WAYS.length)return PHONE_WAYS;return relayWaysForPhone();}
 /* "Add a device" shows the code at once: scan, then one choice there. The other ways are one press further */
