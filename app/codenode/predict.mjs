@@ -7,6 +7,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { scopeFor } from '../vendor/fold/fold-chat-scope.js';
 import { run } from './work.mjs';
+import { codec, graph, surf } from './surf.mjs';
 
 export const K = 10;   // typed gap: how many files a prediction may name
 const WAIT = 5_000;    // typed gap: ms a handed-in predictor is waited for
@@ -25,6 +26,14 @@ export async function predict({ work, project, ask, files, text, module = proces
   const often = [...count].sort((a, b) => b[1] - a[1]).slice(0, K).map((x) => x[0]);
   const by = { names, often, both: [...new Set([...names.slice(0, 7), ...often])].slice(0, K) };
   let failed = '';
+  try {   // the suite, where a codec is handed in
+    const readMany = await codec();
+    if (readMany) {
+      const paths = Object.keys(texts), marks = readMany(paths.map((f) => ({ text: texts[f], file: f })));
+      const all = surf({ g: graph(new Map(paths.map((f, i) => [f, marks[i]]))), ask, commits, spelling: names, k: K });
+      Object.assign(by, { suite: all.suite, declares: all.declares, uses: all.uses, linked: all.linked, together: all.together });
+    }
+  } catch (e) { failed = String(e.message || e); }
   if (module) {
     try {
       const m = await import(pathToFileURL(path.resolve(module)).href);
@@ -32,7 +41,7 @@ export async function predict({ work, project, ask, files, text, module = proces
       let timer;
       const got = await Promise.race([m.predict({ ask, files: [...files], commits, past }), new Promise((_, no) => { timer = setTimeout(() => no(new Error('too slow')), WAIT); })]).finally(() => clearTimeout(timer));
       by.theirs = got.filter((p) => typeof p === 'string' && files.includes(p)).slice(0, K);
-    } catch (e) { failed = String(e.message || e); }
+    } catch (e) { failed = [failed, String(e.message || e)].filter(Boolean).join('; '); }
   }
   return { ask, files: files.length, by, ...(failed ? { failed } : {}) };
 }

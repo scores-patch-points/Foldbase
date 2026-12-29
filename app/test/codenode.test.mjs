@@ -11,6 +11,7 @@ import { apiEngine } from '../codenode/engine.mjs';
 import { compose, newView } from '../codenode/fold.mjs';
 import { makeSender, TTL } from '../codenode/send.mjs';
 import { outcomes, score } from '../codenode/predict.mjs';
+import { graph, surf } from '../codenode/surf.mjs';
 import { SYSTEM, NEXT, read } from '../codenode/gary.mjs';
 import { makeCodeRoutes } from '../codenode/routes.mjs';
 
@@ -200,4 +201,12 @@ test('a prediction is on the log before Claude is asked, then what Claude did; t
   assert.ok(o.by.names.includes('dues.js'));
   assert.deepEqual([...o.by.theirs].sort(), ['dues.js', 'other.js']);
   assert.equal(score([o]).by.theirs.changed.hit, 1);
+});
+
+test('a name is known by the file that declares it: the same spelling elsewhere is another thing', () => {
+  const m = (INS, CON = [], SIG = []) => ({ INS, CON, SIG });
+  const g = graph(new Map([['a.js', m(['fmt'])], ['b.js', m(['fmt'])], ['c.js', m([], ['./a.js'], ['fmt'])], ['d.js', m([], [], ['fmt'])]]));
+  assert.deepEqual(g.users.get('a.js#fmt'), ['c.js']);
+  assert.equal(g.users.get('b.js#fmt'), undefined);
+  assert.deepEqual(surf({ g, ask: 'change fmt' }).uses, ['c.js'], 'd.js has no link, so which fmt it means cannot be told');
 });

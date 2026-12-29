@@ -20,6 +20,8 @@ Within one ask, `codenode/send.mjs` either folds again or adds the new results a
 ## Predictions
 Before Claude is asked, the files the ask will need are predicted and written on the project's log (`codenode/predict.mjs`); afterwards, what Claude read and changed. Nothing of it reaches the prompt. `node app/codenode/score.mjs <project>` scores the predictors and lists what the surf most often failed to give. To try your own: `EODB_CODE_PREDICTOR=<module>`, exporting `predict({ask, files, commits, past}) -> paths`. Files only, not yet pieces or edits.
 
+With `EODB_CODE_CODEC=<Audrey's codecs/index.mjs>` the prediction also runs the surfer suite (`codenode/surf.mjs`), where a name is known by the file that declares it. It does not choose what Claude is given. EXPLORATORY, 91 commits of this repo before 9fa1fd9, commit subjects standing in for asks, recall@10: names and often together 0.339, the suite 0.313, by spelling 0.269. Finding a name's users by declaring file (0.068) did worse than by spelling (0.159): only 6,549 of 79,784 uses of another file's name have a module link to bind by (page globals and HTML have none). Falsifier for the identity rule here: still behind once those links are read.
+
 ## Plan notes
 Claude may leave a plan on the project's log (`note`). It is sealed, appended, never rewritten; the latest is given to later steps and steers what they are shown. It outlives the server. The log is this node's own, not yet the space's.
 
