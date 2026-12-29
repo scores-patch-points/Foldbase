@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'unsafe-inline' 'unsafe-eval' data: blob: https:">
+<script>
+// Shows what the project made. It runs only inside a sandboxed frame, where it has no origin and so nothing of this site.
+addEventListener('message', (e) => {
+  if (self.origin !== 'null' || e.source !== parent || typeof e.data !== 'string') return;
+  // a frame with no origin has no storage; made pages that save things get one that lasts while the preview does
+  for (const name of ['localStorage', 'sessionStorage']) {
+    const kept = new Map();
+    Object.defineProperty(self, name, { value: { getItem: (k) => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => { kept.set(k, String(v)); }, removeItem: (k) => { kept.delete(k); }, clear: () => kept.clear(), key: (i) => [...kept.keys()][i] ?? null, get length() { return kept.size; } } });
+  }
+  document.open(); document.write(e.data); document.close();
+}, { once: true });
+</script>
