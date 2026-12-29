@@ -11,7 +11,7 @@ import { apiEngine } from '../codenode/engine.mjs';
 import { compose, newView } from '../codenode/fold.mjs';
 import { makeSender, TTL } from '../codenode/send.mjs';
 import { outcomes, score } from '../codenode/predict.mjs';
-import { graph, surf } from '../codenode/surf.mjs';
+import { graph, named, stack, surf } from '../codenode/surf.mjs';
 import { SYSTEM, NEXT, read } from '../codenode/gary.mjs';
 import { makeCodeRoutes } from '../codenode/routes.mjs';
 
@@ -209,4 +209,14 @@ test('a name is known by the file that declares it: the same spelling elsewhere 
   assert.deepEqual(g.users.get('a.js#fmt'), ['c.js']);
   assert.equal(g.users.get('b.js#fmt'), undefined);
   assert.deepEqual(surf({ g, ask: 'change fmt' }).uses, ['c.js'], 'd.js has no link, so which fmt it means cannot be told');
+});
+
+test('name search stands unless a level has cause, and it says the cause', () => {
+  const m = (INS, CON = [], SIG = []) => ({ INS, CON, SIG });
+  const g = graph(new Map([['a.js', m(['fmt', 'clock'])], ['b.js', m(['fmt'])], ['u.js', m([], ['./b.js'], ['fmt'])]]));
+  const run = (ask) => stack({ g, ask, hits: named(g, ask), spelling: ['u.js', 'b.js', 'a.js'] });
+  assert.deepEqual(run('fix the clock `fmt`'), { files: ['a.js', 'u.js', 'b.js'], fired: [{ level: 'ambiguous', name: 'fmt', meant: 'a.js' }] });
+  assert.deepEqual(run('fix `fmt`'), { files: ['u.js', 'b.js', 'a.js'], fired: [] }, 'cannot tell which: silent');
+  assert.deepEqual(run('fix the clock fmt'), { files: ['u.js', 'b.js', 'a.js'], fired: [] }, 'an ordinary word is no cause');
+  assert.deepEqual(stack({ g, ask: 'hm', hits: [], spelling: [], recent: ['b.js'], linked: ['u.js'] }).files, ['b.js', 'u.js']);
 });

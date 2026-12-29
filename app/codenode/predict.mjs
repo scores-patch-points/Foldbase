@@ -25,13 +25,15 @@ export async function predict({ work, project, ask, files, text, module = proces
   const names = scopeFor(texts, ask, { budget: 1e9, maxFiles: K }).include.map((x) => x.path);
   const often = [...count].sort((a, b) => b[1] - a[1]).slice(0, K).map((x) => x[0]);
   const by = { names, often, both: [...new Set([...names.slice(0, 7), ...often])].slice(0, K) };
-  let failed = '';
+  let failed = '', fired;
   try {   // the suite, where a codec is handed in
     const readMany = await codec();
     if (readMany) {
       const paths = Object.keys(texts), marks = readMany(paths.map((f) => ({ text: texts[f], file: f })));
-      const all = surf({ g: graph(new Map(paths.map((f, i) => [f, marks[i]]))), ask, commits, spelling: names, k: K });
-      Object.assign(by, { suite: all.suite, declares: all.declares, uses: all.uses, linked: all.linked, together: all.together });
+      const reached = scopeFor(texts, ask, { budget: 1e9, maxFiles: paths.length }).include.map((x) => x.path);
+      const all = surf({ g: graph(new Map(paths.map((f, i) => [f, marks[i]]))), ask, commits, spelling: reached, k: K });
+      fired = all.fired;
+      Object.assign(by, { stack: all.stack, declares: all.declares, uses: all.uses, linked: all.linked, together: all.together });
     }
   } catch (e) { failed = String(e.message || e); }
   if (module) {
@@ -43,7 +45,7 @@ export async function predict({ work, project, ask, files, text, module = proces
       by.theirs = got.filter((p) => typeof p === 'string' && files.includes(p)).slice(0, K);
     } catch (e) { failed = [failed, String(e.message || e)].filter(Boolean).join('; '); }
   }
-  return { ask, files: files.length, by, ...(failed ? { failed } : {}) };
+  return { ask, files: files.length, by, ...(fired?.length ? { fired } : {}), ...(failed ? { failed } : {}) };
 }
 
 export const outcomes = async (work, project) => (await work.entries(project, 'prediction')).map((e) => JSON.parse(e.text)).filter((e) => e.kind === 'outcome');

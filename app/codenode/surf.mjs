@@ -57,7 +57,29 @@ export function named(g, ask) {
   return hits.sort((a, b) => b.weight - a.weight);
 }
 
-/** every surfer's ranking for one ask. commits: [[files]] newest first; spelled: the surf by spelling, already ranked */
+/** the stack: name search is the bottom and stands as it is. A level above fires only on its cause, and says what it was:
+ *    ambiguous   the ask writes, as code, a name that two or more files declare, and the rest of the ask favours one of them: what
+ *                belongs to the others goes last, dropping nothing
+ *    unspelled   the ask's words reach no file, so there is no spelling to search: what changed last, and what it is linked to
+ *  With no cause it is name search. */
+export function stack({ g, ask, hits, spelling, linked = [], together = [], recent = [] }) {
+  if (!spelling.length) return { files: [...new Set([...recent, ...linked, ...together])], fired: [{ level: 'unspelled' }] };
+  const said = new Set(termsOf(ask).idents), byName = new Map(), fired = [];   // written as code: `x`, camelCase, x(, "x"; an ordinary word is not a use
+  for (const h of hits) if (said.has(h.name)) (byName.get(h.name) || byName.set(h.name, []).get(h.name)).push(h.file);
+  const favour = (file, name) => hits.reduce((t, h) => t + (h.file === file && h.name !== name ? h.weight : 0), 0);
+  const last = new Set(), kept = new Set();
+  for (const [name, files] of byName) {
+    if (files.length < 2) continue;
+    const [one, two] = files.map((f) => [f, favour(f, name)]).sort((a, b) => b[1] - a[1]);
+    if (!(one[1] > two[1])) continue;   // cannot tell
+    fired.push({ level: 'ambiguous', name, meant: one[0] });
+    for (const f of files) for (const x of [f, ...(g.users.get(`${f}#${name}`) || [])]) (f === one[0] ? kept : last).add(x);
+  }
+  for (const f of kept) last.delete(f);
+  return { files: [...spelling.filter((f) => !last.has(f)), ...spelling.filter((f) => last.has(f))], fired };
+}
+
+/** every surfer's ranking for one ask. commits: [[files]] newest first; spelling: the surf by name, every file it reaches, ranked */
 export function surf({ g, ask, commits = [], spelling = [], k = 10 }) {
   const hits = named(g, ask), declares = new Map();
   for (const h of hits) add(declares, h.file, h.weight);
@@ -75,9 +97,8 @@ export function surf({ g, ask, commits = [], spelling = [], k = 10 }) {
     if (n) for (const f of known) add(together, f, n / known.length);
   }
   const by = { spelling, declares: ranked(declares), uses: ranked(uses), usesSpelled: ranked(usesSpelled), linked: ranked(linked), together: ranked(together), often: ranked(often) };
-  const suite = new Map();   // each surfer's place for a file, added up
-  for (const [who, list] of Object.entries(by)) if (who !== 'usesSpelled') list.slice(0, k).forEach((f, i) => add(suite, f, 1 / (i + 1)));
-  by.suite = ranked(suite);
+  const top = stack({ g, ask, hits, spelling, linked: by.linked, together: by.together, recent: (commits[0] || []).filter((f) => g.ins.has(f)) });
+  by.stack = top.files;
   for (const who of Object.keys(by)) by[who] = by[who].slice(0, k);
-  return by;
+  return { ...by, fired: top.fired };
 }
