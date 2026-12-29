@@ -100,7 +100,7 @@ async function cxTake(text, via, from) {
     try { if (typeof choosePhoneWays === 'function') await choosePhoneWays(); if (CX.C && CX.of === ENGINE) cxShut(); } catch (e) { /* the usual routes */ }
     const C = await connections(true); if (!C) throw new Error('Connect from your own Foldbase, not from here.');
     const r = await C.take(text, { shown: async (reply, o) => {
-      if (via) { try { await EODB_LINK.offerReply(via, reply, relayAt(from || location.origin)); return; } catch (e) { /* it could not be sent back, so it is shown, to be scanned */ } }
+      if (via) { try { await EODB_LINK.offerReply(via, reply, pairRelays(from || location.origin)); return; } catch (e) { /* it could not be sent back, so it is shown, to be scanned */ } }
       if (o && o.in) return;
       BESIDE_REPLY = reply; openSheet(EODB_NETUI.besideShowHtml({ esc, ic }));
       const img = document.getElementById('besideqr2'); if (img) img.src = await qrFor(reply);
@@ -130,7 +130,10 @@ async function cxMerge(id) {
       password: async (o) => { const t = await cxTyped(o); if (t) pw = t; return t; },
     });
     await cxMove(id, r, pw);
-  } catch (e) { if (e && e.code === 'GONE') return; cxFail(e); }
+  } catch (e) {
+    connections(true).then((C) => C.failed(id, e && e.code === 'GONE' ? 'Stopped on the other device.' : (e && e.message) || e)).catch(() => {});
+    if (e && e.code === 'GONE') return; cxFail(e);
+  }
 }
 /** the recovery key: no other device is asked, so it works when they are all gone */
 async function cxByKey(id) {
@@ -176,10 +179,25 @@ function cxAsked(C, id, ask) {
   o.querySelector('#cxyes').onclick = async () => {
     try {
       if (ask.needsPassword && !await foldbasePassword()) return;
-      await ask.yes(); draw('<h2 class="u-m0">Now type your Foldbase password there</h2><div class="note u-mt8" id="cxasksaid" role="status">Keep this open.</div><button class="b wide u-mt10" type="button" onclick="document.getElementById(\'cxask\').remove()">Close</button>');
-      const t = setInterval(() => { if (!o.isConnected) return clearInterval(t); if (CX.C !== C || C.list().some((r) => r.id === id)) return; clearInterval(t); draw('<h2 class="u-m0">It is yours now</h2><div class="note u-mt8">Both devices show everything.</div><button class="b p wide u-mt10" type="button" onclick="document.getElementById(\'cxask\').remove()">Done</button>'); closeM(); refreshLog(); D = fold(); render(); }, 700);
+      await ask.yes(); cxWait(C, id, ask, o, draw);
     } catch (e) { const s = o.querySelector('#cxasksaid'); if (s) s.textContent = String((e && e.message) || e); }
   };
+}
+/** after the yes, this device stays until it can say how it ended: worked, not complete, did not work, or not confirmed */
+function cxWait(C, id, ask, o, draw) {
+  let over = false, gone = 0;
+  const close = '<button class="b wide u-mt10" type="button" onclick="document.getElementById(\'cxask\').remove()">Close</button>';
+  const say = (title, text) => { if (!o.isConnected) document.body.appendChild(o); draw('<h2 class="u-m0" id="cxend">' + esc(title) + '</h2><div class="note u-mt8" id="cxasksaid" role="status">' + esc(text) + '</div>' + close); };
+  const end = (title, text) => { if (over) return; over = true; clearInterval(t); clearTimeout(late); say(title, text); };
+  const late = setTimeout(() => end('Not confirmed', 'Nothing came back. Look at the other device.'), 600000);   // typed gap: the same ten minutes the other device is waited for
+  const t = setInterval(() => { if (CX.C !== C || C.list().some((r) => r.id === id)) return; if (++gone > 6) end('Not confirmed', 'Look at the other device.'); }, 700);
+  say('Now type your Foldbase password there', 'Keep this open.');
+  if (ask.onStage) ask.onStage((s) => { if (!over) say(s === 'copying' ? 'Checking the other device' : 'Checking the password', 'Keep both open.'); });
+  if (ask.outcome) ask.outcome.then((v) => {
+    if (!v.ok) return end(v.missing ? 'Not complete' : 'It did not work', v.missing ? v.missing + ' of ' + v.records + ' records are not there yet. Keep both open.' : v.why);
+    end('It worked', 'The other device has all ' + v.records + ' records of ' + spaceLabel() + '.' + (v.unsent ? ' ' + plural(v.unsent, 'file') + ' not sent yet: keep this open.' : ' Files open there when tapped.'));
+    closeM(); refreshLog(); D = fold(); render();
+  });
 }
 /** the text of the Foldbase password: checked where there is one, made where there is none yet; null when the person stopped. Never kept as text by this */
 async function foldbasePassword() {

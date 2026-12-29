@@ -2,8 +2,33 @@
 // password, which travels separately (in the person's head). The password is stretched with PBKDF2 and the link sealed with AES-GCM, so a
 // wrong password is detected and nothing about the space is readable without it.
 import { paying } from '../../relay-work.mjs';
+// every request has a time limit, so a relay that hangs cannot hold up the others (a typed gap: the limits are not measured)
+const WAIT = 8000, SHORT = 3000, GRACE = 1500;
+const call = async (url, init = {}, ms = WAIT) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { ...init, signal: c.signal }); return { ok: r.ok, status: r.status, body: r.ok && init.method !== 'PUT' ? await r.arrayBuffer() : null, res: r }; } finally { clearTimeout(t); } };
 // a crowded relay asks some work for a pairing drop (relay-pairs.mjs): done here, and the drop sent again
-const dropAt = (url, id, body, headers = {}) => paying((more) => fetch(url, { method: 'PUT', headers: { ...headers, ...more }, body }), async () => ({ box: 'pair', name: id, size: body.byteLength }));
+const dropAt = (url, id, body, headers = {}) => paying(async (more) => (await call(url, { method: 'PUT', headers: { ...headers, ...more }, body })).res, async () => ({ box: 'pair', name: id, size: body.byteLength }));
+/* One relay or a list of them: the same sealed drop goes to each, and is looked for at each. */
+const many = (bases) => [...new Set([bases].flat().filter(Boolean))];
+/** the first that works; the others get a moment to finish (a copy collected is a copy gone). All failing: an AggregateError, in the order asked */
+async function first(tries) {
+  const won = await Promise.any(tries); let t;
+  await Promise.race([Promise.allSettled(tries), new Promise((r) => { t = setTimeout(r, GRACE); })]); clearTimeout(t);
+  return won;
+}
+/** leave a drop at every relay; done when one holds it. headers: an object, or (base) => one */
+async function leave(bases, id, body, headers, refused) {
+  try {
+    await first(many(bases).map(async (base) => {
+      const r = await dropAt(`${base}/pair/${id}`, id, body, typeof headers === 'function' ? await headers(base) : headers);
+      if (!r.ok) throw refused(r.status);
+    }));
+  } catch (e) { throw e.errors ? e.errors[0] : e; }
+}
+const collect = (bases, id, open, ms) => first(many(bases).map(async (base) => {
+  const r = await call(`${base}/pair/${id}`, { cache: 'no-store' }, ms);
+  if (!r.ok) throw Object.assign(new Error(`relay ${r.status}`), { status: r.status });
+  return open(r.body);
+}));
 const ITER = 600000, te = new TextEncoder(), td = new TextDecoder();
 const enc = (by) => { let bin = ''; for (const x of by) bin += String.fromCharCode(x); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };   // regex-ok: base64url
 const dec = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)), (c) => c.charCodeAt(0));   // regex-ok: base64url
@@ -28,17 +53,22 @@ const codeParts = async (secret) => ({ id: [...(await derive('eodb-pair-id/1', s
 const IV = new Uint8Array(12);   // each key seals exactly one message
 export async function offerCode(link, base, headers = {}) {   // headers: ENGINE.relayHeaders(base), looked at by a relay with an owner key
   const secret = crypto.getRandomValues(new Uint8Array(16)), { id, key } = await codeParts(secret);
-  const r = await dropAt(`${base}/pair/${id}`, id, await crypto.subtle.encrypt({ name: 'AES-GCM', iv: IV }, key, te.encode(link)), headers);
-  if (r.status === 403) throw new Error('This relay takes new spaces only from its owner. Enter the owner key under Backup routes, then try again.');
-  if (!r.ok) throw new Error(`The relay would not take the code (${r.status})`);
+  await leave(base, id, await crypto.subtle.encrypt({ name: 'AES-GCM', iv: IV }, key, te.encode(link)), headers,
+    (status) => new Error(status === 403 ? 'This relay takes new spaces only from its owner. Enter the owner key under Backup routes, then try again.' : `The relay would not take the code (${status})`));
   return enc(secret);
 }
+/* With several relays a copy stays on one the first device could not reach, until its ten minutes end. The code alone gives nothing: the person still says yes. */
 export async function takeCode(code, base) {
   const { id, key } = await codeParts(dec(code));
-  const r = await fetch(`${base}/pair/${id}`, { cache: 'no-store' });
-  if (r.status === 404) throw new Error('This code was already used or is more than ten minutes old. Make a new one on the other device.');
-  if (!r.ok) throw new Error(`The relay did not answer (${r.status}). Try again.`);
-  return td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: IV }, key, await r.arrayBuffer()));
+  for (let round = 1; ; round++) {
+    try { return await collect(base, id, async (by) => td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: IV }, key, by))); } catch (e) {
+      const statuses = (e.errors || [e]).map((x) => x.status), gone = statuses.filter((x) => x === 404).length;
+      if (gone < statuses.length && round < 3) { await new Promise((r) => setTimeout(r, GRACE)); continue; }   // one was out of reach: ask again
+      if (gone) throw new Error('This code was already used or is more than ten minutes old. Make a new one on the other device.');
+      const status = statuses.find(Boolean);
+      throw new Error(status ? `The relay did not answer (${status}). Try again.` : 'No relay could be reached. Check the connection and scan again.');
+    }
+  }
 }
 /* The way back for a code: whoever collected it may leave one answer for whoever made it, in a second drop both work out from the same 16 bytes. Every answer takes a fresh
    IV, because a device that reloads answers again under the same key. */
@@ -48,16 +78,13 @@ export async function offerReply(code, text, base) {
   const { id, key } = await replyParts(dec(code)), iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(text))), body = new Uint8Array(12 + ct.length);
   body.set(iv); body.set(ct, 12);
-  const r = await dropAt(`${base}/pair/${id}`, id, body);
-  if (!r.ok) throw new Error(`The relay would not take the answer (${r.status})`);
+  await leave(base, id, body, {}, (status) => new Error(`The relay would not take the answer (${status})`));
 }
 /** the answer left for a code, or null while there is none that this code opens */
 export async function takeReply(code, base) {
   const { id, key } = await replyParts(dec(code));
   try {
-    const r = await fetch(`${base}/pair/${id}`, { cache: 'no-store' }); if (!r.ok) return null;
-    const by = new Uint8Array(await r.arrayBuffer());
-    return td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: by.subarray(0, 12) }, key, by.subarray(12)));
+    return await collect(base, id, async (body) => { const by = new Uint8Array(body); return td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: by.subarray(0, 12) }, key, by.subarray(12))); }, SHORT);
   } catch { return null; }
 }
 /** what a person pasted (a whole address, or just the link) -> { join }, { sealed } or { code }, else null */
@@ -72,12 +99,11 @@ const extraParts = async (secret) => ({ id: [...(await derive('eodb-pair-extra-i
   key: await crypto.subtle.importKey('raw', await derive('eodb-pair-extra-key/1', secret), 'AES-GCM', false, ['encrypt', 'decrypt']) });
 export async function offerExtra(code, text, base, headers = {}) {
   const { id, key } = await extraParts(dec(code));
-  const r = await dropAt(`${base}/pair/${id}`, id, await crypto.subtle.encrypt({ name: 'AES-GCM', iv: IV }, key, te.encode(text)), headers);
-  if (!r.ok) throw new Error(`The relay would not take it (${r.status})`);
+  await leave(base, id, await crypto.subtle.encrypt({ name: 'AES-GCM', iv: IV }, key, te.encode(text)), headers, (status) => new Error(`The relay would not take it (${status})`));
 }
 export async function takeExtra(code, base) {
   try {
-    const { id, key } = await extraParts(dec(code)), r = await fetch(`${base}/pair/${id}`, { cache: 'no-store' });
-    return r.ok ? td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: IV }, key, await r.arrayBuffer())) : null;
+    const { id, key } = await extraParts(dec(code));
+    return await collect(base, id, async (by) => td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: IV }, key, by)), SHORT);
   } catch { return null; }
 }

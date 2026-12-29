@@ -1490,7 +1490,7 @@ html body #side .sw .swname svg { flex: none; width: 16px; height: 16px; color: 
 }
 
 /* ---- the simple shell: the word beside the mark when there is one Foldbase, and the person at the foot with one status line ---- */
-#side .swword { white-space: nowrap; }
+#side .swword { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 #side .nhead>span { flex: 1; }
 #side .avatar { position: relative; }
 #side .avatar .tdot {

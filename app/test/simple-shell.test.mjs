@@ -51,7 +51,7 @@ test('on a phone the places are along the bottom with New above them, and there 
 
 test('the switcher is there with several, and tucked away when there is one', () => {
   const head = cut('function spaceHead(){', '\nfunction newMenu(');
-  assert.ok(head.includes('manySpaces()') && head.includes('spaceMenu()') && head.includes('Foldbase</span>'));
+  assert.ok(head.includes('manySpaces()') && head.includes('spaceMenu()') && head.includes("swword\">'+name+'</span>"));   // the one there is, by its name
   const off = { ONE_SPACE: false };   // the code kept for when there are several again
   assert.equal(shell({ ctx: off }).run('manySpaces()'), false);
   assert.equal(shell({ ctx: { ...off, listSpaces: () => ['One', 'Two'] } }).run('manySpaces()'), true);
