@@ -73,6 +73,9 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
   const asFrom = async (secret, link) => { const k = await crypto.subtle.importKey('raw', secret, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), one = async (what) => hex(new Uint8Array(await crypto.subtle.sign('HMAC', k, te.encode(`foldbase-link-as|${what}|${parseJoin(link).root}`)))); return { device: await one('device'), box: await one('box') }; };
   const figures = async (at, id, n, r) => String(parseInt((await sha(JSON.stringify(['foldbase-figures', at.link, at.asker, at.keeper, id, n, r]))).slice(0, 8), 16) % 1000000).padStart(6, '0');
 
+  /** what a Foldbase holds: a short fingerprint of each record. Sent in pieces, so that a long log still goes */
+  const marks = async (E) => Promise.all(E.viewAll().map(async (e) => (await sha(String(e.id))).slice(0, 12))), PIECE = 2000, wanted_ = new Map();
+
   const password = () => main.ownRead().get('password') || (state && state.password) || null;
   /** what is left to guess: over this link since its last success (its log says), and today */
   const left = (E) => { const mine = ours(E), last = mine.findLastIndex((e) => e.body.t === 'way'); state.day = state.day.filter((t) => now() - t < DAY); return Math.min(GUESSES - mine.slice(last + 1).filter((e) => e.body.t === 'answer').length, GUESSES_DAY - state.day.length); };
@@ -97,28 +100,39 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
       }
       const o = ours(E).find((x) => x.body.t === 'open' && x.body.id === w.id), fn = asks.get(id);
       if (!fn || held.has(w.id) || dealt('ready', w) || Date.now() - e.ts > waitMs) continue;
-      held.set(w.id, { yes: false });
+      const verdict = { stage: null }; let end; verdict.outcome = new Promise((r) => { end = r; });
+      held.set(w.id, { yes: false, end, verdict });
       const settle = (body) => turn(id, async () => { if (!dealt2(E, w.id)) await say(E, body); });
       Promise.resolve(fn({
         id: w.id, number: await figures(at, w.id, w.n, o.body.r), get needsPassword() { return !password(); },
-        yes: async () => { if (!password()) throw fail('NO_PASSWORD', 'Make a password first.'); await settle({ t: 'ready', id: w.id }); const h = held.get(w.id); if (h) h.yes = true; watch(id); },
+        /** how it ended, on this device that showed the code: { ok, records, missing, unsent } or { ok: false, why } */
+        outcome: verdict.outcome, onStage: (f) => { verdict.stage = f; },
+        yes: async () => { if (!password()) throw fail('NO_PASSWORD', 'Make a password first.'); await main.settle(); const h0 = held.get(w.id); if (h0) h0.want = await marks(main); await settle({ t: 'ready', id: w.id }); const h = held.get(w.id); if (h) h.yes = true; watch(id); },
         no: async () => { await settle({ t: 'no', id: w.id, why: 'NO' }); held.delete(w.id); },
       })).catch(() => {});
     }
     for (const e of once('ask')) {
       const { id: k, i, m } = e.body, h = held.get(k); if (!h || !h.yes || ended(e.body) || dealt('answer', e.body)) continue;
-      if (left(E) <= 0) { await say(E, { t: 'no', id: k, why: 'TOO_MANY' }); continue; }
+      if (left(E) <= 0) { await say(E, { t: 'no', id: k, why: 'TOO_MANY' }); h.end({ ok: false, why: SAID.TOO_MANY }); continue; }
+      if (h.verdict.stage) h.verdict.stage('password');
       state.day.push(now()); await save();   // counted before it is answered
       try { h.answer = await M.answer(password(), m, at); h.i = i; await say(E, { t: 'answer', id: k, i, m: h.answer.msg, left: left(E) - 1 }); } catch (x) { await say(E, { t: 'no', id: k, why: 'CANT' }); }
     }
     for (const e of once('proof')) {
       const { id: k, i, m } = e.body, h = held.get(k); if (!h || !h.answer || h.i !== i || ended(e.body)) continue; const a = h.answer; h.answer = null; let key;
       try { key = await M.accept(a, m); } catch (x) { continue; }   // not the password, or changed on the way
-      try { await say(E, { t: 'way', id: k, box: await M.sealWith(key, 'way', JSON.stringify({ link: await wayIn(), root: main.rootPub, extra: await extra().catch(() => null) })) }); h.key = key; state.day = []; await save(); } catch (x) { await say(E, { t: 'no', id: k, why: x.code === 'OTHERS' ? 'OTHERS' : 'CANT' }); }
+      try { await main.settle(); await main.syncOnce().catch(() => {});   // what is here is at a relay before the other device goes to look
+        await say(E, { t: 'way', id: k, box: await M.sealWith(key, 'way', JSON.stringify({ link: await wayIn(), root: main.rootPub, extra: await extra().catch(() => null) })) }); h.key = key; state.day = []; await save(); if (h.verdict.stage) h.verdict.stage('copying'); } catch (x) { await say(E, { t: 'no', id: k, why: x.code === 'OTHERS' ? 'OTHERS' : 'CANT' }); }
     }
+    for (const e of once('failed')) { const h = held.get(e.body.id); if (h && h.yes) h.end({ ok: false, why: String(e.body.why || SAID.CANT).slice(0, 200) }); }
     for (const e of once('joined')) {
       const h = held.get(e.body.id); if (!h || !h.key || h.met) continue;
-      try { const j = JSON.parse(await M.openWith(h.key, 'joined', e.body.box)); await main.syncOnce(); if (!main.members().some((x) => x.pub === j.pub)) continue; if (main.role !== 'guest' && await main.verifyMember(j.pub, j.code)) await main.markMine(j.pub); h.met = true; await main.settle(); await main.syncOnce(); if (r.pair && people) await people.drop(r.pair).catch(() => {}); await forget(id); } catch (x) { /* looked at again */ }
+      try { const j = JSON.parse(await M.openWith(h.key, 'joined', e.body.box)); await main.syncOnce(); if (!main.members().some((x) => x.pub === j.pub)) continue;
+        const got = once('have').filter((x) => x.body.id === e.body.id); if (got.length < (j.pieces || 0)) continue;
+        const has = new Set(); for (const x of got) for (const m of JSON.parse(await M.openWith(h.key, 'have', x.body.box))) has.add(m);
+        if (main.role !== 'guest' && await main.verifyMember(j.pub, j.code)) await main.markMine(j.pub); h.met = true;
+        const want = h.want || [], missing = want.filter((m) => !has.has(m)).length, unsent = main.fileProblems ? main.fileProblems().filter((x) => x.to === 'send').length : 0;
+        h.end(j.pieces ? { ok: !missing, records: want.length, missing, unsent } : { ok: false, why: 'The other device runs an older Foldbase, so it could not be checked.' }); await main.settle(); await main.syncOnce(); if (r.pair && people) await people.drop(r.pair).catch(() => {}); await forget(id); } catch (x) { /* looked at again */ }
       return;
     }
     await talks(id, E, r, said, mine).catch(() => {});   // looked at again
@@ -214,7 +228,7 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
     onAsk(id, fn, { look = true } = {}) { asks.set(id, fn); if (look) load().then(() => watch(id)); return () => asks.delete(id); },   // `look: false`: heard at the next tend(), not asked for every moment
     /** "This is mine too", on the device that is to join the other's Foldbase. `password({ wrong, left })` gives what the person typed, or null to stop. -> { link, root, key, id } */
     async merge(id, { password: typed, number = () => {} }) {
-      const E = await engine(id), at = place(E, true), k = random(16), n = random(16);
+      const E = await engine(id), at = place(E, true), k = random(16), n = random(16); wanted_.set(id, k);
       const promised = await until(E, (s) => s.filter((e) => e.body.t === 'hello' || e.body.t === 'open').at(-1)); await say(E, { t: 'want', id: k, n });
       const of = (s, ...t) => s.find((e) => e.body.id === k && t.includes(e.body.t)), noOr = (e) => { if (e && e.body.t === 'no') throw stop(SAID[e.body.why] ? e.body.why : 'CANT'); return e; };
       const o = noOr(await until(E, (s) => of(s, 'open', 'no'))); if (await sha(String(o.body.r)) !== promised.body.h) throw stop('CANT');
@@ -230,8 +244,12 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
     },
     /** the new device is in (`joined`: its engine there): the first one is told its key, and this link, which now has the same person at both ends, goes */
     async merged(id, r, joined) {
-      const E = await engine(id); await joined.syncOnce(); await say(E, { t: 'joined', id: r.id, box: await M.sealWith(r.key, 'joined', JSON.stringify({ pub: joined.devicePub, code: await joined.myCode() })) });
+      const E = await engine(id); await joined.syncOnce(); const all = await marks(joined), pieces = Math.max(1, Math.ceil(all.length / PIECE));
+      for (let i = 0; i < pieces; i++) await say(E, { t: 'have', id: r.id, i, box: await M.sealWith(r.key, 'have', JSON.stringify(all.slice(i * PIECE, (i + 1) * PIECE))) });
+      await say(E, { t: 'joined', id: r.id, box: await M.sealWith(r.key, 'joined', JSON.stringify({ pub: joined.devicePub, code: await joined.myCode(), pieces })) });
     },
+    /** "This is mine too" stopped on this device: the one that showed the code is told why */
+    async failed(id, why) { const k = wanted_.get(id); if (!k) return; const E = await engine(id); await say(E, { t: 'failed', id: k, why: String(why).slice(0, 200) }); },
     /** this device's links, for the Foldbase it goes on in after a merge; `not`: the one it merged over */
     async carry(not) { await load(); const out = []; for (const r of state.links) if (!r.gone && r.id !== not) out.push({ ...r, rev: (r.rev || 0) + 1 }); return out; },
     async takeOver(links) { await load(); for (const r of links) if (!state.links.some((x) => x.id === r.id)) state.links.push(r); await save(); },

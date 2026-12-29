@@ -136,3 +136,35 @@ test('a number the other device did not promise beforehand is refused', async ()
   for (let i = 0; i < 300 && !want(); i++) { await A.syncOnce(); await new Promise((r) => setTimeout(r, 100)); }
   A.append('step+', { t: 'open', id: want().body.id, r: 'ab'.repeat(32), h: 'cd'.repeat(32), c: 'ef'.repeat(16) }); A.append('step+', { t: 'ready', id: want().body.id }); await A.settle(); await A.syncOnce(); assert.equal(await going, 'CANT'); assert.equal(shown, null);
 });
+
+/** the asked device says yes and keeps how it ended */
+const yesAndHear = (d, id) => new Promise((heard) => d.C.onAsk(id, async (q) => { if (q.needsPassword) await d.C.setPassword(PW); q.outcome.then(heard); await q.yes(); }));
+/** B says "This is mine too" and joins A's Foldbase. `as`: what B reports holding */
+async function moved(a, b, l, as = (J) => J) {
+  const r = await b.C.merge(l.b.id, { password: async () => PW });
+  const J = await open({ name: 'joined-' + Math.random().toString(16).slice(2), join: r.link }); await J.settle(); await J.syncOnce();
+  await b.C.merged(l.b.id, r, as(J)); return J;
+}
+test('the device that showed the code hears that it worked, with every record there', async () => {
+  const a = await device(), b = await device(); await note(a.main, 'kept'); const l = await linked(a, b), heard = yesAndHear(a, l.a.id);
+  const J = await moved(a, b, l), v = await heard;
+  assert.equal(v.ok, true, JSON.stringify(v)); assert.equal(v.missing, 0); assert.ok(v.records > 0); assert.ok(titles(J).includes('kept'));
+});
+test('it hears "not complete" when the other device does not hold every record', async () => {
+  const a = await device(), b = await device(); await note(a.main, 'kept'); const l = await linked(a, b), heard = yesAndHear(a, l.a.id);
+  await moved(a, b, l, (J) => ({ syncOnce: () => J.syncOnce(), myCode: () => J.myCode(), devicePub: J.devicePub, viewAll: () => J.viewAll().slice(0, 1) })); const v = await heard;
+  assert.equal(v.ok, false, JSON.stringify(v)); assert.ok(v.missing > 0);
+});
+test('it hears why when the other device stops', async () => {
+  const a = await device(), b = await device(); const l = await linked(a, b), heard = yesAndHear(a, l.a.id);
+  await assert.rejects(b.C.merge(l.b.id, { password: async () => null })); await b.C.failed(l.b.id, 'Stopped on the other device.'); const v = await heard;
+  assert.deepEqual(v, { ok: false, why: 'Stopped on the other device.' });
+});
+test('a file is listed on the new device, not downloaded, and comes when asked for', async () => {
+  const { createHash } = await import('node:crypto'), bytes = new TextEncoder().encode('made-up words '.repeat(500)), hash = createHash('sha256').update(bytes).digest('hex');
+  const a = await device(), b = await device(); await a.main.share({ routes }); a.main.blobs.put(hash, bytes, 'text/plain'); a.main.append('file+', { ws: 'w1', hash, name: 'made-up.txt', size: bytes.length, type: 'text/plain', at: 'now' }); await a.main.settle(); await a.main.syncOnce();
+  const l = await linked(a, b), heard = yesAndHear(a, l.a.id), J = await moved(a, b, l), v = await heard;
+  assert.equal(v.ok, true, JSON.stringify(v)); assert.equal(v.unsent, 0);
+  assert.equal(J.blobs.has(hash), false, 'its bytes did not come with the join'); assert.equal((J.fileStates()[hash] || {}).state, 'listed');
+  assert.equal(await J.fetchFile(hash), true, 'and they come when it is opened');
+});

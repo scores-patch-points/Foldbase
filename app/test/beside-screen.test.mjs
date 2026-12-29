@@ -108,7 +108,7 @@ test('the short code: what is on the screen is a short address, the answer comes
   const relay = await startRelay({}), base = relay.url || `http://127.0.0.1:${(relay.server || relay).address().port}`;
   try {
     const a = app();
-    Object.assign(a.ctx, { URL, clearTimeout, linkBase: () => 'https://foldbase.org/', relayAt: () => base, EODB_LINK: L });
+    Object.assign(a.ctx, { URL, clearTimeout, linkBase: () => 'https://foldbase.org/', relayAt: () => base, pairRelays: () => [base], EODB_LINK: L });
     a.ctx.ENGINE.relayHeaders = async () => ({});
     const invite = 'FBQ1.' + 'a'.repeat(1270); a.handle.code = invite;
     await a.ctx.besideOpen();
@@ -142,7 +142,7 @@ test('an answer opens only with its own code', async () => {
 
 test('with no internet, or a relay that will not hold it, the long code is shown as before', async () => {
   const a = app();
-  Object.assign(a.ctx, { URL, clearTimeout, linkBase: () => 'https://foldbase.org/', relayAt: (o) => o, EODB_LINK: { offerCode: async () => { throw new TypeError('Failed to fetch'); } } });
+  Object.assign(a.ctx, { URL, clearTimeout, linkBase: () => 'https://foldbase.org/', relayAt: (o) => o, pairRelays: (o) => [o], EODB_LINK: { offerCode: async () => { throw new TypeError('Failed to fetch'); } } });
   a.ctx.ENGINE.relayHeaders = async () => ({});
   await a.ctx.besideOpen();
   assert.equal(a.get('besideqr').src, 'qr:FBQ1.CODE:M');
@@ -153,10 +153,10 @@ test('a device that came by a short code sends its answer back, and shows it onl
   const src = fs.readFileSync(new URL('../connect-ui.js', import.meta.url), 'utf8'), part = src.slice(src.indexOf('async function cxTake('), src.indexOf('/* ---- "This is mine too" ---- */'));
   for (const works of [true, false]) {
     const sheets = [], sent = [], img = {}, ctx = vm.createContext({ UNSAVED: false, waitBoot: async () => ({ spaceOf: () => 'link-0123456789abcdef' }), EODB_BESIDE: { readInvite: () => ({ link: 'x' }) }, EODB_NETUI: NetUI, esc, ic: () => '', openSheet: (h) => sheets.push(h), qrFor: async (t) => `qr:${t}`,
-      connections: async () => ({ take: async (t, o) => { await o.shown('FBH1.mine'); return { id: 'link1' }; } }), cxListen() {}, cxChoose: (id) => sent.push(id), cxFail: (e) => { throw e; }, cxSheet() {}, location: { origin: 'https://foldbase.org' }, relayAt: (o) => o,
+      connections: async () => ({ take: async (t, o) => { await o.shown('FBH1.mine'); return { id: 'link1' }; } }), cxListen() {}, cxChoose: (id) => sent.push(id), cxFail: (e) => { throw e; }, cxSheet() {}, location: { origin: 'https://foldbase.org' }, relayAt: (o) => o, pairRelays: (o) => [o],
       EODB_LINK: { offerReply: async (...x) => { sent.push(x); if (!works) throw new Error('no'); } }, document: { getElementById: () => img }, BESIDE_REPLY: '', setTimeout });
     vm.runInContext(part, ctx); await ctx.cxTake('FBQ1.x', 'thecode');
-    assert.deepEqual(sent, [['thecode', 'FBH1.mine', 'https://foldbase.org'], 'link1']); assert.equal(sheets.some((h) => h.includes('besideqr2')), !works); if (!works) assert.equal(img.src, 'qr:FBH1.mine');
+    assert.deepEqual(sent, [['thecode', 'FBH1.mine', ['https://foldbase.org']], 'link1']); assert.equal(sheets.some((h) => h.includes('besideqr2')), !works); if (!works) assert.equal(img.src, 'qr:FBH1.mine');
     if (works) { ctx.waitBoot = async () => ({ spaceOf: () => 'Home' }); await assert.rejects(ctx.cxTake('FBQ1.x', 'c'), /older Foldbase/, 'a code from before gave the whole Foldbase: it is not opened as a connection'); }
   }
 });

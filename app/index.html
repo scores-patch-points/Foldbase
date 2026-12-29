@@ -114,7 +114,7 @@ import * as Web from './vendor/foldchat/web.mjs';window.Web=Web;
 const HOLODECK_PROXY='https://holodeck-proxy.prometheoid.workers.dev'; // the fold's own no-record relay (same as the door's FOLD_RELAY); research fetches through it, never a live browser
 import * as Browser from './vendor/pharos/browser-store.mjs';import * as VaultPage from './vault-page.mjs';const B=VaultPage.inVault()?{...Browser,autoBackend:VaultPage.autoBackend}:Browser;   // kept in the Mac's vault, where there is one
 const cells=await (await fetch('./vendor/pharos/cells.json')).json();
-const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[]);
+const names=await (await fetch('./vendor/node-names.json')).json().catch(()=>[]);window.EODB_NAMES=names;
 let join=new URLSearchParams(location.hash.slice(1)).get('join')||undefined;
 {const b=new URLSearchParams(location.hash.slice(1)).get('beside');if(b){window.EODB_ARRIVED={text:b,via:new URLSearchParams(location.hash.slice(1)).get('via')||undefined};join=undefined;}}   // a code that connects two devices (connect.mjs): this device opens its own Foldbase, and connects from there
 {let a=null;try{const raw=sessionStorage.getItem('eodb-arrived')||localStorage.getItem('eodb-arrived'),p=raw&&JSON.parse(raw);if(p&&p.text&&(!p.at||Date.now()-p.at<900000))a=p;}catch{}try{sessionStorage.removeItem('eodb-arrived');localStorage.removeItem('eodb-arrived');}catch{}if(a&&a.text){window.EODB_ARRIVED=a;join=undefined;}}   // one collected inside the app (openCodeLink), over the reload
@@ -189,7 +189,7 @@ let code=new URLSearchParams(location.hash.slice(1)).get('p')||undefined,codeSai
 if(code&&!join&&!file){history.replaceState(history.state,'',location.pathname+location.search);
  const had=await codeKnown(code,keymodeFor);
  if(had){if(had.done)rememberSpace(had.name,null);else sessionStorage.setItem('eodb-space',had.name);window.EODB_AT.show(had.name);}
- else try{const t=await Link.takeCode(code,relayAt(location.origin)),i=BesideCode.readInvite(t),link=i?i.link:t,with_=await Link.takeExtra(code,relayAt(location.origin));if(with_)sessionStorage.setItem('eodb-link-key',with_);   // their Google key, where one rode along
+ else try{const t=await Link.takeCode(code,pairRelays(location.origin)),i=BesideCode.readInvite(t),link=i?i.link:t,with_=await Link.takeExtra(code,pairRelays(location.origin));if(with_)sessionStorage.setItem('eodb-link-key',with_);   // their Google key, where one rode along
   if(i){window.EODB_ARRIVED={text:t,via:code};try{localStorage.setItem('eodb-arrived',JSON.stringify({text:t,via:code,from:location.origin,at:Date.now()}))}catch(e){/* reload recovery */}}else{await codeNote(code,parseJoin(link).root);join=link;}
  }catch(e){codeSaid=String(e&&e.message||e);}
  code=undefined;}
@@ -1259,8 +1259,12 @@ function removeSpace(){const cur=currentSpace();
  location.replace(location.pathname);}
 /* ---- the space's name: an entry in the log, so every linked device shows it. The stored (founding) name never changes. ---- */
 function labels(){try{return JSON.parse(localStorage.getItem('eodb-labels')||'{}');}catch{return {};}}
-function spaceLabel(n){const cur=currentSpace();n=n||cur;return (n===cur&&D&&D.name)||labels()[n]||n;}
-function cacheLabel(){if(!D||!D.name)return;const l=labels();if(l[currentSpace()]!==D.name){l[currentSpace()]=D.name;localStorage.setItem('eodb-labels',JSON.stringify(l));}document.title=D.name+' \u00b7 Foldbase';}
+/* a Foldbase nobody has named gets one from the node names, picked by its key: every device linked to it says the same, with nothing to send */
+function madeName(root){const all=window.EODB_NAMES;if(!root||!all||!all.length)return '';let h=2166136261;for(const c of String(root))h=Math.imul(h^c.charCodeAt(0),16777619);
+ const w=String(all[(h>>>0)%all.length]).replace(/([a-z])([A-Z])/g,'$1 $2');return w.charAt(0).toUpperCase()+w.slice(1);}
+const ownName=()=>(D&&D.name)||madeName(window.ENGINE&&ENGINE.rootPub);
+function spaceLabel(n){const cur=currentSpace();n=n||cur;return (n===cur&&ownName())||labels()[n]||n;}
+function cacheLabel(){const name=ownName();if(!name)return;const l=labels();if(l[currentSpace()]!==name){l[currentSpace()]=name;localStorage.setItem('eodb-labels',JSON.stringify(l));}document.title=name+' \u00b7 Foldbase';}
 async function saveSpaceName(v){v=String(v||'').trim().slice(0,60);if(!v||v===spaceLabel())return;try{await act('space=',{name:v});}catch(e){alert('Could not rename: '+(e&&e.message||e)+'. If this is a linked device, reload the app on your first device, then try again.');}}
 function renameSpace(){document.querySelectorAll('#side .menu.on').forEach(x=>x.classList.remove('on'));
  openSheet('<div class="fh u-mb10"><h2>Name this Foldbase</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div><div class="note u-mb10">The name shows on every device linked to this Foldbase.</div><input type="text" id="rsn" aria-label="Name of this Foldbase" value="'+esc(spaceLabel())+'" onkeydown="if(event.key===\'Enter\')renameDone()"><button class="b p u-mt10" onclick="renameDone()">'+ic('check')+' Save name</button>');
@@ -1395,7 +1399,7 @@ function spaceTap(ev){if(!matchMedia('(max-width:800px),(max-height:500px) and (
  document.getElementById('modal').classList.add('on','bottom');}
 function spaceHead(){let init='';try{const p=ENGINE.profile();init=String(p.username||'').trim().charAt(0).toUpperCase();}catch{}
  const many=manySpaces(),name=esc(spaceLabel());   // with several, which one this is gets a row of its own, under the buttons: the whole name, in its colour. With one there is nothing to switch, so it is not shown
- return '<div class="brand sw"><button class="swbtn" onclick="goSection(\'home\')" title="Home" aria-label="Home"><span class="logo">'+MARK+'</span>'+(many?'':'<span class="swword">Foldbase</span>')+'</button>'
+ return '<div class="brand sw"><button class="swbtn" onclick="goSection(\'home\')" title="Home" aria-label="Home"><span class="logo">'+MARK+'</span>'+(many?'':'<span class="swword">'+name+'</span>')+'</button>'
   +(!many?'':'<button class="swname" onclick="spaceTap(event)" title="'+name+'" aria-label="You are in '+name+'. Switch to another">'+(typeof spaceDot==='function'?spaceDot(currentSpace()):'')+'<span class="nm">'+name+'</span>'+ic('caret-down')+'</button>')
   +'<button class="topbtn sidehidebtn" aria-label="Hide the sidebar" title="Hide the sidebar (Ctrl+\\)" onclick="toggleSide()">«</button>'
   +(U.sel==='home'?homeLayoutBtn('topbtn'):'')
@@ -2649,7 +2653,7 @@ function openSealedLink(token){
 async function openCodeLink(code,from){history.replaceState(null,'',location.pathname+location.search);
  const had=await codeKnown(code);if(had){if(had.done)rememberSpace(had.name,null);if(window.EODB_AT)EODB_AT.show(had.name);location.reload();return;}
  bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+ic('key')+'</div><h2>Linking this device</h2><p class="sub" id="cmsg">Collecting your link…</p></div></div>');
- try{const t=await EODB_LINK.takeCode(code,relayAt(from||location.origin));const i=EODB_BESIDE.readInvite(t),with_=await EODB_LINK.takeExtra(code,relayAt(from||location.origin));if(i){localStorage.setItem('eodb-arrived',JSON.stringify({text:t,via:code,from,at:Date.now()}));location.reload();return;}if(with_)sessionStorage.setItem('eodb-link-key',with_);try{await codeNote(code,window.__EODB_BOOT.rootOf(t));}catch(x){/* not a link: the open says so */}goJoin(t);}catch(x){document.getElementById('cmsg').textContent=x.message;}}
+ try{const t=await EODB_LINK.takeCode(code,pairRelays(from||location.origin));const i=EODB_BESIDE.readInvite(t),with_=await EODB_LINK.takeExtra(code,pairRelays(from||location.origin));if(i){localStorage.setItem('eodb-arrived',JSON.stringify({text:t,via:code,from,at:Date.now()}));location.reload();return;}if(with_)sessionStorage.setItem('eodb-link-key',with_);try{await codeNote(code,window.__EODB_BOOT.rootOf(t));}catch(x){/* not a link: the open says so */}goJoin(t);}catch(x){document.getElementById('cmsg').textContent=x.message;}}
 function besideGo(text,via){if(!EODB_BESIDE.readInvite(text))return false;cxTake(String(text).replace(/\s+/g,''),via);return true;}   // regex-ok: whitespace in a pasted code
 function usePasted(text){const inv=String(text||'').indexOf('#i=');if(inv>=0){MSG.ask={link:String(text).slice(inv).split(' ')[0]};closeM();msgAsk();return true;}if(/^\s*FBQ1\./.test(String(text||'')))return besideGo(text);const v=globalThis.EODB_VIDEO&&EODB_VIDEO.readVideoLink(text);if(v){goVideo(v);return true;}const p=EODB_LINK.readPasted(text);if(!p)return false;if(p.join)goJoin(p.join);else if(p.code){let from;if(window.EODB_SHELL||onThisComputer())try{from=new URL(text.trim()).origin;}catch{}openCodeLink(p.code,from);}else openSealedLink(p.sealed);return true;}
 function pasteLink(){joinOpen();}
@@ -2891,6 +2895,8 @@ const relayAt=origin=>FILES_ONLY[origin]||origin;
 // of the space: it only carries a sealed, short-lived introduction when direct connections are on, and it is left out while "Use no outside services" is on. A copy anyone else hosts gets only its own.
 const HOSTED=['https://foldbase.org','https://www.foldbase.org','https://foldbase.prometheoid.workers.dev','https://eodb.prometheoid.workers.dev'];
 const MORE_RELAYS=['relay:https://hyphae.social/relay','relay:https://eodb.prometheoid.workers.dev','mailbox:https://matrix.foldbase.org'];   // the last is a mailbox server at Hetzner, outside the US: it keeps sealed bytes on disk and takes a put that has paid its work
+/* where a pairing code waits: several relays, worked out from the page's address alone, so both devices ask the same ones */
+const pairRelays=origin=>window.EODB_PAIR_RELAYS||[...new Set([relayAt(origin)].concat(HOSTED.includes(origin)||/^https:\/\/([a-z0-9-]+\.)*foldbase\.org$/.test(origin)?MORE_RELAYS.filter(u=>u.startsWith('relay:')).map(u=>u.slice(6)):[]))];
 const INTRODUCERS=['wss://relay.damus.io','wss://nos.lol','wss://relay.primal.net','wss://nostr.mom','wss://relay.snort.social'].map(u=>'nostr:'+u);
 const DEFAULT_ROUTES=window.EODB_ROUTES||(onThisComputer()||location.protocol==='file:'?[]:[...new Set(['relay:'+relayAt(location.origin)].concat(HOSTED.includes(location.origin)||/^https:\/\/([a-z0-9-]+\.)*foldbase\.org$/.test(location.origin)?MORE_RELAYS.concat(localStorage.getItem('eodb-private')==='on'?[]:INTRODUCERS):[]))]);
 /* FORAGING (engine.forage): the space is kept in every trusted default place, not only the one it was made with, and straight connections are on where that is safe. Looked at on opening, when the network
@@ -4236,16 +4242,16 @@ function besideClose(){besideStop();closeM();}
 /* the code on the screen is a short address a phone's own camera opens. What it stands for (the invite, and later the other device's answer) waits on the relay, locked under the part after the #, once each and for ten
    minutes (link.mjs). Null when that cannot be done (no internet, no relay, no address another device can open): the sheet then shows the long code, which needs none of them. */
 async function besideShort(code){
-  try{if(window.EODB_SHELL)return null;const base=phoneBase();if(!base)return null;const relay=relayAt(new URL(base).origin);
-    const made=(async()=>{return EODB_LINK.offerCode(code,relay,await ENGINE.relayHeaders(relay));})();   // nothing rides with it: a code connects and gives nothing (their Google key goes after a merge, connect-ui.js cxExtra)
+  try{if(window.EODB_SHELL)return null;const base=phoneBase();if(!base)return null;const relays=pairRelays(new URL(base).origin);
+    const made=(async()=>{return EODB_LINK.offerCode(code,relays,r=>ENGINE.relayHeaders(r));})();   // nothing rides with it: a code connects and gives nothing (their Google key goes after a merge, connect-ui.js cxExtra)
     made.catch(()=>{});let t=null;
     const c=await Promise.race([made,new Promise(r=>{t=setTimeout(()=>r(null),6000);})]);clearTimeout(t);   // typed gap: how long a person waits for the short code before the long one is shown
-    return c?{code:c,relay,url:base+'#p='+c}:null;
+    return c?{code:c,relays,url:base+'#p='+c}:null;
   }catch(e){return null;}
 }
 async function besideWait(h){
   for(const until=Date.now()+600000;BESIDE===h&&Date.now()<until;){
-    const t=await EODB_LINK.takeReply(h.short.code,h.short.relay);
+    const t=await EODB_LINK.takeReply(h.short.code,h.short.relays);
     if(BESIDE!==h)return;
     if(t){await besideReply(t);return;}
     await new Promise(r=>setTimeout(r,1500));
