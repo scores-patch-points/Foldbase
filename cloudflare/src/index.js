@@ -11,6 +11,7 @@ import { pull } from '../../app/pull.mjs';
 import { limits as limitsOf, fromVars, mayPut, isFileObject } from '../../app/limits.mjs';
 import { pairPrice, sourceOf, PER_SOURCE } from '../../app/relay-pairs.mjs';
 import * as Work from '../../app/relay-work.mjs';
+import { warranted } from '../../app/relay-immune.mjs';
 import { carry } from './carry.js';
 
 const CORS = {
@@ -233,7 +234,8 @@ export default {
         if (source) await env.DB.prepare('DELETE FROM box_from WHERE expires < ?').bind(now).run();
         if (W) {
           const lately = source ? (await env.DB.prepare('SELECT COUNT(*) AS n FROM box_from WHERE source = ?').bind(source).first()).n : 0;
-          const size = body.byteLength, bits = Work.askFor(Work.price(W, L, { size, isNew, used: use.bytes, total, boxes }) + Math.floor(lately / NEW_STEP));
+          const size = body.byteLength, wanted = warranted(W, { box, lately, fill: Work.fillOf(L, { total, boxes }) });
+          const bits = wanted ? Work.askFor(Work.price(W, L, { size, isNew, used: use.bytes, total, boxes }) + Math.floor(lately / NEW_STEP)) : 0;
           if (bits && !Work.paysFor(request.headers.get(Work.WORK_HEADER), { box, name, size, bits, now })) return say(428, Work.ask(bits, now));
           const full = Work.room(W, L, { size, total, paid: bits > 0 }); if (full) return say(full.status, full.why);
         }

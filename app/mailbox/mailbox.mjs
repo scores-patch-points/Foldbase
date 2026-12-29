@@ -18,6 +18,7 @@
 import http from 'node:http';
 import { parseAllow, allows, clientAddress } from '../gate.mjs';
 import * as Work from '../relay-work.mjs';
+import { warranted, makeStarts } from '../relay-immune.mjs';
 import { DEFAULTS as ROOM, mayPut, isFileObject, OTHERS_SHARE } from '../limits.mjs';
 import { PASS_HEADER, STORE_HEADER, KEEPER_ONLY, RELEASE_HEADER, WORD_HEADER, boxOf, releaseMark, spaceOfToken } from '../keys/def-ground/box.mjs';
 import fs from 'node:fs';
@@ -105,6 +106,7 @@ export async function serve(opts = {}) {
   const CORS = cors ? { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers': `Authorization, Content-Type, ${Work.WORK_HEADER}, ${PASS_HEADER}, ${STORE_HEADER}, ${RELEASE_HEADER}, ${WORD_HEADER}`, 'Access-Control-Max-Age': '600' } : {};
   const private_ = !!opts.private;
   const W = opts.open || opts.winter ? Work.settings(opts.work || {}) : null;   // CHANGE (7): a mailbox nobody owns
+  const starts = makeStarts();
   // what an earlier run was writing when it stopped is not an object: cleared away
   for (const f of fs.readdirSync(objectsDir, { recursive: true })) if (CLAIM_HALF.test(String(f))) fs.rmSync(path.join(objectsDir, String(f)), { force: true });
   // CHANGE (13): for a helper node (helper/helper.mjs), each off unless asked. `cost(size)`: what a stored object counts against the quota. `fullStatus`: what a full store answers.
@@ -216,9 +218,11 @@ export async function serve(opts = {}) {
             // CHANGE (10): what one space may hold here. A stored object is written in hex, so it takes twice its size, and is counted so
             const full_ = mayPut({ ...ROOM, ...(opts.limits || {}), boxBytes: ROOM.boxBytes * 2, totalBytes: quota }, { size: declared * 2, use: { bytes: (held.get(box) || 0) + 2 * (coming.get(box) || 0), objects: heldObjects.get(box) || 0 }, isNew: false, boxes: 0, total: used, file: isFileObject(name) });
             if (full_) return no(full_.status, full_.why);
-            const L = { totalBytes: quota, boxes: 0 }, bits = Work.askFor(Math.max(1, Work.price(W, L, { size: declared, isNew: !held.has(box), used: W.freeBytes, total: used })) + Member.extraBits(usual(), (held.get(box) || 0) + (coming.get(box) || 0) + declared - Back.given(box)));
-            if (!Work.paysFor(req.headers[Work.WORK_HEADER], { box, name, size: declared, bits, now: Date.now() })) { req.resume(); return send(res, 428, Buffer.from(Work.ask(bits, Date.now()))); }
-            if (Work.room(W, L, { size: declared, total: used, paid: true })) return no(413, 'quota exceeded');
+            const L = { totalBytes: quota, boxes: 0 }, source = clientAddress(req, { trustProxy: !!opts.trustProxy }), isNew = !held.has(box);
+            const bits = warranted(W, { box, lately: starts.lately(source), fill: used / quota }) ? Work.askFor(Math.max(1, Work.price(W, L, { size: declared, isNew: !held.has(box), used: W.freeBytes, total: used })) + Member.extraBits(usual(), (held.get(box) || 0) + (coming.get(box) || 0) + declared - Back.given(box))) : 0;
+            if (bits && !Work.paysFor(req.headers[Work.WORK_HEADER], { box, name, size: declared, bits, now: Date.now() })) { req.resume(); return send(res, 428, Buffer.from(Work.ask(bits, Date.now()))); }
+            if (Work.room(W, L, { size: declared, total: used, paid: bits > 0 })) return no(413, 'quota exceeded');
+            if (isNew) starts.started(source);
           }
           if (G && !owner && box && isGuest(box)) {
             const mine_ = (held.get(box) || 0) + (coming.get(box) || 0);

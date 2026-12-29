@@ -13,6 +13,7 @@ import { pull as pullFetch } from './pull.mjs';
 import { parseAllow, allows, clientAddress } from './gate.mjs';
 import { DAY, DEFAULTS, limits as limitsOf, fromVars, mayPut, expired, isFileObject } from './limits.mjs';
 import * as Work from './relay-work.mjs';
+import { warranted, makeStarts } from './relay-immune.mjs';
 import { pairShelf, sourceOf } from './relay-pairs.mjs';
 import { claimBook, claimsFileFrom } from './relay-claims.mjs';
 import { makeCarryStore, carryAnswer, RECORD, POST_MOST } from './carry-store.mjs';
@@ -31,6 +32,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
   const L = limitsOf(given, { ...DEFAULTS, totalBytes: Math.floor(os.totalmem() / 4), idleMs: 90 * DAY });
   const W = work && !ownerKey ? Work.settings(work) : null;   // a relay whose owner says who may start a box asks nobody for work
   const boxes = new Map();   // box -> Map(name -> bytes)
+  const starts = makeStarts(now);   // who started boxes lately, in memory only: what the immune response reads
   const use = new Map();     // box -> { bytes, last }: what it holds and when it was last touched
   const files = new Map();   // file object name -> the first bytes put under it, for a reader who has only a file link
   const hidden = new Map();  // box -> the file objects an erase left there for their links: not listed, not read with a pass
@@ -114,9 +116,11 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
       if (size > maxBytes) return refuse(413, 'too large');
       if (!boxes.get(box)?.has(name)) {
         const isNew = !boxes.has(box); if (isNew) sweep(true);
-        const bits = Work.askFor(Work.price(W, L, { size, isNew, used: use.get(box)?.bytes || 0, total, boxes: boxes.size }));
+        const source = clientAddress(req, { trustProxy }), wanted = warranted(W, { box, lately: starts.lately(source), fill: Work.fillOf(L, { total, boxes: boxes.size }) });
+        const bits = wanted ? Work.askFor(Work.price(W, L, { size, isNew, used: use.get(box)?.bytes || 0, total, boxes: boxes.size })) : 0;
         if (bits && !Work.paysFor(req.headers[Work.WORK_HEADER], { box, name, size, bits, now: now() })) return refuse(428, Work.ask(bits, now()));
         const full = Work.room(W, L, { size, total, paid: bits > 0 }); if (full) return refuse(full.status, full.why);
+        if (isNew) starts.started(source);
       }
     }
     read(req, maxBytes, send, (body) => {

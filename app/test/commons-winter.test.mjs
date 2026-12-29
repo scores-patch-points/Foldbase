@@ -90,7 +90,7 @@ test('a member that holds more than the usual pays more for each doubling; the o
 
 test('at the store: the price asked of a heavy box is higher than the price asked of a light one', async () => {
   const d = tmp(); fs.writeFileSync(path.join(d, 'looks.json'), JSON.stringify(looks(20, 0)));
-  const s = await serve({ datadir: d, winter: 1e9, statfs: disk(1e9), lineMs: 0, work: { boxBits: 4, unitBits: 4 } }), base = `http://127.0.0.1:${s.port}`;
+  const s = await serve({ datadir: d, winter: 1e9, statfs: disk(1e9), lineMs: 0, work: { boxBits: 4, unitBits: 4, warnFill: 0 } }), base = `http://127.0.0.1:${s.port}`;
   const key = (c) => c.repeat(64), of = (c) => N.mailboxCarrier(base, '', { spaceKey: key(c) });
   try {
     for (const c of 'abcde') await of(c).putNew('small', new Uint8Array(200));
@@ -103,7 +103,7 @@ test('at the store: the price asked of a heavy box is higher than the price aske
 
 test('work done for one box does not serve another, and a cut-off write leaves nothing behind', async () => {
   const d = tmp(); fs.mkdirSync(path.join(d, 'objects'), { recursive: true }); fs.writeFileSync(path.join(d, 'objects', 'x~0a1b'), 'half');
-  const s = await serve({ datadir: d, open: true, work: { boxBits: 8, unitBits: 8 } }), url = `http://127.0.0.1:${s.port}/v1/objects/x`, body = new Uint8Array(100);
+  const s = await serve({ datadir: d, open: true, work: { boxBits: 8, unitBits: 8, warnFill: 0 } }), url = `http://127.0.0.1:${s.port}/v1/objects/x`, body = new Uint8Array(100);
   try {
     assert.equal(fs.existsSync(path.join(d, 'objects', 'x~0a1b')), false);
     const put = (pass, work) => fetch(url, { method: 'PUT', headers: { 'x-relay-pass': pass, ...(work ? { 'x-relay-work': work } : {}) }, body });
