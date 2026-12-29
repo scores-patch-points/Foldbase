@@ -17,6 +17,9 @@ Each step is one fresh message: the code that bears on the ask (large files in p
 ## Fresh or grown
 Within one ask, `codenode/send.mjs` either folds again or adds the new results after the last prompt, whichever is billed less, and stops growing if the connection is seen not to cache. A new ask starts fresh. `EODB_CODE_SEND=fresh` keeps every prompt smallest.
 
+## Predictions
+Before Claude is asked, the files the ask will need are predicted and written on the project's log (`codenode/predict.mjs`); afterwards, what Claude read and changed. Nothing of it reaches the prompt. `node app/codenode/score.mjs <project>` scores the predictors and lists what the surf most often failed to give. To try your own: `EODB_CODE_PREDICTOR=<module>`, exporting `predict({ask, files, commits, past}) -> paths`. Files only, not yet pieces or edits.
+
 ## Plan notes
 Claude may leave a plan on the project's log (`note`). It is sealed, appended, never rewritten; the latest is given to later steps and steers what they are shown. It outlives the server. The log is this node's own, not yet the space's.
 

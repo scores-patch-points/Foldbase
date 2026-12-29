@@ -1,0 +1,56 @@
+// predict.mjs: what is expected of an ask, written on the project's log before Claude is asked, and what Claude then did.
+// Nothing here reaches the prompt. The difference between the two is what there is to learn from.
+//   names  files whose names the ask bears on            often  files most often changed      both  the two together
+//   shown  what the surf gave Claude                     theirs  a predictor handed in (EODB_CODE_PREDICTOR=<module>, no default;
+//                                                                it exports predict({ask, files, commits, past}) -> paths)
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { scopeFor } from '../vendor/fold/fold-chat-scope.js';
+import { run } from './work.mjs';
+
+export const K = 10;   // typed gap: how many files a prediction may name
+const WAIT = 5_000;    // typed gap: ms a handed-in predictor is waited for
+
+async function commitsOf(work, project) {
+  const r = await run('git', ['-c', 'core.quotePath=false', 'log', '--no-merges', '-n', '200', '--format=%x01', '--name-only'], work.rootOf(project));
+  return r.ok ? r.text.split('\u0001').map((c) => c.split('\n').filter(Boolean)).filter((c) => c.length) : [];
+}
+
+export async function predict({ work, project, ask, files, text, module = process.env.EODB_CODE_PREDICTOR }) {
+  const texts = {};
+  for (const p of files) { const t = text(p); if (t !== null && t.length < 200_000) texts[p] = t; }
+  const commits = await commitsOf(work, project), count = new Map();
+  for (const c of commits) for (const f of c) if (f in texts) count.set(f, (count.get(f) || 0) + 1);
+  const names = scopeFor(texts, ask, { budget: 1e9, maxFiles: K }).include.map((x) => x.path);
+  const often = [...count].sort((a, b) => b[1] - a[1]).slice(0, K).map((x) => x[0]);
+  const by = { names, often, both: [...new Set([...names.slice(0, 7), ...often])].slice(0, K) };
+  let failed = '';
+  if (module) {
+    try {
+      const m = await import(pathToFileURL(path.resolve(module)).href);
+      const past = (await outcomes(work, project)).map(({ ask: a, read, changed }) => ({ ask: a, read, changed }));
+      let timer;
+      const got = await Promise.race([m.predict({ ask, files: [...files], commits, past }), new Promise((_, no) => { timer = setTimeout(() => no(new Error('too slow')), WAIT); })]).finally(() => clearTimeout(timer));
+      by.theirs = got.filter((p) => typeof p === 'string' && files.includes(p)).slice(0, K);
+    } catch (e) { failed = String(e.message || e); }
+  }
+  return { ask, files: files.length, by, ...(failed ? { failed } : {}) };
+}
+
+export const outcomes = async (work, project) => (await work.entries(project, 'prediction')).map((e) => JSON.parse(e.text)).filter((e) => e.kind === 'outcome');
+
+/** each predictor against what was changed, and against what was changed or read; only files that existed when it predicted */
+export function score(list) {
+  const out = {}, missed = new Map();
+  for (const o of list.filter((x) => x.ok)) {
+    const truth = { changed: o.changed, needed: [...new Set([...o.changed, ...o.read])] };
+    for (const [who, got] of Object.entries({ ...o.by, shown: o.shown })) for (const [what, want] of Object.entries(truth)) {
+      if (!want.length) continue;
+      const s = ((out[who] ||= {})[what] ||= { n: 0, hit: 0, recall: 0, named: 0 }), found = want.filter((f) => got.includes(f)).length;
+      s.n++; s.hit += found > 0; s.recall += found / want.length; s.named += got.length;
+    }
+    for (const f of truth.needed) if (!o.shown.includes(f)) missed.set(f, (missed.get(f) || 0) + 1);
+  }
+  for (const who of Object.values(out)) for (const s of Object.values(who)) { s.hit /= s.n; s.recall /= s.n; s.named /= s.n; }
+  return { by: out, missed: [...missed].sort((a, b) => b[1] - a[1]) };
+}

@@ -141,17 +141,19 @@ export function makeWork({ dir = process.env.EODB_CODE_DIR || path.join(os.homed
     }
   }
 
-  // plan notes: marks Claude leaves on a project's log. Appended, sealed, never rewritten; the latest is the one that holds.
-  const noteFile = (project) => { rootOf(project); return path.join(kept, `${project}.notes`); };
-  async function notes(project) {
-    let lines = []; try { lines = fs.readFileSync(noteFile(project), 'utf8').split('\n').filter(Boolean); } catch { return []; }
-    return Promise.all(lines.map(async (l) => { const n = JSON.parse(l); return { n: n.n, at: n.at, text: (await openFrom(`note:${project}:${n.n}`, Buffer.from(n.sealed, 'base64'))).toString('utf8') }; }));
+  // a project's logs: plan notes Claude leaves, and predictions (predict.mjs). Appended, sealed, never rewritten.
+  const logFile = (project, kind) => { rootOf(project); return path.join(kept, `${project}.${kind}s`); };
+  async function entries(project, kind) {
+    let lines = []; try { lines = fs.readFileSync(logFile(project, kind), 'utf8').split('\n').filter(Boolean); } catch { return []; }
+    return Promise.all(lines.map(async (l) => { const e = JSON.parse(l); return { n: e.n, at: e.at, text: (await openFrom(`${kind}:${project}:${e.n}`, Buffer.from(e.sealed, 'base64'))).toString('utf8') }; }));
   }
-  async function note(project, text) {
-    const n = (await notes(project)).length + 1;
-    fs.appendFileSync(noteFile(project), JSON.stringify({ kind: 'note', project, n, at: new Date().toISOString(), sealed: (await sealTo(`note:${project}:${n}`, Buffer.from(String(text)))).toString('base64') }) + '\n', { mode: 0o600 });
+  async function enter(project, kind, text) {
+    const n = (await entries(project, kind)).length + 1;
+    fs.appendFileSync(logFile(project, kind), JSON.stringify({ kind, project, n, at: new Date().toISOString(), sealed: (await sealTo(`${kind}:${project}:${n}`, Buffer.from(String(text)))).toString('base64') }) + '\n', { mode: 0o600 });
     return n;
   }
+  const notes = (project) => entries(project, 'note');   // the latest note is the one that holds
+  const note = (project, text) => enter(project, 'note', text);
 
-  return { note, notes, search, before, undo, dir, kept, list, create, rootOf, inside, files, read, write, versions, record, bytesOf, restore, sealTo, openFrom };
+  return { note, notes, entries, enter, search, before, undo, dir, kept, list, create, rootOf, inside, files, read, write, versions, record, bytesOf, restore, sealTo, openFrom };
 }

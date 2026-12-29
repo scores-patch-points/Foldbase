@@ -10,6 +10,7 @@ import { refuseOffDevice } from '../ai-doors.mjs';
 import { run, LIMIT } from './work.mjs';
 import { compose, newView } from './fold.mjs';
 import { makeSender, since } from './send.mjs';
+import { predict } from './predict.mjs';
 import { SYSTEM, NEXT, door } from './gary.mjs';
 import { MODEL } from './engine.mjs';
 
@@ -133,19 +134,27 @@ export function makeSession({ work, project, engine, onEvent = () => {}, roots =
     const { signal } = stopper;
     onEvent({ type: 'you', text });
     const now = { ask: text, reply: '' };
-    let mark = new Map(), at = 0;
+    let mark = new Map(), at = 0, guess = null, shown = null, finished = false;
+    const read = new Set();
     try {
       refuseOffDevice('https://api.anthropic.com', { sealed: true });
       await work.record(project, { by: 'before turn' });
       mark = lastVersions(); at = work.versions(project).length;
       asks.push(now);
       for (const s of steps) s.fresh = false;
+      try {   // on the log before Claude is asked; a failure here never stops the work
+        const files = await work.files(project);
+        guess = await predict({ work, project, ask: text, files, text: textOf });
+        guess.n = await work.enter(project, 'prediction', JSON.stringify({ kind: 'guess', ...guess }));
+        guess.had = new Set(files);
+      } catch { guess = null; }
       let blocks = [], marked = 0, after = [];   // this ask's prompt as last sent, and what has happened since
       for (let n = 0; ; n++) {
         if (n >= STEPS) throw new Error('too many steps; say "go on" to continue');
         if (signal.aborted) throw new Error('stopped');
         const folded = compose({ asks, steps, names: await work.files(project), text: textOf, view, plan: (await work.notes(project)).at(-1)?.text || '' });
         for (const p of folded.whole) seenWhole.add(p);
+        shown ||= folded.full;
         door(`${SYSTEM}\n${NEXT}`);
         const parts = folded.parts.map((p) => egress.sealText(p)), tail = egress.sealText(folded.tail), system = egress.sealText(SYSTEM);   // fails closed
         const add = after.length ? egress.sealText(since(after)) : '', size = (list) => list.reduce((t, b) => t + b.length, 0);
@@ -179,16 +188,22 @@ export function makeSession({ work, project, engine, onEvent = () => {}, roots =
             out = await perform(c.name, args, signal);
           } catch (e) { out = String(e.message || e); ok = false; }
           onEvent({ type: 'result', call, name: c.name, about, ok });
+          if (ok && c.name === 'read_file') read.add(path.normalize(args.path));
           steps.push({ name: c.name, args, result: out, ok, fresh: true, turn: asks.length });
           after.push(steps.at(-1));
         }
       }
+      finished = true;
     } catch (e) {
       onEvent({ type: 'error', text: signal.aborted ? 'stopped' : egress.restoreText(String(e.message || e)) });
     } finally {
       await work.record(project, { by: 'turn' }).catch(() => []);
       const changes = changesSince(mark, at);
       if (changes.length) { turns.push(changes); onEvent({ type: 'changes', turn: turns.length - 1, files: await Promise.all(changes.map(counted)) }); }
+      if (guess) {
+        const known = (list) => [...list].filter((p) => guess.had.has(p));
+        await work.enter(project, 'prediction', JSON.stringify({ kind: 'outcome', of: guess.n, ok: finished, ask: guess.ask, files: guess.files, by: guess.by, shown: shown || [], read: known(read), changed: known(changes.map((c) => c.path)) })).catch(() => {});
+      }
       busy = false;
       onEvent({ type: 'done', sealed: egress.stats().sealed });
     }

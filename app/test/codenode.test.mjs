@@ -10,6 +10,7 @@ import { makeSession, diff, TOOLS } from '../codenode/agent.mjs';
 import { apiEngine } from '../codenode/engine.mjs';
 import { compose, newView } from '../codenode/fold.mjs';
 import { makeSender, TTL } from '../codenode/send.mjs';
+import { outcomes, score } from '../codenode/predict.mjs';
 import { SYSTEM, NEXT, read } from '../codenode/gary.mjs';
 import { makeCodeRoutes } from '../codenode/routes.mjs';
 
@@ -179,4 +180,24 @@ test('the sender grows a prompt only while the other end is seen to cache it', (
   u.saw('fresh', {}); t += TTL;
   assert.equal(u.choose(sizes), 'fresh', 'a pause longer than the cache');
   assert.equal(makeSender({ off: true }).choose(sizes), 'fresh');
+});
+
+test('a prediction is on the log before Claude is asked, then what Claude did; the prompt never sees it', async () => {
+  const work = makeWork({ dir: tmp() });
+  await work.create({ name: 'p' });
+  work.write('p', 'dues.js', 'export const harbourDues = 1;\n');
+  work.write('p', 'other.js', 'export const x = 2;\n');
+  const theirs = path.join(tmp(), 'theirs.mjs');
+  fs.writeFileSync(theirs, "export const predict = ({ files }) => [...files, 'not-there.js'];\n");
+  process.env.EODB_CODE_PREDICTOR = theirs;
+  let before = -1, prompt = '';
+  const s = session({ work, project: 'p', client: standIn([(p) => { before = fs.readFileSync(path.join(work.kept, 'p.predictions'), 'utf8').split('\n').filter(Boolean).length; prompt = JSON.stringify(p); return [use('1', 'edit_file', { path: 'dues.js', old: '= 1', new: '= 3' })]; }, said('ok')]), onEvent: () => {} });
+  try { await s.ask('raise harbourDues'); } finally { delete process.env.EODB_CODE_PREDICTOR; }
+  assert.equal(before, 1, 'the guess was written first');
+  assert.ok(!prompt.includes('theirs'));
+  const [o] = await outcomes(work, 'p');
+  assert.deepEqual(o.changed, ['dues.js']);
+  assert.ok(o.by.names.includes('dues.js'));
+  assert.deepEqual([...o.by.theirs].sort(), ['dues.js', 'other.js']);
+  assert.equal(score([o]).by.theirs.changed.hit, 1);
 });
