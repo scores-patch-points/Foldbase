@@ -170,7 +170,7 @@ window.PERSONA_RULES=await (await fetch('./persona/rules.json')).json().catch(()
 const joinSpace=()=>{try{return join&&parseJoin(join).space||null;}catch{return null;}};
 // A link entered in a tab that already has the app open changes only the #part, which loads nothing by itself: start over so it is acted on.
 const reloadKept=()=>Promise.race([window.EODB_SAVE_TYPED?EODB_SAVE_TYPED():0,new Promise(r=>setTimeout(r,3000))]).catch(()=>{}).then(()=>location.reload());   // what is being typed is written first
-addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.slice(1));if(h.has('join')||h.has('pjoin')||h.has('p')||h.has('file'))reloadKept();else if(h.has('doc')||h.has('note'))laterOpenAddress();else if(h.has('s')){const n=window.EODB_AT&&EODB_AT.nameOf(h.get('s'));if(n&&n!==window.__SPACE)reloadKept();}});
+addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.slice(1));if(h.has('add')||h.has('join')||h.has('pjoin')||h.has('p')||h.has('file'))reloadKept();else if(h.has('doc')||h.has('note'))laterOpenAddress();else if(h.has('s')){const n=window.EODB_AT&&EODB_AT.nameOf(h.get('s'));if(n&&n!==window.__SPACE)reloadKept();}});
 // a link made in the app has no relay to join by: the phone that made it has to be found first
 const beside=nearby&&join&&(()=>{try{return parseJoin(join).routes.includes('nearby:');}catch{return false;}})();
 // a space that arrives as a file: made on this device under the given name, filled from the file, then opened like any other
@@ -2776,7 +2776,7 @@ async function boot(){
  // the one-file app (portable/bundle.mjs): which .phr, and its key, are asked first
  let PHR=null,PHRM=null;if(window.EODB_PORTABLE){PHRM=await import('./portable/open.mjs');PHR=await PHRM.start(waitBoot(),{listSpaces,rememberSpace});}
  const B=await waitBoot();
- if(B.file||B.sealed||B.codeSaid||B.code||B.join)opened();   // someone else's device decides how long these take
+ if(B.file||B.sealed||B.codeSaid||B.code||B.join||(typeof ADD_SCANNED==='string'))opened();   // someone else's device decides how long these take
  const screenKey=window.EODB_VIDEO&&EODB_VIDEO.readVideoLink(location.hash);if(screenKey)return videoReceive(screenKey);
  const fromDrive=window.EODB_DHTML&&!window.EODB_PORTABLE&&EODB_DHTML.driveState(location.search);if(fromDrive)return openFromDrive(fromDrive.id);
  if(B.file){return openSharedFile(B.file);}
@@ -4323,7 +4323,7 @@ async function choosePhoneWays(){
 }
 function phoneWays(){if(PHONE_WAYS&&PHONE_WAYS.length)return PHONE_WAYS;return relayWaysForPhone();}
 /* "Add a device" shows the code at once: scan, then one choice there. The other ways are one press further */
-function addDeviceSheet(){return besideOpen();}
+function addDeviceSheet(){return addTypedOpen();}
 function moreWays(){besideStop();
  const way=(ok,icon,name,line,go)=>'<button class="b'+(ok?'':' g')+'" style="width:100%;justify-content:flex-start;margin-top:8px" '+(ok?'onclick="closeM();'+go+'"':'disabled')+'>'+ic(icon)+' '+esc(name)+'</button><div class="note" style="margin:0 0 6px 2px">'+esc(line)+'</div>';
  openSheet('<div class="fh u-mb6"><h2>Other ways</h2><button class="b g u-push" aria-label="Close" onclick="closeM()">'+ic('x')+'</button></div>'
@@ -5757,7 +5757,7 @@ function storebar(){let b=document.getElementById('storebar');const r=ENGINE.rep
  if(!b){b=document.createElement('div');b.id='storebar';document.body.appendChild(b);}
  b.className='bad';b.textContent=bad?('Not saved: '+(r.lastError||(r.damaged+' damaged, '+r.gaps+' missing'))+(pending?' ('+pending+' waiting)':'')):('Saving… '+pending+' pending');}
 (async()=>{waitBoot().then(startUpdates);await boot();if(!D)return;   // a link screen (password, pairing code, shared file) stands in place of the app
-  render();storebar();setInterval(storebar,1000);setInterval(()=>{if(!document.hidden)statusTick();},1000);setInterval(startServing,5000);startServing();setInterval(ocShareTick,5000);ocShareTick();ocAutoRedeem();newerSeen();setInterval(newerSeen,5000);wireBack();laterOpenAddress();nameControls(document.body);
+  render();if(typeof ADD_SCANNED==='string')addScanned(ADD_SCANNED);storebar();setInterval(storebar,1000);setInterval(()=>{if(!document.hidden)statusTick();},1000);setInterval(startServing,5000);startServing();setInterval(ocShareTick,5000);ocShareTick();ocAutoRedeem();newerSeen();setInterval(newerSeen,5000);wireBack();laterOpenAddress();nameControls(document.body);
  // a tab is also a worker peer: every N seconds, fold the log and run any due poll/schedule trigger (while the tab is open).
  // The headless node / server run the same loop always-on; the log's claims keep them from double-running.
  // everything, if the person said linked devices may run automations here; otherwise only what was switched on from this device

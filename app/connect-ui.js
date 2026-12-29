@@ -219,6 +219,55 @@ async function cxNewPassword() {
 /** one of the person's devices was taken out: the links go on under keys it does not hold */
 async function cxRenew() { try { const C = await connections(true); if (C && C.list().length) await C.renew(); const P = await pairsNow(), old = P.list().pairs.length || P.list().invites.length ? await P.renew() : []; if (old.length) alert('Until they update Foldbase, that device can still read your chats with: ' + old.join(', ') + '.'); } catch (e) { alert('Your connections still have their old keys: ' + ((e && e.message) || e)); } }
 
+/* ---- add a device: it shows six figures, and they are typed here (keys/ins-figure/pair-typed.mjs) ---- */
+const ADD_SCANNED = typeof location === 'object' ? new URLSearchParams(location.hash.slice(1)).get('add') : null;
+if (ADD_SCANNED) history.replaceState(history.state, '', location.pathname + location.search);
+const typedPair = () => import('./keys/ins-figure/pair-typed.mjs');
+/** on the device that has the data */
+async function addTypedOpen() {
+  try {
+    if (UNSAVED && !await keepNow()) return;
+    const base = phoneBase(); if (!base) return besideOpen();
+    const P = await typedPair(), secret = P.newSecret(), relays = pairRelays(new URL(base).origin);
+    let stopped = false, give; const typed = new Promise((r) => { give = r; });
+    try { await choosePhoneWays(); } catch (e) { /* the usual routes */ }
+    await ENGINE.settle(); const want = await P.marksOf(ENGINE.viewAll());
+    cxSheet('Add a device I control', mineBand() + '<img id="addqr" alt="Code to scan" style="display:block;width:100%;max-width:280px;margin:8px auto">'
+      + '<div class="note" id="addsaid" role="status">Scan this with the new device. Then type the six figures it shows.</div>'
+      + '<form id="addform" autocomplete="off"><input class="txt u-mt8" id="addfig" inputmode="numeric" maxlength="7" aria-label="The six figures on the new device" style="width:100%;font-size:28px;text-align:center;letter-spacing:4px">'
+      + '<button class="b p wide u-mt8" type="submit" style="width:100%;min-height:46px;justify-content:center">Confirm</button></form>'
+      + cxWide('Other ways', 'besideOpen()'), () => { stopped = true; });
+    document.getElementById('addform').onsubmit = (e) => { e.preventDefault(); const v = document.getElementById('addfig').value.replace(/\D/g, ''); if (v.length === 6) give(v); };
+    window.EODB_ADD_URL = base + '#add=' + secret; document.getElementById('addqr').src = await qrFor(window.EODB_ADD_URL);
+    const say = (t) => { const e = document.getElementById('addsaid'); if (e) e.textContent = t; };
+    const way = async () => {
+      const others = ENGINE.ownDevices().others.length > 0; if (ENGINE.role === 'guest' && others) throw new Error('Do this on the device that made the Foldbase.');
+      const link = others ? await ENGINE.deviceLink({ routes: phoneWays(), name: 'Device' }) : await ENGINE.ownLink({ routes: phoneWays(), refreshable: true });
+      await ENGINE.settle(); await ENGINE.syncOnce(); return link;
+    };
+    const v = await P.welcome(secret, relays, { typed: () => typed, way, want, stopped: () => stopped,
+      stage: (s) => say(s === 'there' ? 'The new device is there. Type the six figures it shows.' : s === 'checking' ? 'Checking the code\u2026' : 'Copying. Keep both open.') });
+    cxSheet(v.ok ? 'It worked' : v.missing ? 'Not complete' : 'It did not work', '<div class="note" id="cxend">' + esc(v.ok ? 'The new device has all ' + v.records + ' records of ' + spaceLabel() + '. Files open there when tapped.' : v.missing ? v.missing + ' of ' + v.records + ' records are not there yet.' : v.why) + '</div>' + cxWide('Close', 'closeM()'));
+  } catch (e) { if (e && e.code === 'GONE') return; cxSheet('It did not work', '<div class="note" id="cxend">' + esc((e && e.message) || e) + '</div>' + cxWide('Close', 'closeM()')); }
+}
+/** on the new device, which came by the code */
+async function addScanned(secret) {
+  try {
+    const B = await waitBoot(), P = await typedPair(), prev = currentSpace(); let name = null;
+    cxSheet('Adding this device', '<div class="note" role="status">Making a code\u2026</div>');
+    await P.arrive(secret, pairRelays(location.origin), {
+      show: (n) => cxSheet('Type this on your other device', cxFigures(n) + '<div class="note" role="status">Keep this open.</div>'),
+      join: async (link) => {
+        cxSheet('Copying\u2026', '<div class="note" role="status">Keep this open.</div>');
+        const base = B.spaceOf(link) || 'My Foldbase'; let n = base, i = 1; while (listSpaces().includes(n) || (await B.keymodeFor(n)) != null) n = base + ' ' + (++i);
+        const J = await B.joinWhole(n, link, ''); name = n;
+        try { await J.syncOnce(); return J.viewAll(); } finally { J.close(); }
+      },
+    });
+    rememberSpace(name, prev); if (window.EODB_AT) EODB_AT.show(name); LOCKING = true; location.reload();
+  } catch (e) { cxFail(e); }
+}
+
 /* ---- the list, and what is shared with each ---- */
 const cxPal = (r) => (r.pair ? talksNow().pairs.find((p) => p.id === r.pair) : null);
 const cxName = (r) => (cxPal(r) || {}).name || r.label || 'Connection of ' + new Date(r.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -226,7 +275,7 @@ function cxCard() {
   if (!window.EODB_CONNECT || ENGINE.mirror || privatePocket()) return ''; const L = CX.C && CX.of === ENGINE ? CX.C.list() : [];
   return '<div class="gt">CONNECTIONS</div><div class="card rowcard" id="connections">' + L.map((r) => '<div class="mrow">' + ic('broadcast') + '<span><b>' + esc(cxName(r)) + '</b><div class="note">' + (r.shared.length ? 'You share ' + plural(r.shared.length, 'thing') : 'Nothing shared by you') + '</div></span><button class="b" type="button" onclick="cxOpen(\'' + r.id + '\')">Open</button></div>').join('') +
     '<div class="mrow"><span class="u-grow"><div class="note">Each gets only what you send.</div></span><button class="b p" type="button" onclick="inviteSheet()">Connect with a user</button></div></div>'
-    + '<div class="gt">MY DEVICES</div><div class="card mine"><div class="note u-mb8">Your own devices get everything.</div><button class="b" type="button" onclick="besideOpen()">' + ic('device-mobile') + ' Add a device I control</button></div>';
+    + '<div class="gt">MY DEVICES</div><div class="card mine"><div class="note u-mb8">Your own devices get everything.</div><button class="b" type="button" onclick="addTypedOpen()">' + ic('device-mobile') + ' Add a device I control</button></div>';
 }
 const cxRow = (id) => (CX.C ? CX.C.list().find((r) => r.id === id) : null);
 const cxMine = (C, r) => { const all = C.givable(); return r.shared.length ? r.shared.map((x, i) => { const g = all.find((y) => ['doc', 'tb', 'file'].every((k) => (x[k] || '') === (y[k] || ''))); return '<div class="mrow">' + cxIcon(g && g.kind) + '<span><b>' + esc(g ? g.title : 'Deleted') + '</b></span><button class="b g" type="button" onclick="cxStop(\'' + r.id + '\',' + i + ')">Stop</button></div>'; }).join('') : '<div class="note">Nothing yet.</div>'; };
