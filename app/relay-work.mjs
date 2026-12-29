@@ -6,6 +6,7 @@
 //
 // THE RULE
 //   - A put is FREE while its box stays inside the box's own allowance. A space that is already here and small is never asked for anything, however full the relay is getting.
+//   - None of this is asked until the relay's immune response finds it warranted (relay-immune.mjs). Then:
 //   - Starting a box, and putting past the allowance, is PAID for. The price rises with the size of the put past the allowance, and with how full the pool is.
 //   - The last part of the pool is NOT SOLD: paid puts stop short of it, and what is left is for the free puts of spaces already here.
 //   - A proof names the box, the object, its size and the hour. It buys that one put, at that relay's clock, and cannot be saved up or spent twice.
@@ -28,6 +29,8 @@ export const DEFAULTS = {
   unitBits: 12,
   pressureBits: 6,        // added to every price in proportion to how full the pool is: nothing when it is empty, this when it is full. boxBits + this is at most MOST_BITS, so the price of a new box never passes what a device will pay (it could reach 26 before, and a busy relay refused every new device)
   reserve: 0.2,           // the share of the pool that is not sold
+  warnBoxes: 10,          // no work is asked until one source has started this many boxes in a day (relay-immune.mjs)
+  warnFill: 0.5,          // or until the pool is this full. 0 asks always
 };
 /** typed gap: hand-set. The most a device will compute for one put (2^22 hashes on average) before it says the relay asks too much. */
 export const MOST_BITS = 22;
@@ -40,7 +43,7 @@ export const settings = (given = {}) => Object.fromEntries(Object.keys(DEFAULTS)
 /** the settings named in environment or Worker variables: <prefix>WORK_FREE_KB, WORK_BOX_BITS, WORK_UNIT_BITS, WORK_PRESSURE_BITS */
 export function fromVars(vars = {}, prefix = '') {
   const get = (k) => vars[`${prefix}WORK_${k}`], kb = get('FREE_KB');
-  return settings({ freeBytes: kb === undefined || kb === '' ? undefined : Number(kb) * KB, boxBits: get('BOX_BITS'), unitBits: get('UNIT_BITS'), pressureBits: get('PRESSURE_BITS') });
+  return settings({ freeBytes: kb === undefined || kb === '' ? undefined : Number(kb) * KB, boxBits: get('BOX_BITS'), unitBits: get('UNIT_BITS'), pressureBits: get('PRESSURE_BITS'), warnBoxes: get('WARN_BOXES'), warnFill: get('WARN_FILL') });
 }
 
 /** how full the pool is, from 0 to 1: by bytes or by boxes, whichever is nearer its limit (L is limits.mjs's) */

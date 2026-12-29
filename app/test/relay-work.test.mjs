@@ -31,7 +31,7 @@ const seg = (i) => `w/${String(i).padStart(6, '0')}-1-aaaaaaaa.seg`;
 const KB = 1024, MB = 1024 * KB;
 // a small relay and a small price, so that the whole story runs in seconds: a 3 MB pool, 256 KB free in each box
 const POOL = 3 * MB;
-const PRICE = { freeBytes: 256 * KB, boxBits: 13, unitBytes: 16 * KB, unitBits: 11, pressureBits: 10, reserve: 0.25 };
+const PRICE = { freeBytes: 256 * KB, boxBits: 13, unitBytes: 16 * KB, unitBits: 11, pressureBits: 10, reserve: 0.25, warnFill: 0 };
 
 function d1() {
   const db = new DatabaseSync(':memory:'), dir = path.join(root, 'cloudflare', 'migrations');
@@ -50,7 +50,7 @@ const KINDS = {
     return { url: r.url, server: r.server, held: () => [...r.boxes.values()].reduce((n, m) => n + [...m.values()].reduce((k, b) => k + b.length, 0), 0) };
   },
   'Cloudflare Worker': async (priced) => {
-    const DB = d1(), vars = { RELAY_MB: String(POOL / MB), BOX_MB: String(POOL / MB), ...(priced ? { WORK: '1', WORK_FREE_KB: String(PRICE.freeBytes / KB), WORK_BOX_BITS: String(PRICE.boxBits), WORK_UNIT_BITS: String(PRICE.unitBits), WORK_PRESSURE_BITS: String(PRICE.pressureBits) } : {}) };
+    const DB = d1(), vars = { RELAY_MB: String(POOL / MB), BOX_MB: String(POOL / MB), ...(priced ? { WORK: '1', WORK_WARN_FILL: '0', WORK_FREE_KB: String(PRICE.freeBytes / KB), WORK_BOX_BITS: String(PRICE.boxBits), WORK_UNIT_BITS: String(PRICE.unitBits), WORK_PRESSURE_BITS: String(PRICE.pressureBits) } : {}) };
     const server = http.createServer(async (req, res) => {
       const chunks = []; for await (const c of req) chunks.push(c);
       const headers = Object.entries(req.headers).filter(([k]) => !['host', 'connection', 'content-length', 'transfer-encoding'].includes(k));
@@ -200,7 +200,7 @@ test('a device will not compute without end: a price past what it will pay is a 
 test('a mailbox nobody owns: a put with no token is paid for, the holder of the token pays nothing, and the reserve is theirs', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mailbox-work-'));
   const quota = 120 * KB;
-  const m = await startMailbox({ datadir: dir, token: 'sesame', open: true, quota, work: { unitBits: 8, unitBytes: 16 * KB, pressureBits: 4, reserve: 0.5 } });
+  const m = await startMailbox({ datadir: dir, token: 'sesame', open: true, quota, work: { unitBits: 8, unitBytes: 16 * KB, pressureBits: 4, reserve: 0.5, warnFill: 0 } });
   closers.push(async () => { await m.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${m.port}`, body = new Uint8Array(8 * KB).fill(3);
   assert.equal((await fetch(`${base}/v1/objects/unpaid`, { method: 'PUT', body })).status, 401, 'no token and no pass');

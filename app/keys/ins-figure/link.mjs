@@ -16,7 +16,7 @@ async function first(tries) {
   return won;
 }
 /** leave a drop at every relay; done when one holds it. headers: an object, or (base) => one */
-async function leave(bases, id, body, headers, refused) {
+export async function leave(bases, id, body, headers, refused) {
   try {
     await first(many(bases).map(async (base) => {
       const r = await dropAt(`${base}/pair/${id}`, id, body, typeof headers === 'function' ? await headers(base) : headers);
@@ -24,7 +24,7 @@ async function leave(bases, id, body, headers, refused) {
     }));
   } catch (e) { throw e.errors ? e.errors[0] : e; }
 }
-const collect = (bases, id, open, ms) => first(many(bases).map(async (base) => {
+export const collect = (bases, id, open, ms) => first(many(bases).map(async (base) => {
   const r = await call(`${base}/pair/${id}`, { cache: 'no-store' }, ms);
   if (!r.ok) throw Object.assign(new Error(`relay ${r.status}`), { status: r.status });
   return open(r.body);
