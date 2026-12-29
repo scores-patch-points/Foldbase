@@ -6,6 +6,7 @@
 //   const e = space.append('cell=', { tb, rid, fid, v });   // sync: woven and appended at once; saving to disk and signing follow within a moment
 //   space.view()      -> [{ id, writer, seq, ts, op, body, sig, ok, addr, br }]   (the page's LOG, as the open branch shows it; with no branches, every entry)
 //   await space.settle()  // wait until everything so far is signed and saved
+import { claimOnce } from './once.mjs';
 import * as Turn from './keys/sig-pattern/auto-rotate.mjs';
 import * as core from './vendor/pharos/core.mjs';
 import * as B from './vendor/pharos/browser-store.mjs';
@@ -3390,6 +3391,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return { plans, skipped };
     },
     /** write the plans: put each new object on the routes, then append its card. Putting first means a card never names an object nobody holds. MUST run with the routes of the key the readers will read under (after a rekey, not before: a relay opens a new box for a new key, and objects put beforehand land in the old one where the new readers never look). */
+    /** take a turn at a job that must run on one device only (once.mjs). Claimed on the relay every device of the space shares. */
+    async once({ id, slot, leaseMs }) {
+      if (!share || !share.key) return { ok: false, why: 'not a shared space' };
+      const place = (await routes()).filter((r) => r.uri.startsWith('relay:') && r.raw && typeof r.raw.putNew === 'function').sort((x, y) => (x.uri < y.uri ? -1 : 1))[0];
+      if (!place) return { ok: false, why: 'no relay to claim on' };
+      return claimOnce({ store: place.raw, key: share.key, id, slot, holder: space.writer, leaseMs });
+    },
     async applyRelock(plans) {
       const relocked = [], skipped = [];
       const live = (await routes()).filter((r) => !r.direct && r.raw && typeof r.raw.putNew === 'function');

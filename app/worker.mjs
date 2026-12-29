@@ -15,6 +15,7 @@
 
 import { deadSet } from './history.mjs';
 import * as Rel from './relational.mjs';
+import { slotOf } from './once.mjs';
 import { items } from './places.mjs';
 
 const NOW = () => Date.now();
@@ -101,7 +102,7 @@ export function dueTriggers(space, now = NOW(), only = null) {
   for (const t of triggersFor(space, only)) {
     const b = t.body || {};
     if (b.type !== 'poll' && b.type !== 'schedule' && b.type !== 'daily') continue;
-    if (active.has(b.id)) continue;
+    if (!b.once && active.has(b.id)) continue;   // a `once` trigger is settled by its claim (once.mjs), which lapses; an entry claim would hold it for ever
     const last = lastRun.get(b.id) || { ts: 0 };
     let due = false;
     if (b.type === 'poll') due = (b.intervalMs || 0) > 0 && (now - last.ts) >= (b.intervalMs || 0);
@@ -133,7 +134,7 @@ export function automations(space) {
 /** a graph written by a guest runs without this host's bridge credentials */
 const ctxForGraph = (ctx, graph) => {
   if (!graph || !String(graph.by || '').startsWith('guest.')) return ctx;
-  const { bridgeToken, ...rest } = ctx;
+  const { bridgeToken, jobs, ...rest } = ctx;
   return rest;
 };
 
@@ -151,7 +152,7 @@ const inOrder = (v) => (Array.isArray(v) ? v.map(inOrder) : v && typeof v === 'o
 export async function stepsOf(trigger, graph) {
   const t = trigger || {}, g = graph || {};
   const said = JSON.stringify(inOrder({
-    when: { type: t.type || null, tb: t.tb || null, at: t.at || null, every: t.intervalMs || null, cron: t.cron || null, path: t.path || null },
+    when: { type: t.type || null, tb: t.tb || null, at: t.at || null, every: t.intervalMs || null, cron: t.cron || null, path: t.path || null, ...(t.once ? { once: true } : {}) },
     nodes: (g.nodes || []).map((n) => ({ id: n.id, type: n.type, fields: n.fields || {} })), edges: g.edges || [],
   }));
   return [...new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(said)))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -191,15 +192,27 @@ export async function tick(space, ctx = {}, { now = NOW(), approved = null, owne
     const graph = resolveGraph(space, b.auto);
     if (!graph) { skipped.push({ trigger: b.id, why: `no automation "${b.auto}"` }); continue; }
     if (!await mayAct(space, t, graph, { approved, owners })) { skipped.push({ trigger: b.id, why: NOT_SAID_YES }); continue; }
+    const missing = (graph.nodes || []).filter((n) => n.type === 'job' && !(ctxForGraph(ctx, graph).jobs || {})[n.fields && n.fields.name]);
+    if (missing.length) { skipped.push({ trigger: b.id, why: 'another device does this job' }); continue; }
+    let turn = null;
+    if (b.once) {
+      const once = ctx.once || (space.once && space.once.bind(space));
+      if (!once) { skipped.push({ trigger: b.id, why: 'nowhere to claim it' }); continue; }
+      try { turn = await once({ id: b.id, slot: slotOf(b, now), leaseMs: b.leaseMs || LEASE_MS }); }
+      catch (e) { errors.push({ trigger: b.id, error: String(e && e.message || e) }); continue; }
+      if (!turn.ok) { skipped.push({ trigger: b.id, why: turn.why }); continue; }
+    }
     const claim = space.append('auto-claim+', { trigger: b.id, worker: space.writer, at: now }, [t.id]);
     try {
       const r = await space.runAutomation({ ...graph, trigger: { type: b.type, cron: b.cron, intervalMs: b.intervalMs, path: b.path } }, { ...ctxForGraph(ctx, graph), unattended: true, triggerId: b.id, claimId: claim.id });
+      if (turn && r.ok) await turn.done();
       ran.push({ trigger: b.id, claim: claim.id, runId: r.runId, ok: r.ok });
     } catch (e) { errors.push({ trigger: b.id, error: String(e && e.message || e) }); }
   }
   return { ran, skipped, errors };
 }
 
+const LEASE_MS = 30 * 60_000;   // typed gap: how long a `once` job may take before another device may try
 const NOT_SAID_YES = 'nobody here switched on these steps';
 
 /** claim and run each unhandled webhook event that matches a trigger. */

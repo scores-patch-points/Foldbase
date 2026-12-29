@@ -83,8 +83,8 @@ export function withApp(space) {
       return { ...result, runId };
     },
     /** register a trigger for an automation — an entry any peer can read. Peers act on it, no one orchestrates it. */
-    registerTrigger({ id, auto, type, path, cron, intervalMs, tb, at, from } = {}) {
-      const t = { id: id || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, auto: auto || null, type: type || 'manual', path: path || null, cron: cron || null, intervalMs: intervalMs || null, last: null, next: null, ...(tb ? { tb } : {}), ...(at ? { at } : {}), ...(from ? { from } : {}) };
+    registerTrigger({ id, auto, type, path, cron, intervalMs, tb, at, from, once, leaseMs } = {}) {
+      const t = { id: id || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, auto: auto || null, type: type || 'manual', path: path || null, cron: cron || null, intervalMs: intervalMs || null, last: null, next: null, ...(tb ? { tb } : {}), ...(once ? { once: true, ...(leaseMs ? { leaseMs } : {}) } : {}), ...(at ? { at } : {}), ...(from ? { from } : {}) };
       const entry = space.append('auto-trigger+', t);
       return { ...t, eid: entry.id };
     },

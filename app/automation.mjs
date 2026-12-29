@@ -380,6 +380,17 @@ export async function runNode(node, inputs, ctx) {
 }
 
 // ---- the runner: topo-sort, resolve inputs from edges, run each once -------------------------------------------
+// `job`: something only a device set up for it can do (a program, a signed-in browser). The graph holds a name, never a command; the device that
+// runs it supplies ctx.jobs[name] -> { ok, text }. Elsewhere the worker leaves the automation alone.
+NODE_TYPES.job = { label: 'Job on a device', in: [], out: ['text'], fields: [['name', 'text', 'its name']] };
+RUNNERS.job = async ({ fields, ctx }) => {
+  const job = ctx.jobs && ctx.jobs[fields.name];
+  if (!job) throw new Error(`no job "${fields.name}" on this device`);
+  const r = await job({ space: ctx.space });   // the space: where a job finds what its devices share
+  if (r && r.ok === false) throw new Error(r.text || 'the job failed');
+  return { text: (r && r.text) || '' };
+};
+
 export async function runAutomation(graph, ctx = {}) {
   const nodes = graph.nodes || [];
   const edges = graph.edges || [];

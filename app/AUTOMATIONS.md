@@ -25,6 +25,7 @@ interweaving is never blind.
 | `transform` | flatten / pick / filter / rename rows | rows, columns |
 | `store` | the log itself — lands rows as a real table (`landTable`) | tableId, count |
 | `webhook` | inbound payload (server intake) | data |
+| `job` | a named job of one device (`ctx.jobs[name]`; headless `--jobs file.mjs`) | text |
 | `model` | a model, only where a node names it: the one on this device when the caller has one, otherwise a device of the space that serves models (see below) | answer, model, node |
 
 The ingest primitive is `toRows`: any JSON value → `{ columns, rows }`. A wrapper object like
@@ -77,6 +78,12 @@ its writer had observed, its lightcone. A claim for a trigger is written at a st
 entry causally references the claim (`of`). So we know not just *when* a device wanted to act, but *what
 world it believed it was acting in*: a device that had not yet seen another's claim claims concurrently, and
 the two claims surface as a conflict on the shared address (deterministically ordered by id), fully audited.
+
+## Once only (`app/once.mjs`)
+
+A trigger with `once: true` runs on one device per turn. The claim is a write-once name on the relay the devices share, so it
+holds before they have synced. It lapses after `leaseMs` (30 min), then another device may try, three in all. Without a shared
+relay it does not run. Clocks far apart, or devices on different relays, can still run it twice.
 
 ## The relational projection and the server
 

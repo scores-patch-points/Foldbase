@@ -6,6 +6,7 @@
 //   node app/headless.mjs --dir /var/lib/eodb --passphrase "$PW" --join "eodb-join:1:…"                    # join an existing space
 //   ... --infer [--infer-model <name>] [--infer-url <url>] [--infer-api ollama|openai]   run a model for the space's other devices (infer.mjs; see below)
 //   ... --work <file.mjs>         do work for this person's other devices: the file, on this computer, exports `kinds` (work.mjs). Goes with --infer or alone
+//   ... --worker --jobs <file.mjs>  run automations here, with this computer's own jobs (the `job` step; a `once` trigger runs on one device only)
 //   ... --infer-proxy [11435]     answer as an Ollama on this computer only, with the models the space's devices serve (infer-proxy.mjs; what the Ask chat can be pointed at)
 //   ... --infer-agents            with --infer-proxy: let agent tools (OpenCode, any OpenAI-style client) work through it; what they read goes to the device that runs the model
 //   ... --collect [--collect-ms 15000]      empty the space's inboxes into the space (collector.mjs); add --worker to run automations on arrivals
@@ -184,11 +185,13 @@ const torAway = async () => reach.torOnly && !(await torUp());
 // Any number of devices can do this; the claims in the shared log are the coordination.
 if (flags.worker) {
   const { workerPass } = await import('./worker.mjs');
+  // --jobs <file.mjs>: the file exports `jobs = { name: async () => ({ ok, text }) }`, what this computer can do for a `job` step
+  const jobs = flags.jobs ? (await import(new URL(String(flags.jobs), `file://${process.cwd()}/`).href)).jobs : undefined;
   const { bridgeTokenFor } = await import('./connect/guard.mjs');   // so an email automation run here is let through serve.mjs's door
   const ms = Number(flags['worker-ms'] || 30_000);
   const pass = async () => {
     if (await torAway()) return;
-    try { const r = await workerPass(space, { bridgeToken: bridgeTokenFor }); if (r.poll.length || r.events.length || r.errors.length) process.stdout.write(JSON.stringify({ pass: r }) + '\n'); }
+    try { const r = await workerPass(space, { bridgeToken: bridgeTokenFor, jobs }); if (r.poll.length || r.events.length || r.errors.length) process.stdout.write(JSON.stringify({ pass: r }) + '\n'); }
     catch (e) { process.stderr.write('worker pass: ' + (e && e.message || e) + '\n'); }
   };
   await pass();

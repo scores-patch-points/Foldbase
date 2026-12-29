@@ -247,6 +247,7 @@ export const STAYS = {
 
 /** modules in app/ that use a cipher, a key derivation or a signature and are NOT placed by an act above. The list is a ratchet: the test finds the same set by reading app/ and fails if it grows or shrinks. */
 export const UNPLACED = {
+  'once.mjs': 'not placed: sealed names and bytes for once-only job claims kept as write-once objects on a relay; it opens nothing of a space and signs nothing',
   'own-model.mjs': 'not placed: it seals one thing, the person\'s own model keys, under a non-extractable key of this browser; it opens nothing of a space and signs nothing',
   'accounts.js': 'per-account browser storage; cell uncertain: reading needed',
   'commons-immune.mjs': 'the commons security family (commons-*.mjs); the commons is mapped as one act (map-membership), its suite is not read here',
