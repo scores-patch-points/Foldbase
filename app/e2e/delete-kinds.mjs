@@ -42,12 +42,19 @@ try {
   await c.ev(`ENGINE.append('retract', { of: '${cid}' }); ENGINE.append('dev=', { device: ENGINE.devicePub, deletes: true }); ENGINE.append('tomb+', { of: '${cid}', kind: 'note' }); ENGINE.settle().then(() => ENGINE.syncOnce()).then(() => 1)`);
   await sleep(8000); await a.ev('ENGINE.syncOnce().then(() => 1)'); ok('invited, by force: the owner keeps it', !(await dead(a, cid)) && !(await dead(b, cid)));
 
-  // the phone deletes; the computer follows
+  // the phone deletes; the computer follows. What the invited person holds from the phone is noted first: it must not grow by the deleting
+  const phone = (await b.ev('ENGINE.devicePub')).slice(0, 8), fromPhone = () => c.ev(`ENGINE.syncOnce().then(() => JSON.stringify(ENGINE.raw().filter((e) => String(e.by).startsWith('guest.${phone}.') && e.kind !== 'signature').map((e) => e.kind).sort()))`);
+  await sleep(12000); const before = await fromPhone();
   for (const [kind, q] of Object.entries(things)) {
     const id = await eid(b, q);
     await b.ev(`trash('${id}', '${kind}').then(() => 1)`);
     await waitFor(kind + ' gone on the computer', () => dead(a, id), 90000); ok(`${kind}: Delete on the phone reaches the computer`, true);
   }
+  await sleep(6000); const after = await fromPhone(); ok('invited: nothing from the phone for any of those deletions', before === after, before + ' -> ' + after);
+  const held = await c.ev(`(() => { const raw = ENGINE.raw().filter((e) => !String(e.by).startsWith('guest.' + ENGINE.devicePub.slice(0, 8))); return JSON.stringify({ marks: raw.filter((e) => e.kind === 'device-set' && e.body && ('deletes' in e.body || e.body.mine === true)).length, opens: ENGINE.ownRead().size, named: raw.filter((e) => !['capability', 'signature', 'box-key'].includes(e.kind) && JSON.stringify(e.body).includes(${JSON.stringify(await b.ev('ENGINE.devicePub'))})).map((e) => e.kind) }); })()`);
+  // typed gap, older than the kinds of delete: the mail, calendar and contacts key is handed to each of the person's devices by name (pim-seal.mjs, `pim-key+` { to })
+  const h = JSON.parse(held); ok('invited: nothing held for deleting says the phone is the owner\'s', h.marks === 0 && h.opens === 0 && h.named.every((k) => k === 'pim-key'), held);
+  if (h.named.length) say('  STILL LINKS THEM (not from deleting): ' + h.named.join());
   await b.ev(`U.sel = 'bin'; render(); 1`); await sleep(600); await b.shot('phone-bin');
   await a.ev(`U.sel = 'bin'; render(); 1`); await sleep(600); await a.shot('computer-bin');
   const bin = await a.ev(`binItems().map((x) => x.kind).sort().join()`); ok('all of them are in the bin', ['bookmark', 'contact', 'file', 'note', 'row'].every((k) => bin.includes(k)), bin);

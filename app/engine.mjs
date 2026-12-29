@@ -48,7 +48,7 @@ import { fileRecords } from './keys/seg-figure/file-record.mjs';
 import { deadSet } from './history.mjs';
 import { ownerFields } from './owner-fields.mjs';
 import { endings } from './hyphae/endings.mjs';
-import * as OD from './owner-delete.mjs';   // who may delete for the owner, and what is hidden
+import * as OD from './owner-delete.mjs';   // deleting from another of one's devices, and what is hidden
 import * as BX from './keys/def-ground/box.mjs';
 import * as W from './writers.mjs';
 import * as F from './space-file.mjs';
@@ -325,13 +325,6 @@ export function admission(inner, h, keptFn, roots = {}, addrOf = null, isItem = 
     var kk = keptFn ? keptFn() : null;
     var look = kk ? scopeLookups(byId) : null;
     const who = Object.keys(roots).length ? known(byId.values()) : null;
-    let marks = null, signed = null;
-    /** written, and signed, by a device the maker named as the owner's (owner-delete.mjs) */
-    const owners = (e) => {
-      marks ||= OD.deleters(h.name, [...byId.values()], roots, (c) => capTrue(h.name, c)); if (!marks.size) return false;
-      signed ||= W.signersOf(h.name, [...byId.values()], new Set(cands.map((c) => c.id)));
-      return (signed.get(e.id) || []).some((k) => OD.deletesFor(marks, k, e));
-    };
     const fine = cands.filter((e) => {
       let no = shaped(e); const guest = String(e.by).startsWith('guest.');
       if (!no && kk && !keptEntry(e, kk, byId, look)) no = 'outside what this device keeps';
@@ -343,10 +336,10 @@ export function admission(inner, h, keptFn, roots = {}, addrOf = null, isItem = 
       if (!no && guest) no = barredGuest(e, (id) => byId.get(id));
       if (!no && guest) {
         if (FOUNDER_ONLY.has(e.kind)) no = 'only the founder writes this';
-        else if ((e.kind === 'tombstone' && !owners(e)) || e.kind === 'kept-at') no = 'a linked device cannot erase or move stored content';
+        else if (e.kind === 'tombstone' || e.kind === 'kept-at') no = 'a linked device cannot erase or move stored content';
         else if (e.kind === 'retract' && aboutOf(e, (id) => byId.get(id)).some((t) => t && (t.kind === 'capability' || FOUNDER_ONLY.has(t.kind)))) no = 'a linked device cannot withdraw grants or the schema';
-        else if (e.kind === 'retract' && aboutOf(e, (id) => byId.get(id)).some((t) => t && !String(t.by).startsWith('guest.')) && !owners(e)) no = 'a linked device cannot withdraw another writer\'s entry';
-        else if (e.kind === 'retract' && aboutOf(e, (id) => byId.get(id)).some((t) => t && isItem(t.kind) && OD.deviceName(t.by) !== OD.deviceName(e.by)) && !owners(e)) no = 'a linked device deletes only what it added';
+        else if (e.kind === 'retract' && aboutOf(e, (id) => byId.get(id)).some((t) => t && !String(t.by).startsWith('guest.'))) no = 'a linked device cannot withdraw another writer\'s entry';
+        else if (e.kind === 'retract' && aboutOf(e, (id) => byId.get(id)).some((t) => t && isItem(t.kind) && OD.deviceName(t.by) !== OD.deviceName(e.by))) no = 'a linked device deletes only what it added';
         else if (e.kind === 'retract' && aboutOf(e, (id) => byId.get(id)).some((t) => !t)) no = 'what it withdraws has not arrived';   // judged when it has: let in now, it would hold against a target it may not touch
         else if ((e.kind === 'form' || e.kind === 'form-set') && callsInside(e.body)) no = 'a linked device cannot send others to a private address';
         else if (e.kind === 'profile' && !String(e.body && e.body.account).startsWith(String(e.by).split('.')[1])) no = 'a device may only describe itself';
@@ -557,7 +550,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const NOT_ALLOWED = ['signer not authorized', 'key may not speak as this writer', 'key has no write right', "outside the key's scope", 'capability not yet valid', 'capability expired'];
   // the page's LOG, kept between calls and extended at the end (viewkept.mjs): `viewAll` and `view` were an object for every entry of the log each time they were asked. stale(): who is refused or has vouched changed; touched(ids): signing did.
   let spaceMade = false;   // a join syncs before `space` below exists: until it does, nobody's signature is read through it and nothing is opened
-  const heeded = endings({ get: (id) => graphOf().get(id), authors: (e) => (spaceMade ? space.authors(e) : []), owners: (e) => ({ has: (k) => ownerState().keys.has(k) || (spaceMade && OD.deletesFor(ownerMarks(), k, e)) }) });   // a deletion for good by somebody who may not make it is not in the view (hyphae/endings.mjs)
+  const heeded = endings({ get: (id) => graphOf().get(id), authors: (e) => (spaceMade ? space.authors(e) : []), owners: () => ownerState().keys });   // a deletion for good by somebody who may not make it is not in the view (hyphae/endings.mjs)
   // kinds of entry this version has no table row for: a newer Foldbase wrote them. They are held and passed on, and not shown; report().newer says so, and the page says it once and looks for an update
   const strange = new Set(), known = (e) => { if (KIND_OP[e.kind]) return true; if (typeof e.kind === 'string' && !refused.has(e.id)) strange.add(e.kind); return false; };
   const keptAll = keptList({ entries: () => core.entries(h), include: (e) => !INFRA.has(e.kind) && known(e) && !refused.has(e.id) && heeded(e), shape: (e, seq) => shape(e, seq), count: (x) => x.op === 'branch+' });
@@ -1635,6 +1628,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   /** who can read `k`: the person's devices. Who is on the list (`nodes`), and nothing else of it, also goes to a helper one of them approved to keep the mail (pim-trust.mjs): it has to know whose approval counts.
    *  One told once goes on being told, or it would go on believing an old list */
   function readersOf(k) {
+    if (k.startsWith('ask:')) { const who = new Set([...makerKeys(), k.slice(4)]); return Object.fromEntries(Object.entries(ownBoxes()).filter(([pub]) => who.has(pub))); }   // the maker and that device only
     if (k !== 'nodes' || guest || !share) return ownBoxes();
     const m = nodeMarks(), now = [...approvals(space.view(), { owned: new Set([...makerKeys(), ...m.own, ...m.mine]), authors: (e) => space.authors(e) }).keys()].filter((p) => !(share.helpers || []).includes(p));
     if (now.length) { share.helpers = [...(share.helpers || []), ...now]; saveShare().catch(() => {}); }
@@ -1647,18 +1641,14 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   function putMark(what, pub, on) {
     const m = nodeMarks(), v = { own: [...m.own], mine: [...m.mine], alwaysOn: [...m.alwaysOn] }; v[what] = [...new Set([...v[what].filter((p) => p !== pub), ...(on ? [pub] : [])])].sort();
     if (!on && deviceMarks()[what].get(pub) === true) space.append('dev=', { device: pub, [what]: false });
-    if (what === 'mine') sayDeletes(pub, on);
+    if (what === 'mine' && !on && ownVals.get(OD.askName(pub))?.v) saySealed(OD.askName(pub), null).catch(() => {});
     const done = saySealed('nodes', v); done.catch(() => {}); return done;
   }
-  /** the device keys named to delete for the owner, read again only when the log has changed */
-  let marksKept = { n: -1, v: null };
-  function ownerMarks() { const stamp = logStamp(); if (marksKept.n !== stamp) marksKept = { n: stamp, v: OD.deleters(h.name, core.entries(h), roots, (c) => capTrue(h.name, c)) }; return marksKept.v; }
-  /** in the clear, so that every device honours it. Taking it back lists what that device had deleted, so it stays deleted */
-  function sayDeletes(pub, on) {
-    if (guest || (ownerMarks().get(pub)?.on === true) === on) return false;
-    const done = on ? [] : core.entries(h).filter((e) => (e.kind === 'retract' || e.kind === 'tombstone') && space.authors(e).includes(pub)).map((e) => e.id);
-    OD.sayDeletes(space, pub, on, done); return true;
-  }
+  /* DELETING FROM ANOTHER OF ONE'S DEVICES (owner-delete.mjs). `askSecret`: this device is one the maker marked, and asks; the maker carries it out under its own key. Nothing of it is in the shared log. */
+  const askSecret = () => (guest && ownVals.get(OD.askName(dev.pub))?.v) || null;
+  const asking = await OD.asking({ store, changed: () => { goneRev++; changed(); }, view: () => space.view(), append: (op, body) => space.append(op, body), settle: () => space.settle(), get: (id) => graphOf().get(id),
+    about: (of) => aboutOf({ of: [of] }, (id) => graphOf().get(id)), barred: (kind) => kind === 'capability' || FOUNDER_ONLY.has(kind) || MAKERS_WORD.has(kind), writer: () => writer, secret: askSecret, routes: () => share.routes,
+    ready: () => spaceMade && !mirror && !!share && !dead && !share.removed && !dmState, maker: () => !guest, secretsOfMine: () => [...nodeMarks().mine].map((p) => ownVals.get(OD.askName(p))?.v).filter(Boolean) });
   function saySealed(k, v) {   // known here at once, written in turn
     const at = Math.max(Date.now(), (ownVals.get(k)?.at || 0) + 1), said = { k, at, v }; ownVals.set(k, { ...said, waiting: true }); ownRev++;
     const done = ownBusy.then(async () => { const body = await OwnList.sealSaid(said, readersOf(k), space.rootPub), [kind, cell] = OPS['own='], e = core.weave(h, { cell, kind, addr: K.addr('own=', body), body }); mineIds.add(e.id); ownOpened.set(e.id, { ...said, for: Object.keys(readersOf(k)).sort() }); ownSeen = -1; soon(); });
@@ -1667,12 +1657,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   /** the device that made the Foldbase keeps the list: who is on it, and that each can read what was put by before they came. Runs after a pass; writes only what changed */
   async function tendOwn() {
     if (!spaceMade || guest || mirror || !share || dead || share.removed || dmState) return false;
-    const marks = nodeMarks(), here = new Set(capsNow.map((c) => c.subject)); let told = false;
-    for (const pub of marks.mine) if (here.has(pub) && !ownerMarks().get(pub)?.on) told = sayDeletes(pub, true) || told;   // named before this was said in the clear
+    const marks = nodeMarks(), here = new Set(capsNow.map((c) => c.subject));
     const keep = (set) => [...set].filter((p) => here.has(p) && p !== dev.pub).sort();
     const want = { own: keep(new Set([...space.ownDevices().own, ...marks.own])), mine: keep(marks.mine), alwaysOn: keep(marks.alwaysOn) }, was = ownVals.get('nodes');
-    if (!was && !want.own.length && !want.mine.length && !want.alwaysOn.length) return told;
-    let wrote = told; if (!was || JSON.stringify(was.v) !== JSON.stringify(want)) { await saySealed('nodes', want); wrote = true; }
+    if (!was && !want.own.length && !want.mine.length && !want.alwaysOn.length) return false;
+    let wrote = false; if (!was || JSON.stringify(was.v) !== JSON.stringify(want)) { await saySealed('nodes', want); wrote = true; }
+    for (const pub of want.mine) if (!ownVals.get(OD.askName(pub))?.v && readersOf(OD.askName(pub))[pub]) { await saySealed(OD.askName(pub), OD.newAskSecret()); wrote = true; }
     for (const [k, x] of [...ownVals]) if (!x.waiting && x.v !== null && (x.for || []).join() !== Object.keys(readersOf(k)).sort().join()) { await saySealed(k, x.v); wrote = true; }
     return wrote;
   }
@@ -1882,6 +1872,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (arrivalsNew) { arrivalsNew = false; await store.putSecret('arrivals', te.encode(JSON.stringify(arrivals))).catch(() => { arrivalsNew = true; }); }
       if (syncState.idler) syncState.idler.pass({ found: got.entries > 0 });   // a pass that failed (above) says nothing about quiet and is not counted
       if (await openOwn()) changed(); if (await tendOwn()) { await openOwn(); signNow(); queueMicrotask(() => { syncOnce(); }); }
+      await asking.tend().catch(() => {});
       if (await resealOwnerFields()) changed();
       if (suspects) suspects.close({ h, roots });   // what this pass's places served is settled against what the log says of it (suspect.mjs)
       if (dmState && !dmState.closed && !guest) await closeDm().catch(() => {});
@@ -2310,6 +2301,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     append(op, body, of, { branch } = {}) {
       mustWrite(); pinHold();
       if (!OPS[op]) throw new core.PharosError('UNKNOWN_OP', `unknown operation "${op}"`);
+      const left = asking.intercept(op, body); if (left) return left;
       body = clean(body);
       const parts = body && blobApi.partsFor(body); if (parts) body = { ...body, parts };
       const bare = OF.clear(op, body); if (bare) throw new core.PharosError('SECRET_IN_THE_CLEAR', `"${bare}" is for the owner's devices only, and everybody who can read this space could read it: write it with appendSealed`);
@@ -3067,7 +3059,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return { here, owns, wrote: (e) => owns(e) || (mineIds.has(e.id) && String(e.writer).startsWith(MINE)) };
     },
     /** may this device delete for good, and delete what others added: it made the Foldbase, or the one that did named it as the owner's */
-    ownerHere() { return !mirror && (!guest || ownerMarks().get(dev.pub)?.on === true); },
+    ownerHere() { return !mirror && (!guest || !!askSecret()); },
     /** may this device delete (into the bin, for everyone) the entry `id` */
     canDelete(id) { if (mirror) return false; if (space.ownerHere()) return true; const e = graphOf().get(id); return !!e && OD.deviceName(e.by) === OD.deviceName(writer); },
     /** out of one's own view, on every device of one's own. Others still see it */
@@ -3081,10 +3073,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const mine = (e) => {
         if (mineIds.has(e.id) && inMyName(e.writer)) return true;
         if (!space.ownerHere()) return false;
-        me ||= new Set([...makerKeys(), ...[...ownerMarks()].filter(([, d]) => d.on).map(([k]) => k)]);
+        me ||= new Set([...makerKeys(), ...nodeMarks().mine]);
         return space.authors(e).some((k) => me.has(k));
       };
-      const hidden = OD.hiddenBy(v, mine), all = OD.outOfSight(v, new Set([...hidden, ...removedHere]));
+      const hidden = OD.hiddenBy(v, mine), all = OD.outOfSight(v, new Set([...hidden, ...removedHere, ...asking.pending()]));
       goneKept = { at, v: { hidden, here: new Set(removedHere), all } }; return goneKept.v;
     },
     /** the entries of a view this screen shows */
