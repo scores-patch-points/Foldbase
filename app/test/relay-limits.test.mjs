@@ -193,10 +193,10 @@ test('a space whose first relay is full still syncs through the second: no loop,
 });
 
 test('no relay asks more work for a box than a device will pay: a price of 30 bits is asked at MOST_BITS (22)', async () => {
-  const cf = await cloudflare({ WORK: '1', WORK_BOX_BITS: '30', WORK_PRESSURE_BITS: '0' });
+  const cf = await cloudflare({ WORK: '1', WORK_BOX_BITS: '30', WORK_PRESSURE_BITS: '0', WORK_WARN_FILL: '0' });
   const r = await put(cf.url, PASS('a'), seg(1), 1, { 'cf-connecting-ip': '192.0.2.9' });
   assert.equal(r.status, 428); assert.equal(JSON.parse(await r.text()).work.bits, MOST_BITS);
-  const m = await startRelay({ work: { boxBits: 30, unitBits: 30, pressureBits: 0, freeBytes: 0, unitBytes: 1 } }); closers.push(() => m.close());
+  const m = await startRelay({ work: { boxBits: 30, unitBits: 30, pressureBits: 0, freeBytes: 0, unitBytes: 1, warnFill: 0 } }); closers.push(() => m.close());
   const r2 = await put(m.url, PASS('b'), seg(1), 1);
   assert.equal(r2.status, 428); assert.equal(JSON.parse(await r2.text()).work.bits, MOST_BITS);
 });
@@ -206,7 +206,7 @@ const shipped = () => Object.fromEntries([...fs.readFileSync(path.join(root, 'cl
 test('the public relay as shipped: one address that starts boxes without end is priced out, a new space from elsewhere still comes in, and nothing is ever let go for being old', async () => {
   const vars = shipped(); assert.equal(vars.WORK, '1'); assert.equal(vars.IDLE_DAYS, undefined);
   const lim = L.limits(L.fromVars(vars)); assert.ok(lim.totalBytes > 0 && lim.totalBytes < 500 * L.MB && lim.boxBytes < lim.totalBytes / 2 && lim.idleMs === 0);
-  const { url } = await cloudflare({ ...vars, WORK_BOX_BITS: '1' }), from = (ip) => ({ 'cf-connecting-ip': ip });   // a low starting price, so that the test is quick
+  const { url } = await cloudflare({ ...vars, WORK_BOX_BITS: '1', WORK_WARN_FILL: '0' }), from = (ip) => ({ 'cf-connecting-ip': ip });   // a low starting price, so that the test is quick
   const pass = (n) => n.toString(16).padStart(64, '0'), asked = async (n, ip) => { const r = await put(url, pass(n), seg(1), 1, from(ip)); return r.status === 428 ? JSON.parse(await r.text()).work.bits : r.status; };
   for (let i = 1; i <= 50; i++) assert.equal(await asked(i, '6.6.6.6'), 1, 'asked for work every time');
   for (let i = 1; i <= 60; i++) {
@@ -230,7 +230,7 @@ for (const [kind, start] of Object.entries(KINDS)) test(`${kind}: whoever has on
 });
 
 test('the public relay: a put does not add up every box there is, and what it keeps count of stays right', async () => {
-  const DB = d1(), sums = [], prepare = DB.prepare, vars = { ...shipped(), WORK_BOX_BITS: '1' };
+  const DB = d1(), sums = [], prepare = DB.prepare, vars = { ...shipped(), WORK_BOX_BITS: '1', WORK_WARN_FILL: '0' };
   const seen = { ...DB, prepare: (sql) => { if (/^SELECT .*(SUM|COUNT)\(.*FROM box_use$/.test(sql)) sums.push(sql); return prepare(sql); } };   // regex-ok: SQL
   const ask = (method, pass, at, body, h = {}) => worker.fetch(new Request(`https://relay.test/o${at}`, { method, body, headers: { 'cf-connecting-ip': '192.0.2.1', [BX.PASS_HEADER]: pass, ...h } }), { DB: seen, ...vars });
   const save = (pass, name, n) => paying((h) => ask('PUT', pass, `/${encodeURIComponent(name)}`, new Uint8Array(n), h), async () => ({ box: await BX.boxOf(pass), name, size: n }));

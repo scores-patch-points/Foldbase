@@ -31,7 +31,7 @@ const put = (port, name, headers = { 'x-relay-pass': 'cd'.repeat(32) }) => fetch
 test('a stranger is asked to pay, and is refused when there is no room', async () => {
   const roomy = tmp(), full = tmp();
   for (const d of [roomy, full]) fs.writeFileSync(path.join(d, 'looks.json'), JSON.stringify(looks(20, 0)));
-  const a = await serve({ datadir: roomy, winter: 1e9, statfs: disk(1e9) }), b = await serve({ datadir: full, winter: 1e9, statfs: disk(0) });
+  const a = await serve({ datadir: roomy, winter: 1e9, statfs: disk(1e9), work: { warnFill: 0 } }), b = await serve({ datadir: full, winter: 1e9, statfs: disk(0), work: { warnFill: 0 } });
   try { assert.equal(await put(a.port, 'x'), 428); assert.equal(await put(b.port, 'x'), 507); } finally { await a.close(); await b.close(); }
 });
 
