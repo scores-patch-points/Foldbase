@@ -36,6 +36,7 @@ Tests: `node --test app/test/vault.test.mjs app/test/vault-home.test.mjs app/tes
 | Graphics cache, port, program code | Disk, nothing private |
 | `~/.foldbase`: code assistant, Elinor, VLC copies, transcripts | **Readable** |
 | Public place, places, radio | On disk; keys sealed by the Keychain, the rest **readable** |
+| foldcode (`app/foldcode.html`): its projects and, if asked to remember it, the API key | **Readable**: the browser’s own storage, not the vault (not built) |
 | Exports, Downloads, clipboard, words taught to the spellchecker | **Readable** |
 | Crash reports | **Perhaps readable**, not tested |
 | Foldbase in another browser | **Readable** |
