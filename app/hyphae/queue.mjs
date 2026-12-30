@@ -23,7 +23,7 @@
 // caller's to say; it must be the person's own devices only, for a worker reads its parts and a keeper all of them.
 import { sha256 } from '../vendor/pharos/core.mjs';
 
-export const QUEUE = Object.freeze({ piece: 120_000, ahead: 4, mostData: 64 * 1024 * 1024, beat: 3000, quiet: 10_000, near: 8, tries: 3, most: 48_000, hold: 24 * 3600_000 });
+export const QUEUE = Object.freeze({ piece: 120_000, ahead: 8, mostData: 64 * 1024 * 1024, beat: 3000, quiet: 10_000, near: 8, tries: 3, most: 48_000, hold: 24 * 3600_000 });
 const newId = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 const hex = (u) => Array.from(u, (b) => b.toString(16).padStart(2, '0')).join(''), hashOf = (b) => hex(sha256(b));
 const b64 = (u) => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(t); }, unb64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
@@ -35,8 +35,8 @@ const nameOf = (k) => `${k.name}@${k.v}`;
  */
 export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = Date.now, note = () => {}, times = {}, onError = () => {} }) {
   const T = { ...QUEUE, ...times }, can = new Map(kinds.map((k) => [nameOf(k), k]));
-  const kept = new Map(), under = new Map(), waits = new Map(), doing = new Map(), offers = new Map(), ended = new Map(), heard = new Map(), store = new Map(), coming = new Map();
-  // kept: jobs this device keeps; under: those it is understudy of; waits: those it asked for; doing: parts it runs; offers: job -> who keeps it, as far as heard here; ended: jobs over, so that a late message does not bring one back; store: data here, by hash; coming: data on its way
+  const kept = new Map(), under = new Map(), waits = new Map(), doing = new Map(), offers = new Map(), ended = new Map(), heard = new Map(), store = new Map(), coming = new Map(), fetched = new Set();
+  // kept: jobs this device keeps; under: those it is understudy of; waits: those it asked for; doing: parts it runs; offers: job -> who keeps it, as far as heard here; ended: jobs over, so that a late message does not bring one back; fetched: those of them whose answer the asker has; store: data here, by hash; coming: data on its way
   const tell = (to, m) => { if (to === me) queueMicrotask(() => hear(me, m)); else try { Promise.resolve(send(to, m)).catch(onError); } catch (e) { onError(e); } };
   const sizes = (data) => (data || []).reduce((n, d) => n + d.size, 0);
   const others = () => peers().filter((p) => p !== me), quiet = (at) => now() - at > T.quiet;
@@ -89,7 +89,7 @@ export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = D
     if (!over(j)) return; j.over = true;
     tell(j.asker, { t: 'ended', id: j.id, term: j.term, parts: j.parts.map((p) => ({ state: p.state, out: p.out, error: p.error })) });
   }
-  function drop(id) { ended.set(id, now()); kept.delete(id); under.delete(id); offers.delete(id); for (const [k, d] of doing) if (d.id === id) { d.off.abort(); doing.delete(k); } tidy(); }
+  function drop(id, got = false) { ended.set(id, now()); if (got) fetched.add(id); kept.delete(id); under.delete(id); offers.delete(id); for (const [k, d] of doing) if (d.id === id) { d.off.abort(); doing.delete(k); } tidy(); }
   const say = (j) => { for (const p of others().sort(() => Math.random() - 0.5).slice(0, T.near)) tell(p, { t: 'work', id: j.id, term: j.term, kind: j.kind }); };
 
   // ---- doing parts ----
@@ -108,6 +108,7 @@ export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = D
   const newer = (id, term) => { const j = kept.get(id); if (j && term > j.term) { kept.delete(id); return true; } return !j; };
   function hear(from, m) {
     if (!m || typeof m !== 'object' || typeof m.id !== 'string' && m.t !== 'any' && m.t !== 'copy') return; if (from !== me) { heard.set(from, now()); for (const x of kept.values()) if (!x.understudy && !x.over) nameUnderstudy(x); }
+    if (fetched.has(m.id || m.book?.id) && (m.t === 'here' || m.t === 'work' || m.t === 'copy' || m.t === 'mark')) { tell(from, { t: 'got', id: m.id || m.book.id, sure: true }); return; }   // a keeper that was away while the job ended: it can let go
     const j = kept.get(m.id), u = under.get(m.id);
     if (m.t === 'any') { for (const x of kept.values()) { if (!x.over) tell(from, { t: 'work', id: x.id, term: x.term, kind: x.kind }); else if (x.asker === from) finish(x); } return; }
     if (m.t === 'work' || m.t === 'moved') {   // `from` keeps this job
@@ -146,8 +147,8 @@ export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = D
     if (m.t === 'lack') { if (j && j.understudy === from) tell(from, { t: 'copy', book: bookOf(j) }); return; }
     if (m.t === 'kept') { if (j && j.understudy === from) { j.seen = now(); if (j.waitsFor && j.waitsFor.i === m.i) { const { give } = j.waitsFor; j.waitsFor = null; give(); } } return; }
     // the asker's side
-    if (m.t === 'ended') { const w = waits.get(m.id); tell(from, { t: 'got', id: m.id }); if (!w) return; waits.delete(m.id); if (!j) drop(m.id); note({ ended: m.id, parts: m.parts.length, ok: m.parts.every((p) => p.state === 'done'), ms: now() - w.since }); w.done(m.parts); return; }
-    if (m.t === 'got') { if (j && j.asker === from) { if (j.understudy) tell(j.understudy, { t: 'got', id: m.id }); drop(m.id); } else if (u && u.keeper === from) drop(m.id); }
+    if (m.t === 'ended') { const w = waits.get(m.id); tell(from, { t: 'got', id: m.id }); if (!w) return; waits.delete(m.id); if (!j) drop(m.id, true); note({ ended: m.id, parts: m.parts.length, ok: m.parts.every((p) => p.state === 'done'), ms: now() - w.since }); w.done(m.parts); return; }
+    if (m.t === 'got') { if (j && (j.asker === from || m.sure)) { if (j.understudy) tell(j.understudy, { t: 'got', id: m.id }); drop(m.id, true); } else if (u && (u.keeper === from || m.sure)) drop(m.id, true); }
   }
 
   /** every beat: say what is held here, notice who went quiet, take what there is room for */
@@ -168,7 +169,7 @@ export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = D
     }
     for (const [id, w] of waits) if (now() > w.until) { waits.delete(id); drop(id); w.fail(Object.assign(new Error('the job was not finished in its time'), { code: 'TIMEOUT' })); }
     for (const c of coming.values()) { if (quiet(c.moved)) { c.src++; c.moved = now(); c.asked.clear(); } pull(c); }
-    for (const [id, at] of ended) if (now() - at > T.hold) ended.delete(id);
+    for (const [id, at] of ended) if (now() - at > T.hold) { ended.delete(id); fetched.delete(id); }
     for (const [id, o] of offers) if (!kept.has(id) && !under.has(id) && quiet(o.at) && ![...doing.values()].some((d) => d.id === id)) offers.delete(id);
     if (store.size || coming.size) tidy(); want();
   }

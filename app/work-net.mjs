@@ -2,7 +2,7 @@
 //   const w = await joinWork(space, { kinds, room })      w.put(kind, inputs, { once }) -> one { state, out, error } a part      w.close()
 //
 // WHERE MESSAGES GO. To a box of their own on the relay (engine.workLane), never into the log: sealed, signed by the device that sent them, removed by the one that reads them, and by anybody here once they are STALE. What is said
-// to one device within a moment goes as one object. While there is work this looks every `busy` ms; with none, every `calm` ms.
+// to one device within a moment goes as one object. While there is work this looks every `busy` ms; with none, every `calm` ms, or `bell` where a relay says when there is something.
 // WHAT IT COSTS. A relay may ask for work (relay-work.mjs) to start a box, and an emptied one counts as new: so one MARK of a byte stays in it, put there with the first message, and everything after that is free. A relay that says
 // "something new" (push-watch.mjs) is asked only once a minute besides. One that will not take a message is left for `rest` ms and the next is used.
 // WHO. Only devices on the person's own list, and only while nobody else is in the Foldbase: a worker runs what its own person put on it, but on words it is handed, and a keeper sees every part and answer. Asked again at every
@@ -15,7 +15,7 @@ import { makeQueue, QUEUE } from './hyphae/queue.mjs';
 import { importKey, sealBytes, openBytes } from './net.mjs';
 import { sha256 } from './vendor/pharos/core.mjs';
 
-export const NET = Object.freeze({ busy: 1000, calm: 15_000, stale: 120_000, together: 40, most: 200_000, told: 60_000, rest: 600_000 }), MARK = 'key/w-mark';
+export const NET = Object.freeze({ busy: 1000, calm: 5000, bell: 15_000, stale: 120_000, together: 40, most: 200_000, told: 60_000, rest: 600_000 }), MARK = 'key/w-mark';
 const AAD = 'eodb-work/1', te = new TextEncoder(), td = new TextDecoder(), hex = (u) => Array.from(u, (b) => b.toString(16).padStart(2, '0')).join('');
 const random = () => hex(globalThis.crypto.getRandomValues(new Uint8Array(8)));
 
@@ -31,7 +31,7 @@ export async function joinWork(space, { kinds = [], room = () => 1, note = () =>
   const at = new Map(), place = (i) => { const b = lane.bases[i]; return at.get(b) || at.set(b, { mark: false, rest: 0, bell: null }).get(b); };
   const follow = () => { if (!lane || shut) return; lane.bases.forEach((b, i) => { place(i).bell ||= lane.watch(b, () => { lookAt = 0; round(); }); }); for (const [b, p] of at) if (!lane.bases.includes(b)) { p.bell?.close(); at.delete(b); } };
   async function carry(l, name, blob) {
-    let why = null; const order = l.carriers.map((c, i) => [c, place(i)]).sort((x, y) => (x[1].rest > Date.now()) - (y[1].rest > Date.now()));
+    let why = null; const last = (p) => (p.rest > Date.now() ? 2 : p.bell?.live() ? 0 : 1), order = l.carriers.map((c, i) => [c, place(i)]).sort((x, y) => last(x[1]) - last(y[1]));   // one that says 'something new' first: the other device hears of it at once
     for (const [c, p] of order) try { if (!p.mark) { await c.putNew(MARK, new Uint8Array(1)); p.mark = true; } await c.putNew(name, blob); return; } catch (e) { why = e; p.rest = Date.now() + T.rest; p.mark = false; } onError(why);   // lost: the next beat says it again
   }
   async function flush() {
@@ -63,11 +63,11 @@ export async function joinWork(space, { kinds = [], room = () => 1, note = () =>
   queue = makeQueue({ me, peers: own, send, kinds, room, note, onError, times });
   const active = () => { const s = queue.state(); return s.keeping.length + s.under.length + s.doing.length + waiting > 0; };
   let waiting = 0, beatAt = 0, lookAt = 0, looking = null, again = false;
-  const told = () => !!lane && lane.bases.length > 0 && lane.bases.every((_, i) => place(i).bell?.live()), pace = () => (told() ? T.told : active() || queue.offered() ? T.busy : T.calm);
+  const live = (how) => !!lane && lane.bases.length > 0 && lane.bases[how]((_, i) => place(i).bell?.live()), pace = () => (live('every') ? T.told : active() || queue.offered() ? T.busy : live('some') ? T.bell : T.calm);
   const round = () => { if (looking) { again = true; return looking; } return (looking = (async () => {
     await null; clearTimeout(timer); again = false; try {   // await: `looking` is set before this is over, even with nothing to look at
       if (Date.now() - lookAt >= pace() - 20) { lookAt = Date.now(); await look(); } if (Date.now() - beatAt >= (times.beat || QUEUE.beat)) { beatAt = Date.now(); queue.tick(); } } catch (e) { onError(e); }
-    looking = null; if (!shut) { timer = setTimeout(round, again ? 0 : active() || queue.offered() ? T.busy : Math.min(T.calm, pace())); timer.unref?.(); }
+    looking = null; if (!shut) { timer = setTimeout(round, again ? 0 : active() || queue.offered() ? T.busy : Math.min(T.bell, pace())); timer.unref?.(); }
   })()); };
   await round(); queue.ask();
   return {
