@@ -2,18 +2,24 @@
 //   node app/hyphae/load.mjs -- 'node --test big.test.mjs'      wait for a turn, run it at the lowest priority, end as it ended
 //   node app/hyphae/load.mjs --show                             what runs, what waits
 //
-// WOULD IT BE NOTICED. A small piece of work is timed at ordinary priority, as the person's own programs would be served. The same piece is timed while nothing from the line runs and the device is calm
-// (fewer programs want a processor than there are processors; else a crowded hour would be learned as usual): that is this device's own usual, kept in the folder. Slower than all but one in ODDS of those is a difference, and then nothing more is started. So the limit is this device's, today, and not a number of processors.
-// Until there are LEARNED such timings, a quarter of the processors is the limit, and one when the device is not calm.
+// WOULD IT BE NOTICED. A small piece of work is timed at ordinary priority, as the person's own programs would be served. Every timing is kept with how many programs wanted a processor just then, and the KEPT from the quietest
+// moments are this device's own usual: a crowded hour counts only until quieter ones are known. Slower than all but one in ODDS of those is a difference, and then nothing more is started. Not known yet (fewer than LEARNED), or
+// the device crowded (more programs want a processor than there are): at most a quarter of the processors, and until it is known, one while it is crowded.
+//
+// WHO IS NEXT. Not the first to come: the one with the most (waited + expected) / expected, so what is short goes soon and what is long still gets its turn, for waiting counts more and more (Brinch Hansen, "highest response ratio
+// next", 1971). Expected is the middle of that command's own earlier times, else of that program's, else of all.
+// NOTHING IS STALLED, short or long. Whatever runs and however crowded the device, one that has waited as long as it is expected to take, or as long as the usual job here takes if that is less, starts. So the line at most doubles
+// what a job takes, and what it still does for the person is order, a little room between starts, and the lowest priority for all of it.
 //
 // One always runs, however crowded the device: else a line behind other people's work would never move. Nothing from the line is paused or ended once it has begun: a test paused by us would fail by the clock. What did not ask here and
 // crowds the device gives way (makeEase).
 //
-// THE LINE is files, so that nothing has to be left running to keep it: `line/<when>-<pid>` waits, `running/<when>-<pid>` runs. The first in line, and only that one, may start itself. One whose program is gone is cleared away
+// THE LINE is files, so that nothing has to be left running to keep it: `line/<when>-<pid>` waits, `running/<when>-<pid>` runs. Each looks who is next and starts only itself; one looks at a time (`gate`). One whose program is gone is cleared away
 // by whoever looks. The folder is this user's only (mode 700). A file holds the program's name and the file it runs, never
-// another word of the command, which can be a password.
+// another word of the command, which can be a password, and eight
+// figures of the whole command's hash, to know it again: too few to find the command by.
 //
-// Typed gaps, hand-set: ODDS, LEARNED, KEPT, the quarter, OWN, MOST_PAUSED and that a second late costs a second of looking (gapOf). Memory is not weighed. Windows gives no count of waiting programs, so there it always passes for calm. What does not ask here is only made to give way. A number of a gone program that another
+// Typed gaps, hand-set: ODDS, LEARNED, KEPT, the quarter, OWN, MOST_PAUSED and that a second late costs a second of looking (gapOf), a minute expected when nothing is known, and a minute after which a look is taken to have died. Memory is not weighed. Windows gives no count of waiting programs, so there it never passes for crowded. What does not ask here is only made to give way. A number of a gone program that another
 // program was given keeps its place until that one ends.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -45,10 +51,13 @@ export function programOf(command) {
   const file = runs && !rest.slice(0, rest.indexOf(runs)).some((a) => ['-c', '-e', '-p', '--eval', '--print'].includes(a)) && ['.js', '.mjs', '.cjs', '.ts', '.py', '.rb', '.pl', '.sh', '.jar'].includes(path.extname(runs)) ? path.basename(runs) : '';
   return (file ? `${name} ${file}` : name).slice(0, 80);
 }
+const WRAPS = new Set(['nice', 'time', 'timeout', 'env', 'nohup', 'caffeinate', 'exec']);
+/** without what only says how to run it (`nice -n 19`, `timeout 300`) */
+const unwrapped = (w) => { let i = 0; while (WRAPS.has(w[i])) { i++; while (i < w.length && (w[i].startsWith('-') || Number.isFinite(Number(w[i])))) i++; } return w.slice(i); };
 /** what a command is called in the line: the first program in it and the file that runs, never another word, which could be a password */
 export function whatOf(command) {
   for (const part of String(command).split(/&&|\|\||[;|\n]/)) {   // regex-ok: a command's form, not language
-    const words = part.trim().split(/\s+/), i = words.findIndex((w) => !w.includes('=')), first = path.basename(words[i] || '');   // regex-ok: the same
+    const words = unwrapped(part.trim().split(/\s+/)), i = words.findIndex((w) => !w.includes('=')), first = path.basename(words[i] || '');   // regex-ok: the same
     if (['', 'cd', 'export', 'set'].includes(first) || !/^[\w.+~/-]+$/.test(words[i])) continue; return programOf(words.slice(i).join(' '));   // regex-ok: a program's file name
   } return 'a command';
 }
@@ -82,32 +91,52 @@ export function makeEase({ load, lower = lowest, hold = pause, gap, cores = os.c
 
 export const homeOf = () => process.env.HYPHAE_LOAD_DIR || path.join(os.homedir(), '.hyphae', 'load');
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
-export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().length, pid = process.pid, now = Date.now, live = alive, wait = sleep, calm = () => os.loadavg()[0] < cores, make = true } = {}) {
+export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().length, pid = process.pid, now = Date.now, live = alive, wait = sleep, busy = () => os.loadavg()[0], make = true } = {}) {
+  const quarter = Math.max(1, Math.floor(cores / 4));
   const at = (...p) => path.join(dir, ...p); if (make) for (const d of ['line', 'running']) fs.mkdirSync(at(d), { recursive: true, mode: 0o700 });
   const read = (f, or) => { try { return JSON.parse(fs.readFileSync(at(f), 'utf8')); } catch { return or; } }, write = (f, v) => { const t = at(`${f}.${pid}~`); fs.writeFileSync(t, JSON.stringify(v), { mode: 0o600 }); fs.renameSync(t, at(f)); };
   const names = (d) => fs.readdirSync(at(d)).sort().filter((n) => { if (live(Number(n.split('-')[1]))) return true; fs.rmSync(at(d, n), { force: true }); return false; });
-  const show = () => Object.fromEntries(['running', 'line'].map((d) => [d, names(d).map((n) => ({ pid: Number(n.split('-')[1]), ...read(path.join(d, n), {}) }))]));
-  /** may one more start? `running`: how many of ours do */
+  const show = () => Object.fromEntries(['running', 'line'].map((d) => [d, names(d).map((n) => ({ pid: Number(n.split('-')[1]), name: n, ...read(path.join(d, n), {}) }))]));
+  const middle = (l) => [...l].sort((a, b) => a - b)[l.length >> 1], times = () => read('times.json', null) || { all: read('took.json', []), by: {} };
+  const expected = (x, t) => { for (const l of [x.sig && t.by[x.sig], x.what && t.by[x.what], t.all]) if (l && l.length) return Math.max(1, middle(l)); return 60_000; };
+  /** may one more start beside the `running` there are, unnoticed? */
   async function room(running) {
-    if (!running) { const t = await sense(); if (calm() && !names('running').length) write('usual.json', [...read('usual.json', []), Math.round(t * 100) / 100].slice(-KEPT)); return true; }
-    if (running >= cores - 1) return false; const usual = read('usual.json', []); if (usual.length < LEARNED) return calm() && running < Math.max(1, Math.floor(cores / 4)); return !noticed(await sense(), usual);
+    const load = busy(), ms = await sense(), known = read('calm.json', []), usual = known.map((x) => x[1]), slower = noticed(ms, usual);
+    if (!running || !slower) write('calm.json', [[Math.round(load * 100) / 100, Math.round(ms * 100) / 100], ...known].sort((a, b) => a[0] - b[0]).slice(0, KEPT));   // a slow moment while our own work runs is not learned as usual
+    if (!running) return true; if (running >= cores - 1) return false; const crowded = load >= cores;
+    if (usual.length < LEARNED) return !crowded && running < quarter; return !(crowded && running >= quarter) && !slower;
+  }
+  /** one looks at a time, or two would start in the same moment */
+  async function gate(f) {
+    const g = at('gate'); try { fs.writeFileSync(g, String(pid), { flag: 'wx', mode: 0o600 }); } catch { let who = 0; try { who = Number(fs.readFileSync(g, 'utf8')); } catch { /* just let go */ } let since = 0; try { since = fs.statSync(g).mtimeMs; } catch { return null; } if ((who && !live(who)) || Date.now() - since > 60_000) fs.rmSync(g, { force: true }); return null; }
+    try { return await f(); } finally { fs.rmSync(g, { force: true }); }
+  }
+  /** the longest one may be kept: its own time or the usual one, whichever is less */
+  const longest = (x, t) => Math.min(expected(x, t), expected({}, t));
+  /** may `name` start now? */
+  async function may(name) {
+    const { running, line } = show(), t = times(), me = line.find((x) => x.name === name); if (!me) return false; if (now() - me.since >= longest(me, t)) return true;
+    const first = line[0].name, ask = line.filter((x) => x.sig || x.name === first).map((x) => { const e = expected(x, t); return { ...x, r: (now() - x.since + e) / e }; }).sort((a, b) => b.r - a.r || (a.name < b.name ? -1 : 1));   // one with no `sig` was started by an older copy of this file, which lets only the first go
+    return ask[0].name === name && await room(running.length);
   }
   /** wait for a turn. -> done(): give the place back */
   async function turn(what = '') {
-    const name = `${String(now()).padStart(14, '0')}-${pid}-${Math.random().toString(36).slice(2, 8)}`, said = { what: whatOf(what), since: now() }; fs.writeFileSync(at('line', name), JSON.stringify(said), { mode: 0o600 });
-    let full = 0;
-    for (;;) {
-      const t = performance.now(), line = names('line'), running = names('running'); const cost = performance.now() - t, usual = read('took.json', []).reduce((a, x, _, l) => a + x / l.length, 0) || 60_000;
-      if (line[0] === name && performance.now() >= full) { const a = performance.now(); if (await room(running.length)) break; full = performance.now() + gapOf({ cost: performance.now() - a, usual }); }
-      await wait(gapOf({ cost, usual: usual / Math.max(1, running.length) }));
+    const name = `${String(now()).padStart(14, '0')}-${pid}-${Math.random().toString(36).slice(2, 8)}`, said = { what: whatOf(what), sig: createHash('sha256').update(what).digest('hex').slice(0, 8), since: now() }; fs.writeFileSync(at('line', name), JSON.stringify(said), { mode: 0o600 });
+    const go = () => { fs.writeFileSync(at('line', name), JSON.stringify({ ...said, began: now() }), { mode: 0o600 }); fs.renameSync(at('line', name), at('running', name)); return true; };
+    for (let ms = 1; ;) {
+      const t = performance.now(), how = await gate(async () => (await may(name)) && go()); if (how) break; if (how === false) ms = performance.now() - t;   // null: another was looking
+      const all = times(), left = longest(said, all) - (now() - said.since); if (how === null && left <= 0) { go(); break; }   // not even a look that hangs keeps it
+      await wait(Math.max(1, Math.min(left, how === null ? 20 + Math.random() * 80 : gapOf({ cost: ms, usual: expected({}, all) / Math.max(1, names('running').length) }))));
     }
-    const began = now(); fs.writeFileSync(at('line', name), JSON.stringify({ ...said, began }), { mode: 0o600 }); fs.renameSync(at('line', name), at('running', name));
-    return () => { fs.rmSync(at('running', name), { force: true }); write('took.json', [...read('took.json', []), now() - began].slice(-ODDS)); };
+    const began = now(); return () => {
+      fs.rmSync(at('running', name), { force: true }); const t = times(), ms = now() - began, add = (l) => [...(l || []), ms].slice(-ODDS), { [said.sig]: a, [said.what]: b, ...rest } = t.by;
+      write('times.json', { all: add(t.all), by: Object.fromEntries([...Object.entries(rest), [said.what, add(b)], [said.sig, add(a)]].slice(-2 * KEPT)) });
+    };
   }
   /** FOR WORK THAT WAITS ELSEWHERE (queue.mjs): how many of this process's own may run now. What waits in the line here goes first, so then no more than already do. It answers at once, from the last time it was looked at, and looks
    * again when that has become old or something began or ended: never for more than OWN of a processor. Unlike the line, it does not promise that one always runs: another device may do it */
   let own = 0, spareIs = 0, until = 0, looking = false, turned = 0;
-  const lookAgain = async () => { looking = true; const was = turned; let ms = 0; try { const t = performance.now(), n = names('running').length; const free = !names('line').length && (n ? await room(n) : calm() && await room(0)); ms = performance.now() - t; if (was === turned) spareIs = own + (free ? 1 : 0); } catch { spareIs = 0; } until = was === turned ? performance.now() + ms / OWN : 0; looking = false; };
+  const lookAgain = async () => { looking = true; const was = turned; let ms = 0; try { const t = performance.now(), n = names('running').length; const free = !names('line').length && (n ? await room(n) : busy() < cores && await room(0)); ms = performance.now() - t; if (was === turned) spareIs = own + (free ? 1 : 0); } catch { spareIs = 0; } until = was === turned ? performance.now() + ms / OWN : 0; looking = false; };
   const spare = () => { if (!looking && performance.now() >= until) lookAgain(); return spareIs; };
   function begin(what) {
     const name = `${String(now()).padStart(14, '0')}-${pid}-${Math.random().toString(36).slice(2, 8)}`; fs.writeFileSync(at('running', name), JSON.stringify({ what, since: now(), began: now() }), { mode: 0o600 }); own++; turned++; spareIs = Math.min(spareIs, own); until = 0;

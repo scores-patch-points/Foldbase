@@ -2,8 +2,8 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export function startJudge({ python, model = 'en_core_web_lg', timeoutMs = 60_000, log = () => {} }) {   // typed gap: the wait
-  const child = spawn(python, ['-I', '-X', 'utf8', fileURLToPath(new URL('./ai-judge.py', import.meta.url)), model], { stdio: ['pipe', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: process.env.HOME } });
+export function startJudge({ python, model = 'en_core_web_lg', script = new URL('./ai-judge.py', import.meta.url), timeoutMs = 60_000, log = () => {} }) {   // typed gap: the wait
+  const child = spawn(python, ['-I', '-X', 'utf8', fileURLToPath(script), model], { stdio: ['pipe', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: process.env.HOME } });
   const waiting = []; let buffer = '', gone = null;
   const end = (why) => { gone ||= new Error(why); for (const w of waiting.splice(0)) w.reject(gone); };
   child.on('error', (e) => end(`the judge did not start: ${e.message}`)); child.on('exit', () => end('the judge stopped'));

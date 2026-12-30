@@ -169,7 +169,7 @@ export function makeRunning({ dir, lookMs = null, see = look, jobsOf = jobsHere,
     }
     return j;
   }
-  const lineNow = () => { try { const s = makeLoad({ dir: lineDir, make: false }).show(); return { running: s.running, waiting: s.line }; } catch { return { running: [], waiting: [] }; } };   // no line was ever kept here
+  const lineNow = () => { try { const s = makeLoad({ dir: lineDir, make: false }).show(); for (const l of [s.running, s.line]) for (const x of l) { delete x.name; delete x.sig; } return { running: s.running, waiting: s.line }; } catch { return { running: [], waiting: [] }; } };   // no line was ever kept here
   const giveWay = makeEase({ load, lower, hold, gap }), ease = (j) => { const l = lineNow(), ours = new Set([...l.running, ...l.waiting].map((x) => x.pid)); return giveWay(j.programs.flatMap((p) => (p.why === 'kept' || p.fixed ? [] : p.scripts)).filter((x) => !ours.has(x.pid))); };
   const offNow = () => [...normalOf(entries).said].filter(([, x]) => x === 'quiet').map(([j]) => j);   // turned off from here, and not on again
   let line = Promise.resolve(); const turn = (f) => { const p = line.then(f, f); line = p.catch(() => {}); return p; };

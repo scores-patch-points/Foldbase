@@ -3,6 +3,7 @@
   let F = null, M = null, I = null, S = null, storageForm = { kind: '', verifier: '' }, lib = null, mod = null, FU = null, previewTimer = null, saving = Promise.resolve(), collecting = false;
   const NOT_HERE = 'A form is published from the device that made this Foldbase, or one marked there as yours.';
   const load = async () => { if (!F) { [F, M, I, S] = await (mod || (mod = Promise.all([import('./forms.mjs'), import('./forms-matrix.mjs'), import('./inbox/client.mjs'), import('./inbox-storage.mjs')]))); } return F; };
+  const more = { site: () => import('./site-publish.mjs'), gate: () => import('./live-gate.mjs') };
   const HS = () => window.EODB_MATRIX || 'https://hyphae.social';
   // a person who has connected their own cloud means to use it
   // only an always-on server receives: Matrix stays for forms already published that way, and is not offered for new ones
@@ -124,6 +125,18 @@
 
   /* ---- publish ---- */
   const matrixLink = (c) => M.linkFor(new URL('./form.html', location.href).href, { hs: c.matrix.inbox.hs, room: c.matrix.room, key: c.matrix.key });
+  /* the blank form on IPFS too (site-publish.mjs putForm): kept with the website's secret, on this device only */
+  const ipfsHost = () => { const p = window.foldbaseHost && window.foldbaseHost.places; return p && p.site ? p : null; };
+  let siteM = null, siteSt = null;
+  const siteState = async () => { siteM = siteM || await more.site(); siteSt = siteM.readState(await ENGINE.hostingSecret()); return siteSt; };
+  const siteOpts = () => ({ ipfs: ipfsHost(), save: async (s) => { await ENGINE.keepHostingSecret(JSON.stringify(s)); if (window.sitePublishReload) sitePublishReload(); } });
+  const ipfsLink = () => (siteSt && FU && siteM.formAt(siteSt, FU.id)) || '';
+  /* a form's questions are public: what is personal in them has to be allowed first (live-gate.mjs) */
+  async function formGate() {
+    await siteState(); const G = await more.gate(), t = TB(FU.tb), own = new Set([FU.id, FU.tb, ...(t ? t.f.map((f) => f.id) : [])]), o = siteOpts();
+    return await liveRun(async (judge) => { await G.gate(siteSt, 'form:' + FU.id, G.textsOf(FU.conf.def, own), judge); return true; }, siteSt, o.save);
+  }
+  async function ipfsForm() { await siteState(); await siteM.putForm(siteSt, FU.id, await pageFor(FU.conf.server), siteOpts()); }
   function publishPanel() {
     const c = FU.conf, matrix = viaOf(c) === 'matrix', up = published(c), account = chosen(), elsewhere = up && !matrix && !inboxFor(c.server), link = !up || elsewhere ? '' : matrix ? matrixLink(c) : c.server + '/f/' + FU.id;
     let h;
@@ -141,7 +154,8 @@
     if (elsewhere) h += '<p class="note" style="color:var(--bad)">This form was published at <b>' + esc(c.server) + '</b>, which this device does not use, so its link is not shown. If that server is yours, add it under My cloud.</p>';
     else if (up && !matrix && !account) h += '<p class="note" style="color:var(--bad)">This form was published, but its server is no longer registered.</p>';
     return h + (link ? '<div class="gt">LINK</div><div class="fu-row"><input class="txt" readonly id="fu-link" value="' + esc(link) + '"><button class="b" data-do="copy">Copy</button></div>' +
-      '<div class="fu-acts"><button class="b" data-do="collect">Get answers</button>' + (matrix ? '' : '<button class="b" data-do="download">Download the page</button>') + '<button class="b g" data-do="unpublish">Close the form</button></div>' +
+      '<div class="fu-acts"><button class="b" data-do="collect">Get answers</button>' + (matrix ? '' : '<button class="b" data-do="download">Download the page</button>' + (ipfsHost() && ENGINE.owner().here && !guard('private') ? '<button class="b" data-do="ipfs">' + (ipfsLink() ? 'Update on IPFS' : 'Put on IPFS') + '</button>' : '')) + '<button class="b g" data-do="unpublish">Close the form</button></div>' +
+      (ipfsLink() && !matrix ? '<div class="gt">IPFS LINK</div><div class="fu-row"><input class="txt" readonly id="fu-ipfs" value="' + esc(ipfsLink()) + '"></div><p class="note">Answers still come to your server, encrypted. For sensitive answers use the link above: here a public gateway serves the page.</p>' : '') +
       '<p class="note">Answers also arrive by themselves about once a minute while Foldbase is open.</p>' : '');
   }
   function definitionPanel() {
@@ -329,6 +343,11 @@
     if (what === 'reset') { if (!confirm('Replace the questions with one per field of the table?')) return; FU.conf.def = F.defaultForm(TB(FU.tb)).def; FU.conf.map = {}; return changed(true); }
     if (what === 'copy') { const e = document.getElementById('fu-link'); e.select(); try { await navigator.clipboard.writeText(e.value); status('Copied.'); } catch { status('Select the link and copy it.'); } return; }
     if (what === 'publish') return publish(b);
+    if (what === 'ipfs') {
+      if (!ipfsLink() && !confirm('Put the blank form on IPFS? Anyone can read it, and copies can\u2019t be recalled. Your internet address shows. It stays up while this computer is on.')) return;
+      b.disabled = true; status('Putting it on IPFS\u2026');
+      try { if (!await formGate()) { b.disabled = false; return status('Not published.'); } await ipfsForm(); draw(); status('On IPFS. It can take minutes to appear.'); } catch (e) { status(e.message); b.disabled = false; } return;
+    }
     if (what === 'theirs') {
       // the questions and the look only: the key answers are sealed to, the server and what is switched on stay the owner's
       const t = FU.theirs; FU.theirs = null; if (!t) return draw();
@@ -344,7 +363,7 @@
     if (what === 'download') return download();
     if (what === 'unpublish') {
       if (!confirm('Close the form? The link stops working. Answers already waiting stay on the server until collected.')) return;
-      try { if (viaOf(FU.conf) === 'matrix') await M.close({ inbox: FU.conf.matrix.inbox, room: FU.conf.matrix.room }); else await I.inboxClient(inboxFor(FU.conf.server)).off(FU.id); status('The form is closed. Publish again to reopen it at the same link.'); } catch (e) { status(e.message); }
+      try { if (viaOf(FU.conf) === 'matrix') await M.close({ inbox: FU.conf.matrix.inbox, room: FU.conf.matrix.room }); else await I.inboxClient(inboxFor(FU.conf.server)).off(FU.id); await siteState(); if (ipfsLink()) await siteM.endForm(siteSt, FU.id, siteOpts()); status('The form is closed. Publish again to reopen it at the same link.'); } catch (e) { status(e.message); }
     }
   }
 
@@ -380,7 +399,8 @@
       for (const f of add) await appendQ('fld+', { tb: FU.tb, ...f });
       FU.conf.map = map; D = fold(); await save();
       if (via !== 'inbox') throw new Error('Move this form to your always-on server first.');
-      await publishInbox();
+      if (!await formGate()) { button.disabled = false; return status('Not published.'); }
+      await publishInbox(); await siteState(); if (ipfsLink() && ipfsHost()) await ipfsForm();
       FU.conf.via = via; await save(); await ENGINE.settle();
       draw(); status('Published.');
     } catch (e) { status(e && e.message || String(e)); button.disabled = false; }

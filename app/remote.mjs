@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './cli-start.mjs';
 import { WAYS, settings, turnOn, turnOff, inNow, history, askNode } from './remote-end.mjs';
 
 const HELP = `remote: log in to your own computers from each other.
@@ -59,4 +60,4 @@ export async function run(argv, out = (s) => process.stdout.write(`${s}\n`)) {
     await new Promise(() => {});
   } else out(HELP);
 }
-if (process.argv[1] && fileURLToPath(import.meta.url) === (await import('node:fs')).realpathSync(process.argv[1])) run(process.argv.slice(2)).catch((e) => { process.stderr.write(`${e.message}\n`); process.exit(1); });
+if (isMain(import.meta.url)) run(process.argv.slice(2)).catch((e) => { process.stderr.write(`${e.message}\n`); process.exit(1); });

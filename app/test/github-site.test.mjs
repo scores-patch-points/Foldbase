@@ -37,7 +37,7 @@ function device() {
   };
 }
 const quick = () => Promise.resolve();
-const run = (key, dev, more = {}) => G.putOnline({ key, state: dev.state, save: (s) => dev.save(s), entries: space(), who, fetcher: gh.fetch, sleep: quick, ...more });
+const run = (key, dev, more = {}) => G.putOnline({ key, state: dev.state, save: (s) => dev.save(s), entries: space(), who, judge: async (texts) => texts.map(() => []), fetcher: gh.fetch, sleep: quick, ...more });
 const refused = (kind) => (e) => e instanceof G.Refused && e.kind === kind;
 const failure = (p) => p.then(() => null, (e) => e);
 const writes = () => gh.state.requests.filter((r) => r.method !== 'GET');
