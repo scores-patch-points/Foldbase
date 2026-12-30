@@ -3,7 +3,7 @@
 # Node has no pty in its standard library, so this small stdlib-only helper does that one job: Python's pty module allocates the
 # terminal, this process shuttles bytes between it and the bridge (term-pty.mjs), and it is the only child that owns the shell.
 #
-#   python3 -u term-pty.py <cols> <rows> <cwd> <shell>
+#   python3 -u term-pty.py <cols> <rows> <cwd> <shell> [its arguments, instead of -i]
 #
 # Frames on stdin and stdout are one JSON object per line; bytes travel as base64 so no encoding, control character or terminal
 # escape sequence is ever mangled by the framing:
@@ -50,7 +50,7 @@ def main():
         except OSError:
             pass
         try:
-            os.execvpe(shell, [shell, '-i'], env)
+            os.execvpe(shell, [shell] + (sys.argv[5:] or ['-i']), env)
         except OSError:
             os._exit(127)
 

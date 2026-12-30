@@ -69,7 +69,8 @@ export async function start() {
   /** what was pressed on `b`, which has just scanned `a`'s code, up to its password box. `made`: the password `a` makes, where it has none yet */
   async function askMine(a, b, made) {
     await b.press('This is mine too'); const said = (d, sel) => waitFor(`the number on ${d.name}`, () => d.ev(`document.querySelector(${JSON.stringify(sel)})?.innerText || ''`), 90000);
-    const nb = await said(b, '#sheet #cxnumber'), na = await said(a, '#cxask #cxnumber'); await a.press('Yes, it is mine');
+    const nb = await said(b, '#sheet #cxnumber'); await waitFor(`the question on ${a.name}`, () => a.ev('!!document.getElementById("cxfig")'), 90000);
+    const na = await a.ev('document.getElementById("cxask").innerText'); await a.type('#cxfig', nb.replace(/\D/g, ''));   // na: what the device that showed the code says, which never holds the number
     if (made) await a.type('#sec1, #sec2', made, made); return { na, nb };
   }
   return { base, relay, relayUrl, wire, errors, device, begin, showCode, askMine, cdp,

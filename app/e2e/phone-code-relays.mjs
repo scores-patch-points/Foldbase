@@ -28,7 +28,7 @@ try {
     await waitFor('the phone in the same Foldbase', async () => (await b.ev('typeof ENGINE !== "undefined" && ENGINE && ENGINE.rootPub')) === (await a.ev('ENGINE.rootPub')), 120000);
     await b.ready(); await b.sees(tag + ' before');
     ok(`${tag}: the phone is in the Foldbase and what was there arrived (${secs(t0)})`, true);
-    await a.says('It is yours now', 60000); await a.press('Done');
+    await a.says('It worked', 60000); await a.press('Close');
     const t1 = Date.now(); await b.note(tag + ' from phone'); await a.sees(tag + ' from phone'); ok(`${tag}: phone to computer (${secs(t1)})`, true);
   }
   await pair('mixed', [fullRoute, goodRoute]);

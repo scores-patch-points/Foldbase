@@ -30,6 +30,7 @@ test('3. a Remove button only for another device that is still in the account', 
   const html = accountHtml({ have: true, ready: true, devices }, h);
   const removes = [...html.matchAll(/accountRemove\('([0-9a-f]+)'\)/g)].map((m) => m[1]);   // regex-ok: reading our own rendered markup
   assert.deepEqual(removes, ['a'.repeat(64)], 'only the laptop');
+  assert.deepEqual([...html.matchAll(/accountControl\('([0-9a-f]+)'\)/g)].map((m) => m[1]), ['a'.repeat(64)], 'and only it can be controlled from here');   // regex-ok: reading our own rendered markup
   const t = text(html);
   assert.ok(t.includes(A.count(2)), 'two devices are in it');
   assert.ok(t.includes(A.you) && t.includes(A.gone), 'this device is marked, the removed one says so');

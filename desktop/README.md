@@ -41,6 +41,16 @@ It is signed only ad hoc, so macOS blocks it once: System Settings, Privacy & Se
 
 The host (`browser-host.cjs`, `browser-rules.cjs`) is a port of the one in the foldbase-app project, which is an OpenCode app that only embeds Foldbase.
 
+## The icon beside the clock
+
+The menu bar on a Mac, the tray on Windows and Linux (`tray.cjs`). It says whether this computer is connected, which places answer, which devices are yours, and who is controlling this computer now, with **End it now**. A faint icon is not connected; a dot (and on a Mac a number) is somebody in.
+
+With it, closing the window hides Foldbase and it goes on working; Quit ends it. That can be unticked in its menu. On Linux closing still quits, because some desktops (GNOME without its AppIndicator extension) show no such icon and do not say so.
+
+**Let my devices control this computer** is off until ticked there, at the computer. Then your own linked devices, and nobody else's, can reach its own login: by SSH (`node app/remote.mjs ssh DEVICE USER`), by a terminal in Foldbase (My devices, Control it), or by its own screen sharing. Its user name and password are still asked, by the computer itself. `app/remote-end.mjs` says exactly who can get in and what is written down.
+
+Seen running on a Mac only. On Windows and Linux: not yet tried.
+
 ## This computer as a server
 
 Once a space is shared, the app gives this computer a public address by itself, so the space's other devices can reach it with no server of ours. It is in Settings, Copies and files, with an off switch. macOS only for now.

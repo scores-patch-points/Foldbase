@@ -2,16 +2,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startRelay } from '../relay.mjs';
+import { makeRecord, answer } from '../keys/ins-figure/merge-auth.mjs';
+import { mergeOf } from '../keys/ins-pattern/keylogin.mjs';
 import { arrive, welcome, newSecret, marksOf } from '../keys/ins-figure/pair-typed.mjs';
 
 const LINK = 'eodb-join:2:' + 'A'.repeat(1500), held = [{ id: 'one' }, { id: 'two' }];
-async function meet({ type = (f) => f, join = async () => held, want = held } = {}) {
-  const relay = await startRelay({ port: 0 }), secret = newSecret(); let asked = 0, joined = null, show;
+const KEY = await mergeOf(new Uint8Array(32).fill(7)), STRANGER = await mergeOf(new Uint8Array(32).fill(8));
+async function meet({ type = (f) => f, join = async () => held, want = held, words = ['nine patient otters'], tries = 10 } = {}) {
+  const relay = await startRelay({ port: 0 }), secret = newSecret(); const record = await makeRecord('nine patient otters'), typedThere = [...words]; let passed = 0, asked = 0, joined = null, show;
   const shown = new Promise((r) => { show = r; }), o = { lookMs: 30, waitMs: 20_000 };
   try {
-    const phone = arrive(secret, [relay.url], { ...o, show, join: async (l) => { joined = l; return join(l); } }).then(() => 'in', (e) => e.code);
-    const mine = await welcome(secret, [relay.url], { ...o, typed: async () => type(await shown), way: async () => { asked++; return LINK; }, want: await marksOf(want) }).catch((e) => e.code);
-    return { mine, phone: await phone, asked, joined };
+    const phone = arrive(secret, [relay.url], { ...o, show, login: async () => typedThere.shift() || null, join: async (l) => { joined = l; return join(l); } }).then(() => 'in', (e) => e.code);
+    const mine = await welcome(secret, [relay.url], { ...o, typed: async () => type(await shown), login: { answer: async (m, at, id) => (id && id !== KEY.id ? { unknown: true, left: tries } : tries-- > 0 ? { ...await answer(id ? await makeRecord(KEY.password) : record, m, at), left: tries } : null), passed: async () => { passed++; } }, way: async () => { asked++; return LINK; }, want: await marksOf(want) }).catch((e) => e.code);
+    return { mine, phone: await phone, asked, joined, passed };
   } finally { await relay.close(); }
 }
 test('the right code: the way in arrives, and mine hears that it worked', async () => {
@@ -27,4 +30,24 @@ test('a join that fails, or comes up short, is not called a success', async () =
   assert.deepEqual(a.mine, { ok: false, why: 'no room' });
   const b = await meet({ join: async () => held.slice(0, 1) });
   assert.deepEqual(b.mine, { ok: false, records: 2, missing: 1 });
+});
+test('the right figures and the wrong password: nothing is sent; the right one after it is let in', async () => {
+  const no = await meet({ words: ['nine patient otter'] }); assert.equal(no.mine, 'LOGIN'); assert.equal(no.phone, 'GONE'); assert.equal(no.asked, 0); assert.equal(no.joined, null); assert.equal(no.passed, 0);
+  const yes = await meet({ words: ['nine patient otter', 'nine patient otters'] }); assert.equal(yes.mine.ok, true); assert.equal(yes.phone, 'in'); assert.equal(yes.passed, 1);
+});
+test('no password typed: no figures, and nothing begins', async () => { const relay = await startRelay({ port: 0 }); let shown = false; try { await assert.rejects(arrive(newSecret(), [relay.url], { login: async () => null, show: () => { shown = true; } }), { code: 'GONE' }); assert.equal(shown, false); } finally { await relay.close(); } });
+test('no tries left: the right password is not let in either', async () => { const r = await meet({ tries: 0 }); assert.equal(r.mine, 'TOO_MANY'); assert.equal(r.phone, 'TOO_MANY'); assert.equal(r.asked, 0); });
+test('a passkey signs in where it is known; one that is not, or one that only claims the name, gets nothing', async () => {
+  const yes = await meet({ words: [KEY] }); assert.equal(yes.mine.ok, true); assert.equal(yes.phone, 'in');
+  const no = await meet({ words: [STRANGER] }); assert.equal(no.mine, 'LOGIN'); assert.equal(no.asked, 0); assert.equal(no.joined, null);
+  const lie = await meet({ words: [{ ...STRANGER, id: KEY.id }] }); assert.equal(lie.mine, 'LOGIN'); assert.equal(lie.asked, 0);
+  const then = await meet({ words: [STRANGER, 'nine patient otters'] }); assert.equal(then.mine.ok, true);
+});
+test('a new device that went away after showing its figures: mine says so soon, not after the long wait', async () => {
+  const relay = await startRelay({ port: 0 }), secret = newSecret(); let gone = false, show; const shown = new Promise((r) => { show = r; });
+  try {
+    const phone = arrive(secret, [relay.url], { lookMs: 30, stopped: () => gone, login: async () => 'nine patient otters', join: async () => held, show: (f) => { gone = true; show(f); } }).catch((e) => e.code), t = Date.now();
+    await assert.rejects(welcome(secret, [relay.url], { lookMs: 30, soonMs: 400, typed: async () => shown, login: {}, way: async () => LINK, want: held }), { code: 'LEFT' });
+    assert.ok(Date.now() - t < 15_000); assert.equal(await phone, 'GONE');
+  } finally { await relay.close(); }
 });

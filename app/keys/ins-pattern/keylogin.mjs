@@ -8,6 +8,7 @@
 //
 // What this does not do: it cannot be reset. Lose every passkey and every recovery key and the list cannot be opened, by anyone, including the relay. That is the point.
 import * as R from '../ins-figure/recovery.mjs';
+import { here, viaDoor } from '../../passkey-door.mjs';
 const te = new TextEncoder();
 const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join('');
 const digest = async (label, bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([...te.encode(label), ...bytes])));
@@ -25,6 +26,8 @@ export async function accountOf(secret) {
   if (!(secret instanceof Uint8Array) || secret.length < 16) throw new Error('That is not a secret.');
   return { seedHex: hex(await digest('foldbase-keylogin/box/1|', secret)), lock: 'KL1:' + hex(await digest('foldbase-keylogin/lock/1|', secret)) };
 }
+/** the same secret, to sign in a device being added (pair-typed.mjs): a name for the passkey, and what is checked in place of a password. Neither tells the secret, the box or the lock */
+export async function mergeOf(secret) { return { id: hex(await digest('foldbase-keylogin/merge-name/1|', secret)).slice(0, 32), password: hex(await digest('foldbase-keylogin/merge/1|', secret)) }; }
 /** put a space on the list: one more locked object in the box (a carrier: list / get / putNew) */
 export const saveSpace = (carrier, entry, lock) => R.saveEntry(carrier, entry, lock, { iterations: ROUNDS });
 /** every space the secret opens: { entries: [{ link, label, role, saved }], locked } */
@@ -33,8 +36,8 @@ export const openSpaces = (carrier, lock) => R.openAll(carrier, lock);
 // ---- passkeys ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 export const isAddress = (host) => String(host).includes(':') || String(host).split('.').every((p) => p !== '' && !Number.isNaN(Number(p)));   // a passkey belongs to a name, never to an address
 /** can this browser make and use a passkey here? */
-export const supported = (g = globalThis) => !!(g.PublicKeyCredential && g.navigator?.credentials && g.isSecureContext && g.location && !isAddress(g.location.hostname));
-const defaults = (o) => ({ credentials: globalThis.navigator?.credentials, rpId: globalThis.location?.hostname, ...o });
+export const supported = (g = globalThis) => viaDoor(g) || !!(g.PublicKeyCredential && g.navigator?.credentials && g.isSecureContext && g.location && !isAddress(g.location.hostname));
+const defaults = (o) => ({ ...here(), ...o });
 const prfOf = (cred) => { const r = cred?.getClientExtensionResults?.()?.prf?.results?.first; return r ? new Uint8Array(r) : null; };
 
 /** ask for a passkey this device (or its password manager) holds for Foldbase, and give back its secret. Throws NotAllowedError if none is chosen. */

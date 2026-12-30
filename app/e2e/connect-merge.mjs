@@ -44,12 +44,12 @@ try {
   await a.ev('closeM(); 1'); c = await S.showCode(a);
   const b = await S.device(c.url, { name: 'the phone', width: 390 }); who.push(b); await b.ready(); await b.says('This is mine too', 90000); await a.says('Connected', 60000); await b.shot('7-phone-choice');
   ok('before the password the phone has nothing either', !(await dump(b)).includes('Lentil'));
-  const n = await S.askMine(a, b, PASSWORD); ok('both screens show the same number', n.na === n.nb && n.na.length >= 6, JSON.stringify(n));
+  const n = await S.askMine(a, b, PASSWORD); ok('the new device shows the number, and the other asks for it without showing it', n.nb.replace(/\D/g, '').length === 6 && !n.na.replace(/\D/g, '').includes(n.nb.replace(/\D/g, '')), JSON.stringify(n));
   await a.shot('8-computer-asked');
   await b.type('#cxpw', 'seven loud herons'); await b.says('That is not it', 60000); await b.shot('9-wrong-password'); ok('a wrong password is refused, and nothing came', !(await dump(b)).includes('Lentil'));
   const t0 = Date.now(); await b.type('#cxpw', PASSWORD); await waitFor('the phone in the same Foldbase', async () => (await b.ev('typeof ENGINE !== "undefined" && ENGINE && ENGINE.rootPub')) === (await a.ev('ENGINE.rootPub')), 120000);
   await b.ready(); await b.sees('Private diary'); ok(`the password merges: everything is on the phone (${((Date.now() - t0) / 1000).toFixed(1)} s)`, true); await b.shot('10-phone-merged');
-  await a.says('It is yours now', 60000); await a.shot('11-computer-merged'); await a.press('Done');
+  await a.says('It worked', 60000); await a.shot('11-computer-merged'); await a.press('Close');
   await b.note('Written on the phone'); await a.sees('Written on the phone'); ok('and it goes both ways', true);
   await waitFor('the computer to list the phone as its own', () => a.ev('ENGINE.ownDevices().own.length === 1'), 60000); ok('the computer knows the phone as its own', true);
   await waitFor('the phone to have the friend', async () => (await links(b)).length === 1, 90000); ok('the phone holds the connection to the friend too', true);
