@@ -21,13 +21,13 @@ export function keyFrom(secret) {
   return crypto.createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seed]), format: 'der', type: 'pkcs8' }).export({ format: 'pem', type: 'pkcs8' });
 }
 
-export function ipfsCarrier({ secret, api = 'http://127.0.0.1:5001', lookMs = LOOK_MS, findMs = FIND_MS, offline = false, log = () => {} } = {}) {
+export function ipfsCarrier({ secret, api = 'http://127.0.0.1:5001', word = '', lookMs = LOOK_MS, findMs = FIND_MS, offline = false, log = () => {} } = {}) {
   if (!/^[0-9a-f]{64}$/.test(secret || '')) throw new Error('the secret is 64 hex characters: the app gives it');   // regex-ok: hex format
   const at = new URL(api); if (!LOCAL.test(at.hostname)) throw new Error('the IPFS program must be on this computer: its controls have no lock');
   const id = crypto.createHash('sha256').update(`foldbase-ipfs-folder/1|${secret}`).digest('hex').slice(0, 24), dir = `/foldbase/${id}`, keyName = `foldbase-${id}`;
   const call = async (cmd, args = [], { body, ms = CALL_MS } = {}) => {
     const q = new URLSearchParams(args), form = body && new FormData(); if (form) form.append('file', new Blob([body]));
-    const r = await fetch(new URL(`/api/v0/${cmd}?${q}`, at), { method: 'POST', body: form, signal: AbortSignal.timeout(ms) });
+    const r = await fetch(new URL(`/api/v0/${cmd}?${q}`, at), { method: 'POST', body: form, ...(word ? { headers: { authorization: `Bearer ${word}` } } : {}), signal: AbortSignal.timeout(ms) });
     if (!r.ok) { const e = await r.json().catch(() => ({})); throw Object.assign(new Error(`ipfs ${cmd}: ${e.Message || r.status}`), { ipfs: e.Message || '' }); }
     return Buffer.from(await r.arrayBuffer());
   };
