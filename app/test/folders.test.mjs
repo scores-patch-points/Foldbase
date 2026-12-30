@@ -37,9 +37,9 @@ test('one is taken out: nothing written after reaches them, and the two who stay
   assert.deepEqual(await titles(a, id), ['before']); assert.equal(a.F.list()[0].out, true); for (const p of [m, b]) assert.deepEqual(await titles(p, id), ['after Bo', 'after Mo', 'before']);
 });
 test('a CHANGED app that will not hear it was taken out reads nothing after, and gets nothing in', async () => {
-  const from = 'if (!w) { share.removed = true; await saveShare(); clearInterval(syncState.timer); hangUp(); return false; }'; let cut = 0;
-  registerHooks({ load(url, ctx, next) { const r = next(url, ctx); if (!url.endsWith('engine.mjs?changed')) return r; const s = String(r.source instanceof Uint8Array ? new TextDecoder().decode(r.source) : r.source); cut = s.split(from).length - 1; return { ...r, source: s.replace(from, 'if (!w) return true;') }; } });
-  const changed = (await import('../engine.mjs?changed')).openSpace; assert.equal(cut, 1, 'the line that obeys a removal was found and taken out');
+  const from = 'if (!w) { share.removed = true; await saveShare(); clearInterval(syncState.timer); hangUp(); return false; }', hold = 'const keyMoved = () => {'; let cut = 0;   // the line that obeys a removal, and the one that sends nothing once the key has moved
+  registerHooks({ load(url, ctx, next) { const r = next(url, ctx); if (!url.endsWith('engine.mjs?changed')) return r; const s = String(r.source instanceof Uint8Array ? new TextDecoder().decode(r.source) : r.source); cut = s.split(from).length + s.split(hold).length - 2; return { ...r, source: s.replace(from, 'if (!w) return false;').replace(hold, hold + ' return false;') }; } });
+  const changed = (await import('../engine.mjs?changed')).openSpace; assert.equal(cut, 2, 'both lines were found and taken out');
   const { m, a, b, id } = await trio(); await add(m, id, 'before'); await round(m, a, b);
   const thief = await open({ name: 'thief', eras: { everyMs: Infinity }, rotation: { everyMs: 0 }, holdEverything: true, adopt: await (await a.F.engine(id)).exportIdentity() }, changed); await thief.syncOnce(); assert.ok(allText(thief).includes('before says this'), 'it reads while Ana may');
   await m.F.takeOut(id, await pubOf(a, id)); await add(m, id, 'secret after'); await round(m, b);
@@ -94,8 +94,11 @@ test('one of my devices is taken out of my Foldbase: it reads nothing after in a
   assert.deepEqual(m2.F.list().map((x) => x.title).sort(), ['Hers', 'Trip']); const stolen = await open({ name: 'stolen', eras: { everyMs: Infinity }, rotation: { everyMs: 0 }, adopt: await (await m2.F.engine(f.id)).exportIdentity() }); await stolen.syncOnce(); assert.ok(allText(stolen).includes('before says this'));
   assert.deepEqual(await m.F.renew(), ['Hers']); await add(m, f.id, 'after'); await both(); await round(m, m2); await stolen.syncOnce().catch(() => {}); assert.ok(!allText(stolen).includes('after says this')); assert.deepEqual(await titles(m2, f.id), ['after', 'before']);
 });
-test('only the maker adds or takes out; leaving takes the folder off this device; the maker ending it empties the relay\u2019s box', async () => {
+test('only the maker adds or takes out; leaving takes the folder off this device; the maker ending it leaves the relay only the word that it ended', async () => {
   const old = new Set(relay.boxes.keys()), { m, a, b, id } = await trio(); await add(m, id, 'x'); await round(m, a, b); await assert.rejects(a.F.invite(id), { code: 'NOT_MAKER' }); await assert.rejects(a.F.takeOut(id, await pubOf(b, id)), { code: 'NOT_MAKER' });
-  await b.F.leave(id); assert.deepEqual(b.F.list(), []); assert.equal(b.dropped.length, 1); const held = () => [...relay.boxes].filter(([k]) => !old.has(k)).reduce((n, [, x]) => n + x.size, 0); assert.ok(held() > 0); await m.F.leave(id); assert.deepEqual(m.F.list(), []); assert.equal(held(), 0, 'nothing of it is left at the relay'); await round(a); assert.deepEqual(await titles(a, id), ['x'], 'what a person has, they keep');
+  await b.F.leave(id); assert.deepEqual(b.F.list(), []); assert.equal(b.dropped.length, 1); const way = await (await a.F.engine(id)).exportIdentity(), look = async (name) => { const E = await open({ name, eras: { everyMs: Infinity }, rotation: { everyMs: 0 }, adopt: way }); await E.syncOnce().catch(() => {}); return E; };
+  const held = () => [...relay.boxes].filter(([k]) => !old.has(k)).reduce((n, [, x]) => n + x.size, 0), had = held(); assert.ok(allText(await look('before')).includes('x says this'), 'control: a member\u2019s keys read it at the relay until then');
+  await m.F.leave(id); assert.deepEqual(m.F.list(), []); const E = await look('after'); assert.ok(!allText(E).includes('x says this'), 'nothing written in it is left at the relay, for a member\u2019s keys either'); assert.equal(E.linkMap().removed, true, 'only the word that it ended is'); assert.ok(held() < had, `${held()} of ${had}`);
+  await round(a); assert.deepEqual(await titles(a, id), ['x'], 'what a person has, they keep');
 });
 test('a copy of all of it can be kept, what others wrote included', async () => { const { m, a, id } = await trio(); await add(m, id, 'one'); await add(a, id, 'two'); await round(m, a); await a.F.keepCopy(id); assert.deepEqual(a.main.view().filter((e) => e.op === 'doc+').map((e) => e.body.title).sort(), ['one', 'two']); });

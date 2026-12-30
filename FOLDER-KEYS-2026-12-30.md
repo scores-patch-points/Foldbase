@@ -191,6 +191,7 @@ The simpler version. A shared folder starts empty and things are **copied** in. 
 **Found by the browser test: a leak, also in ordinary Foldbases.** One device had a folder open twice (the page and the folder's frame). Someone was taken out in one; the other went on writing under the old key, and the person taken out read it. Two tabs of an ordinary Foldbase did the same. The engine now looks for a key changed in another window before a pass and before each send, and a window left behind cannot save the old key over the new one (`app/test/two-windows-key.test.mjs`; two of its three tests fail on the engine as it was). What is left: a send already under way at the moment of the change still goes under the old key.
 
 **Limits.**
+- When the maker deletes a folder, the relay keeps a short sealed notice that it ended, so the people in it are told; nothing written in the folder is left there. What people already hold on their devices stays with them.
 - Whoever is in a folder can copy what they read, or hand their access to someone else. A key change does not take back what was read.
 - Comments, voice notes, saved views and forms are not copied, and the app says so. A file over 25 MB is refused (typed gap: set by hand).
 - A person who never saved a name is shown as "Someone".
