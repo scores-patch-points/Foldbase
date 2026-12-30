@@ -1224,7 +1224,7 @@ const ACCOUNTS=new Map();   // space -> its frame
 const accountsHost=()=>{try{return FRAMED&&window.parent!==window&&window.parent.showAccount?window.parent:window;}catch{return window;}};
 const sealsAway=n=>localStorage.getItem('eodb-seal:'+n)==='on'||guard('askpw',n);   // asked for every time means after switching too
 const openHere=w=>{try{return w.ENGINE.report().keymode==='passphrase';}catch(e){return false;}};   // unlocked with a password, so there is something to lock
-function showAccount(n){const own=n===window.__SPACE,inside=isFolderFrame(n);   // a shared folder belongs to this Foldbase: showing it locks nothing, and it is never what this device opens next
+function showAccount(n){const own=n===window.__SPACE,inside=(typeof isFolderFrame==='function'&&isFolderFrame(n));   // a shared folder belongs to this Foldbase: showing it locks nothing, and it is never what this device opens next
  const shown=[...ACCOUNTS].find(([,f])=>f.style.display!=='none');const leaving=shown?shown[0]:window.__SPACE;
  if(!inside&&leaving!==n&&sealsAway(leaving)&&openHere(shown?shown[1].contentWindow:window)){
   if(leaving===window.__SPACE){pickSpace(n);if(window.EODB_AT)EODB_AT.show(n);lockSoon();return;}   // this window's own account: only a reload forgets its key
@@ -2796,7 +2796,7 @@ async function boot(){
   if(B.findPhone){if(!await findPhone(gaveUp=>B.findPhone(sp||prev,gaveUp)))return;bootAnim('join');}
   const slow=setTimeout(()=>{const c=document.querySelector('.bootcard');if(c&&!c.querySelector('#joinslow')){const b=document.createElement('button');b.className='b g';b.id='joinslow';b.style.marginTop='12px';b.textContent='Cancel';b.onclick=leaveOpening;c.appendChild(b);}},15000);   // typed gap: how long a join is waited for before a way out is offered
   ENGINE=await B.open(sp?{space:sp}:{});clearTimeout(slow);if(!ENGINE)failOpen();if(await staleWayIn(sp,known))return new Promise(()=>{});if(sp)rememberSpace(sp,hadPrev?prev:null);}
- else if(isFolderFrame(FRAMED)){const o=accountsHost().folderOpts(FRAMED);if(!o)failOpen();ENGINE=await B.open(o);if(!ENGINE)failOpen();}   // its key is with the Foldbase it was opened from
+ else if((typeof isFolderFrame==='function'&&isFolderFrame(FRAMED))){const o=accountsHost().folderOpts(FRAMED);if(!o)failOpen();ENGINE=await B.open(o);if(!ENGINE)failOpen();}   // its key is with the Foldbase it was opened from
  else{
   const keymode=await B.keymodeFor();
   if(keymode==='passphrase'){
@@ -3486,7 +3486,7 @@ function spacesCard(){const l=listSpaces(),cur=currentSpace(),row=(icon,label,ru
  return '<div class="gt">'+(l.length>1?'YOUR FOLDBASES':'ANOTHER FOLDBASE')+'</div><div class="card stlinks">'+(l.length>1?l.map((x,i)=>'<button class="srow'+(x===cur?' cur':'')+'" onclick="'+(x===cur?'void 0':'switchSpace(listSpaces()['+i+'])')+'">'+ic(x===cur?'check':'archive')+'<span>'+esc(spaceLabel(x))+'</span></button>').join(''):'')
   +row('plus','New Foldbase, kept apart from this one','openNewSpace()')+row('key','Open one you already have','openFromAccount(null,true)')+(UNSAVED?'':row('lock-simple','See it encrypted','seeSealed()'))+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove this one from this device','removeSpace()',' danger')+'</div>';}
 /* with ONE_SPACE: no making another. What someone else shared with this device, and anything from before not yet brought in, can still be opened (google-ui.js bringPending says which is which) */
-function oneSpaceCard(row){if(isFolderFrame(FRAMED))return '<div class="card stlinks">'+row('arrow-left','Back to my Foldbase','folderBack()')+row('lock-simple','See it encrypted','seeSealed()')+'</div>';
+function oneSpaceCard(row){if((typeof isFolderFrame==='function'&&isFolderFrame(FRAMED)))return '<div class="card stlinks">'+row('arrow-left','Back to my Foldbase','folderBack()')+row('lock-simple','See it encrypted','seeSealed()')+'</div>';
  const cur=currentSpace(),list=k=>{try{return JSON.parse(localStorage.getItem(k)||'[]');}catch(e){return [];}},theirs=list('eodb-theirs'),brought=list('eodb-brought'),l=listSpaces();
  const open=n=>row(n===cur?'check':theirs.includes(n)?'users-three':'archive',esc(spaceLabel(n)),n===cur?'void 0':'switchSpace(listSpaces()['+l.indexOf(n)+'])',n===cur?' cur':''),others=l.filter(n=>n!==cur&&!brought.includes(n));
  const shared=others.filter(n=>theirs.includes(n)),before=others.filter(n=>!theirs.includes(n));
@@ -4143,7 +4143,7 @@ function setDefaultRule(r,v){const E=acctOf();if(!E)return;try{RS.setDefault(E,r
 /* the person's own account space and a private conversation are not pockets to share with others: a "founder only" rule would make their link read only, and the second device (or the other person) could not write. The opener says so
    before the space boots (privateFrame), and what the space is says so afterwards (a conversation has its own state, an account space holds the account). They get no starting rule, and no rules list. */
 function privateFrame(h,name){(h.PRIVATE_FRAMES||(h.PRIVATE_FRAMES=new Set())).add(name);}
-function privatePocket(){try{const h=accountsHost();return !!(isFolderFrame(FRAMED)||(h.PRIVATE_FRAMES&&h.PRIVATE_FRAMES.has(window.__SPACE))||ENGINE.report().dm||EODB_ACCOUNT.accountOf(ENGINE));}catch(e){return false;}}
+function privatePocket(){try{const h=accountsHost();return !!((typeof isFolderFrame==='function'&&isFolderFrame(FRAMED))||(h.PRIVATE_FRAMES&&h.PRIVATE_FRAMES.has(window.__SPACE))||ENGINE.report().dm||EODB_ACCOUNT.accountOf(ENGINE));}catch(e){return false;}}
 async function rulesStart(){try{if(privatePocket())return;RS=RS||await import('./rules-space.mjs');await RS.copyDefaults(acctOf(),ENGINE);}catch(e){console.warn('rules:',e&&e.message||e);}}   // a new space gets the person's starting rules, written before it is first shared
 /* the recovery phrase: shown once, in a sheet, and held only while that sheet is open (never in storage, the log, a note or the console) */
 const recoveryBox=seed=>{const at=relayOfPage()||keepRelay();if(!at)throw new Error(NO_RELAY);return EODB_HTTP(at,{spaceKey:seed});};   // the box a phrase opens is on the page's relay; in the app, which has none of its own, on a relay the person added
