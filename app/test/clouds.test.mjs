@@ -15,6 +15,7 @@ import { startStandin, consent } from './google-standin.mjs';
 const CLIENT = '1234-abc.apps.googleusercontent.com', SECRET = 'the-secret', HERE = 'http://127.0.0.1:8899/google-callback.html';
 const google = await startStandin({ secret: SECRET }); after(() => google.close());
 const at = G.endpoints(google.url), read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
+const cells = JSON.parse(read('../vendor/pharos/cells.json'));
 const esc = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 
 test('each cloud account says how it stands; relays and devices are not cloud accounts', () => {
@@ -92,7 +93,7 @@ test('Drive lasts by its own sign-in, or by the whole Google one where that is t
 });
 
 test('what makes a sign-in last is kept with the Foldbase\'s own secrets, goes on sign-out, and is in nothing that is sent', async () => {
-  const backend = B.memoryBackend(), blobBackend = B.memoryBackend(), hold = { clientId: CLIENT, clientSecret: 'sec-ret-1', refresh: 'ref-resh-1' }, o = { name: 'held', backend, blobBackend, autosync: false };
+  const backend = B.memoryBackend(), blobBackend = B.memoryBackend(), hold = { clientId: CLIENT, clientSecret: 'sec-ret-1', refresh: 'ref-resh-1' }, o = { name: 'held', backend, blobBackend, cells, autosync: false };
   let E = await openSpace(o); await E.setDriveHold({ client: CLIENT, ...hold });
   E.addLocalRoute = async () => {};   // the mailbox itself is not dialled here
   await E.setGoogle({ id: 'a'.repeat(16), address: 'me@example.org', oauth: true, hold });

@@ -106,3 +106,4 @@ async function gdriveLook() {
   if (String(gdriveSignedIn(gdriveIdOf(uri))) !== GDRIVE.drawn || (gdriveDesk() && !before)) render();
 }
 setInterval(gdriveLook, 5000);   // typed gap: how often it looks
+if (typeof googleHoldTick === 'function') setInterval(googleHoldTick, 60000);   // the Google sign-in's own hour (google-ui.js)

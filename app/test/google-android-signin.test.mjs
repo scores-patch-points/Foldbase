@@ -7,7 +7,7 @@ import vm from 'node:vm';
 import { FULL_SCOPES } from '../setup/own-app.mjs';
 
 const src = fs.readFileSync(new URL('../google-ui.js', import.meta.url), 'utf8');
-const code = src.slice(src.indexOf('const googleCanOAuth'), src.indexOf('/** what the mailbox of a sign-in at Google holds'));
+const code = src.slice(src.indexOf('const googleTokenKeep'), src.indexOf('/** a new hour from what is kept')) + src.slice(src.indexOf('const googleCanOAuth'), src.indexOf('/** what the mailbox of a sign-in at Google holds'));
 const ID = '4242-mine.apps.googleusercontent.com';
 function page({ shell, back = true, held = null }) {
   const calls = [], kept = {};

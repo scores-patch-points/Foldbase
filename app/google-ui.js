@@ -16,12 +16,11 @@ function googleRenew() {
   return (GHOLD.going ||= window.EODB_GMAIL.renew(h, { at: gmailAt() }).then((got) => { googleTokenKeep(got, g.address); return { ...got, address: g.address }; },
     (e) => { if (!e || e.code !== 'signed-out') throw e; GHOLD.ended = h.refresh; return null; }).finally(() => { GHOLD.going = null; }));
 }
-/** looked at each minute: the hour is renewed before it ends, so Mail and Contacts never find it over */
+/** looked at each minute (gdrive-ui.js starts it): the hour is renewed before it ends, so Mail and Contacts never find it over */
 async function googleHoldTick() {
   const t = googleWeb(); if (t && t.until - Date.now() > GHOLD.early) { if (typeof GMAIL !== 'undefined' && !GMAIL.token && window.ENGINE && ENGINE.google && ENGINE.google()) { GMAIL.token = t.token; GMAIL.until = t.until; } return; }
   try { await googleRenew(); } catch (e) { /* no line: tried again in a minute */ }
 }
-setInterval(googleHoldTick, 60000);
 if (window.foldbaseHost && window.foldbaseHost.gmail && window.foldbaseHost.gmail.box) window.EODB_GOOGLE_HOST = async (ask) => {
   const r = await window.foldbaseHost.gmail.box(ask); if (!r || r.error) throw Object.assign(new Error((r && r.error) || 'The app did not answer.'), r && r.code ? { code: r.code } : {}); return r.value;
 };
@@ -33,7 +32,7 @@ async function googleWebSignIn() {
   const held = window.EODB_GKEY_HELD, clientSecret = held && held.clientId === id ? held.clientSecret || '' : window.EODB_SHELL ? localStorage.getItem('eodb-gmail-secret') || '' : '';   // a browser signs in without it too, for the hour
   if (window.EODB_SHELL && !clientSecret) { gmailDialog('setup'); return null; }
   const scope = [...window.EODB_OWNAPP.FULL_SCOPES, 'https://www.googleapis.com/auth/drive.install'].join(' ');   // drive.install: "Open with Foldbase" in their Drive
-  const go = window.EODB_SHELL ? window.EODB_GMAIL.signInApp({ clientId: id, clientSecret, lasting: true, scope, at: gmailAt() }) : window.EODB_GMAIL.signInWeb({ clientId: id, clientSecret, scope, at: gmailAt() });
+  const go = window.EODB_SHELL ? window.EODB_GMAIL.signInApp({ clientId: id, clientSecret, lasting: true, scope, at: gmailAt() }) : window.EODB_GMAIL.signInWeb({ clientId: id, ...(clientSecret ? { clientSecret } : {}), scope, at: gmailAt() });
   const got = await go.done, r = await fetch(gmailAt().api + '/gmail/v1/users/me/profile', { headers: { authorization: 'Bearer ' + got.token } });
   const address = r.ok ? String((await r.json()).emailAddress || '') : ''; if (!address) throw new Error('Google did not say which account. Try again.');
   googleTokenKeep(got, address);
