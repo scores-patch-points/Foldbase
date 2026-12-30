@@ -33,12 +33,14 @@ export const settings = (word) => [
   ['Addresses.API', '/ip4/127.0.0.1/tcp/0'],
   ['Addresses.Gateway', []],
   ['Addresses.Swarm', ['/ip4/0.0.0.0/tcp/0', '/ip6/::/tcp/0', '/ip4/0.0.0.0/udp/0/quic-v1', '/ip6/::/udp/0/quic-v1']],
+  ['Routing.Type', 'autoclient'],   // looks things up and says what it holds; keeps no directory for strangers
+  ['Swarm.RelayService.Enabled', false],   // carries no one else's connections
   ['API.Authorizations', { foldbase: { AuthSecret: `bearer:${word}`, AllowedPaths: ['/api/v0'] } }],
 ];
 
 /** start it -> { api, word, stop() }. `bin` as getKubo gives it */
 export async function startKubo(dir, bin, { waitMs = 90_000, log = () => {} } = {}) {
-  const repo = path.join(dir, 'repo'), env = { ...process.env, IPFS_PATH: repo }, apiFile = path.join(repo, 'api'), word = crypto.randomBytes(32).toString('hex');
+  const repo = path.join(dir, 'repo'), env = { ...process.env, IPFS_PATH: repo, IPFS_TELEMETRY: 'off' }, apiFile = path.join(repo, 'api'), word = crypto.randomBytes(32).toString('hex');
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (!fs.existsSync(path.join(repo, 'config'))) await run(bin, ['init', '--empty-repo'], { env });
   // one left running by a run of the app that ended badly holds the folder: it is asked to stop
