@@ -26,7 +26,7 @@ function storageCard() {
   else if (!app) ipfs = stoRow('broadcast', 'IPFS', 'Desktop app only.', '');
   else if (alone) ipfs = stoRow('broadcast', 'IPFS', '\u201cUse no outside services\u201d is on.', '');
   else if (!ENGINE.report().share) ipfs = stoRow('broadcast', 'IPFS', 'Add a second device first.', '');
-  else ipfs = stoRow('broadcast', 'IPFS', 'Built in. 40 MB once, then this computer joins the public network.', stoBtn('Connect', 'ipfsAdd()'));
+  else ipfs = IPFS.busy ? stoRow('broadcast', 'IPFS', 'Starting\u2026', '') : stoRow('broadcast', 'IPFS', IPFS.error || (localStorage.getItem('eodb-ipfs') === 'off' ? 'Off.' : 'Connects by itself.'), stoBtn('Connect', 'ipfsOn()'));
   return '<div class="gt">YOUR STORAGE</div><div class="card" id="storage"><div class="note u-mb8">Holds locked copies only.</div>' + nas + ipfs + '</div>';
 }
 
@@ -53,7 +53,7 @@ const nasWhy = (e) => (e && (e.name === 'TypeError' || e.name === 'TimeoutError'
   : 'Not added: ' + ((e && e.message) || e));
 async function stoDrop(i) {
   const r = ENGINE.routeList()[i]; if (!r || !confirm('Disconnect? What it holds stays there, locked.')) return;
-  try { await ENGINE.removeRoute(r.uri); if (r.local && placesHost() && placesHost().drop) await placesHost().drop(r.uri); if (r.uri.startsWith('webdav:')) await ENGINE.setDavSignIn(r.uri, null); } catch (e) { return alert('Not disconnected: ' + ((e && e.message) || e)); }
+  try { if (r.local && r.uri.includes('/at/ipfs#')) localStorage.setItem('eodb-ipfs', 'off'); await ENGINE.removeRoute(r.uri); if (r.local && placesHost() && placesHost().drop) await placesHost().drop(r.uri); if (r.uri.startsWith('webdav:')) await ENGINE.setDavSignIn(r.uri, null); } catch (e) { return alert('Not disconnected: ' + ((e && e.message) || e)); }
   refreshLog(); D = fold(); render();
 }
 
@@ -90,8 +90,25 @@ function netDav(i) {
   const s = NET[i], o = s && s.offers.find((x) => x.kind === 'webdavs'); if (!o) return;
   closeM(); nasAdd('https://' + s.host.replace(/\.$/, '') + ':' + o.port + '/');
 }
-/** the first time, the program is fetched: the card says so until it is there */
-async function ipfsAdd() {
-  const b = [...document.querySelectorAll('#storage button')].find((x) => x.textContent === 'Connect'); if (b) { b.disabled = true; b.textContent = 'Starting\u2026'; }
-  try { await placeAdd('ipfs'); } finally { if (b && b.isConnected) { b.disabled = false; b.textContent = 'Connect'; } }
+/* IPFS connects by itself in the desktop app once there is a second device to meet (the owner, 30 Dec 2026), until it is disconnected here or "Use no outside services" is on.
+   The program is fetched the first time. A failure is said on the card, not in a box, and tried again later. */
+const IPFS = { busy: false, error: '', failed: 0 };
+const IPFS_AGAIN_MS = 10 * 60_000;   // typed gap: how long after a failure, hand-set
+async function ipfsKeep() {
+  const host = window.foldbaseHost && window.foldbaseHost.places;
+  if (IPFS.busy || !host || !host.drop || !window.ENGINE || UNSAVED || ENGINE.mirror || !ENGINE.report().share || guard('private') || !navigator.onLine) return;
+  if (localStorage.getItem('eodb-ipfs') === 'off' || Date.now() - IPFS.failed < IPFS_AGAIN_MS) return;
+  IPFS.busy = true;
+  try {
+    const secret = await ENGINE.meetingSecret('ipfs'); if (!secret) return;
+    // a removed device changes the secret: the place under the old one is left, and the new one taken
+    const mark = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('eodb-ipfs-mark|' + secret)))].slice(0, 8).join('.'), key = 'eodb-ipfs-at:' + ENGINE.name, had = stoLocal('ipfs');
+    if (had.length && (localStorage.getItem(key) || mark) === mark) { localStorage.setItem(key, mark); return; }
+    const r = await host.add('ipfs', secret); if (!r || r.error) throw new Error((r && r.error) || 'it did not start');
+    for (const old of had) if (old.r.uri !== r.route) { await ENGINE.removeRoute(old.r.uri); await host.drop(old.r.uri); }
+    await ENGINE.addLocalRoute(r.route, DEFAULT_ROUTES); localStorage.setItem(key, mark); IPFS.error = ''; refreshLog(); D = fold();
+  } catch (e) { IPFS.failed = Date.now(); IPFS.error = String((e && e.message) || e); console.warn('IPFS:', IPFS.error); }
+  finally { IPFS.busy = false; if (U.setsec === 'backup') render(); }
 }
+function ipfsOn() { localStorage.removeItem('eodb-ipfs'); IPFS.failed = 0; IPFS.error = ''; ipfsKeep(); if (U.setsec === 'backup') render(); }
+if (typeof setInterval === 'function') { setTimeout(ipfsKeep, 15_000); setInterval(ipfsKeep, 60_000); }
