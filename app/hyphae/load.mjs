@@ -8,8 +8,9 @@
 //
 // WHO IS NEXT. Not the first to come: the one with the most (waited + expected) / expected, so what is short goes soon and what is long still gets its turn, for waiting counts more and more (Brinch Hansen, "highest response ratio
 // next", 1971). Expected is the middle of that command's own earlier times, else of that program's, else of all.
-// NOTHING IS STALLED, short or long. Whatever runs and however crowded the device, one that has waited as long as it is expected to take, or as long as the usual job here takes if that is less, starts. So the line at most doubles
-// what a job takes, and what it still does for the person is order, a little room between starts, and the lowest priority for all of it.
+// NOTHING IS STALLED, short or long, AND NOTHING PILES UP. Whatever runs, one that has waited its patience starts: as long as it is expected to take, or as the usual job here takes if that is less. On a crowded device where a
+// quarter of the processors' worth of jobs run already, each further one doubles that, so a short one still overtakes soon, a long one in the end, and many that wait never all start at once (they did: load 193 on 8 processors, 2026-12-30).
+// EACH ITS SHARE. A job is told how many processors it may use, a quarter: HYPHAE_SHARE, and the names some programs already read. tools/test.mjs keeps to it; a program that reads none of them still takes what it likes.
 //
 // One always runs, however crowded the device: else a line behind other people's work would never move. Nothing from the line is paused or ended once it has begun: a test paused by us would fail by the clock. What did not ask here and
 // crowds the device gives way (makeEase).
@@ -19,7 +20,7 @@
 // another word of the command, which can be a password, and eight
 // figures of the whole command's hash, to know it again: too few to find the command by.
 //
-// Typed gaps, hand-set: ODDS, LEARNED, KEPT, the quarter, OWN, MOST_PAUSED and that a second late costs a second of looking (gapOf), a minute expected when nothing is known, and a minute after which a look is taken to have died. Memory is not weighed. Windows gives no count of waiting programs, so there it never passes for crowded. What does not ask here is only made to give way. A number of a gone program that another
+// Typed gaps, hand-set: ODDS, LEARNED, KEPT, the quarter, OWN, MOST_PAUSED and that a second late costs a second of looking (gapOf), a minute expected when nothing is known, the doubling, that a job begun in the last minute is counted as its share because the count of waiting programs lags, and a minute after which a look is taken to have died. Memory is not weighed. Windows gives no count of waiting programs, so there it never passes for crowded. What does not ask here is only made to give way. A number of a gone program that another
 // program was given keeps its place until that one ends.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -99,20 +100,22 @@ export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().lengt
   const show = () => Object.fromEntries(['running', 'line'].map((d) => [d, names(d).map((n) => ({ pid: Number(n.split('-')[1]), name: n, ...read(path.join(d, n), {}) }))]));
   const middle = (l) => [...l].sort((a, b) => a - b)[l.length >> 1], times = () => read('times.json', null) || { all: read('took.json', []), by: {} };
   const expected = (x, t) => { for (const l of [x.sig && t.by[x.sig], x.what && t.by[x.what], t.all]) if (l && l.length) return Math.max(1, middle(l)); return 60_000; };
+  /** more to do than processors? */
+  const crowded = () => busy() + quarter * show().running.filter((x) => now() - x.began < 60_000).length >= cores;
   /** may one more start beside the `running` there are, unnoticed? */
   async function room(running) {
     const load = busy(), ms = await sense(), known = read('calm.json', []), usual = known.map((x) => x[1]), slower = noticed(ms, usual);
     if (!running || !slower) write('calm.json', [[Math.round(load * 100) / 100, Math.round(ms * 100) / 100], ...known].sort((a, b) => a[0] - b[0]).slice(0, KEPT));   // a slow moment while our own work runs is not learned as usual
-    if (!running) return true; if (running >= cores - 1) return false; const crowded = load >= cores;
-    if (usual.length < LEARNED) return !crowded && running < quarter; return !(crowded && running >= quarter) && !slower;
+    if (!running) return true; if (running >= cores - 1) return false; const full = crowded();
+    if (usual.length < LEARNED) return !full && running < quarter; return !(full && running >= quarter) && !slower;
   }
   /** one looks at a time, or two would start in the same moment */
   async function gate(f) {
     const g = at('gate'); try { fs.writeFileSync(g, String(pid), { flag: 'wx', mode: 0o600 }); } catch { let who = 0; try { who = Number(fs.readFileSync(g, 'utf8')); } catch { /* just let go */ } let since = 0; try { since = fs.statSync(g).mtimeMs; } catch { return null; } if ((who && !live(who)) || Date.now() - since > 60_000) fs.rmSync(g, { force: true }); return null; }
     try { return await f(); } finally { fs.rmSync(g, { force: true }); }
   }
-  /** the longest one may be kept: its own time or the usual one, whichever is less */
-  const longest = (x, t) => Math.min(expected(x, t), expected({}, t));
+  /** the longest one may be kept: its own time or the usual one, whichever is less, and twice that for each that runs beyond a quarter of a crowded device */
+  const longest = (x, t) => { const n = names('running').length; return Math.min(expected(x, t), expected({}, t)) * (n >= quarter && crowded() ? 2 ** (n - quarter + 1) : 1); };
   /** may `name` start now? */
   async function may(name) {
     const { running, line } = show(), t = times(), me = line.find((x) => x.name === name); if (!me) return false; if (now() - me.since >= longest(me, t)) return true;
@@ -135,12 +138,13 @@ export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().lengt
   }
   return { turn, show, room };
 }
+const SHARED = ['HYPHAE_SHARE', 'OMP_NUM_THREADS', 'RAYON_NUM_THREADS', 'GOMAXPROCS', 'CARGO_BUILD_JOBS'];
 /** run a command in its turn, at the lowest priority: its exit code. Inside one that has its turn, at once */
 export async function runInTurn(command, { load = null } = {}) {
   const inside = process.env.HYPHAE_TURN === '1', done = inside ? () => {} : await (load || makeLoad()).turn(command);
   try {
     return await new Promise((ok, no) => {
-      const c = spawn('/bin/sh', ['-c', command], { stdio: 'inherit', env: { ...process.env, HYPHAE_TURN: '1' } }), pass = (s) => c.kill(s); for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, pass);
+      const c = spawn('/bin/sh', ['-c', command], { stdio: 'inherit', env: { ...Object.fromEntries(SHARED.map((k) => [k, String(Math.max(1, Math.floor(os.cpus().length / 4)))])), ...process.env, HYPHAE_TURN: '1' } }), pass = (s) => c.kill(s); for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, pass);
       c.on('spawn', () => { if (!inside) try { os.setPriority(c.pid, os.constants.priority.PRIORITY_LOW); } catch { /* it is over already */ } }); c.on('error', no); c.on('close', (code, s) => ok(code ?? 128 + (os.constants.signals[s] || 0)));
     });
   } finally { done(); }
