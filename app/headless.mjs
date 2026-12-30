@@ -7,6 +7,7 @@
 //   ... --infer [--infer-model <name>] [--infer-url <url>] [--infer-api ollama|openai]   run a model for the space's other devices (infer.mjs; see below)
 //   ... --work <file.mjs>         do work for this person's other devices: the file, on this computer, exports `kinds` (work.mjs). Goes with --infer or alone
 //                                  parts are taken from the queue (work-net.mjs) while this computer has processors to spare; --work-at-once <n>: so many, however busy it is
+//   ... --work-run                run commands for this person's other devices, each in a closed folder with no network (work-run.mjs), and take commands for them from `node app/work-put.mjs --dir <the same dir> ...`
 //   ... --worker --jobs <file.mjs>  run automations here, with this computer's own jobs (the `job` step; a `once` trigger runs on one device only)
 //   ... --infer-proxy [11435]     answer as an Ollama on this computer only, with the models the space's devices serve (infer-proxy.mjs; what the Ask chat can be pointed at)
 //   ... --infer-agents            with --infer-proxy: let agent tools (OpenCode, any OpenAI-style client) work through it; what they read goes to the device that runs the model
@@ -229,6 +230,7 @@ if (flags.worker) {
 //   --infer-url <url>             where the runtime is (or $EODB_INFER_URL)
 //   --infer-api ollama|openai     which API the runtime speaks (openai: llama.cpp's server, LM Studio, vLLM...; default url http://127.0.0.1:8080/v1)
 //   --infer-ms <n>                how often to look for requests (default 2000)
+const queued = [];   // the kinds of work this computer does for the queue between the person's own devices
 if (flags.infer || flags.work) {
   const { serve, ollama, openaiCompatible, T } = await import('./infer.mjs');
   const api = String(flags['infer-api'] || 'ollama');
@@ -241,9 +243,7 @@ if (flags.infer || flags.work) {
     const { kinds } = await import(pathToFileURL(path.resolve(String(flags.work))).href), { doer, nameOf } = await import('./work.mjs');
     if (!Array.isArray(kinds) || !kinds.length) { console.error(`${flags.work} exports no kinds of work`); process.exit(2); }
     generate = doer(kinds, runtime); process.stdout.write(JSON.stringify({ work: kinds.map(nameOf) }) + '\n');
-    // and in the queue between the person's own devices (work-net.mjs): this computer takes parts while it has processors to spare, and none while it is crowded
-    const { joinWork } = await import('./work-net.mjs'), os = await import('node:os'), cores = os.cpus().length, most = Math.max(1, Math.floor(cores / 2));
-    await joinWork(space, { kinds, room: () => (flags['work-at-once'] ? Number(flags['work-at-once']) || 0 : Math.max(0, Math.min(most, Math.floor(cores - os.loadavg()[0])))), onError: (e) => process.stderr.write(`work: ${(e && e.message) || e}\n`) });
+    queued.push(...kinds);
   }
   if (runtime) process.stdout.write(JSON.stringify({ infer: { api, url: runtime.url, model: model || null } }) + '\n');
   let lastErrors = '';   // a runtime that is down fails every pass: say it when it starts and when it changes, not every two seconds
@@ -255,6 +255,19 @@ if (flags.infer || flags.work) {
     },
     onError: (e) => process.stderr.write('infer pass: ' + (e && e.message || e) + '\n'),
   });
+}
+
+// the queue between the person's own devices (work-net.mjs): this computer takes parts while it has processors to spare, and none while it is crowded. Commands (work-run.mjs) are asked for there only, never by an entry in the log:
+// a member of the space who is not this person cannot ask for one
+if (flags['work-run']) {
+  const { runKind, holds } = await import('./work-run.mjs'), no = await holds();
+  if (no) process.stderr.write(`--work-run: commands are not run here: ${no}. They can still be sent from here.\n`); else queued.push(runKind);
+}
+if (queued.length || flags['work-run']) {
+  const { joinWork } = await import('./work-net.mjs'), os = await import('node:os'), cores = os.cpus().length, most = Math.max(1, Math.floor(cores / 2));
+  const onError = (e) => process.stderr.write(`work: ${(e && e.message) || e}\n`), note = (n) => process.stdout.write(JSON.stringify({ job: n }) + '\n');
+  const work = await joinWork(space, { kinds: queued, room: () => (flags['work-at-once'] ? Number(flags['work-at-once']) || 0 : Math.max(0, Math.min(most, Math.floor(cores - os.loadavg()[0])))), onError, note });
+  if (flags['work-run']) { const { listenPut } = await import('./work-put.mjs'); await listenPut(work, dir).then((at) => process.stdout.write(JSON.stringify({ workRun: { here: queued.some((k) => k.name === 'run'), at } }) + '\n'), onError); }
 }
 
 // answer as an Ollama on THIS computer (127.0.0.1 only) with the models the space's devices serve, so a program that talks to Ollama, the Ask chat among them

@@ -9,7 +9,8 @@ function world({ lose = 0, seed = 7 } = {}) {
   const at = [], devices = new Map(), dead = new Set(), cut = new Set(), notes = [], sent = [], ran = [];
   const later = (ms, f) => at.push([t + ms, f]), wait = (ms, signal) => new Promise((ok, no) => { later(ms, ok); signal?.addEventListener('abort', () => no(new Error('called off'))); });
   const add = (name, { rooms = 1, slow = 1, fails = false } = {}) => {
-    const kind = { name: 'work', v: 1, async run(x, { saved, save, signal }) {
+    const kind = { name: 'work', v: 1, async run(x, { saved, save, signal, data }) {
+      if (x.file) { const b = await data(x.file); return { n: x.n, by: name, sum: b.reduce((a, c) => (a * 31 + c) % 65521, 7) }; }
       ran.push([name, x.n, saved?.at || 0, t]); if (fails) throw new Error('broken here');
       for (let i = saved?.at || 0; i < x.steps; i++) { await wait(1000 * slow, signal); if (dead.has(name)) return new Promise(() => {}); save({ at: i + 1 }); } ran.push([name, x.n, 'end', t]); return { n: x.n, by: name }; } };
     const q = makeQueue({ me: name, now: () => t, kinds: [kind], room: () => rooms, note: (x) => notes.push(x), peers: () => [...devices.keys()],
@@ -39,7 +40,7 @@ test('THE POINT: pull the plug on a worker half way, and another goes on from wh
 test('THE POINT: pull the plug on the device that keeps the job, and the job goes on; the one that asked gets the answer when it is back', async () => {
   const w = world(), a = w.add('a', { rooms: 0 }); for (const d of 'bcd') w.add(d); const s = settled(a.put('work@1', parts(12))); await w.run(7000); w.cutOff('a'); await w.run(60_000);
   assert.equal(s.v, null); const kept = [...w.devices].filter(([d]) => d !== 'a').flatMap(([, q]) => q.state().keeping); assert.ok(kept.some((k) => k.done === 12), JSON.stringify(kept)); w.cutOff('a', false); await w.run(20_000); right(s.v, 12); assert.equal(w.notes.length, 2);
-  await w.run(20_000); for (const q of w.devices.values()) assert.deepEqual(q.state(), { keeping: [], under: [], doing: [] }, 'nothing is left behind');
+  await w.run(20_000); for (const q of w.devices.values()) assert.deepEqual(q.state(), { keeping: [], under: [], doing: [], data: 0 }, 'nothing is left behind');
 });
 test('keeper and understudy one after the other: the book goes on to a third', async () => {
   const w = world(), a = w.add('a', { rooms: 0 }); for (const d of 'bcdef') w.add(d); const s = settled(a.put('work@1', parts(20, 8))); await w.run(4000); w.cutOff('a'); await w.run(16_000);
@@ -66,9 +67,18 @@ test('ONCE, with devices going and coming back one after another: still never be
   let ended = 0; for (let seed = 1; seed <= 60; seed++) {
     const w = world({ lose: 0.1, seed }), names = 'abcdef'.split(''), a = w.add('a'); for (const d of names.slice(1)) w.add(d); const s = settled(a.put('work@1', parts(16, 3), { once: true })); let n = seed; const pick = () => { n = (n * 7919 + 13) % 104729; return names[n % 6]; };
     for (let k = 0; k < 6; k++) { await w.run(2000 + (n % 7) * 1500); const d = pick(); w.cutOff(d); await w.run(3000 + (n % 5) * 5000); w.cutOff(d, false); }
-    await w.run(90_000); const begun = w.ran.filter((r) => r[2] !== 'end').map((r) => r[1]); assert.equal(new Set(begun).size, begun.length, `${seed}: ${begun}`); if (s.v) ended++; await w.run(30_000); for (const q of w.devices.values()) assert.deepEqual(q.state(), { keeping: [], under: [], doing: [] }, `${seed}: nothing is left behind`);
+    await w.run(90_000); const begun = w.ran.filter((r) => r[2] !== 'end').map((r) => r[1]); assert.equal(new Set(begun).size, begun.length, `${seed}: ${begun}`); if (s.v) ended++; await w.run(30_000); for (const q of w.devices.values()) assert.deepEqual(q.state(), { keeping: [], under: [], doing: [], data: 0 }, `${seed}: nothing is left behind`);
   }
   assert.equal(ended, 60);
+});
+const file = (n, k = 3) => Uint8Array.from({ length: n }, (_, i) => (i * k + (i >> 9)) % 251), sum = (b) => b.reduce((a, c) => (a * 31 + c) % 65521, 7);
+test('files go with the job: to those who work on it and the understudy, whole, and are let go afterwards', async () => {
+  const w = world({ lose: 0.1 }), a = w.add('a', { rooms: 0 }); for (const d of 'bcd') w.add(d); for (let i = 0; i < 60; i++) w.add(`idle${i}`, { rooms: 0 }); const big = file(900_001), s = settled(a.put('work@1', [0, 1, 2, 3].map((n) => ({ n, file: 'big' })), { data: { big } })); await w.run(120_000); right(s.v, 4); assert.ok(s.v.every((p) => p.out.sum === sum(big)));
+  const got = new Set(w.sent.filter((x) => x[2] === 'piece').map((x) => x[1])); assert.ok(got.size <= 5, `${[...got]}`); await w.run(20_000); assert.equal(w.devices.get('a').state().data, 0); assert.ok([...w.devices.values()].every((q) => q.state().data === 0));
+});
+test('THE POINT: the one that had the files is gone; they are not', async () => {
+  const w = world(), a = w.add('a', { rooms: 0 }); w.add('b'); const big = file(600_000, 7), s = settled(a.put('work@1', [{ n: 0, steps: 14 }, { n: 1, file: 'big' }, { n: 2, file: 'big' }], { data: { big } })); await w.run(9000); w.cutOff('a'); await w.run(1000); w.add('c'); w.add('d'); await w.run(70_000);
+  const kept = [...w.devices].filter(([d]) => d !== 'a').flatMap(([, q]) => q.state().keeping); assert.ok(kept.some((k) => k.done === 3), JSON.stringify(kept)); w.cutOff('a', false); await w.run(20_000); right(s.v, 3); assert.equal(s.v[2].out.sum, sum(big));
 });
 test('no flood: with 300 devices idle, a job of 10 parts speaks to few of them, and says little', async () => {
   const w = world(), a = w.add('a'); for (let i = 0; i < 300; i++) w.add(`d${i}`); const s = settled(a.put('work@1', parts(10))); await w.run(20_000); right(s.v, 10);
