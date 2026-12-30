@@ -22,7 +22,7 @@ exports.createReachHost = function createReachHost({ dir, app, safeStorage, dial
   const pubNode = () => (pub ||= Promise.all([load('kubo.mjs'), load('public-ipfs.mjs')]).then(async ([k, p]) => { const n = await k.startKubo(pubDir, await k.getKubo(path.join(dir, 'ipfs')), { log: (t) => console.warn('Foldbase public IPFS:', t) }); return { ...p.publicIpfs({ ...n, log: (t) => console.warn('Foldbase public IPFS:', t) }), stop: n.stop }; }).catch((e) => { pub = null; throw e; }));
   const pubEnd = () => { const n = pub; pub = null; if (n) n.then((x) => x.stop(), () => {}); };
   const pubKeep = () => { if (sites().length) pubNode().catch((e) => { console.warn('Foldbase: public pages are not up yet:', e.message); setTimeout(pubKeep, 60_000).unref?.(); }); };
-  let judge = null, judgeEnd = null; const judgeStop = () => { const j = judge; judge = null; if (j) j.close(); };
+  let judge = null, judgeEnd = null, saver = null; const judgeStop = () => { const j = judge; judge = null; if (j) j.close(); };
   const open = async (kept) => { const m = await load('local-bridge.mjs'), own = kept.kind === 'ipfs' ? await ipfs() : {}, b = await m.startLocalBridge({ ...kept, ...(own.api ? { api: own.api, word: own.word } : {}), cors: [origin()], log: (t) => console.warn('Foldbase:', t) }); const it = { ...b, kept: { ...kept, token: b.token, port: b.port } }; bridges.push(it); return it; };
   return {
     status: async () => (await get()).status(), start: async () => (await get()).start(), stop: async () => { const r = await get(); await r.stop(); return r.status(); },
@@ -53,12 +53,19 @@ exports.createReachHost = function createReachHost({ dir, app, safeStorage, dial
         const r = await n.put(secret, files), m = markOf(secret), l = sites(); if (!l.includes(m)) setSites([...l, m]); return r;
       } catch (e) { if (!sites().length) pubEnd(); return { error: `IPFS: ${e.message}` }; }
     },
-    /** names and places in what is about to be public (app/live-gate.mjs), by the reader installed here (app/local/ai-reader.mjs), which opens no connection. { spans } | { none } | { error } */
+    /** names and places in what is about to be public (app/live-gate.mjs), by Microsoft Presidio as published (app/pii-check.py), installed by app/local/ai-reader.mjs; it opens no connection. { spans, about } | { none } | { error } */
     async judge(texts) {
       try {
-        if (!judge) { const python = (await load('local/ai-reader.mjs')).readerPython(); if (!python) return { none: true }; judge = (await load('hyphae/ai-judge.mjs')).startJudge({ python }); }
-        clearTimeout(judgeEnd); return { spans: await judge(texts.map(String)) };
+        if (!judge) { const python = (await load('local/ai-reader.mjs')).readerPython(); if (!python) return { none: true }; judge = (await load('hyphae/ai-judge.mjs')).startJudge({ python, script: pathToFileURL(path.join(__dirname, '..', 'app', 'pii-check.py')) }); }
+        clearTimeout(judgeEnd); const { about } = await judge.ready; return { spans: await judge(texts.map(String)), about };
       } catch (e) { judgeStop(); return { error: e.message }; } finally { judgeEnd = setTimeout(judgeStop, 5 * 60_000); judgeEnd.unref?.(); }
+    },
+    /** put the checker on this computer (app/local/ai-reader.mjs: pinned files, about 560 MB). -> {} or { error } */
+    async checker() { try { await (await load('local/ai-reader.mjs')).installReader(); return {}; } catch (e) { return { error: e.message }; } },
+    /** show one page to the Wayback Machine for as long as it takes to save it (app/wayback.mjs). One at a time. The page has been through the check (app/archive-org.mjs). -> { url } or { error } */
+    async wayback(name, html) {
+      if (saver) return { error: 'One is being saved already.' };
+      try { saver = (await load('wayback.mjs')).savePage({ dir: path.join(dir, 'reach'), name, html }); return await saver.done; } catch (e) { return { error: e.message }; } finally { saver = null; }
     },
     async siteEnd(secret) {
       try { const m = markOf(secret); if (!sites().includes(m)) return {}; await (await pubNode()).end(secret); setSites(sites().filter((x) => x !== m)); if (!sites().length) pubEnd(); return {}; } catch (e) { return { error: `IPFS: ${e.message}` }; }
@@ -74,9 +81,9 @@ exports.createReachHost = function createReachHost({ dir, app, safeStorage, dial
     },
     register(ipcMain, { from, own }) {
       const on = (name, f) => ipcMain.handle(`foldbase:reach:${name}`, (e, ...a) => { if (!own(e.senderFrame ? e.senderFrame.url : '')) throw new Error('not for this page'); return f(e, ...a); });
-      on('status', () => this.status()); on('start', () => this.start()); on('stop', () => this.stop()); on('allow', (_e, l, s) => this.allow(l, s)); on('find', () => this.find()); on('drop', (_e, r) => this.drop(String(r))); on('open', (_e, h, k) => this.open(String(h), String(k))); on('site', (_e, s, f) => this.site(String(s), Array.isArray(f) ? f : null)); on('judge', (_e, t) => this.judge(Array.isArray(t) ? t : [])); on('siteEnd', (_e, s) => this.siteEnd(String(s))); on('add', (e, k, s) => this.add(from(e), String(k), String(s || '')));
+      on('status', () => this.status()); on('start', () => this.start()); on('stop', () => this.stop()); on('allow', (_e, l, s) => this.allow(l, s)); on('find', () => this.find()); on('drop', (_e, r) => this.drop(String(r))); on('open', (_e, h, k) => this.open(String(h), String(k))); on('site', (_e, s, f) => this.site(String(s), Array.isArray(f) ? f : null)); on('judge', (_e, t) => this.judge(Array.isArray(t) ? t : [])); on('checker', () => this.checker()); on('wayback', (_e, n, h) => this.wayback(String(n), String(h))); on('siteEnd', (_e, s) => this.siteEnd(String(s))); on('add', (e, k, s) => this.add(from(e), String(k), String(s || '')));
     },
     /** nothing is left running when the app goes: the tunnel is stopped at once, before anything that waits */
-    end() { if (reach) reach.stop().catch(() => {}); for (const b of bridges) b.close().catch(() => {}); ipfsEnd(); pubEnd(); clearTimeout(judgeEnd); judgeStop(); },
+    end() { if (reach) reach.stop().catch(() => {}); for (const b of bridges) b.close().catch(() => {}); ipfsEnd(); pubEnd(); clearTimeout(judgeEnd); judgeStop(); if (saver) saver.stop(); },
   };
 };

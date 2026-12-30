@@ -55,7 +55,7 @@ export const TUNNELS = [
   {
     name: 'Cloudflare', operator: 'cloudflare', fresh: true, needs: { ports: [443, 7844], serves: true }, address: /https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com\b/,   // regex-ok: address format
     // its settings are a file of our own (the person's are neither read nor used), which names the door's socket: the command line can only name a port, so the one there is never used
-    command: async (target, dir) => { const cmd = await getCloudflared(dir), file = path.join(dir, 'cloudflared.json'); fs.writeFileSync(file, JSON.stringify({ ingress: [{ service: `unix:${target}` }] }), { mode: 0o600 });
+    command: async (target, dir, kept = dir) => { const cmd = await getCloudflared(kept), file = path.join(dir, 'cloudflared.json'); fs.writeFileSync(file, JSON.stringify({ ingress: [{ service: `unix:${target}` }] }), { mode: 0o600 });
       return { cmd, args: ['tunnel', '--config', file, '--no-autoupdate', '--protocol', 'http2', '--url', 'http://127.0.0.1:1'], env: { HOME: dir } }; },
   },
   // needs nothing fetched, and is slow (measured 2026-12-24: 60 KB sent in 15 s): for when the first is down

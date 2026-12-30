@@ -16,5 +16,5 @@ test('a folder is given one of its own, asked for once, and is back at the same 
 test('nothing chosen is nothing added, and IPFS that is not there is said in words', async () => { const h = make(); assert.equal(await h.add(null, 'folder', ''), null); assert.equal(await h.add(null, 'other', ''), null); assert.ok((await h.add(null, 'ipfs', 'not a secret')).error); });
 test('only Foldbase\u2019s own page may ask', () => {
   const got = new Map(); make().register({ handle: (n, f) => got.set(n, f) }, { from: () => null, own: (u) => u.startsWith('http://127.0.0.1:8893/') });
-  for (const [n, f] of got) assert.throws(() => f({ senderFrame: { url: 'https://elsewhere.example/' } }), /not for this page/, n); assert.deepEqual([...got.keys()].map((n) => n.split(':').pop()).sort(), ['add', 'allow', 'drop', 'find', 'judge', 'open', 'site', 'siteEnd', 'start', 'status', 'stop']);
+  for (const [n, f] of got) assert.throws(() => f({ senderFrame: { url: 'https://elsewhere.example/' } }), /not for this page/, n); assert.deepEqual([...got.keys()].map((n) => n.split(':').pop()).sort(), ['add', 'allow', 'checker', 'drop', 'find', 'judge', 'open', 'site', 'siteEnd', 'start', 'status', 'stop', 'wayback']);
 });
