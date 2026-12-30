@@ -238,7 +238,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, ways = () => null,
     });
     // code -130, only on a Tor tab: Tor is not running. Fails closed, same as any Tor tab always has — but says so plainly, and offers the one way through: continueWithoutTor,
     // never taken silently, only on the person's own tap (the screen asks, this does not retry on its own).
-    contents.on('did-fail-load', (_e, code, description, url, isMainFrame) => { if (isMainFrame && code !== -3) { tab.at = url; patch({ loading: false, error: tor === 'home' ? (HOME_DOWN.has(code) ? 'Your other computer did not answer. Is it on?' : description) : tor ? torError(code, description) : description, canSkipTor: tor === true && torDown(code), home: tor === 'home', canHome: !tor && CUT_OFF.has(code) && !!ways()?.ready }); } });
+    contents.on('did-fail-load', (_e, code, description, url, isMainFrame) => { if (isMainFrame && code !== -3) { tab.at = url; patch({ loading: false, error: tor === 'home' ? (HOME_DOWN.has(code) ? 'Your other computer could not be reached. It may be off, or one of the two networks may be in the way.' : description) : tor ? torError(code, description) : description, canSkipTor: tor === true && torDown(code), home: tor === 'home', canHome: !tor && CUT_OFF.has(code) && !!ways()?.ready }); } });
     contents.on('render-process-gone', () => patch({ loading: false, error: 'The page stopped working' }));
     contents.on('audio-state-changed', (e) => patch({ audible: e.audible }));
     contents.on('found-in-page', (_e, r) => emit(frame.window, { t: 'found', id: tab.id, active: r.activeMatchOrdinal, matches: r.matches }));

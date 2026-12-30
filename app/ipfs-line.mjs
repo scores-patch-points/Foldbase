@@ -57,14 +57,14 @@ export async function ipfsHome(call, { firstMs = FIRST_MS, most = MOST_LINES } =
   };
 }
 
-/** the other end, on a computer that runs IPFS too. `peer`: the IPFS identity of the person's own computer. -> { WS (for homeThrough), stop() } */
-export async function ipfsAway(call, peer) {
+/** the other end, on a computer that runs IPFS too. `peer`: the IPFS identity of the person's own computer. `no`: asked before each line; true when there is no way it could carry one. -> { WS (for homeThrough), stop() } */
+export async function ipfsAway(call, peer, { no = async () => false } = {}) {
   if (!PEER.test(peer || '')) throw new Error('that is not an IPFS identity');
   // a port is chosen here, so that the program is never asked to listen anywhere but on this computer
   const port = await new Promise((ok, no) => { const s = net.createServer(); s.once('error', no); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
   await call('p2p/forward', [['arg', PROTOCOL], ['arg', loop(port)], ['arg', `/p2p/${peer}`]]);
   return {
-    WS: class extends Line { constructor() { super(); const s = net.connect(port, '127.0.0.1'); this.take(s); s.on('connect', () => { if (this.readyState) return; this.readyState = 1; this.onopen?.({}); }); } },
+    WS: class extends Line { constructor() { super(); no().catch(() => false).then((x) => { if (this.readyState === 3) return; if (x) return this.over(); const s = net.connect(port, '127.0.0.1'); this.take(s); s.on('connect', () => { if (this.readyState) return; this.readyState = 1; this.onopen?.({}); }); }); } },
     stop: () => call('p2p/close', [['listen-address', loop(port)]]).then(() => {}, () => {}),
   };
 }

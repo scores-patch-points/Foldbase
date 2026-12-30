@@ -55,6 +55,11 @@ test('strangers who hold lines open, or send nonsense, do not shut the person ou
   await wait(1200); assert.equal(await asks(laptop), 'site says what they read'); assert.equal(dialed.length, 1); for (const s of rude) s.destroy();
 });
 
+test('where nothing could carry the line it is over at once, not after a long wait', { timeout: 10000 }, async () => {
+  const p = program(), H = await ipfsHome(p.call), A = await ipfsAway(p.call, PEER, { no: async () => true }); closers.push(() => H.stop(), () => A.stop());
+  const { dialed, asks } = await ends(H, A), t = Date.now(); assert.equal(await asks(laptop), null); assert.ok(Date.now() - t < 2000); assert.equal(dialed.length, 0);
+});
+
 test('only an IPFS identity is dialled', async () => { for (const bad of ['', '../x', 'a b', '/ip4/1.2.3.4']) await assert.rejects(ipfsAway(async () => {}, bad)); });
 
 test('with two real IPFS programs', { skip: process.env.IPFS_BIN ? false : 'IPFS_BIN not set', timeout: 180000 }, async () => {

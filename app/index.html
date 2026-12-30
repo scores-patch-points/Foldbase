@@ -4092,7 +4092,7 @@ const WAY_OUT='foldbase-way-out',BE_WAY_OUT='foldbase-be-way-out';let HOME_END=n
 const homeHere=()=>onThisComputer()&&location.protocol==='http:';   // a page this computer serves itself (serve.mjs): its pipe opens sites
 function accountWayOut(pub){if(localStorage.getItem(WAY_OUT)===pub)localStorage.removeItem(WAY_OUT);else localStorage.setItem(WAY_OUT,pub);accountTick().catch(()=>{});render();}
 /* in the desktop app it is on once there is another device of mine, until I turn it off: the owner's choice, 2026-12-30 */
-const ownLine=()=>!FRAMED&&window.foldbaseHost&&window.foldbaseHost.places&&window.foldbaseHost.places.way,beWayOut=n=>{const v=localStorage.getItem(BE_WAY_OUT);return v==='1'||v!=='0'&&!!ownLine()&&n>1;};
+const ownLine=()=>window.foldbaseHost&&!FRAMED&&window.foldbaseHost.places&&window.foldbaseHost.places.way,beWayOut=n=>{const v=localStorage.getItem(BE_WAY_OUT);return v==='1'||v!=='0'&&!!ownLine()&&n>1;};
 function accountBeWayOut(){localStorage.setItem(BE_WAY_OUT,beWayOut(HOME_OWN.length)?'0':'1');accountTick().catch(()=>{});render();}
 /* the desktop app: the same two ends over IPFS too, for when our relay is blocked or down, and its own browser through another computer of mine (desktop/own-way.cjs) */
 let LINE_SIG='';

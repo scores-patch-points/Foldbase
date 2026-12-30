@@ -7,6 +7,11 @@ exports.createOwnWay = function createOwnWay({ load, ipfs, log = () => {} }) {
   const own = () => (now ? now.own : []), sign = (t) => now.sign(t);
   const servingEnd = async () => { const s = serving; serving = null; if (s) { s.end.stop(); await s.H.stop(); } };
   const awayEnd = async () => { const a = away; away = null; if (a) await a.stop(); };
+  /** have the two computers met only through a stranger's relay? Those carry a greeting and not a page, so it is said at once, and they are asked to find a straight way for next time */
+  const roundabout = async (call, peer) => {
+    const all = (JSON.parse((await call('swarm/peers', [], { ms: 3000 })).toString()).Peers || []).filter((x) => x.Peer === peer), only = all.length > 0 && all.every((x) => x.Addr.includes('/p2p-circuit'));
+    if (only) call('swarm/connect', [['arg', `/p2p/${peer}`]]).catch(() => {}); return only;
+  };
   const speaker = async () => { const n = await ipfs(); return (await load('ipfs-carrier.mjs')).speak(n.api, n.word); };
   async function apply(cfg) {
     (await load('vendor/pharos/identity-pure.mjs')).usePure();   // this process checks signatures itself: with nothing to check them by, everyone is refused
@@ -21,9 +26,9 @@ exports.createOwnWay = function createOwnWay({ load, ipfs, log = () => {} }) {
     const { homeThrough } = await load('home-line.mjs'), { eitherLine } = await load('own-way.mjs');
     relay ||= (await load('relays.mjs')).RELAYS.find((r) => r.only === 'first')?.at || '';
     if (line && line.id !== `${who} ${to}`) line = null;
-    if (to && !line) line = { id: `${who} ${to}`, Hop: homeThrough({ relay, acct: cfg.acct, home: to, me: cfg.me, sign, own, ms: 30_000, WS: eitherLine(globalThis.WebSocket, () => (away && away.WS) || null) }) };
+    if (to && !line) line = { id: `${who} ${to}`, Hop: homeThrough({ relay, acct: cfg.acct, home: to, me: cfg.me, sign, own, ms: 30_000, WS: eitherLine(globalThis.WebSocket, () => (away && away.WS) || null, { took: (by) => { if (line && line.by !== by) { line.by = by; log(`through the other computer by ${by}`); } } }) }) };
     if (to && cfg.peer && !away) {
-      const { ipfsAway } = await load('ipfs-line.mjs'), call = await speaker(), at = [['arg', `/p2p/${cfg.peer}`]]; away = Object.assign(await ipfsAway(call, cfg.peer), { peer: cfg.peer });
+      const { ipfsAway } = await load('ipfs-line.mjs'), call = await speaker(), at = [['arg', `/p2p/${cfg.peer}`]]; away = Object.assign(await ipfsAway(call, cfg.peer, { no: () => roundabout(call, cfg.peer) }), { peer: cfg.peer });
       // finding the other computer can take a while: it is found now and held on to, not when a page is waiting for it
       call('swarm/peering/add', at).catch((e) => log(e.message)); call('swarm/connect', at).catch((e) => log(e.message));
     }
