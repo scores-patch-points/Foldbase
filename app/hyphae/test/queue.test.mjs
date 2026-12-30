@@ -1,0 +1,76 @@
+// queue.mjs on a clock of its own. What would show it wrong: parts done one after another while devices stand idle; a job lost, or longer than 30 s standing, when a device goes; a part that is done `once` done twice; more
+// than two notes a job; a device spoken to that has no part in it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { makeQueue } from '../queue.mjs';
+
+function world({ lose = 0, seed = 7 } = {}) {
+  let t = 0, n = seed; const rnd = () => { n = (n * 1103515245 + 12345) % 2147483648; return n / 2147483648; };
+  const at = [], devices = new Map(), dead = new Set(), cut = new Set(), notes = [], sent = [], ran = [];
+  const later = (ms, f) => at.push([t + ms, f]), wait = (ms, signal) => new Promise((ok, no) => { later(ms, ok); signal?.addEventListener('abort', () => no(new Error('called off'))); });
+  const add = (name, { rooms = 1, slow = 1, fails = false } = {}) => {
+    const kind = { name: 'work', v: 1, async run(x, { saved, save, signal }) {
+      ran.push([name, x.n, saved?.at || 0, t]); if (fails) throw new Error('broken here');
+      for (let i = saved?.at || 0; i < x.steps; i++) { await wait(1000 * slow, signal); if (dead.has(name)) return new Promise(() => {}); save({ at: i + 1 }); } ran.push([name, x.n, 'end', t]); return { n: x.n, by: name }; } };
+    const q = makeQueue({ me: name, now: () => t, kinds: [kind], room: () => rooms, note: (x) => notes.push(x), peers: () => [...devices.keys()].filter((d) => !dead.has(d)),
+      send: (to, m) => { sent.push([name, to, m.t]); if (dead.has(name) || rnd() < lose) return; const copy = JSON.parse(JSON.stringify(m)); later(40, () => { if (!dead.has(to) && !dead.has(name) && !cut.has(`${name}>${to}`)) devices.get(to)?.hear(name, copy); }); } });
+    devices.set(name, q); return q;
+  };
+  const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+  async function run(ms) { const end = t + ms; while (t < end) { t += 20; const due = at.filter(([x]) => x <= t); for (const x of due) at.splice(at.indexOf(x), 1); for (const [, f] of due) { f(); await flush(); } if (t % 3000 === 0) for (const [d, q] of devices) if (!dead.has(d)) { q.tick(); await flush(); } } }
+  const cutOff = (a, on = true) => { for (const b of devices.keys()) if (b !== a) for (const k of [`${a}>${b}`, `${b}>${a}`]) on ? cut.add(k) : cut.delete(k); };
+  return { add, run, dead, cutOff, notes, sent, ran, now: () => t, devices };
+}
+const parts = (n, steps = 5) => Array.from({ length: n }, (_, i) => ({ n: i, steps })), settled = (p) => { const s = { v: null, at: null }; p.then((v) => { s.v = v; }, (e) => { s.e = e; }); return s; };
+const right = (v, n) => { assert.ok(v, 'it is not finished'); assert.deepEqual(v.map((x) => [x.state, x.out?.n]), Array.from({ length: n }, (_, i) => ['done', i])); };
+
+test('every device with room works at the same time: 24 parts of 5 s on six devices take far less than one after another', async () => {
+  const w = world(), a = w.add('a'); for (const d of 'bcdef') w.add(d); const s = settled(a.put('work@1', parts(24))); await w.run(30_000); right(s.v, 24);
+  assert.equal(new Set(w.ran.map((r) => r[0])).size, 6, 'all six did some'); assert.equal(w.notes.length, 2, 'two notes for the whole job');
+});
+test('a device with more room does more; one with none does nothing', async () => {
+  const w = world(), a = w.add('a', { rooms: 0 }); w.add('big', { rooms: 4 }); w.add('small'); const s = settled(a.put('work@1', parts(20))); await w.run(40_000); right(s.v, 20);
+  const did = (d) => w.ran.filter((r) => r[0] === d && r[2] === 'end').length; assert.equal(did('a'), 0); assert.ok(did('big') >= 3 * did('small'), `${did('big')} and ${did('small')}`);
+});
+test('THE POINT: pull the plug on a worker half way, and another goes on from where it was, within 30 s', async () => {
+  const w = world(), a = w.add('a', { rooms: 0 }); w.add('b'); const s = settled(a.put('work@1', parts(1, 20))); await w.run(10_000); w.add('c'); w.dead.add('b'); const cut = w.now(); await w.run(60_000); right(s.v, 1);
+  const go = w.ran.find((r) => r[0] === 'c'); assert.ok(go[3] - cut < 30_000, `${go[3] - cut} ms`); assert.ok(go[2] >= 5, `it went on from ${go[2]}`); assert.equal(w.notes.length, 2);
+});
+test('THE POINT: pull the plug on the device that keeps the job, and the job goes on; the one that asked gets the answer when it is back', async () => {
+  const w = world(), a = w.add('a', { rooms: 0 }); for (const d of 'bcd') w.add(d); const s = settled(a.put('work@1', parts(12))); await w.run(7000); w.cutOff('a'); await w.run(60_000);
+  assert.equal(s.v, null); const kept = [...w.devices].filter(([d]) => d !== 'a').flatMap(([, q]) => q.state().keeping); assert.ok(kept.some((k) => k.done === 12), JSON.stringify(kept)); w.cutOff('a', false); await w.run(20_000); right(s.v, 12); assert.equal(w.notes.length, 2);
+  await w.run(20_000); for (const q of w.devices.values()) assert.deepEqual(q.state(), { keeping: [], under: [], doing: [] }, 'nothing is left behind');
+});
+test('keeper and understudy one after the other: the book goes on to a third', async () => {
+  const w = world(), a = w.add('a', { rooms: 0 }); for (const d of 'bcdef') w.add(d); const s = settled(a.put('work@1', parts(20, 8))); await w.run(4000); w.cutOff('a'); await w.run(16_000);
+  const k = [...w.devices].find(([d, q]) => d !== 'a' && q.state().keeping.length)[0]; w.dead.add(k); await w.run(90_000); w.cutOff('a', false); await w.run(20_000); right(s.v, 20);
+});
+test('three messages in ten lost: slower, never wrong', async () => {
+  for (const seed of [1, 2, 3, 4, 5]) { const w = world({ lose: 0.3, seed }), a = w.add('a'); for (const d of 'bcd') w.add(d); const s = settled(a.put('work@1', parts(12))); await w.run(180_000); right(s.v, 12); assert.equal(w.notes.length, 2); }
+});
+test('a slow device holds nothing up: what it is late with is done elsewhere too, and it is told to stop', async () => {
+  const w = world(), a = w.add('a', { rooms: 0 }); w.add('b'); w.add('c'); w.add('slow', { slow: 60 }); const s = settled(a.put('work@1', parts(9))); await w.run(45_000); right(s.v, 9); await w.run(6000); assert.deepEqual(w.devices.get('slow').state().doing, []);
+});
+test('what fails on one device is tried on another; what fails everywhere is said', async () => {
+  let w = world(), a = w.add('a', { rooms: 0 }); w.add('bad', { fails: true }); w.add('b'); let s = settled(a.put('work@1', parts(4))); await w.run(60_000); right(s.v, 4);
+  w = world(); a = w.add('a', { rooms: 0 }); for (const d of ['x', 'y', 'z']) w.add(d, { fails: true }); s = settled(a.put('work@1', parts(1))); await w.run(60_000); assert.equal(s.v[0].state, 'failed'); assert.match(s.v[0].error, /broken here/);
+});
+test('ONCE: never begun twice, whatever goes: worker, keeper, or messages; what is not known is said', async () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) for (const gone of ['a', 'b', 'c', 'cut a', 'cut b']) {
+    const w = world({ lose: 0.15, seed }), a = w.add('a'); for (const d of 'bcd') w.add(d); const s = settled(a.put('work@1', parts(10, 3), { once: true })); await w.run(5000);
+    if (gone.startsWith('cut ')) w.cutOff(gone.slice(4)); else w.dead.add(gone); await w.run(60_000); w.cutOff(gone.slice(4), false); await w.run(60_000);
+    const begun = w.ran.filter((r) => r[2] !== 'end').map((r) => r[1]); assert.equal(new Set(begun).size, begun.length, `${gone}, ${seed}: ${begun}`); if (s.v) assert.ok(s.v.every((p) => ['done', 'not-known', 'failed'].includes(p.state)));
+  }
+});
+test('ONCE, with devices going and coming back one after another: still never begun twice, and the job ends', async () => {
+  let ended = 0; for (let seed = 1; seed <= 60; seed++) {
+    const w = world({ lose: 0.1, seed }), names = 'abcdef'.split(''), a = w.add('a'); for (const d of names.slice(1)) w.add(d); const s = settled(a.put('work@1', parts(16, 3), { once: true })); let n = seed; const pick = () => { n = (n * 7919 + 13) % 104729; return names[n % 6]; };
+    for (let k = 0; k < 6; k++) { await w.run(2000 + (n % 7) * 1500); const d = pick(); w.cutOff(d); await w.run(3000 + (n % 5) * 5000); w.cutOff(d, false); }
+    await w.run(90_000); const begun = w.ran.filter((r) => r[2] !== 'end').map((r) => r[1]); assert.equal(new Set(begun).size, begun.length, `${seed}: ${begun}`); if (s.v) ended++; await w.run(30_000); for (const q of w.devices.values()) assert.deepEqual(q.state(), { keeping: [], under: [], doing: [] }, `${seed}: nothing is left behind`);
+  }
+  assert.equal(ended, 60);
+});
+test('no flood: with 300 devices idle, a job of 10 parts speaks to few of them, and says little', async () => {
+  const w = world(), a = w.add('a'); for (let i = 0; i < 300; i++) w.add(`d${i}`); const s = settled(a.put('work@1', parts(10))); await w.run(20_000); right(s.v, 10);
+  assert.ok(new Set(w.sent.map((x) => x[1])).size < 40, `${new Set(w.sent.map((x) => x[1])).size} devices`); assert.ok(w.sent.length < 400, `${w.sent.length} messages`); const n = w.sent.length; await w.run(60_000); assert.equal(w.sent.length, n, 'and nothing once it is over');
+});
