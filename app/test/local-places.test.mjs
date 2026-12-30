@@ -2,6 +2,7 @@
 //   SYNCTHING_BIN=<syncthing> IPFS_BIN=<ipfs> node --test app/test/local-places.test.mjs        both run on loopback only, with their own folders, joined to nobody
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import net from 'node:net';
@@ -65,6 +66,26 @@ test('REAL SYNCTHING: what one computer puts in its folder is read from the othe
 test('the IPFS name comes from the secret alone, and only a program on this computer is spoken to', () => {
   assert.equal(keyFrom('a'.repeat(64)), keyFrom('a'.repeat(64))); assert.notEqual(keyFrom('a'.repeat(64)), keyFrom('b'.repeat(64)));
   assert.throws(() => ipfsCarrier({ secret: 'short' }), /64 hex/); assert.throws(() => ipfsCarrier({ secret: 'a'.repeat(64), api: 'http://ipfs.example:5001' }), /on this computer/);
+});
+test('looking for the name takes as long as it takes, and list, get and put answer meanwhile', async () => {
+  const files = new Map(); let looks = 0;   // a stand-in for the IPFS program's controls: the network never answers
+  const srv = http.createServer(async (req, res) => {
+    const u = new URL(req.url, 'http://x'), cmd = u.pathname.slice('/api/v0/'.length), arg = u.searchParams.get('arg') || '', say = (o) => res.end(JSON.stringify(o)), chunks = []; for await (const c of req) chunks.push(c);
+    if (cmd === 'name/resolve') { looks++; return; }
+    if (cmd === 'files/mkdir') return res.end(); if (cmd === 'key/list') return say({ Keys: [] }); if (cmd === 'key/import') return say({ Id: 'k51' });
+    if (cmd === 'files/ls') return say({ Entries: [...files].map(([k, b]) => ({ Name: k, Size: b.length })) });
+    if (cmd === 'files/write') { const raw = Buffer.concat(chunks), from = raw.indexOf('\r\n\r\n') + 4, edge = raw.subarray(0, raw.indexOf('\r\n')); files.set(path.basename(arg), raw.subarray(from, raw.lastIndexOf(edge) - 2)); return res.end(); }
+    if (cmd === 'files/read') { const b = files.get(path.basename(arg)); if (b) return res.end(b); res.statusCode = 500; return say({ Message: 'file does not exist' }); }
+    res.statusCode = 500; say({ Message: cmd });
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const c = ipfsCarrier({ secret: 'b'.repeat(64), api: `http://127.0.0.1:${srv.address().port}`, lookMs: 0, findMs: 60_000 });
+  try {
+    const soon = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('it waited for the network')), 3000).unref())]);
+    assert.deepEqual(await soon(c.list()), []); assert.equal(await soon(c.put('w/one.seg', Buffer.from('x1'))), 'created');
+    assert.deepEqual(await soon(c.list()), [{ name: 'w/one.seg', size: 2 }]); assert.equal(String(await soon(c.get('w/one.seg'))), 'x1');
+    while (!looks) await new Promise((r) => setTimeout(r, 5)); await soon(c.list()); assert.equal(looks, 1, 'and one look at a time, however often it is asked');
+  } finally { c.stop(); srv.closeAllConnections(); srv.close(); }
 });
 test('REAL IPFS: two programs find each other\u2019s pieces by a name nobody told them, and each keeps what the other had', { skip: !process.env.IPFS_BIN && 'IPFS_BIN is not set', timeout: 100_000 }, async () => {
   const bin = process.env.IPFS_BIN, swarm = `/key/swarm/psk/1.0.0/\n/base16/\n${crypto.randomBytes(32).toString('hex')}\n`;   // a private network of these two: nothing reaches the public one

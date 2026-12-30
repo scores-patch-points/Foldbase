@@ -26,8 +26,11 @@ try {
   console.log('PASS the other computer waits over IPFS');
   const app = spawn(ELECTRON, [path.join(here, 'own-way-desktop-app.cjs')], { env: { ...process.env, HOME: data, E2E_DATA: data, E2E_KUBO: path.dirname(BIN), FOLDBASE_PORT: String(port), E2E_WAY: JSON.stringify({ acct, me: laptop.pub, priv: laptop.priv, own, via: home.pub, peer }) } });
   let out = ''; for (const s of [app.stdout, app.stderr]) s.on('data', (d) => { out += d; for (const l of String(d).split('\n')) if (/^(PASS|FAIL|NOTE)/.test(l)) console.log(l); });   // regex-ok: this trial's own words
-  const late = setTimeout(() => app.kill(), 240_000); code = await new Promise((r) => app.on('exit', r)); clearTimeout(late);
+  const late = setTimeout(() => app.kill('SIGKILL'), 240_000); code = await new Promise((r) => app.on('exit', r)); clearTimeout(late);
   if (!out.includes('NOTE every step was taken')) code ||= 1;   // an app that quit early also ends with 0
   if (process.env.LOUD || code !== 0 && !out.includes('FAIL')) console.log('FAIL the app did not finish:\n' + out.slice(-3000));
-} finally { way?.end(); node?.stop(); await new Promise((r) => setTimeout(r, 1500)); fs.rmSync(data, { recursive: true, force: true, maxRetries: 5 }); }
+} finally { way?.end(); node?.stop();
+  // the app's own IPFS program, where the app ended without stopping it: it would go on running, and on the network
+  for (const f of fs.readdirSync(data, { recursive: true }).filter((n) => path.basename(n) === 'pid' && n.includes('ipfs'))) { try { const pid = Number(fs.readFileSync(path.join(data, f), 'utf8')); if (pid > 1) process.kill(pid, 'SIGTERM'); } catch { /* it has stopped */ } }
+  await new Promise((r) => setTimeout(r, 1500)); fs.rmSync(data, { recursive: true, force: true, maxRetries: 5 }); }
 console.log(code === 0 ? 'all passed' : 'failed'); process.exit(code === 0 ? 0 : 1);
