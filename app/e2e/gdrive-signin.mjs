@@ -82,6 +82,7 @@ try {
   await ev('document.querySelector("#bskip").click()');
   await waitFor('a saved space', () => ev('!UNSAVED && ENGINE.report().keymode === "device"'));
 
+  await cloudSays('Google: Not connected cloud none'); ok('before any cloud account there is a grey Google icon, to connect one', true); await shot('00-none');
   await backup();
   await waitFor('Backup', () => ev('document.getElementById("main").innerText.includes("More places to keep a copy")'));
   ok('Drive is not offered up front', !(await has('Keep encrypted copies in your Google Drive')));

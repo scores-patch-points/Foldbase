@@ -62,6 +62,27 @@ nav.tabs button { white-space: nowrap; }
 }
 .bmark { background: none!important; }
 .bmark .mk { width: 56px; height: 56px; }
+/* the mark drawn as Euclid proves it (load-mark.js): its own movement, so no pulse. The colours are the mark's own; the pale ones and the orange line are typed in */
+.lmk { display: block; width: 112px; height: 112px; margin: 0 auto; }
+.lmk-whole { width: 168px; height: 168px; }
+.lmk-triangle { fill: #d9d4e8; }
+.lmk-large { fill: #6d28d9; }
+.lmk-middle, .lmk-small { fill: #111113; }
+.lmk-large-pale { fill: #efe9fc; }
+.lmk-middle-pale { fill: #dcdce0; }
+.lmk-small-pale { fill: #e9e9ea; }
+.lmk-line, .lmk-straight { stroke: #6d28d9; stroke-width: 0.5; }
+.lmk-straight { stroke: #d97706; stroke-width: 0.8; }
+:root[data-theme="dark"] .lmk-triangle { fill: #3a3550; }
+:root[data-theme="dark"] .lmk-large { fill: #a78bfa; }
+:root[data-theme="dark"] .lmk-middle, :root[data-theme="dark"] .lmk-small { fill: #ecebf0; }
+:root[data-theme="dark"] .lmk-large-pale { fill: #272236; }
+:root[data-theme="dark"] .lmk-middle-pale { fill: #3a3a40; }
+:root[data-theme="dark"] .lmk-small-pale { fill: #29292c; }
+:root[data-theme="dark"] .lmk-line { stroke: #a78bfa; }
+:root[data-theme="dark"] .lmk-straight { stroke: #fbbf24; }
+.bmark svg.lmk { width: 112px; height: 112px; }
+.bmark:has(.lmk) { animation: none; }
 
 /* ---- sp ---- */
 /* the app's own search results (searchpage.js) */

@@ -1561,6 +1561,7 @@ html body #side .sw .swname svg { flex: none; width: 16px; height: 16px; color: 
 #side .cloud.busy { color: var(--sending); animation: cloudsend 1.4s ease-in-out infinite; }
 #side .cloud.warn { color: var(--warn); }
 #side .cloud.bad { color: var(--bad); }
+#side .cloud.none { opacity: .65; }
 #side .cloud i {
   position: absolute;
   right: 1px;

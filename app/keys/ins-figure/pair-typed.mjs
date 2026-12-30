@@ -17,6 +17,8 @@ const aes = async (secret, label) => crypto.subtle.importKey('raw', await hkdf(t
 const seal = async (key, value) => { const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(JSON.stringify(value)))), out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return out; };
 const open = async (key, bytes) => { const b = new Uint8Array(bytes); return JSON.parse(td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12) }, key, b.subarray(12)))); };
 
+const LOOK_MS = 3000, LATE_MS = 60_000;   // typed in: how long one look is waited for, and how long its answer may still come
+const QUICK_MS = 15_000, QUICK_LOOK = 120;   // typed in: an answer nobody types comes at once, so it is looked for often at first, then every lookMs
 /** the drops one meeting uses, each collected once. `relays`: the same list on both devices */
 async function meeting(secret, relays, { waitMs = 600_000, soonMs = 30_000, lookMs = 500, stopped = () => false } = {}) {
   const key = await aes(secret, 'drop'), id = async (step) => (await sha(`foldbase-typed/1|${secret}|${step}`)).slice(0, 32);
@@ -26,10 +28,12 @@ async function meeting(secret, relays, { waitMs = 600_000, soonMs = 30_000, look
     link: await sha(`foldbase-typed/1|link|${secret}`),
     async say(step, value) { await leave(relays, await id(step), await seal(key, value), {}, (status) => fail('RELAY', `The relay would not take it (${status})`)); },
     async hear(step, ms = waitMs) {
-      for (const end = Date.now() + ms; !stopped();) {
-        try { return await collect(relays, await id(step), (body) => open(key, body), 3000); } catch (e) { /* not there yet */ }
+      // a relay gives a message once and then has it no more: so a look that is slow is not given up, only no longer waited for before the next one, and what it brings still counts
+      const at = await id(step); let came = null;
+      for (const began = Date.now(), end = began + ms; !stopped();) {
+        await Promise.race([collect(relays, at, (body) => open(key, body), LATE_MS).then((v) => { came = { v }; }, () => { /* not there yet */ }), new Promise((r) => setTimeout(r, LOOK_MS))]); if (came) return came.v;
         if (Date.now() > end) throw fail('LATE', 'The other device did not answer.');
-        await new Promise((r) => setTimeout(r, lookMs));
+        await new Promise((r) => setTimeout(r, Date.now() - began < QUICK_MS ? Math.min(QUICK_LOOK, lookMs) : lookMs)); if (came) return came.v;
       }
       throw fail('GONE', 'Stopped.');
     },
