@@ -22,8 +22,13 @@ export function stateOf({ ok = null, out = false, pending = 0 }) {
   return pending > 0 ? { tone: 'busy', say: 'Sending' } : { tone: 'ok', say: 'In sync' };
 }
 /** [{ uri, kind, name, tone, say }], one for each cloud account; relays and devices are not cloud accounts. `isOut(uri)`: what the page knows of a sign-in before the engine has tried it */
-export function cloudsOf(routes, { pending = 0, isOut = () => false } = {}) {
-  return (routes || []).filter((r) => kindOf(r.uri)).map((r) => { const kind = kindOf(r.uri); return { uri: r.uri, kind, name: KINDS[kind][0], ...stateOf({ ok: r.ok, out: !!r.signedOut || !!isOut(r.uri), pending }) }; });
+export function cloudsOf(routes, { pending = 0, isOut = () => false, mail = null, offer = false } = {}) {
+  const list = (routes || []).filter((r) => kindOf(r.uri)).map((r) => { const kind = kindOf(r.uri); return { uri: r.uri, kind, name: KINDS[kind][0], ...stateOf({ ok: r.ok, out: !!r.signedOut || !!isOut(r.uri), pending }) }; });
+  if (list.some((c) => c.kind === 'gmail')) return list;
+  // a Gmail that is here for Mail and keeps no copy is not said to be in sync; and with no Google account at all, the way to one is where a person looks for it. `mail`: { out }, or null
+  if (mail) list.unshift({ uri: 'mail', kind: 'gmail', name: 'Gmail', ...(mail.out ? { tone: 'bad', say: 'Signed out' } : { tone: 'ok', say: 'Mail connected' }) });
+  else if (offer && !list.some((c) => c.kind === 'gdrive')) list.unshift({ uri: 'connect', kind: 'gmail', name: 'Google', tone: 'none', say: 'Not connected' });
+  return list;
 }
 /** the row, or nothing where there is no cloud account */
 export function cloudsHtml(list, esc) {

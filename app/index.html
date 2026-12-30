@@ -1468,10 +1468,12 @@ function statusNow(){try{const k=LOG.length+':'+Math.floor(Date.now()/30000),r=S
 function statusTick(){const s=statusNow();for(const e of document.querySelectorAll('.mestat')){if(e.textContent!==s.say)e.textContent=s.say;e.className='mestat '+s.tone;}cloudsTick();}
 /* the cloud accounts this Foldbase is kept in, under the name: each one's colour is how it stands (clouds.mjs). A tap signs in again where that is what it needs, else opens the places */
 function cloudOut(u){try{if(u.startsWith('gdrive:'))return !gdriveDesk()&&!gdriveSignedIn(gdriveIdOf(u));if(isMail(u))return !!mailNeed(u);if(u.startsWith('matrix:'))return !!matrixNeed(u);}catch(e){}return false;}
-function cloudsNow(){try{if(!window.EODB_CLOUDS||UNSAVED||!window.ENGINE)return '';const s=(ST_REP||{}).share;return s?EODB_CLOUDS.cloudsHtml(EODB_CLOUDS.cloudsOf(ENGINE.routeList(),{pending:s.pending,isOut:cloudOut}),esc):'';}catch(e){return '';}}
+function cloudMail(){return typeof gmailSigned==='function'&&gmailSigned()?{out:!!GMAIL.refused}:null;}
+function cloudOffer(){return typeof googleSet==='function'&&!!window.EODB_GOOGLE&&!!window.EODB_PIPE_WIDE&&!window.EODB_PORTABLE&&!ENGINE.mirror;}
+function cloudsNow(){try{if(!window.EODB_CLOUDS||UNSAVED||!window.ENGINE)return '';const s=(ST_REP||{}).share||{};return EODB_CLOUDS.cloudsHtml(EODB_CLOUDS.cloudsOf(ENGINE.routeList(),{pending:s.pending,isOut:cloudOut,mail:cloudMail(),offer:cloudOffer()}),esc);}catch(e){return '';}}
 let CLOUDS_AT='';
 function cloudsTick(){const e=document.querySelector('.clouds');if(!e)return;const h=cloudsNow();if(h===CLOUDS_AT)return;CLOUDS_AT=h;const had=document.activeElement&&e.contains(document.activeElement)?document.activeElement.dataset.uri:null;e.innerHTML=h;if(had)[...e.children].find(b=>b.dataset.uri===had)?.focus();}
-function cloudTap(u){if(ENGINE.routeList().some(r=>r.uri===u&&(r.signedOut||cloudOut(u)))){if(u.startsWith('gmail:'))return googleAgain();if(u.startsWith('gdrive:'))return gdriveConnect();const i=ENGINE.routeList().findIndex(r=>r.uri===u);if(isMail(u)||u.startsWith('matrix:'))return driveSignIn(i);}
+function cloudTap(u){if(u==='connect')return googleSet();if(u==='mail')return GMAIL.refused?gmailConnect():goSection('mail');if(ENGINE.routeList().some(r=>r.uri===u&&(r.signedOut||cloudOut(u)))){if(u.startsWith('gmail:'))return googleAgain();if(u.startsWith('gdrive:'))return gdriveConnect();const i=ENGINE.routeList().findIndex(r=>r.uri===u);if(isMail(u)||u.startsWith('matrix:'))return driveSignIn(i);}
  U.setsec='backup';goSection('profile');}
 /** the person at the foot of the sidebar: their picture, their name, and the one status line. A tap opens Settings, or the way in while nothing is saved. */
 function meRow(){let p={};try{p=ENGINE.profile()||{};}catch(e){}const name=String(p.username||'').trim(),s=statusNow(),pic=photoSrc(p.photo);
