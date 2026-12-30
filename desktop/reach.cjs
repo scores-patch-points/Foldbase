@@ -5,7 +5,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 
-exports.createReachHost = function createReachHost({ dir, app, safeStorage, dialog, shell, origin, emit = () => {}, load = (f) => import(pathToFileURL(path.join(__dirname, '..', 'app', f)).href) }) {
+exports.createReachHost = function createReachHost({ dir, app, safeStorage, dialog, shell, origin, keysWindow = null, emit = () => {}, load = (f) => import(pathToFileURL(path.join(__dirname, '..', 'app', f)).href) }) {
   let reach = null, making = null, found = []; const bridges = [], file = path.join(dir, 'places.bin');
   const get = async () => (reach ||= await (making ||= load('reach.mjs').then((m) => m.createReach({ dir: path.join(dir, 'reach'), onChange: (s) => emit(s) }))));
   const sealed = () => safeStorage.isEncryptionAvailable();
@@ -22,7 +22,7 @@ exports.createReachHost = function createReachHost({ dir, app, safeStorage, dial
   const pubNode = () => (pub ||= Promise.all([load('kubo.mjs'), load('public-ipfs.mjs')]).then(async ([k, p]) => { const n = await k.startKubo(pubDir, await k.getKubo(path.join(dir, 'ipfs')), { log: (t) => console.warn('Foldbase public IPFS:', t) }); return { ...p.publicIpfs({ ...n, log: (t) => console.warn('Foldbase public IPFS:', t) }), stop: n.stop }; }).catch((e) => { pub = null; throw e; }));
   const pubEnd = () => { const n = pub; pub = null; if (n) n.then((x) => x.stop(), () => {}); };
   const pubKeep = () => { if (sites().length) pubNode().catch((e) => { console.warn('Foldbase: public pages are not up yet:', e.message); setTimeout(pubKeep, 60_000).unref?.(); }); };
-  let judge = null, judgeEnd = null, saver = null; const judgeStop = () => { const j = judge; judge = null; if (j) j.close(); };
+  let judge = null, judgeEnd = null, saver = null, keysOpen = false; const judgeStop = () => { const j = judge; judge = null; if (j) j.close(); };
   const open = async (kept) => { const m = await load('local-bridge.mjs'), own = kept.kind === 'ipfs' ? await ipfs() : {}, b = await m.startLocalBridge({ ...kept, ...(own.api ? { api: own.api, word: own.word } : {}), cors: [origin()], log: (t) => console.warn('Foldbase:', t) }); const it = { ...b, kept: { ...kept, token: b.token, port: b.port } }; bridges.push(it); return it; };
   return {
     status: async () => (await get()).status(), start: async () => (await get()).start(), stop: async () => { const r = await get(); await r.stop(); return r.status(); },
@@ -73,6 +73,8 @@ exports.createReachHost = function createReachHost({ dir, app, safeStorage, dial
     async carry(url, o) {
       try { const r = await (await load('by-relay.mjs')).byRelay()(url, o); return { status: r.status, headers: [...r.headers], body: new Uint8Array(await r.arrayBuffer()) }; } catch (e) { return { error: e.message }; }
     },
+    /** the person signs in to archive.org in a window of its own (archive-keys.cjs). One at a time. -> { access, secret } | { stopped } | { error } */
+    async archiveKeys(window) { if (!keysWindow || keysOpen) return { stopped: true }; keysOpen = true; try { return await keysWindow(window); } catch (e) { return { error: e.message }; } finally { keysOpen = false; } },
     async siteEnd(secret) {
       try { const m = markOf(secret); if (!sites().includes(m)) return {}; await (await pubNode()).end(secret); setSites(sites().filter((x) => x !== m)); if (!sites().length) pubEnd(); return {}; } catch (e) { return { error: `IPFS: ${e.message}` }; }
     },
@@ -87,7 +89,7 @@ exports.createReachHost = function createReachHost({ dir, app, safeStorage, dial
     },
     register(ipcMain, { from, own }) {
       const on = (name, f) => ipcMain.handle(`foldbase:reach:${name}`, (e, ...a) => { if (!own(e.senderFrame ? e.senderFrame.url : '')) throw new Error('not for this page'); return f(e, ...a); });
-      on('status', () => this.status()); on('start', () => this.start()); on('stop', () => this.stop()); on('allow', (_e, l, s) => this.allow(l, s)); on('find', () => this.find()); on('drop', (_e, r) => this.drop(String(r))); on('open', (_e, h, k) => this.open(String(h), String(k))); on('site', (_e, s, f) => this.site(String(s), Array.isArray(f) ? f : null)); on('judge', (_e, t) => this.judge(Array.isArray(t) ? t : [])); on('checker', () => this.checker()); on('wayback', (_e, n, h) => this.wayback(String(n), String(h))); on('carry', (_e, u, o) => this.carry(String(u), { method: String((o && o.method) || 'GET'), headers: (o && o.headers) || {}, body: o && o.body instanceof Uint8Array ? o.body : null })); on('saved', (_e, x) => this.saved(x === true)); on('siteEnd', (_e, s) => this.siteEnd(String(s))); on('add', (e, k, s) => this.add(from(e), String(k), String(s || '')));
+      on('status', () => this.status()); on('start', () => this.start()); on('stop', () => this.stop()); on('allow', (_e, l, s) => this.allow(l, s)); on('find', () => this.find()); on('drop', (_e, r) => this.drop(String(r))); on('open', (_e, h, k) => this.open(String(h), String(k))); on('site', (_e, s, f) => this.site(String(s), Array.isArray(f) ? f : null)); on('judge', (_e, t) => this.judge(Array.isArray(t) ? t : [])); on('checker', () => this.checker()); on('wayback', (_e, n, h) => this.wayback(String(n), String(h))); on('carry', (_e, u, o) => this.carry(String(u), { method: String((o && o.method) || 'GET'), headers: (o && o.headers) || {}, body: o && o.body instanceof Uint8Array ? o.body : null })); on('saved', (_e, x) => this.saved(x === true)); on('archiveKeys', (e) => this.archiveKeys(from(e))); on('siteEnd', (_e, s) => this.siteEnd(String(s))); on('add', (e, k, s) => this.add(from(e), String(k), String(s || '')));
     },
     /** nothing is left running when the app goes: the tunnel is stopped at once, before anything that waits */
     end() { if (reach) reach.stop().catch(() => {}); for (const b of bridges) b.close().catch(() => {}); ipfsEnd(); pubEnd(); clearTimeout(judgeEnd); judgeStop(); if (saver) saver.stop(); },
