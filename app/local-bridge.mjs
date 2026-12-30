@@ -12,7 +12,7 @@ import { ipfsCarrier } from './ipfs-carrier.mjs';
 export async function startLocalBridge({ kind, dir, secret, api, word, ...rest }) {
   if (kind !== 'folder' && kind !== 'ipfs') throw new Error('folder or ipfs');
   if (kind === 'folder' && !dir) throw new Error('--dir names the folder');
-  const carrier = kind === 'folder' ? folderCarrier(dir) : ipfsCarrier({ secret, ...(api ? { api, word } : {}), log: rest.log });
+  const carrier = kind === 'folder' ? folderCarrier(dir) : ipfsCarrier({ secret, ...(api ? { api, word, lookMs: 10_000 } : {}), log: rest.log });
   await carrier.list();   // said now, and not at the first sync, when it is not there
   return serveCarrier({ carrier, name: kind, place: kind, host: '127.0.0.1', ...rest, onClose: () => carrier.stop?.() });
 }

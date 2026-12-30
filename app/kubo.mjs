@@ -32,7 +32,7 @@ export async function getKubo(dir, { fetcher = fetch, at = `${process.platform}-
 export const settings = (word) => [
   ['Addresses.API', '/ip4/127.0.0.1/tcp/0'],
   ['Addresses.Gateway', []],
-  ['Addresses.Swarm', ['/ip4/0.0.0.0/tcp/0', '/ip6/::/tcp/0', '/ip4/0.0.0.0/udp/0/quic-v1', '/ip6/::/udp/0/quic-v1']],
+  ['Addresses.Swarm', ['/ip4/0.0.0.0/tcp/0', '/ip6/::/tcp/0', '/ip4/0.0.0.0/udp/0/quic-v1', '/ip6/::/udp/0/quic-v1', '/ip4/0.0.0.0/udp/0/quic-v1/webtransport', '/ip4/0.0.0.0/udp/0/webrtc-direct']],
   ['Routing.Type', 'autoclient'],   // looks things up and says what it holds; keeps no directory for strangers
   ['Swarm.RelayService.Enabled', false],   // carries no one else's connections
   ['API.Authorizations', { foldbase: { AuthSecret: `bearer:${word}`, AllowedPaths: ['/api/v0'] } }],
@@ -48,7 +48,7 @@ export async function startKubo(dir, bin, { waitMs = 90_000, log = () => {} } = 
   try { const pid = Number(fs.readFileSync(left, 'utf8')); if (fs.existsSync(apiFile) && pid > 1) { process.kill(pid, 'SIGTERM'); await new Promise((r) => setTimeout(r, 3000)); } } catch { /* none running */ }
   fs.rmSync(apiFile, { force: true });
   for (const [k, v] of settings(word)) await run(bin, ['config', '--json', k, JSON.stringify(v)], { env });
-  const child = spawn(bin, ['daemon', '--migrate=true'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  const child = spawn(bin, ['daemon', '--migrate=true', '--enable-namesys-pubsub'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   let said = '', gone = false; child.stderr.on('data', (d) => { said = (said + d).slice(-500); }); child.on('exit', () => { gone = true; }); child.on('error', (e) => { gone = true; said = e.message; });
   if (child.pid) fs.writeFileSync(left, String(child.pid), { mode: 0o600 });
   const stop = () => { if (!gone) child.kill('SIGTERM'); fs.rmSync(left, { force: true }); };
