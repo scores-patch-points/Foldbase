@@ -52,6 +52,8 @@ try {
   const said = () => run('JSON.stringify(ENGINE.view())'), before = await said();
   await shot('open');
   await run(`[...document.querySelectorAll('[onclick="seeSealed()"]')].find((b) => b.checkVisibility()).click()`);
+  ok('the press is seen at once: the colours are turned over', await run(`document.documentElement.classList.contains('xray') && getComputedStyle(document.documentElement).filter.includes('invert') && !!document.querySelector('#sealedbar')`));
+  ok('and the sealed line to other servers keeps its name', await run('typeof EODB_SEALED.sealedText === "function" && typeof EODB_SEALED.sealedLine === "function"'));
   await waitFor(() => run(`!!document.querySelector('#sealedpaint') && document.querySelector('#sealedbar').innerText.includes('your storage provider included')`), 'the encrypted view');
   await sleep(600); await shot('sealed');
   // the text a person can read: whatever is not clear
@@ -76,7 +78,7 @@ try {
   await size(1280, 800, false);
 
   await run(`document.querySelector('#sealedbar button').click()`); await sleep(300);
-  ok('its button brings the text back', await run(`!document.querySelector('#sealedpaint,#sealedbar') && !document.documentElement.classList.contains('sealedview')`) && /Otter/.test(await run(legible)) && !(await run(`document.querySelectorAll('[data-plain]').length`)));
+  ok('its button brings the text back', await run(`!document.querySelector('#sealedpaint,#sealedbar') && !document.documentElement.matches('.sealedview,.xray')`) && /Otter/.test(await run(legible)) && !(await run(`document.querySelectorAll('[data-plain]').length`)));
   const after = await said(); ok('nothing that was there was changed, and what was made is as it was made', JSON.parse(before).every((e) => after.includes(JSON.stringify(e.body))) && after.includes('Heron count'));
   ok('no page threw', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {

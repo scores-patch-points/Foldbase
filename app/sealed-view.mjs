@@ -52,15 +52,20 @@ const cut = (a, b) => ({ left: Math.max(a.left, b.left), top: Math.max(a.top, b.
 let on = null;
 export const sealedOn = () => !!on;
 
-/** show it or, when it is showing, stop. backends: the stores to read. data: what the person has, and `stamp` of it, which changes when it does. Resolves to whether it is showing. */
+/** show it or, when it is showing, stop. The colours turn over at once, before anything is read, so the press is seen to have worked. backends(): the stores to read. data: what the person has, and `stamp` of it, which changes when it does. Resolves to whether it is showing. */
 export async function toggleSealed(backends, data, stamp) {
   if (on) { on(); return false; }
-  const [pool, app] = await Promise.all([storedBytes(backends), ownFiles()]); if (!pool || on) return !!on;
-  const root = document.documentElement, paint = document.createElement('canvas'), bar = document.createElement('div'), g = paint.getContext('2d');
-  paint.id = 'sealedpaint'; paint.setAttribute('aria-hidden', 'true'); bar.id = 'sealedbar'; bar.setAttribute('role', 'status');
-  bar.innerHTML = '<span>This is what anyone sees outside this app, your storage provider included.</span><button class="b">Decrypt</button>';
-  bar.querySelector('button').onclick = () => toggleSealed();
-  root.classList.add('sealedview'); document.body.append(paint, bar);
+  const root = document.documentElement, bar = document.createElement('div'); let gone = false;
+  bar.id = 'sealedbar'; bar.setAttribute('role', 'status'); bar.innerHTML = '<span>Reading what is stored\u2026</span><button class="b">Decrypt</button>'; bar.querySelector('button').onclick = () => toggleSealed();
+  const flip = () => { gone = true; on = null; bar.remove(); root.classList.remove('xray'); }; on = flip;
+  root.classList.add('xray'); document.body.append(bar);
+  let pool, app; try { [pool, app] = await Promise.all([backends().then(storedBytes), ownFiles()]); } catch (e) { if (!gone) flip(); throw e; }
+  if (gone) return false;
+  if (!pool) { bar.querySelector('span').textContent = 'Nothing is stored yet.'; return true; }
+  const paint = document.createElement('canvas'), g = paint.getContext('2d');
+  paint.id = 'sealedpaint'; paint.setAttribute('aria-hidden', 'true');
+  bar.querySelector('span').textContent = 'This is what anyone sees outside this app, your storage provider included.';
+  root.classList.add('sealedview'); document.body.append(paint);
 
   let theirs = dataWords(data()), at = stamp();
   const ours = (text) => { const t = flat(text); return !t || (app.has(t) && !theirs.has(t)); };
@@ -131,7 +136,7 @@ export async function toggleSealed(backends, data, stamp) {
     document.removeEventListener('scroll', again, { capture: true }); document.removeEventListener('input', again, true); document.removeEventListener('pointerover', noTip, true); removeEventListener('resize', again);
     for (const [x, t] of tips) if (!x.hasAttribute('title')) x.setAttribute('title', t);
     for (const x of document.querySelectorAll('[data-plain]')) x.removeAttribute('data-plain');
-    paint.remove(); bar.remove(); root.classList.remove('sealedview'); document.title = title;
+    paint.remove(); root.classList.remove('sealedview'); flip(); document.title = title;
   };
   tick(); return true;
 }

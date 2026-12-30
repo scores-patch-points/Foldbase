@@ -148,7 +148,7 @@ import {nudge as safetyNudge} from './safety-nudge.mjs';window.EODB_NUDGE=safety
 window.EODB_CHECKPW=async(password)=>{const space=window.__SPACE||spaceName();try{const s=await B.openBrowserStore({name:space,backend:(await B.autoBackend('eodb-log-'+space)).backend,passphrase:password});s.close();return true;}catch(e){if(e&&e.code==='WRONG_PASSPHRASE')return false;throw e;}};
 // the open app, shown as this space's stored bytes (sealed-view.mjs)
 import {toggleSealed} from './sealed-view.mjs';
-window.EODB_SEALED=async(space,data,stamp)=>toggleSealed([(await B.autoBackend('eodb-log-'+space)).backend,(await B.autoBackend('eodb-blobs-'+space)).backend],data,stamp);
+window.EODB_XRAY=(space,data,stamp)=>toggleSealed(async()=>[(await B.autoBackend('eodb-log-'+space)).backend,(await B.autoBackend('eodb-blobs-'+space)).backend],data,stamp);   // not EODB_SEALED: that is the sealed line to other servers (sealed-net.mjs)
 // 'lost': entries are here and their key is not, so the name is taken and opening it says so, where a missing key mode alone would start an empty one
 const keymodeFor=async(space)=>{try{const b=(await B.autoBackend('eodb-log-'+(space||spaceName()))).backend;return await b.getMeta('keymode')??(await B.keyLost(b)?'lost':undefined);}catch{return null;}};
 // a password space this device has unlocked opens without asking again (stay.mjs)
@@ -3792,7 +3792,7 @@ setInterval(()=>{for(const f of document.querySelectorAll('iframe:not(.account)'
 /** lock, once what was just written is on the disk */
 async function lockSoon(then){try{await Promise.race([Promise.all([ENGINE.settle(),EODB_VAULT.settled()]),new Promise(r=>setTimeout(r,3000))]);}catch(e){/* locked all the same */}if(then)then();lockNow();}
 /** the same app with the person's data as ciphertext; its own button ends it */
-async function seeSealed(){document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on'));closeM();await ENGINE.settle();await window.EODB_SEALED(openingSpace(),()=>[ENGINE.view().map(e=>e.body),listSpaces().map(spaceLabel),ownName()],()=>ENGINE.report().entries);}
+async function seeSealed(){document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on'));closeM();try{await window.EODB_XRAY(openingSpace(),()=>[ENGINE.view().map(e=>e.body),listSpaces().map(spaceLabel),ownName()],()=>ENGINE.report().entries);}catch(e){alert('It could not be shown: '+(e&&e.message||e));}}
 function lockHere(){if(window.EODB_CANT_SAVE&&!confirm('This browser cannot save, so locking erases what is here. Lock?'))return;lockSoon();}
 /** from the unlock screen to another Foldbase on this device */
 async function openOther(){const l=listSpaces().filter(n=>n!==openingSpace()),k=await askPick('Which Foldbase?',l.map((n,i)=>[String(i),spaceLabel(n)]),'database');if(k===null)return;const n=l[+k];
