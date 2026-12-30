@@ -194,6 +194,23 @@ The simpler version. A shared folder starts empty and things are **copied** in. 
 - When the maker deletes a folder, the relay keeps a short sealed notice that it ended, so the people in it are told; nothing written in the folder is left there. What people already hold on their devices stays with them.
 - Whoever is in a folder can copy what they read, or hand their access to someone else. A key change does not take back what was read.
 - Comments, voice notes, saved views and forms are not copied, and the app says so. A file over 25 MB is refused (typed gap: set by hand).
-- A person who never saved a name is shown as "Someone".
 
 **Not measured.** The cost of many folders on a real phone; real relays with real distance (every test used a relay on the same computer); more than three people.
+
+## Note, 2026-12-30, fourth: who the people in a folder are
+
+People in a folder are shown as one's contacts, and no list anywhere says which node a person is.
+
+**How.** A key in a folder is made for that folder. After coming in, a person's app says in their own talk with the maker "in this folder, this key is me", signed by that key for that folder and that talk (`folders.mjs claim`). It is kept with the talk's keys, sealed to one's own devices (`pairs.mjs vouched`). A contact is joined to the talk, by its id, and to no key. Nothing of this is written in the folder.
+
+**What is shown.** The contact's name, or else the talk's. Someone in the folder whose key no talk has proved: "Not confirmed as someone you added", with the name they chose. That is also what an invite passed on looks like, and what a person looks like for the moment before their word arrives. People one did not add oneself are shown by the name they chose.
+
+**Also sealed now.** The name, the contact and what a person calls themselves in a talk (`who`). What was written before this stays as it was in the log. A device on an older copy shows "Someone" until it is updated.
+
+**Attacked** (`app/test/folder-people.test.mjs`): an invite passed on to somebody using the same name; another's key; another's word said again; a word for another folder or another talk; a search of the folder for names, contacts, talks and home keys; one person's keys in two folders compared.
+
+**What this does not hide.**
+- A relay sees internet addresses and times, and can guess who goes with whom.
+- Whoever has this device open sees who one's people are.
+- The name a person chooses is the same in every folder unless they change it, so two folders can be compared by that.
+- A person can give their key to somebody else, who is then shown as them.

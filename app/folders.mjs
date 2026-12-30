@@ -7,7 +7,7 @@ import { copyInto, givable, isMade, same, srcOf } from './connect-copy.mjs';
 import { bringIn, deadOf } from './google-one.mjs';
 import { LANES } from './limits.mjs';
 import { parseJoin } from './engine.mjs';
-import { keyFromSeed } from './vendor/pharos/identity.mjs';
+import { keyFromSeed, signBytes, verifyBytes } from './vendor/pharos/identity.mjs';
 
 // WHOSE DEVICE DOES WHAT. The key is changed by the device that made the folder and by no other: a second copy of the maker does not follow a change of key (engine.mjs followRekey), so the person's other devices are let in beside
 // it, all as one member, and the maker says whose that member is. Of a folder somebody else made, all of a person's devices are the one member that came in.
@@ -20,6 +20,9 @@ const LEFT = { 'cmt+': 'comments', 'voice+': 'voice notes', 'view+': 'saved view
 const HASH = /^[0-9a-f]{64}$/;   // regex-ok: a file's hash
 const te = new TextEncoder(), hex = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join(''), random = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const unb = (t) => Uint8Array.from(atob(t.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
+/** WHO SOMEBODY IS, SAID IN A TALK AND NEVER IN THE FOLDER. A key in a folder is made for that folder, so it leads nowhere else. In their own talk with this person (pairs.mjs) they say which one is theirs, signed by that key
+ *  for this folder and this talk: nobody can claim somebody else's key, or pass on what was said in another talk. */
+const claimMsg = (f, talk, key) => te.encode(JSON.stringify(['foldbase-folder-member/1', f, talk, key]));
 const stop = (code, message) => Object.assign(new Error(message), { code });
 const short = (t) => String(t || '').trim().slice(0, 60);
 const hashes = (v, out) => { if (typeof v === 'string') { if (HASH.test(v)) out.add(v); } else if (v && typeof v === 'object') for (const x of Object.values(v)) hashes(x, out); return out; };
@@ -137,7 +140,10 @@ export function makeFolders({ main, openLink, dropLink = async () => {}, routes,
       });
     },
     things: async (id) => givable(await engine(id)),
-    people: async (id) => peopleOf(await engine(id)),
+    /** what this person says in a talk (`talk`: its id, the same on both sides) about who they are in the folder */
+    async claim(id, talk) { const E = await engine(id), k = keyFromSeed(hex(await secretOf(E))); return { f: id, key: k.pub, g: signBytes(k.priv, claimMsg(id, talk, k.pub)) }; },
+    /** everybody in it. `known`: what was said in talks (pairs.mjs vouched). `who`: the one who proved the key is theirs, or null */
+    async people(id, known = []) { const L = peopleOf(await engine(id)), sure = known.filter((k) => verifyBytes(k.key, claimMsg(id, k.pair, k.key), k.g)); return L.map((p) => { const k = sure.find((x) => x.key === p.pub); return { ...p, who: k ? { pair: k.pair, name: k.name, ct: k.ct, asked: k.asked } : null }; }); },
     /** a copy of all that is in the folder, in one's own Foldbase */
     async keepCopy(id, o = {}) { const E = await engine(id), n = await bringIn(main, { rootPub: E.rootPub, blobs: E.blobs, google: null, view: () => E.view().filter((e) => e.op !== 'step+' && !(e.op === 'ws+' && e.body.id === DB)) }, o); await main.settle(); return n; },
     /** take a person out: a new key, sealed to those who stay. What they have, they keep */
