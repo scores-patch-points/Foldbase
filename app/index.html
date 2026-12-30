@@ -5619,12 +5619,16 @@ const chatLocalOptions=()=>{const out=[];
 const chatLocalChosen=()=>{const opts=chatLocalOptions(),cur=chatLocalSaved();return opts.some(x=>x.value===cur)?cur:(opts[0]?opts[0].value:'');};
 const chatExtOptions=()=>{const out=(window.EODB_OWN?EODB_OWN.entries():[]).map(e=>{let host='';try{host=new URL(e.url).host;}catch{}return {value:e.id,label:(e.label||e.model)+(host&&host!==e.label?' \u00b7 '+host:'')};});
  out.push({value:'__add',label:'Add an external model\u2026'});return out;};
+async function elinorSettings(){let a=null;try{const r=await fetch('./reader/api/about',{cache:'no-store'});if(r.ok)a=await r.json();}catch{}
+ const rows=a&&a.edition?'<p>'+esc(a.edition)+'</p>'+Object.entries(a.versions).map(([n,v])=>'<p class="note">'+esc(n)+' '+esc(v??'?')+'</p>').join(''):'<p class="note">No edition here yet.</p>';
+ openSheet('<div class="fh u-mb6"><h2>Elinor</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>'+rows);}
 function chatModesHtml(){
  if(!window.EODB_OWN||!ENGINE||ENGINE.mirror)return '';
  if(U.chatBackend==='code'||U.chatBackend==='agent'||U.chatBackend==='opencode')return '';
  const mode=chatMode(),o=(v,t,sel)=>'<option value="'+esc(v)+'"'+(sel?' selected':'')+'>'+esc(t)+'</option>';
  let h='<div class="cmodes" style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:4px 12px">';
  h+='<label class="note">Mode <select id="cmode" class="txt" style="width:auto" aria-label="Chat mode" onchange="chatModePick(this.value)">'+o('elinor','Elinor',mode==='elinor')+o('local','Local model',mode==='local')+o('external','External model',mode==='external')+'</select></label>';
+ if(mode==='elinor')h+='<button class="b g" aria-label="Elinor settings" title="Elinor settings" onclick="elinorSettings()">'+ic('sliders-horizontal')+'</button>';
  if(mode==='local'){
   if(CHAT_LOCALS===null&&!CHAT_LOCALS_BUSY){CHAT_LOCALS=[];CHAT_LOCALS_BUSY=true;EODB_OWN.locals().then(l=>{CHAT_LOCALS=l;CHAT_LOCALS_BUSY=false;if(U.sel==='chat')render();}).catch(()=>{CHAT_LOCALS=[];CHAT_LOCALS_BUSY=false;});}
   const opts=chatLocalOptions(),cur=chatLocalChosen();

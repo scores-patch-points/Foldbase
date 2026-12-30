@@ -152,6 +152,8 @@ export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn,
       if (!door) up(inst).catch(() => {});
       return { ok: true, elinor: true, ready: !!door };
     },
+    /** which edition of her is installed, as her last start wrote it */
+    about() { const inst = find(); if (inst.gap) return { ok: false, why: inst.why }; try { const s = JSON.parse(fs.readFileSync(path.join(inst.home, 'run', 'instance.json'), 'utf8')); return { ok: true, edition: s.edition ?? null, versions: s.versions ?? {} }; } catch (e) { return { ok: false, why: e.message }; } },
     newTalk() { talk = randomUUID(); handed = new Set(); offered = null; },
   };
   async function one(message) {
@@ -182,6 +184,7 @@ export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn,
 /** the routes, for serve.mjs: GET /reader/api/state and offer, POST /reader/api/new, /look ({ id }) and /chat ({ message, attached }). True when the request was one of them. */
 export async function readerRoute(req, res, u, chat, say, { bodyMax = 1_000_000 } = {}) {
   if (u.pathname === '/reader/api/state' && req.method === 'GET') { const s = chat.state(); say(res, s.ok ? 200 : 404, s); return true; }
+  if (u.pathname === '/reader/api/about' && req.method === 'GET') { const a = chat.about(); say(res, a.ok ? 200 : 404, a); return true; }
   if (u.pathname === '/reader/api/offer' && req.method === 'GET') { say(res, 200, { offer: chat.offer?.() || null }); return true; }
   if (req.method !== 'POST' || !['/reader/api/new', '/reader/api/chat', '/reader/api/look'].includes(u.pathname)) return false;
   if (!String(req.headers['content-type']).includes('application/json')) { say(res, 415, { error: 'json only' }); return true; }
