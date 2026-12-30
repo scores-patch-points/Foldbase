@@ -1448,7 +1448,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const versionOf = async (carrier, n) => { try { const v = carrier.version ? await carrier.version(n) : undefined; return v === undefined || v === null ? '-' : String(v); } catch (e) { return '-'; } };
   const note = async (r, n) => { checked.set(`${r.uri} ${n}`, await versionOf(r.carrier, n)); checkedAt.set(`${r.uri} ${n}`, Date.now()); };
   const inTurn = takeTurns();   // one delivery, and one round of files, at a time for each place
-  const deliver = (r, hold = null) => inTurn(`log ${r.uri}`, () => deliverTo(r, hold));
+  const deliver = (r, hold = null) => inTurn(`log ${r.uri}`, async () => { if (await keyElsewhere()) throw Object.assign(new Error('the key changed in another window'), { later: true }); return deliverTo(r, hold); });
   async function deliverTo(r, hold) {
     const held = new Set(); let top = used; const here = [];
     const listed = await r.carrier.list(), lost = await lostSomething(r, listed);
@@ -1525,7 +1525,18 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     }
     return sent;
   }
-  const saveShare = () => store.putSecret('share', te.encode(JSON.stringify(share)));
+  const saveShare = async () => { const mine = share, text = JSON.stringify(share); if (mine && await keyElsewhere(mine.key)) return; await store.putSecret('share', te.encode(text)); };   // a window left behind by a key change never saves the old key over the new one
+  /** another window of this device changed the key: what it saved names ours among the old ones. -> what it saved, or null */
+  async function keyElsewhere(key = share && share.key) {
+    if (!key) return null; const saved = await store.getSecret('share'); if (!saved) return null;
+    const s = JSON.parse(td.decode(saved)); return s && s.key !== key && (s.oldKeys || []).includes(key) ? s : null;
+  }
+  /** move to it before anything is sent: whoever was taken out in that window still holds the key this one has */
+  async function followWindow() {
+    const s = await keyElsewhere(); if (!s) return false;
+    share = s; resetKeys(); segmentIds.clear(); heldBy.clear(); syncState.known = new Set(s.skip || []); syncState.policy = null;
+    await store.refresh(); recompute(); return true;
+  }
   /** after a key change: tell those who stayed, under the key they still hold. Kept until some route has taken it. */
   /** the entries this device has already put on a route under one epoch's carrier */
   async function heldUnder(carrier) {
@@ -1791,6 +1802,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (share.removed) { hangUp(); return { error: (syncState.error = 'this device was removed from the space') }; }
     syncState.busy = true; let visited = []; const laneBegan = laneTook;
     try {
+      await followWindow();
       await readChoice();   // direct connections may have been turned off, or on, in another window of this device
       if (autosync) await endOver();   // a link whose time is over: the key changes before this pass sends anything
       const peers = direct(); if (peers) peers.tick(canIntroduce());   // meet devices not yet connected; they are used from the pass after
@@ -3672,6 +3684,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
      *  rest go on by themselves (independent copies). False when none took it. */
     async sendNow(hash = null) {
       if (!share || share.removed || shut) return false;
+      await followWindow();
       const keyHex = await spaceKeyHexOf(); ensureBox(); await ownBusy; signNow(); await store.flush();
       const rs = trails.order(memory.order(await routes())).filter((r) => !r.direct && !r.live && !isHand(r.uri) && !r.uri.startsWith('lora:'));
       const units = hash ? blobApi.units(hash) : [], placed = placements();
@@ -4112,6 +4125,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   }
   /** the removal itself, on what this device holds: who goes, what those who stay are left with, a new key for whoever may still read at `now`, and no grant left for anyone who went. Nothing here waits for a sync pass, so a pass can call it. */
   async function takeOut(pubs, now) {
+    await followWindow();
     const had = new Set(core.entries(h).map((e) => e.id)), list = space.devices(), before = A.verifyAccess(h, { roots }).caps;
     const dead = goingWith([...pubs, ...list.filter((d) => !d.ready).map((d) => d.pub), ...endedIn(before, now).people], before, list);
     const gone = list.filter((d) => dead.has(d.pub)), keep = list.filter((d) => !dead.has(d.pub));

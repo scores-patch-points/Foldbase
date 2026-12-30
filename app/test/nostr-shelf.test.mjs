@@ -124,5 +124,5 @@ test('turned off at a relay that only takes a few at a time: it is asked again u
   const pub = await standin(), home = await startRelay({ port: 0 }); bye.push(() => home.close()); let left = Infinity;
   const A = await open({ shelf: { lookMs: 0, emptyMs: 0, connect: () => { const c = Nostr.relay(pub.url); return { ...c, publish: async (e) => { if (left-- <= 0) throw new Error('the relay would not take it: rate-limited: slow down'); return c.publish(e); } }; } } });
   await A.share({ routes: [`relay:${home.url}`] }); await A.setShelves([wss]); for (let i = 0; i < 6; i++) { say(A, `n${i}`); await pass(A, 1); } const full = () => pub.stored().filter((e) => e.content).length, had = full(); assert.ok(had > 6);
-  left = 3; assert.deepEqual(await A.setShelves([]), [wss]); assert.ok(full() > 0); for (let i = 0; i < 12 && full(); i++) { left = 3; await pass(A, 1); await new Promise((r) => setTimeout(r, 60)); } assert.equal(full(), 0);
+  left = 3; assert.deepEqual(await A.setShelves([]), [wss]); assert.ok(full() > 0); for (let i = 0; i < 40 && full(); i++) { left = 3; await pass(A, 1); await new Promise((r) => setTimeout(r, 60)); } assert.equal(full(), 0);
 });

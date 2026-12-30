@@ -13,7 +13,7 @@ function cxLock(root, take) {
       .catch(() => { ok(false); if (CX.turn === mine) cxShut(); });   // another tab took it
   });
 }
-function cxShut() { const C = CX.C; CX.C = null; CX.of = null; if (C) C.close(); if (CX.free) { CX.free(); CX.free = null; } }
+function cxShut() { const C = CX.C; CX.C = null; CX.of = null; if (C) C.close(); if (CX.F) { CX.F.close(); CX.F = null; } if (CX.free) { CX.free(); CX.free = null; } }
 /** the links of the open Foldbase, or null where another tab holds them */
 async function connections(take = false) {
   if (CX.busy) { await CX.busy.catch(() => {}); return connections(take); }
@@ -22,7 +22,7 @@ async function connections(take = false) {
   CX.busy = (async () => {
     cxShut(); const E = ENGINE, B = await waitBoot(); if (!await cxLock(E.rootPub, take)) return null;
     const C = EODB_CONNECT.makeConnect({ main: E, openLink: B.openLink, dropLink: B.dropLink, routes: phoneWays(), extra: cxExtra, people: cxPeople, keep: { get: () => E.heldNote('connect'), set: (v) => E.holdNote('connect', v) }, onChange: () => { if (CX.C === C && (U.sel === 'shared' || U.sel === 'net')) render(); } });
-    await C.load(); CX.C = C; CX.of = E; C.list().forEach((r) => cxListen(C, r.id)); return C;
+    await C.load(); CX.F = await foldersFor(E, B); CX.C = C; CX.of = E; C.list().forEach((r) => cxListen(C, r.id)); return C;
   })();
   try { return await CX.busy; } finally { CX.busy = null; }
 }
@@ -50,7 +50,7 @@ const cxNameBox = () => (myName() ? '' : '<input class="txt u-mt8" style="width:
 const cxListen = (C, id, look = false) => C.onAsk(id, (ask) => cxAsked(C, id, ask), { look });
 async function cxTick() {
   if (CX.tick || !cxMay()) return; CX.tick = true;
-  try { const C = await connections(); if (C) { const was = new Set(C.list().map((r) => r.id)); await C.tend(); for (const r of C.list()) if (!was.has(r.id)) cxListen(C, r.id); } } catch (e) { console.warn('connections:', (e && e.message) || e); } finally { CX.tick = false; }
+  try { const C = await connections(); if (C) { const was = new Set(C.list().map((r) => r.id)); await Promise.all([C.tend(), CX.F && CX.F.tend()]); for (const r of C.list()) if (!was.has(r.id)) cxListen(C, r.id); } } catch (e) { console.warn('connections:', (e && e.message) || e); } finally { CX.tick = false; }
 }
 if (!window.EODB_CN_TIMER) window.EODB_CN_TIMER = setInterval(cxTick, CN_LOOK);
 /** the person's own Google key goes to their merged device, left on the relay under a code only that device is told */
@@ -239,7 +239,7 @@ async function cxNewPassword() {
   try { await C.setPassword(t); if (typeof googleRelock === 'function') await googleRelock(t); snack('Password changed'); } catch (e) { alert('Not changed: ' + ((e && e.message) || e)); } render();
 }
 /** one of the person's devices was taken out: the links go on under keys it does not hold */
-async function cxRenew() { try { const C = await connections(true); if (C && C.list().length) await C.renew(); const P = await pairsNow(), old = P.list().pairs.length || P.list().invites.length ? await P.renew() : []; if (old.length) alert('Until they update Foldbase, that device can still read your chats with: ' + old.join(', ') + '.'); } catch (e) { alert('Your connections still have their old keys: ' + ((e && e.message) || e)); } }
+async function cxRenew() { try { const C = await connections(true); if (C && C.list().length) await C.renew(); const still = CX.F ? await CX.F.renew() : []; if (still.length) alert('That device can still open these folders until their maker takes you out and adds you again: ' + still.join(', ') + '.'); const P = await pairsNow(), old = P.list().pairs.length || P.list().invites.length ? await P.renew() : []; if (old.length) alert('Until they update Foldbase, that device can still read your chats with: ' + old.join(', ') + '.'); } catch (e) { alert('Your connections still have their old keys: ' + ((e && e.message) || e)); } }
 
 /* ---- add a device: it shows six figures, and they are typed here (keys/ins-figure/pair-typed.mjs) ---- */
 const ADD_SCANNED = typeof location === 'object' ? new URLSearchParams(location.hash.slice(1)).get('add') : null;

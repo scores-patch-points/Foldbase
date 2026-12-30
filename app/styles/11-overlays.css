@@ -390,3 +390,39 @@ button.btn {
 .gkway b { overflow: hidden; text-overflow: ellipsis; }
 .gapp ol { margin: 0 0 12px; padding-left: 20px; }
 .gapp li { margin: 8px 0; }
+
+/* ---- sealed view: the person's text and pictures are clear, and sealed-view.mjs paints the stored bytes where they stand. It marks the app's own words data-plain ---- */
+/* the colours turned over, like an X-ray plate */
+html.xray { filter: invert(1) grayscale(1) sepia(0.45) hue-rotate(165deg) contrast(1.05); background: var(--bg); }
+html.sealedview body *:not([data-plain],#sealedbar,#sealedbar *),
+html.sealedview :is(input,textarea),
+html.sealedview ::placeholder,
+html.sealedview ::selection { -webkit-text-fill-color: transparent !important; text-shadow: none !important; }
+html.sealedview [data-plain]:not(input,textarea),
+html.sealedview [data-plain]::placeholder { -webkit-text-fill-color: currentcolor !important; }
+html.sealedview svg text { fill: transparent !important; }
+html.sealedview :is(img:not([data-plain]),video,canvas:not(#sealedpaint),iframe,embed,object) { opacity: 0 !important; }
+html.sealedview [style*="url("] { background-image: none !important; }
+html.sealedview select:not([data-plain]) { pointer-events: none; }
+#sealedpaint { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 2500; pointer-events: none; }
+#sealedbar {
+  position: fixed;
+  z-index: 2501;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 14px;
+}
+#sealedbar button { flex: none; min-height: 44px; }
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
+  #sealedbar { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}

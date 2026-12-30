@@ -86,7 +86,7 @@ setInterval(() => { pairTick().catch(() => {}); }, 2500);
 const pairOf = (id) => MSG.talks.pairs.find((p) => p.id === id);
 const myName = () => { const l = [...MSG.talks.pairs, ...MSG.talks.invites].filter((x) => x.me); let kept = ''; try { kept = localStorage.getItem('eodb-my-name') || ''; } catch { /* none */ } return kept || (l.length ? l[l.length - 1].me : ''); };
 const keepMyName = (n) => { try { if (n) localStorage.setItem('eodb-my-name', n); } catch { /* asked again */ } };
-const cardWord = (c) => (!c ? '' : c.k === 'thing' ? c.t : c.k === 'doc' ? c.title : c.k === 'intro' ? 'Meet ' + c.name : c.k === 'invite' ? 'Invite from ' + c.name : '');
+const cardWord = (c) => (!c ? '' : c.k === 'thing' || c.k === 'folder' ? c.t : c.k === 'doc' ? c.title : c.k === 'intro' ? 'Meet ' + c.name : c.k === 'invite' ? 'Invite from ' + c.name : '');
 
 /** one of the two ways to link: somebody else. They get what is sent to them and nothing more */
 function inviteSheet() { msgNew('Connect with a user'); }
@@ -192,6 +192,7 @@ const asksMe = (p, m) => !m.mine && !!m.card && ((m.card.k === 'intro' && !p.mes
 function cardHtml(p, m) {
   const c = m.card; if (!c) return '';
   if (c.k === 'thing') return m.mine ? '<div class="icard">' + cxIcon(c.f) + '<b>' + esc(c.t) + '</b></div>' : '<button class="icard thing" id="thing-' + m.id + '" onclick="thingOpen(\'' + p.id + '\',\'' + m.id + '\')">' + cxIcon(c.f) + '<b>' + esc(c.t) + '</b><span>Open</span></button>';
+  if (c.k === 'folder') return m.mine ? '<div class="icard">' + ic('folder') + '<b>' + esc(c.t) + '</b></div>' : '<button class="icard thing" id="thing-' + m.id + '" onclick="fdCome(\'' + p.id + '\',\'' + m.id + '\')">' + ic('folder') + '<b>' + esc(c.t) + '</b><span>Open</span></button>';
   if (c.k === 'doc') return '<button class="icard" onclick="cardTap(\'' + m.id + '\')">' + ic('file-text') + '<b>' + esc(c.title) + '</b></button>';
   if (c.k === 'meet') return '<small>You said yes to meeting ' + esc(c.name) + '.</small>';
   if (m.mine) return '<small>' + (c.k === 'intro' ? 'You introduced ' + esc(c.name) + '.' : 'You passed on an invite from ' + esc(c.name) + '.') + '</small>';

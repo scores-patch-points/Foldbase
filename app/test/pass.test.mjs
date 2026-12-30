@@ -35,7 +35,7 @@ const both = async (offer, bytes, from, to, s = {}, t = {}) => { const got = get
 const right = ([sent, got], bytes) => { assert.equal(sent.done, true, sent.why); assert.equal(got.done, true, got.why); assert.ok(Buffer.from(got.data).equals(bytes)); };
 
 test('6 MB through a relay that charges: no work is asked once the box is started, the box never passes 1 MB, and nothing is left', async () => {
-  const r = await relay(), bytes = crypto.randomBytes(6 * 1024 * KB), offer = offerOf(bytes, { piece: P.PASS.piece });
+  const r = await relay({ work: { ...PRICE, boxBits: 4, warnFill: 0 } }), bytes = crypto.randomBytes(6 * 1024 * KB), offer = offerOf(bytes, { piece: P.PASS.piece });
   let most = 0, asked = 0; const real = globalThis.fetch;
   globalThis.fetch = async (...a) => { const x = await real(...a); most = Math.max(most, r.sweep && [...r.boxes.values()].reduce((n, m) => n + [...m.values()].reduce((k, b) => k + b.length, 0), 0)); if (x.status === 428) asked++; return x; };
   try { right(await both(offer, bytes, [route(r.url)], [route(r.url)]), bytes); } finally { globalThis.fetch = real; }
