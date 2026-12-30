@@ -130,8 +130,12 @@ test('removed after an earlier change it never read: following the record gets i
 
 // Found while testing the above: a pass that took something in and then found every route failing left it unjudged, and it stayed so.
 test('what a pass took in is judged even when the route fails straight afterwards', async () => {
-  const { maker, members: [M] } = await room();
-  await say(maker, 'arrives as the route fails'); await sync(maker);
+  const { maker, members: [M] } = await room(1, 2);
+  // a pass lists each route once, so what it asks of them after the row is in is to take what each lacks and the other has
+  const names = (r) => new Set([...r.boxes.values()].flatMap((m) => [...m.keys()])), [one, two] = relays.slice(-2), since = (r, had) => new Set([...names(r)].filter((x) => !had.has(x))), lose = (r, gone) => { let n = 0; for (const m of r.boxes.values()) for (const k of [...m.keys()]) if (gone.has(k)) { m.delete(k); n++; } return n; };
+  const at0 = names(one); await say(maker, 'arrives as the route fails'); await sync(maker); const first = since(one, at0), at1 = names(two);
+  await say(maker, 'beside it'); await sync(maker); const second = since(two, at1);
+  assert.ok(lose(one, first) > 0 && lose(two, second) > 0, 'control: each lacks something');
   const real = globalThis.fetch, here = () => M.s.raw().some((e) => e.kind === 'row' && e.body.id === 'arrives as the route fails');
   let failed = 0;
   globalThis.fetch = (...a) => (here() ? (failed++, Promise.reject(new TypeError('gone'))) : real(...a));

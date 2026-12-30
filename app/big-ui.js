@@ -20,7 +20,7 @@ function bigForm(title, note, fields) {
   return new Promise((res) => {
     const o = document.createElement('div'); o.className = 'whover';
     o.innerHTML = '<form class="sheet where" role="dialog" aria-modal="true" aria-label="' + esc(title) + '" autocomplete="off"><h2>' + esc(title) + '</h2><p class="note">' + esc(note) + '</p>' +
-      fields.map(([n, w, t]) => '<label class="note">' + esc(w) + '<input class="txt" name="' + n + '" type="' + (t || 'text') + '" required spellcheck="false" autocapitalize="off"></label>').join('') +
+      fields.map(([n, w, t, v]) => '<label class="note">' + esc(w) + '<input class="txt" name="' + n + '" type="' + (t || 'text') + '" value="' + esc(v || '') + '" required spellcheck="false" autocapitalize="off"></label>').join('') +
       '<div class="whbtns"><button class="b" type="button" data-no>Cancel</button><button class="b p" type="submit">Continue</button></div></form>';
     const f = o.querySelector('form'), done = (v) => { o.remove(); res(v); };
     f.onsubmit = (e) => { e.preventDefault(); done(Object.fromEntries(fields.map(([n, , t]) => [n, t === 'password' ? f.elements[n].value : f.elements[n].value.trim()]))); };

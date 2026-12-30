@@ -11,6 +11,7 @@ import { deadSet } from './history.mjs';
 import { bigOf } from './bulk-lane.mjs';
 import { serveModels, localModels } from './resources.mjs';
 import { read, deviceOf, ollama } from './infer.mjs';
+import { doer } from './work.mjs';
 
 export const OFF = 'eodb-own-share', GPU = 'eodb-own-gpu', STORAGE = 'eodb-own-storage';
 export const ownRootKey = (root) => `eodb-own-root:${root}`;
@@ -48,10 +49,11 @@ export function filesToKeep(space, { full, room }) {
  *   settings  { get(key), set(key, value | null) }: this device's own
  *   room      async () => { free, total } in bytes, of what this device can keep
  *   battery   async () => { charging } or null where it cannot be told
+ *   work      other work this device does for the person's own (work.mjs kinds), such as saying what runs here (running-ask.mjs). It is done whether or not a model is lent
  *   lending   () => true while the person lends the model to the whole space by the Storage screen's switch: then that stands, and this does not start a second
  */
-export function makeOwnShare(space, { full = false, settings, room = async () => null, battery = async () => null, generate = null, lending = () => false, serveMs, onError = () => {} } = {}) {
-  let stop = null, state = { why: 'alone', compute: false, keeping: false }, running = null;
+export function makeOwnShare(space, { full = false, settings, room = async () => null, battery = async () => null, generate = null, work = [], lending = () => false, serveMs, onError = () => {} } = {}) {
+  let stop = null, with_ = '', state = { why: 'alone', compute: false, keeping: false }, running = null;
   const rootKey = () => ownRootKey(space.rootPub);
   /** why nothing is shared, or the person's other devices */
   const who = () => {
@@ -82,8 +84,10 @@ export function makeOwnShare(space, { full = false, settings, room = async () =>
       const power = await battery(), models = power && power.charging === false ? [] : await localModels(generate || (generate = ollama({})));
       compute = models.length > 0;
     }
-    if (compute && !stop) { stop = serveModels(space, { generate, from, ...(serveMs ? { passMs: serveMs } : {}), onError }); settings.set('eodb-own-lent', space.rootPub); }
-    else if (!compute && !lending()) await unlend();
+    const serving = !lending() && ((full && work.length) || compute) ? `${compute ? 'models' : ''}+${full ? work.length : 0}` : '';
+    if (stop && serving && serving !== with_) await unlend();   // a model came or went: said again with what there is now
+    if (serving && !stop) { with_ = serving; stop = serveModels(space, { generate: full && work.length ? doer(work, compute ? generate : null) : generate, from, ...(serveMs ? { passMs: serveMs } : {}), onError }); settings.set('eodb-own-lent', space.rootPub); }
+    else if (!serving && !lending()) await unlend();
     return (state = { why: 'on', compute, keeping });
   };
   const pass = () => running || (running = once().finally(() => { running = null; }));

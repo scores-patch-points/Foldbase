@@ -133,3 +133,10 @@ test('what we ship keeps no addresses where it can help it; the Matrix change is
   for (const f of ['../deploy/pipe/unbound-relay.conf', '../deploy/pipe/second-relay.sh']) assert.match(read(f), /infra-host-ttl: 300/, f);
   assert.match(read('../../site/about.html'), /writes nothing to disk/); assert.match(read('../deploy/pipe/README.md'), /names of the sites/); assert.match(read('../deploy/pipe/SECOND-RELAY.md'), /names of the sites/);
 });
+
+test('the last words of a site that hangs up at once still reach the phone', { skip, timeout: 30000 }, async () => {
+  const { relay } = await scene(), words = 'x'.repeat(200000);
+  const end = homeEnd({ relay, acct, me: home.pub, sign: home.sign, own: () => own, dial: async (w, { data, end: hang }) => ({ send() { for (let i = 0; i < words.length; i += 10000) data(enc(words.slice(i, i + 10000))); hang(); }, close() {} }), WS: WebSocket, waiting: 1, againMs: 100 }); closers.push(() => end.stop()); await wait(400);
+  let got = 0; await new Promise((resolve) => { const h = new (phoneOf(relay, phone))('wss://home.invalid/site.example:443'); h.onopen = () => h.send(enc('go')); h.onmessage = (e) => { got += e.data.byteLength; }; h.onclose = resolve; h.onerror = resolve; });
+  assert.equal(got, words.length);
+});

@@ -47,6 +47,8 @@ const browser = {
   pageText: (id, asked) => call('pageText', id, asked === true),
   keptSignin: (site, what) => call('keptSignin', site, what),
   continueWithoutTor: (id) => call('continueWithoutTor', id),
+  /** a tab goes through the person's other computer, or stops doing so */
+  throughHome: (id, on) => call('throughHome', id, on === true),
   print: (id) => call('action', id, 'print'),
   answer: (request, allow) => call('answer', request, !!allow),
   download: (id, action) => call('download', id, action),
@@ -76,6 +78,8 @@ const extensions = {
 };
 /** what this computer has to lend: processor, memory, disk */
 const system = () => invoke('foldbase:system');
+/** what is running on this computer, and stopping it (app/running.mjs) */
+const running = (q) => invoke('foldbase:running', q);
 const update = () => invoke('foldbase:update');   // the page met something from a newer Foldbase: look now. Takes nothing from the page
 /** setting up the person's own Cloudflare server and claiming it, done by the app itself (claim-run.cjs). One channel; what it answers is listed there. */
 const ask = (what, arg) => invoke('foldbase:cloud', what, arg);
@@ -98,7 +102,10 @@ const gmail = { status: () => gask('status'), setup: (client) => gask('setup', c
 /** this computer as a public place, and places only a program can reach (reach.cjs) */
 const rask = (what, ...a) => invoke(`foldbase:reach:${what}`, ...a);
 const reach = { status: () => rask('status'), start: () => rask('start'), stop: () => rask('stop'), allow: (boxes, space) => rask('allow', boxes, space), subscribe(listener) { const f = (_event, now) => listener(now); ipcRenderer.on('foldbase:reach:event', f); return () => ipcRenderer.removeListener('foldbase:reach:event', f); } };
-const places = { add: (kind, secret) => rask('add', kind, secret) };
+const places = { add: (kind, secret) => rask('add', kind, secret), find: () => rask('find'), drop: (route) => rask('drop', route), open: (host, kind) => rask('open', host, kind), site: (secret, files) => rask('site', secret, files), siteEnd: (secret) => rask('siteEnd', secret), judge: (texts) => rask('judge', texts), checker: () => rask('checker'), wayback: (name, html) => rask('wayback', name, html), saved: (stop) => rask('saved', stop), carry: (url, o) => rask('carry', url, o), archiveKeys: () => rask('archiveKeys'),
+  /** which of the person's own computers browsing may go through, and whether theirs may come through here (own-way.cjs). `sign` signs in the page: no key leaves it */
+  way: (c, sign) => { signer = sign; return rask('way', c); } };
+let signer = null; ipcRenderer.on('foldbase:reach:sign', async (_e, id, text) => { let sig = ''; try { sig = await signer(text); } catch { /* it will not sign that */ } rask('signed', id, sig).catch(() => {}); });
 /** Radio (LoRa) through Reticulum, run by the main process (radio.cjs): the page gets status and switches, never a serial port */
 const dask = (what, ...a) => invoke(`foldbase:radio:${what}`, ...a);
 const radio = { status: () => dask('status'), start: (o) => dask('start', o), stop: () => dask('stop'), remove: () => dask('remove'), ask: (to, url) => dask('ask', to, url), send: (to, text) => dask('send', to, text), take: (seen) => dask('take', seen) };
@@ -111,4 +118,6 @@ if (kept) for (const [k, v] of kept) localStorage.setItem(k, v);
 if (kept) contextBridge.exposeInMainWorld('foldbaseKeep', { set: (k, v) => ipcRenderer.send('foldbase:keep:set', k, v), ask: (op, name, body, fresh) => invoke('foldbase:keep', op, name, body, fresh) });
 // Foldbase running from a sealed drive (desktop/drive-boot.cjs): where its files are asked for, an address and a name; elsewhere there is none
 const drv = process.argv.find((a) => a.startsWith('--foldbase-drive=')), sealed = drv ? JSON.parse(decodeURIComponent(drv.slice(17))) : null;
-contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio, disk, sealed });
+/** a passkey, used in the person's own browser (passkey-door.cjs): what comes back is sealed to the page */
+const passkey = { ask: (asked) => invoke('foldbase:passkey', 'ask', asked), cancel: () => invoke('foldbase:passkey', 'cancel') };
+contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, running, cloud, gmail, passkey, reach, places, update, radio, disk, sealed });

@@ -25,7 +25,9 @@ export const COPY = {
     joinHelp: 'Paste the link from your other device.', joinGo: 'Join',
     count: (n) => (n === 1 ? '1 device' : `${n} devices`),
     // a computer of mine as the way out for my browsing (home-line.mjs): turned on at both ends
-    via: 'Browse through it', viaStop: 'Stop browsing through it', serve: 'Let my devices browse through here', serveStop: 'Stop', serving: 'My devices can browse through here. Sites see this computer\u2019s address.',
+    via: 'Browse through it', viaStop: 'Stop browsing through it', serve: 'Let my devices browse through here',
+    // a terminal on a computer of mine, over the same line (remote-term.mjs). That computer must have been set to allow it, at it
+    control: 'Control it', controlAsk: (name) => `Your user name on ${name || 'that computer'}. It will then ask for its own password.`, serveStop: 'Stop', serving: 'My devices can browse through here. Sites see this computer\u2019s address.',
   },
   badgeTip: (node) => `This device in this network: ${node}. Tap for details.`,
   who: {
@@ -308,7 +310,7 @@ export function accountHtml(view, h) {
     // this device, when it has no name, is called what it is; another device with no name is not called that. The tag says which is this one only when the name does not already.
     const name = d.name || (d.self ? A.you : A.unnamed), tag = d.self ? (d.name ? ` <i class="chip c-ok u-upright">${esc(A.you)}</i>` : '') : d.status !== 'active' ? ` <i class="chip u-upright">${esc(A.gone)}</i>` : '';
     const rm = !d.self && d.status === 'active' ? `<button class="b" onclick="accountRemove('${esc(d.pub)}')">${esc(A.remove)}</button>` : '';
-    const way = !d.self && d.status === 'active' ? `<button class="b" onclick="accountWayOut('${esc(d.pub)}')">${esc(home.via === d.pub ? A.viaStop : A.via)}</button>` : d.self && home.canServe ? `<button class="b" onclick="accountBeWayOut()">${esc(home.serving ? A.serveStop : A.serve)}</button>` : '';
+    const way = !d.self && d.status === 'active' ? `<button class="b" onclick="accountWayOut('${esc(d.pub)}')">${esc(home.via === d.pub ? A.viaStop : A.via)}</button> <button class="b" onclick="accountControl('${esc(d.pub)}')">${esc(A.control)}</button>` : d.self && home.canServe ? `<button class="b" onclick="accountBeWayOut()">${esc(home.serving ? A.serveStop : A.serve)}</button>` : '';
     return `<div class="lrow"><div class="lmain ndev">${ic('device-mobile')}<span><b>${esc(name)}</b>${tag}${d.self && home.serving && home.canServe ? `<div class="note">${esc(A.serving)}</div>` : ''}</span></div>${way}${rm}</div>`;
   }).join('');
   return out + `<button class="b nadd" onclick="accountAdd()">${ic('plus')} ${esc(A.add)}</button> <button class="b nadd" onclick="accountOpen()">${ic('broadcast')} ${esc(A.open)}</button>`;

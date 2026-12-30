@@ -59,7 +59,7 @@ test('something there that cannot be read is never taken for a first time', asyn
 test('which Foldbase? left without choosing opens nothing and is not a first time', async () => {
   const r = await relay(), b = browser({ routes: [`relay:${r.url}`] }), secret = new Uint8Array(32).fill(3), a = await KL.accountOf(secret), car = httpCarrier(r.url, { spaceKey: a.seedHex });
   for (const x of ['A', 'B']) await KL.saveSpace(car, { link: `link:${x}`, label: x }, a.lock);
-  assert.equal(await b.open(secret), 'cancelled'); assert.equal(b.pasted.length, 0); assert.match(page, /klOpen\(secret\);if\(k==='opened'\|\|k==='cancelled'\)return;/); assert.match(page, /if\(k==='locked'\)return err\(KL_LOCKED\);/);
+  assert.equal(await b.open(secret), 'cancelled'); assert.equal(b.pasted.length, 0); assert.match(page, /klOpen\(secret,false,how==='passkey'\?doorRelay\(\):null\);if\(k==='opened'\|\|k==='cancelled'\)return;/); assert.match(page, /if\(k==='locked'\)return err\(KL_LOCKED\);/);
 });
 test('from a Foldbase that will not unlock, its copy opens beside it', async () => {
   const r = await relay(), b = browser({ routes: [`relay:${r.url}`] }); await b.run("newRecoveryKeyFile('F')"); b.engine.secret = await KL.secretFromKey(keyIn(b.files[0]));

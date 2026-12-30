@@ -17,8 +17,8 @@ export const HELPER = path.join(here, 'term-pty.py');
 export const PYTHON = (env = process.env) => env.EODB_TERM_PYTHON || 'python3';
 
 /** a handle over the Python pty helper (JSON frames, base64 bytes) */
-function viaHelper({ python, helper, shell, cwd, env, cols, rows, onData, onExit }) {
-  const child = spawn(python, ['-u', helper, String(cols), String(rows), cwd, shell], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+function viaHelper({ python, helper, shell, args, cwd, env, cols, rows, onData, onExit }) {
+  const child = spawn(python, ['-u', helper, String(cols), String(rows), cwd, shell, ...(args || [])], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
   let dead = false, ended = false, started = false, stderr = '';
   const decoder = new StringDecoder('utf8');
   const finish = (code) => { if (ended) return; ended = true; dead = true; try { onExit && onExit(code); } catch { /* the caller's callback */ } };
@@ -101,10 +101,11 @@ function viaPipes({ shell, cwd, env, onData, onExit }) {
 }
 
 /** start a shell in a terminal. Tries the pty helper first; falls back rather than failing outright. */
-export function openPty({ shell = process.env.SHELL || '/bin/sh', cwd = process.cwd(), env = process.env, cols = 80, rows = 24, onData, onExit, python, helper, force = null } = {}) {
+export function openPty({ shell = process.env.SHELL || '/bin/sh', args = null, cwd = process.cwd(), env = process.env, cols = 80, rows = 24, onData, onExit, python, helper, force = null } = {}) {
   return new Promise((resolve) => {
     const done = (h) => { if (h && h.child) h.child.on('error', () => {}); resolve(h); };
     const fallback = (why) => {
+      if (args) return done(null);   // a program with arguments of its own needs the real terminal: never a plain shell in its place
       if (process.platform !== 'darwin') {
         try { return done(viaScript({ shell, cwd, env, cols, rows, onData, onExit })); } catch { /* next */ }
       }
@@ -114,7 +115,7 @@ export function openPty({ shell = process.env.SHELL || '/bin/sh', cwd = process.
     if (force === 'script') return fallback('asked');
     const py = python || PYTHON(env), file = helper || HELPER;
     if (!fs.existsSync(file)) return fallback('no helper');
-    const h = viaHelper({ python: py, helper: file, shell, cwd, env, cols, rows, onData, onExit });
+    const h = viaHelper({ python: py, helper: file, shell, args, cwd, env, cols, rows, onData, onExit });
     let settled = false;
     const settle = (ok) => { if (settled) return; settled = true; if (ok) done(h); else fallback('python missing'); };
     h.child.once('spawn', () => settle(true));

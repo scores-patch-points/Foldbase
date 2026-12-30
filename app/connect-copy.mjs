@@ -42,8 +42,9 @@ export async function srcOf(S, item, key) {
   return e ? (await namer(key))(`entry:${e.id}`) : null;
 }
 
-/** `key`: 32 bytes only this side of this link holds. Gives what was written: { wrote, withdrew, away } */
-export async function copyInto(T, S, items, key) {
+/** `key`: 32 bytes only this side of this link holds. Gives what was written: { wrote, withdrew, away }
+ *  `stay`: the copy goes on by itself (folders.mjs): what is gone from S since is NOT taken back. `ws`: the database the copies are put in */
+export async function copyInto(T, S, items, key, { stay = false, ws = null } = {}) {
   const L = S.view(), dead = deadOf(L), pick = chosen(items), say = await namer(key);
   const known = new Set([S.rootPub, S.devicePub, S.devicePub.slice(0, 8)]);
   const gather = (v) => { if (Array.isArray(v)) v.forEach(gather); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (IDS.has(k) && typeof x === 'string' && x && !HEX.test(x)) known.add(x); else gather(x); } };
@@ -62,11 +63,11 @@ export async function copyInto(T, S, items, key) {
     const src = await say(`entry:${e.id}`); want.add(src); if (gone) want.add(`${src}-`);
     const at = gone ? `${src}-` : src; if (done.has(at)) continue;
     const body = gone ? { doc: await say(e.body.doc), id: await say(e.body.id), after: e.body.after ? await say(e.body.after) : null, t: 'p', x: '' } : await anew(e.body);   // a block taken out still holds the place for the ones after it
-    T.append(e.op, { ...body, src: at }); n.wrote++;
+    T.append(e.op, { ...body, ...(ws && isMade(e) ? { ws } : {}), src: at }); n.wrote++;
     if (gone) want.delete(src);
     else if (e.op === 'file+') { const f = S.blobs.get(e.body.hash); if (f) await T.blobs.put(e.body.hash, f.bytes, f.type || ''); else n.away++; }
   }
-  for (const [src, e] of done) if (!want.has(src) && T.authors(e).some((k) => me.has(k))) { T.append('retract', { of: e.id }); n.withdrew++; }   // no longer given, or deleted since
+  if (!stay) for (const [src, e] of done) if (!want.has(src) && T.authors(e).some((k) => me.has(k))) { T.append('retract', { of: e.id }); n.withdrew++; }   // no longer given, or deleted since
   if (n.wrote || n.withdrew) await T.settle();
   return n;
 }
