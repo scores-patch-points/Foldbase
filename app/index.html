@@ -4735,7 +4735,7 @@ async function portableNews(){if(!navigator.onLine)return;const M=await import('
 let NEWER_SAID=false;
 async function newerSeen(){if(NEWER_SAID||!ENGINE.report().newer)return;NEWER_SAID=true;
  const V=EODB_VERSIONS,at=await V.running(),here=!!(window.EODB_SHELL||at&&at.installed);   // an app that carries its own copy: what it serves is not the newest there is
- if(window.foldbaseHost&&foldbaseHost.update)foldbaseHost.update().catch(()=>{});
+ if(window.foldbaseHost&&foldbaseHost.update&&await foldbaseHost.update().catch(()=>false))return;   // the desktop app looks now and starts again by itself on what it finds (desktop/updates.cjs `keep`): there is nothing for the person to press
  if(at&&!here&&!await V.pin()&&!await window.EODB_CHECK?.().catch(()=>true))return;
  if(document.getElementById('upbar'))return;const b=document.createElement('button');b.id='upbar';b.textContent='Update Foldbase to see everything';
  b.onclick=async()=>{b.remove();if(window.EODB_GET_NEW)return EODB_GET_NEW();if(await V.pin())location.href='./versions.html';else if(!here&&!window.EODB_CANT_SAVE&&!window.EODB_TEMPORARY&&updateSafe(Infinity))location.reload();};document.body.appendChild(b);}
