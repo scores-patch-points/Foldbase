@@ -73,8 +73,10 @@ test('ONCE, with devices going and coming back one after another: still never be
 });
 const file = (n, k = 3) => Uint8Array.from({ length: n }, (_, i) => (i * k + (i >> 9)) % 251), sum = (b) => b.reduce((a, c) => (a * 31 + c) % 65521, 7);
 test('files go with the job: to those who work on it and the understudy, whole, and are let go afterwards', async () => {
-  const w = world({ lose: 0.1 }), a = w.add('a', { rooms: 0 }); for (const d of 'bcd') w.add(d); for (let i = 0; i < 60; i++) w.add(`idle${i}`, { rooms: 0 }); const big = file(900_001), s = settled(a.put('work@1', [0, 1, 2, 3].map((n) => ({ n, file: 'big' })), { data: { big } })); await w.run(120_000); right(s.v, 4); assert.ok(s.v.every((p) => p.out.sum === sum(big)));
-  const got = new Set(w.sent.filter((x) => x[2] === 'piece').map((x) => x[1])); assert.ok(got.size <= 5, `${[...got]}`); await w.run(20_000); assert.equal(w.devices.get('a').state().data, 0); assert.ok([...w.devices.values()].every((q) => q.state().data === 0));
+  for (const seed of [7, 104, 204, 208]) {
+  const w = world({ lose: 0.1, seed }), a = w.add('a', { rooms: 0 }); for (const d of 'bcd') w.add(d); for (let i = 0; i < 60; i++) w.add(`idle${i}`, { rooms: 0 }); const big = file(900_001), s = settled(a.put('work@1', [0, 1, 2, 3].map((n) => ({ n, file: 'big' })), { data: { big } })); await w.run(120_000); right(s.v, 4); assert.ok(s.v.every((p) => p.out.sum === sum(big)));
+  const got = new Set(w.sent.filter((x) => x[2] === 'piece').map((x) => x[1])); assert.ok(got.size <= 5, `${[...got]}`); await w.run(60_000); assert.equal(w.devices.get('a').state().data, 0); assert.ok([...w.devices.values()].every((q) => q.state().data === 0));
+  }
 });
 test('THE POINT: the one that had the files is gone; they are not', async () => {
   const w = world(), a = w.add('a', { rooms: 0 }); w.add('b'); const big = file(600_000, 7), s = settled(a.put('work@1', [{ n: 0, steps: 14 }, { n: 1, file: 'big' }, { n: 2, file: 'big' }], { data: { big } })); await w.run(9000); w.cutOff('a'); await w.run(1000); w.add('c'); w.add('d'); await w.run(70_000);

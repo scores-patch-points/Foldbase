@@ -49,7 +49,8 @@ export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = D
   const tidy = () => { const now_ = used(); for (const h of store.keys()) if (!now_.has(h)) store.delete(h); for (const [h, c] of coming) if (!now_.has(h)) { coming.delete(h); c.no(new Error('called off')); } };
   /** who may have it, the likeliest first: said by the job, never by the data */
   const holders = (c) => { const o = offers.get(c.id); return [...new Set([o && o.keeper, c.asker, ...others()].filter((p) => p && p !== me))]; };
-  const pull = (c) => { const at = holders(c); if (!at.length) return; const to = at[c.src % at.length]; let out = 0; for (let i = 0; i < c.parts.length && out < T.ahead; i++) if (!c.parts[i]) { out++; if (!(c.asked.get(i) > now() - 2 * T.beat)) { c.asked.set(i, now()); tell(to, { t: 'need', id: c.id, hash: c.hash, i }); } } };
+  const pull = (c) => { const at = holders(c); if (!at.length) return; const to = c.src % 2 && at.length > 1 ? at[1 + (c.src >> 1) % (at.length - 1)] : at[0]; c.from = to; let out = 0;   // every second try is the likeliest again: it may only have been messages that were lost
+    for (let i = 0; i < c.parts.length && out < T.ahead; i++) if (!c.parts[i]) { out++; if (!(c.asked.get(i) > now() - 2 * T.beat)) { c.asked.set(i, now()); tell(to, { t: 'need', id: c.id, hash: c.hash, i }); } } };
   function fetch(id, asker, d) {
     if (store.has(d.hash)) return Promise.resolve(store.get(d.hash)); let c = coming.get(d.hash);
     if (!c) { c = { id, asker, hash: d.hash, size: d.size, parts: new Array(Math.ceil(d.size / T.piece)).fill(null), asked: new Map(), src: 0, moved: now() }; c.all = new Promise((ok, no) => { c.ok = ok; c.no = no; }); c.all.catch(() => {}); coming.set(d.hash, c); pull(c); }
@@ -126,7 +127,7 @@ export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = D
     if (m.t === 'back') { const p = j && j.parts[m.i]; if (p && p.state === 'out' && p.by.delete(from) && !p.by.size) { p.state = 'waiting'; mark(j, m.i); } return; }   // it had no room after all, and began nothing
     if (m.t === 'none') { const o = offers.get(m.id); if (o && o.keeper === from && m.over && !j && !u) { if (waits.has(m.id)) offers.delete(m.id); else drop(m.id); } return; }   // whoever keeps the job, or waits for it, holds on until the answer is fetched
     if (m.t === 'beat') {   // from a worker, about a part
-      if (!j) return; const p = j.parts[m.i]; if (!p) return; if (p.state === 'done') { tell(from, { t: 'stop', id: j.id, i: m.i }); return; }
+      if (!j) { if (ended.has(m.id)) tell(from, { t: 'stop', id: m.id, i: m.i }); return; } const p = j.parts[m.i]; if (!p) return; if (p.state === 'done') { tell(from, { t: 'stop', id: j.id, i: m.i }); return; }
       const w = p.by.get(from); if (w) w.at = now(); else if (p.state !== 'failed') { p.by.set(from, { since: now(), at: now() }); p.state = 'out'; }   // it went quiet and is back, or had it from the keeper before
       if (m.saved !== undefined) { p.saved = m.saved; mark(j, m.i); } return;
     }
@@ -138,8 +139,9 @@ export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = D
       mark(j, m.i); if (over(j)) finish(j); else hand(j, from); return;
     }
     if (m.t === 'stop') { const k = `${m.id}/${m.i}`, d = doing.get(k); if (d && d.keeper === from) { doing.delete(k); d.off.abort(); want(); } return; }
-    if (m.t === 'need') { const b = store.get(m.hash); if (b && Number.isInteger(m.i) && m.i >= 0 && m.i * T.piece < Math.max(1, b.length)) tell(from, { t: 'piece', id: m.id, hash: m.hash, i: m.i, b: b64(b.subarray(m.i * T.piece, (m.i + 1) * T.piece)) }); return; }
+    if (m.t === 'need') { const b = store.get(m.hash); if (!b) tell(from, { t: 'lacks', id: m.id, hash: m.hash }); else if ( Number.isInteger(m.i) && m.i >= 0 && m.i * T.piece < Math.max(1, b.length)) tell(from, { t: 'piece', id: m.id, hash: m.hash, i: m.i, b: b64(b.subarray(m.i * T.piece, (m.i + 1) * T.piece)) }); return; }
     if (m.t === 'piece') { piece(m); return; }
+    if (m.t === 'lacks') { const c = coming.get(m.hash); if (c && c.from === from) { c.src++; c.moved = now(); c.asked.clear(); if (c.src % (2 * holders(c).length)) pull(c); } return; }   // the next at once; when all were asked, at the next beat
     // the understudy's side
     if (m.t === 'copy') { const b = m.book; if (!b || ended.has(b.id) || kept.has(b.id) && !newer(b.id, b.term)) return; const was = under.get(b.id); if (was && was.term > b.term) return; under.set(b.id, { ...fromBook(b, from), at: now() }); offers.set(b.id, { keeper: from, term: b.term, kind: b.kind, at: now(), asked: 0 }); tell(from, { t: 'kept', id: b.id, term: b.term }); for (const d of b.data || []) if (sizes(b.data) <= T.mostData) fetch(b.id, b.asker, d).catch(() => {}); want(); return; }
     if (m.t === 'mark') { if (!u || m.term < u.term) { if (!u && !j && !ended.has(m.id)) tell(from, { t: 'lack', id: m.id }); return; } u.at = now(); const p = u.parts[m.i]; if (!p) return; Object.assign(p, m.part, { by: new Map((m.part.by || []).map((w) => [w, { since: now(), at: now() }])) }); if (m.say) tell(from, { t: 'kept', id: m.id, term: u.term, i: m.i }); return; }
