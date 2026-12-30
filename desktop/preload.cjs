@@ -76,6 +76,8 @@ const extensions = {
 };
 /** what this computer has to lend: processor, memory, disk */
 const system = () => invoke('foldbase:system');
+/** what is running on this computer, and stopping it (app/running.mjs) */
+const running = (q) => invoke('foldbase:running', q);
 const update = () => invoke('foldbase:update');   // the page met something from a newer Foldbase: look now. Takes nothing from the page
 /** setting up the person's own Cloudflare server and claiming it, done by the app itself (claim-run.cjs). One channel; what it answers is listed there. */
 const ask = (what, arg) => invoke('foldbase:cloud', what, arg);
@@ -113,4 +115,4 @@ if (kept) contextBridge.exposeInMainWorld('foldbaseKeep', { set: (k, v) => ipcRe
 const drv = process.argv.find((a) => a.startsWith('--foldbase-drive=')), sealed = drv ? JSON.parse(decodeURIComponent(drv.slice(17))) : null;
 /** a passkey, used in the person's own browser (passkey-door.cjs): what comes back is sealed to the page */
 const passkey = { ask: (asked) => invoke('foldbase:passkey', 'ask', asked), cancel: () => invoke('foldbase:passkey', 'cancel') };
-contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, passkey, reach, places, update, radio, disk, sealed });
+contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, running, cloud, gmail, passkey, reach, places, update, radio, disk, sealed });

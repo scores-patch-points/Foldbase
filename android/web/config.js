@@ -2,7 +2,7 @@
 // A space made here starts with phones beside it as its only way to sync: there is no server this app assumes. Add a relay under Settings, Backup routes.
 window.EODB_ROUTES = ['nearby:'];
 // Messages alone needs a place where two people who are not side by side can meet: these carry sealed bytes only, and nothing else in the app syncs to them.
-window.EODB_MEET = ['relay:https://hyphae.social/relay', 'relay:https://eodb.prometheoid.workers.dev'];
+window.EODB_MEET = ['relay:https://hyphae.social/relay'];
 window.EODB_SITE = 'https://foldbase.org/';   // where an invite link opens: this app's own address means nothing to anybody else
 window.EODB_SHELL = (function () {
   var port = null, wanted = null, browser = null, waiting = [], hear = [];

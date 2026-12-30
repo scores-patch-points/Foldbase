@@ -305,6 +305,9 @@ app.whenReady().then(async () => {
   const ext = inside ? [] : await extensions.start().catch((e) => [{ folder: '', name: '', ok: false, error: (e && e.message) || String(e) }]);
   console.log(`Foldbase: ${ext.filter((e) => e.ok).length} extension(s) loaded${ext.some((e) => !e.ok) ? ` (${ext.filter((e) => !e.ok).length} failed)` : ''}`);
   const port = await startServer(); if (!port) { app.quit(); return; } origin = `http://127.0.0.1:${port}`; console.log('Foldbase: its server is on', origin);
+  // what is running here (app/running.mjs): only for our own page, never for a site shown in a tab
+  const watcher = import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'app', 'running.mjs')).href).then((m) => m.makeRunning({ dir: path.join(userData, 'running') })).catch((e) => { console.warn('Foldbase: cannot see what is running:', e.message); return null; });
+  ipcMain.handle('foldbase:running', async (e, q) => { if (!origin || !e.senderFrame || !e.senderFrame.url.startsWith(`${origin}/`) || e.senderFrame !== e.sender.mainFrame) throw new Error('not for this page'); const w = await watcher; return w ? w.ask(q) : { error: 'cannot-look' }; });
   await reachHost.restore();   // before the page looks for them
   radioHost.restore().catch((e) => console.warn('Foldbase: radio did not start again:', e.message));
   await pair(origin); console.log('Foldbase: the bridges\' key is in this window\'s session');

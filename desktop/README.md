@@ -23,6 +23,10 @@ What it does, and does not do:
 - Extensions load into Foldbase's own window, not into the pages in tabs.
 - Not done yet: a signed and notarized installer, blocking third-party cookies.
 
+## What is running
+
+Devices, "What is running" lists the programs on this computer and on your other devices that run the desktop app or `app/headless.mjs --running`, and stops them there. Only your own devices are answered, and only while nobody else is in the Foldbase. What is normal is learned from a log each computer keeps of itself (`app/running.mjs`); more than a program ever used, a job that keeps failing, or a script left behind is set apart. While there is more work than processors, scripts that serve nobody go to the lowest priority, and ones left behind are paused, longer each time; they always go on again. "It's fine" ends that for one program. Nothing is ended unless you press Stop. Windows cannot be looked at yet.
+
 ## The vault
 
 Data kept by a hidden login that your programs cannot read: `vault/README.md`. Off unless installed.

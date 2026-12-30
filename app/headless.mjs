@@ -6,8 +6,9 @@
 //   node app/headless.mjs --dir /var/lib/eodb --passphrase "$PW" --join "eodb-join:1:…"                    # join an existing space
 //   ... --infer [--infer-model <name>] [--infer-url <url>] [--infer-api ollama|openai]   run a model for the space's other devices (infer.mjs; see below)
 //   ... --work <file.mjs>         do work for this person's other devices: the file, on this computer, exports `kinds` (work.mjs). Goes with --infer or alone
-//                                  parts are taken from the queue (work-net.mjs) while this computer has processors to spare; --work-at-once <n>: so many, however busy it is
+//                                  parts are taken from the queue (work-net.mjs) while this computer has room (hyphae/load.mjs); --work-at-once <n>: so many, however busy it is
 //   ... --work-run                run commands for this person's other devices, each in a closed folder with no network (work-run.mjs), and take commands for them from `node app/work-put.mjs --dir <the same dir> ...`
+//   ... --running               let your own other devices see what runs on this computer, and stop it (running.mjs, running-ask.mjs). Typing it says this Foldbase is yours
 //   ... --worker --jobs <file.mjs>  run automations here, with this computer's own jobs (the `job` step; a `once` trigger runs on one device only)
 //   ... --infer-proxy [11435]     answer as an Ollama on this computer only, with the models the space's devices serve (infer-proxy.mjs; what the Ask chat can be pointed at)
 //   ... --infer-agents            with --infer-proxy: let agent tools (OpenCode, any OpenAI-style client) work through it; what they read goes to the device that runs the model
@@ -231,7 +232,7 @@ if (flags.worker) {
 //   --infer-api ollama|openai     which API the runtime speaks (openai: llama.cpp's server, LM Studio, vLLM...; default url http://127.0.0.1:8080/v1)
 //   --infer-ms <n>                how often to look for requests (default 2000)
 const queued = [];   // the kinds of work this computer does for the queue between the person's own devices
-if (flags.infer || flags.work) {
+if (flags.infer || flags.work || flags.running) {
   const { serve, ollama, openaiCompatible, T } = await import('./infer.mjs');
   const api = String(flags['infer-api'] || 'ollama');
   if (api !== 'ollama' && api !== 'openai') { console.error(`--infer-api is ollama or openai, not "${api}"`); process.exit(2); }
@@ -245,10 +246,16 @@ if (flags.infer || flags.work) {
     generate = doer(kinds, runtime); process.stdout.write(JSON.stringify({ work: kinds.map(nameOf) }) + '\n');
     queued.push(...kinds);
   }
+  let from = null;
+  if (flags.running) {
+    const { makeRunning } = await import('./running.mjs'), { runningKind, isRunning, mayAsk } = await import('./running-ask.mjs'), { doer } = await import('./work.mjs');
+    generate = doer([...(generate && generate !== runtime ? (await import(pathToFileURL(path.resolve(String(flags.work))).href)).kinds : []), runningKind(space, makeRunning({ dir: path.join(dir, 'running') }))], runtime);
+    from = (q) => !isRunning(q.model) || mayAsk(space, q.entry); process.stdout.write(JSON.stringify({ running: true }) + '\n');
+  }
   if (runtime) process.stdout.write(JSON.stringify({ infer: { api, url: runtime.url, model: model || null } }) + '\n');
   let lastErrors = '';   // a runtime that is down fails every pass: say it when it starts and when it changes, not every two seconds
   serve(space, {
-    generate, passMs: Number(flags['infer-ms'] || T.passMs),
+    generate, from, passMs: Number(flags['infer-ms'] || T.passMs),
     onPass: (r) => {
       const errors = r.errors.map((e) => e.error), said = JSON.stringify(errors), quiet = said === lastErrors && !r.advertised && !r.served.length; lastErrors = said;
       if (!quiet && (r.advertised || r.served.length || errors.length)) process.stdout.write(JSON.stringify({ infer: { advertised: r.advertised, served: r.served, errors } }) + '\n');
@@ -257,20 +264,20 @@ if (flags.infer || flags.work) {
   });
 }
 
-// the queue between the person's own devices (work-net.mjs): this computer takes parts while it has processors to spare, and none while it is crowded. Commands (work-run.mjs) are asked for there only, never by an entry in the log:
+// the queue between the person's own devices (work-net.mjs): this computer takes a part when hyphae's load manager says there is room (hyphae/load.mjs), and what it does then holds a place in the same line as all heavy work here. Commands (work-run.mjs) are asked for there only, never by an entry in the log:
 // a member of the space who is not this person cannot ask for one
 if (flags['work-run']) {
   const { runKind, holds } = await import('./work-run.mjs'), no = await holds();
   if (no) process.stderr.write(`--work-run: commands are not run here: ${no}. They can still be sent from here.\n`); else queued.push(runKind);
 }
 if (queued.length || flags['work-run']) {
-  const { joinWork } = await import('./work-net.mjs'), os = await import('node:os'), cores = os.cpus().length, most = Math.max(1, Math.floor(cores / 2));
+  const { joinWork } = await import('./work-net.mjs'), { makeLoad } = await import('./hyphae/load.mjs'), load = makeLoad();
   const onError = (e) => process.stderr.write(`work: ${(e && e.message) || e}\n`), note = (n) => process.stdout.write(JSON.stringify({ job: n }) + '\n');
   // how long each sort of work took each device, so that the next goes where it is done first (hyphae/queue.mjs): numbers and marks only, the last 2000 (typed gap), in this node's own folder
   const book = path.join(dir, 'work-times.json'); let held = []; try { held = JSON.parse(fs.readFileSync(book, 'utf8')); } catch { /* none yet */ }
   const past = new Map(Array.isArray(held) ? held : []), set = past.set.bind(past); let later = null;
   past.set = (k, v) => { past.delete(k); set(k, v); later ||= setTimeout(() => { later = null; try { fs.writeFileSync(`${book}.new`, JSON.stringify([...past].slice(-2000)), { mode: 0o600 }); fs.renameSync(`${book}.new`, book); } catch (e) { onError(e); } }, 2000); return past; };
-  const work = await joinWork(space, { past, kinds: queued, room: () => (flags['work-at-once'] ? Number(flags['work-at-once']) || 0 : Math.max(0, Math.min(most, Math.floor(cores - os.loadavg()[0])))), onError, note });
+  const work = await joinWork(space, { past, kinds: queued.map((k) => load.placed(k)), room: () => (flags['work-at-once'] ? Number(flags['work-at-once']) || 0 : load.spare()), onError, note });
   if (flags['work-run']) { const { listenPut } = await import('./work-put.mjs'); await listenPut(work, dir).then((at) => process.stdout.write(JSON.stringify({ workRun: { here: queued.some((k) => k.name === 'run'), at } }) + '\n'), onError); }
 }
 

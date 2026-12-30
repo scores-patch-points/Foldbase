@@ -5,10 +5,8 @@
 function joinUrl(link, key, quiet = false) {
   const part = '#' + (key || 'join') + '=' + link;
   if (window.EODB_SHELL) { if (!quiet) nearbyAskSoon(); return 'https://foldbase.org/link.html' + part; }   // only the app signed with our key is given this address (.well-known/assetlinks.json); any app could claim foldbase://. Android may now ask for Bluetooth
-  const base = linkBase();   // a page on this computer links through its hosted relay's address, never its own
+  const base = linkBase();   // a page on this computer links to the hosted app, never to its own address
   if (!base) throw new Error(NO_LINK);
-  // Our hosted relay also serves a copy of the app, which is updated by hand and can be far behind. A link to it opens foldbase.org instead (the routes travel inside the link).
-  if (base === 'https://eodb.prometheoid.workers.dev/') return 'https://foldbase.org/' + part;
   return base + part;
 }
 
