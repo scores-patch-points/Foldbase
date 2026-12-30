@@ -92,6 +92,7 @@ import * as Keeping from './keeping.mjs';window.EODB_KEEPING=Keeping;
 import * as Screen from './screen.mjs';window.EODB_SCREEN=Screen;
 import * as Doors from './ai-doors.mjs';window.EODB_DOORS=Doors;
 import * as Far from './remote-chat.mjs';window.EODB_FAR=Far;
+import { makeOwnModel } from './own-model.mjs';window.EODB_OWN=makeOwnModel();
 import * as Infer from './infer.mjs';window.EODB_INFER=Infer;
 import * as Outlook from './outlook.mjs';window.EODB_OUTLOOK=Outlook;
 import * as Jmap from './jmap.mjs';window.EODB_JMAP=Jmap;
@@ -1010,6 +1011,7 @@ function vNetwork(){
   h+=devMapBox();
   h+=stuckList();
   h+=booksCard();
+  h+=chatCard();
   try{if(SM&&ENGINE.syncMap().devices.length>1)h+=devMapFold(ENGINE.syncMap().devices.length,'Sync, device by device',SM.syncCard(ENGINE.syncMap(),{esc,ic,ago}));}catch(e){console.warn('sync map:',e&&e.message||e);}
   h+=RM.viewing?rmTopHtml():rmKnocksHtml()+rmPoolHtml()+devMapFold(devCount(),'Open a device',rmCardsHtml());   // device cards (a tap opens that screen) or the live session
   if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="addDeviceSheet()">'+ic('plus')+' Add a device</button>';
@@ -5414,20 +5416,34 @@ let HERE=null,SHARE_SAID='';   // HERE: can this device answer by itself (null: 
 const farSaved=()=>{try{return localStorage.getItem('eodb-chat-model')||'';}catch{return'';}};
 function farPick(v){try{localStorage.setItem('eodb-chat-model',v);}catch{}render();}
 async function farShare(on){SHARE_SAID=on?'Looking for a model on this computer…':'';render();SHARE_SAID=await EODB_FAR.share(ENGINE,on);render();}
-function farBar(){if(!window.EODB_FAR||!ENGINE)return'';
- if(ENGINE.mirror)return '<div class="note" style="padding:4px 12px">This device can only look, so it cannot send a question. The owner of this Foldbase can add it under Devices.</div>';
- READER.available().then(v=>{if(!!v!==HERE){HERE=!!v;if(U.sel==='chat')render();}});
- const models=EODB_FAR.offers(ENGINE),far=EODB_FAR.chosen(models,farSaved(),HERE!==false,EODB_FAR.ownOffers(ENGINE));
- const opts=(HERE===false&&!far&&models.length?'<option value="" selected disabled>Choose a model…</option>':'')+(HERE!==false?'<option value="here"'+(far?'':' selected')+'>This device</option>':'')+models.map(m=>'<option value="'+esc(m)+'"'+(m===far?' selected':'')+'>'+esc(m)+' on a connected device</option>').join('');
- return '<div class="note" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:4px 12px">'
-  +(opts?'<label>Answers from <select class="txt" style="width:auto" onchange="farPick(this.value)">'+opts+'</select></label>':'<span>No model can be reached. On a computer that has one, open this Foldbase and switch on sharing.</span>')
-  +'<label><input type="checkbox" '+(EODB_FAR.sharing()?'checked':'')+' onchange="farShare(this.checked)"> Share this computer\'s model (anyone in this Foldbase can ask it, while this page is open)</label>'
-  +(SHARE_SAID?'<span>'+esc(SHARE_SAID)+'</span>':'')+'</div>';}
+/* ---- who answers: Elinor, with nothing to choose. The extras (a model here, your own key, a connected device) are off until picked in Settings; on the chat screen they are one quiet word at most ---- */
+const OWN_MODEL=()=>window.EODB_OWN;
+function farWord(){const v=farSaved();return !v||v==='here'?'':v==='key'?'your key':v.startsWith('ollama:')?'local':'connected';}
+let LOCALS=null;
+async function ownKeySave(){const v=(id)=>document.getElementById(id).value.trim();try{await OWN_MODEL().save({url:v('okurl'),model:v('okmodel'),key:v('okkey')});SHARE_SAID='Kept, sealed, on this device.';}catch(e){SHARE_SAID=String(e&&e.message||e);}render();}
+function ownKeyForget(){OWN_MODEL().forget();if(farSaved()==='key')farPick('here');else render();}
+function ownNotes(on){try{localStorage.setItem('eodb-own-notes',on?'on':'off');}catch{}render();}
+const notesToo=()=>{try{return localStorage.getItem('eodb-own-notes')==='on';}catch{return false;}};
+function chatCard(){if(!window.EODB_OWN||!ENGINE||ENGINE.mirror)return'';
+ if(LOCALS===null){LOCALS=[];OWN_MODEL().locals().then(l=>{LOCALS=l;if(l.length)render();});}
+ const v=farSaved()||'here',o=(x,t)=>'<option value="'+esc(x)+'"'+(v===x?' selected':'')+'>'+esc(t)+'</option>',k=OWN_MODEL().saved(),far=window.EODB_FAR?EODB_FAR.offers(ENGINE):[],sent=OWN_MODEL().sent();
+ return '<div class="gt">AI CHAT</div><div class="card"><div class="field"><label class="note">Answers from</label><select class="txt" onchange="farPick(this.value)">'+o('here','Elinor')+LOCALS.map(m=>o('ollama:'+m,m+' on this computer')).join('')+(k?o('key',k.model+' (your key)'):'')+far.map(m=>o(m,m+' on a connected device')).join('')+'</select></div>'
+  +'<details><summary>Your own key</summary><div class="field"><input id="okurl" class="txt" placeholder="https://… /v1" aria-label="Model address" value="'+esc(k?k.url:'')+'"><input id="okmodel" class="txt" placeholder="Model" aria-label="Model" value="'+esc(k?k.model:'')+'"><input id="okkey" class="txt" type="password" autocomplete="off" placeholder="'+(k?'Key kept':'Key')+'" aria-label="Key"></div>'
+  +'<button class="b" onclick="ownKeySave()">Keep</button>'+(k?' <button class="b g" onclick="ownKeyForget()">Forget</button>':'')
+  +'<label class="kchk"><input type="checkbox" '+(notesToo()?'checked':'')+' onchange="ownNotes(this.checked)"> Send my notes too</label></details>'
+  +(sent.length?'<details><summary>Sent ('+sent.length+')</summary>'+sent.map(x=>'<div class="note">'+esc(x.at.slice(0,16).replace('T',' '))+' · '+esc(x.to)+' · '+esc(x.sent.slice(0,200))+'</div>').join('')+'</details>':'')
+  +'<label class="kchk"><input type="checkbox" '+(window.EODB_FAR&&EODB_FAR.sharing()?'checked':'')+' onchange="farShare(this.checked)"> Share this computer\'s model</label>'
+  +(SHARE_SAID?'<div class="note">'+esc(SHARE_SAID)+'</div>':'')+'</div>';}
 async function ask(q,att,c,onChunk){
  if(U.chatBackend==='code')return await askCode(q,att,c,onChunk);
  if(U.chatBackend==='agent')return await askAgent(q,att,onChunk);
  const gap=(text)=>{if(onChunk)onChunk(text);return {answer:text,cites:[],checks:[],account:{mode:'tell',asked:'person',parts:[{text,standing:'gap'}],refused:[]}};};
- const local=await READER.available(),far=window.EODB_FAR&&EODB_FAR.chosen(EODB_FAR.offers(ENGINE),farSaved(),local,EODB_FAR.ownOffers(ENGINE));
+ const own=farSaved();
+ if(own==='key'||own.startsWith('ollama:')){const said=(answer,by)=>{if(onChunk)onChunk(answer);return {answer,cites:[],checks:[],account:Chat.follows(answer,[],by)};};
+  try{if(own==='key'){const notes=notesToo()?(await chatGiven(q,att)).docs.map(d=>d.paras.join('\n')).join('\n\n').slice(0,30000):'';const r=await OWN_MODEL().ask(q,{notes});return said(r.text,'answered by '+r.model+' at '+r.to+', with your key');}
+   return said(await OWN_MODEL().local(own.slice(7),q),'answered by '+own.slice(7)+' on this computer');}
+  catch(e){return gap('It did not answer: '+String(e&&e.message||e));}}
+ const local=await READER.available(),far=window.EODB_FAR&&EODB_FAR.chosen(EODB_FAR.offers(ENGINE),own,local,EODB_FAR.ownOffers(ENGINE));
  if(far){if(onChunk)onChunk('Asking '+far+' on a connected device…');
   try{const answer=await EODB_FAR.chatFar(ENGINE,{model:far,history:c&&c.msgs,q,files:att&&att.length?attachFacts(att):[]});
    return {answer,cites:[],checks:[],account:Chat.follows(answer,[],'answered by '+far+' on a connected device')};}
@@ -5447,7 +5463,7 @@ function chatList(show){if(show&&chatNarrow()&&!(history.state&&history.state.cl
 function chatListLeft(){U.clist=false;if(history.state&&history.state.clist)history.back();}
 addEventListener('popstate',()=>{if(U.sel==='chat'&&U.clist&&!(history.state&&history.state.clist)){U.clist=false;render();}});
 function vChat(){const c=curChat();
- const hd='<div class="chead"><button class="cicon sm cback" title="Conversations" aria-label="Conversations" onclick="chatList(true)">'+ic('arrow-left')+'</button><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+'</span></div>';
+ const hd='<div class="chead"><button class="cicon sm cback" title="Conversations" aria-label="Conversations" onclick="chatList(true)">'+ic('arrow-left')+'</button><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span class="note" style="margin-left:auto">'+esc(farWord())+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+'</span></div>';
  return '<div class="cwrap'+(U.clist?' listing':'')+'"><nav class="clist" aria-label="Conversations"><div class="clhead"><button class="b p" onclick="newChat()">'+ic('plus')+' Chat</button><button class="b" onclick="newProject()">'+ic('folder-open')+' Project</button></div><div class="corg">'+chatListHtml()+'</div></nav><div class="cmain">'+Chat.chatHtml({chat:c,att:U.att,showAll:U.showAll,h:{esc,md,ic,badge:srcBadge},header:hd})+'</div>'+srcPanel()+'</div>';}
 function chatShowAll(){U.showAll=true;render();}
 function cqGrow(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';const b=document.getElementById('csend');if(b){const on=!!(el.value.trim());b.disabled=!on;b.classList.toggle('on',on);}}

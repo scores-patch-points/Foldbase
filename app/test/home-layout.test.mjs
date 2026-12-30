@@ -106,7 +106,8 @@ test('Chat keeps the conversations in a column of its own, the sidebar stays its
   assert.ok(page.includes('body:not(.sidehide) .cwrap:not(.listing) .clist,body:not(.sidehide) .cwrap.listing>:not(.clist){display:none}'), 'narrow: the list or the thread, never both');
   assert.ok(page.includes('html body #side .sw .sidehidebtn{display:inline-flex;'), 'the button that hides the sidebar shows on a computer');
   assert.ok(page.includes('html body #side .sw .sidehidebtn{display:none}'), 'and not on a phone, where it does nothing');
-  assert.ok(page.includes('<span class="copts">') && page.includes('.copts{display:none}'), 'on a phone the chat switches are one menu');
+  const chat = page.slice(page.indexOf('function vChat(){'), page.indexOf('function chatShowAll(){'));
+  for (const gone of ['talkToggle()', 'codeChip()', 'voiceChip()', 'siteToggle()', 'class="copts"']) assert.ok(!chat.includes(gone), 'the chat screen is the title and the conversation: ' + gone);
 });
 
 test('Connections keeps the forms for other services under Advanced, out of the way of most people', () => {
