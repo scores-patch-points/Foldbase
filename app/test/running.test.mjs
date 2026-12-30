@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { makeRunning, programOf, normalOf, judge, unusual, rowsOf, between, HOUR } from '../running.mjs';
+import { makeRunning, programOf, normalOf, judge, unusual, rowsOf, between, pause, HOUR } from '../running.mjs';
 import { runningKind, runningOn, askRunning, mayAsk } from '../running-ask.mjs';
 import { screenHtml, orderFor, COPY } from '../running-ui.mjs';
 import { openSpace } from '../engine.mjs';
@@ -25,7 +25,7 @@ const whys = (rows, jobs, log, o = {}) => { const j = judge(rows, jobs, normalOf
 test('a program is named without the words after it', () => {
   assert.equal(programOf('/opt/homebrew/bin/node --token=hunter2 /x/y/door.mjs --password hunter2'), 'node door.mjs');
   assert.equal(programOf('python3 -c print("hunter2.py")'), 'python3');
-  assert.equal(programOf('curl https://me:hunter2@example.org'), 'curl');
+  assert.equal(programOf('curl --header hunter2 https://example.org'), 'curl');
   assert.equal(programOf('/Applications/Brave Browser.app/Contents/Frameworks/X.app/Contents/MacOS/X --key hunter2'), 'Brave Browser');
   assert.equal(rowsOf('  12  1  501  01:00  0:30.00  2048 /usr/bin/thing --secret x\nnot a line')[0].memory, 2048 * 1024);
 });
@@ -63,6 +63,54 @@ test('THE POINT: a job started 34,688 times without once working startles; one t
 test('what was stopped and is here again is said to be back', () => {
   const log = [...hours(2, 'thing'), { t: 2 * HOUR, say: 'stop', of: 'thing' }];
   assert.equal(whys([row({})], [], log)[0].thing, 'new'); assert.equal(whys([row({})], [], [...log, { t: 4 * HOUR, seen: { thing: [0.1, 1] } }])[0].thing, 'back');
+});
+
+test('an odd hour is not learned while it lasts, nor when the person had to stop it; it is once the program came down by itself', () => {
+  const log = hours(30, 'thing'), loud = [row({ now: 0.9 })], at = (i, o) => ({ t: (30 + i) * HOUR, ...o }), odd = (i) => at(i, { seen: { thing: [0.2, 1e6] }, odd: { thing: [0.9, 1e6] } }), calm = (i) => at(i, { seen: { thing: [0.1, 1e6] } });
+  const stuck = [...log, ...Array.from({ length: 100 }, (_, i) => odd(i))];
+  assert.equal(whys(loud, [], stuck)[0].thing, 'unusual', 'a hundred hours of it do not make it normal');
+  assert.equal(whys(loud, [], [...stuck, calm(100)])[0].thing, '');
+  assert.equal(normalOf([...stuck, at(100, { say: 'stop', of: 'thing' }), calm(101)]).programs.get('thing').cpu, 0.2);
+});
+
+test('the watcher writes what is unusual apart from what is normal', async () => {
+  const dir = temp(); fs.writeFileSync(path.join(dir, 'running.jsonl'), hours(30, 'thing').map((e) => `${JSON.stringify(e)}\n`).join('')); let t = 40 * HOUR, cpu = 0;
+  const w = makeRunning({ dir, lookMs: 0, uid: 7, now: () => t, see: () => ({ at: t, rows: [{ ...row({}), cpu }] }), jobsOf: async () => [], offersOf: async () => new Set() });
+  for (let i = 0; i < 62; i++) { t += 60_000; cpu += 54; await w.pass(); }
+  assert.deepEqual(w.entries().at(-1).odd.thing[0], 0.9); assert.equal(w.entries().at(-1).seen.thing[0], 0.2);
+});
+
+test('only while the computer is crowded: scripts give way, and one left behind is paused longer each time; what serves, is held by a job, or is said to be fine is not touched', async () => {
+  let t = 0, cpu = 0, crowd = 2; const did = [], rows = () => [row({ pid: 1, ppid: 0, program: 'init', system: true }), row({ pid: 10, ppid: 1, program: 'Editor' }), row({ pid: 50, ppid: 1, program: 'node old.mjs' }), row({ pid: 51, ppid: 10, program: 'node work.mjs' }), row({ pid: 52, ppid: 1, program: 'node door.mjs' }), row({ pid: 53, ppid: 1, program: 'node held.mjs' }), row({ pid: 54, ppid: 1, program: 'node fine.mjs' })].map((r) => ({ ...r, cpu }));
+  const w = makeRunning({ dir: temp(), lookMs: 0, uid: 7, now: () => t, see: () => ({ at: t, rows: rows() }), load: () => crowd, lower: (p) => did.push(p), hold: (p, s) => did.push([p, s]), jobsOf: async () => [{ job: 'j', pid: 53, tries: 1, failed: false }], offersOf: async () => new Set([52]) });
+  await w.ask({ do: 'keep', of: 'node fine.mjs' }); const look = async () => { did.length = 0; t += 60_000; cpu += 30; await w.tick(); return did.slice(); };
+  await look(); crowd = 0.5; assert.deepEqual(await look(), []); crowd = 2;
+  await look(); const next = await look(); assert.deepEqual(next.map((x) => x[0]), [50], 'only the one left behind is paused'); assert.ok(!next.some((x) => typeof x === 'number'));
+});
+
+test('only as many give way as make up what is too much, the largest first; a shell somebody types in never does', async () => {
+  let t = 0, cpu = 0; const did = [], cores = os.cpus().length, use = { 50: 60, 51: 30, 52: 6, 53: 60 };
+  const w = makeRunning({ dir: temp(), lookMs: 0, uid: 7, now: () => t, see: () => ({ at: t, rows: [row({ pid: 10, ppid: 2, program: 'Terminal' }), row({ pid: 50, ppid: 10, program: 'node a.mjs' }), row({ pid: 51, ppid: 10, program: 'node b.mjs' }), row({ pid: 52, ppid: 10, program: 'node c.mjs' }), row({ pid: 53, ppid: 10, program: 'zsh' })].map((r) => ({ ...r, cpu: cpu * (use[r.pid] || 0) })) }), load: () => 1 + 1.2 / cores, lower: (p) => did.push(p), hold: () => assert.fail(), jobsOf: async () => [], offersOf: async () => new Set() });
+  for (let i = 0; i < 3; i++) { t += 60_000; cpu += 1; await w.tick(); } assert.deepEqual(did, [50, 51]);
+});
+
+test('a pause doubles up to most of the time between looks, and is let go again when there is room', async () => {
+  let t = 0, cpu = 0, crowd = 2; const secs = [], w = makeRunning({ dir: temp(), lookMs: 60_000, uid: 7, now: () => t, see: () => { t += 60_000; cpu += 30; return { at: t, rows: [{ ...row({ ppid: 1, program: 'node old.mjs' }), cpu }] }; }, load: () => crowd, lower: () => {}, hold: (p, s) => secs.push(s), jobsOf: async () => [], offersOf: async () => new Set() }); ends.push(() => w.stop());
+  for (let i = 0; i < 11; i++) await w.tick(); assert.deepEqual(secs.slice(0, 8), [1, 2, 4, 8, 16, 32, 54, 54]);
+  crowd = 0.5; const had = secs.length; for (let i = 0; i < 20; i++) await w.tick(); assert.equal(secs.length, had); crowd = 2; await w.tick(); assert.equal(secs.at(-1), 1);
+});
+
+test('a paused program really waits, goes on by itself, and one still paused can be stopped', async () => {
+  const f = path.join(temp(), 'count.mjs'); fs.writeFileSync(f, 'let n = 0; setInterval(() => process.stdout.write(`${++n}\\n`), 50)'); const c = spawn(process.execPath, [f]); ends.push(() => c.kill('SIGKILL'));
+  let n = 0; c.stdout.on('data', () => { n++; }); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); while (!n) await wait(50);
+  pause(c.pid, 2); await wait(300); const at = n; await wait(700); assert.equal(n, at, 'it waits'); for (let i = 0; i < 100 && n === at; i++) await wait(100); assert.ok(n > at, 'it goes on');
+  const end = new Promise((r) => c.on('exit', (_, s) => r(s))); pause(c.pid, 30); const { stop } = await import('../running.mjs'); await stop([{ pid: c.pid }], { graceMs: 5000 }); assert.equal(await end, 'SIGTERM', 'asked, not killed');
+});
+
+test('a program a job starts again can be turned off where it is said to be back', () => {
+  const log = [...hours(2, 'thing'), { t: 2 * HOUR, say: 'stop', of: 'thing' }, { t: 4 * HOUR, seen: { thing: [0.1, 1] } }], j = judge([row({})], [{ job: 'com.x', pid: 50, tries: 2, failed: false }], normalOf(log), { uid: 7, offers: new Set() });
+  const h = screenHtml({ devices: [{ id: 'here', name: 'x' }], at: 'here', answer: { cores: 8, load: 0, hours: 30, ...j } }, { esc: String, ic: () => '' });
+  assert.ok(h.includes('data-do="quiet" data-name="com.x"')); assert.ok(!h.includes('data-do="stop"'));
 });
 
 test('the log is kept, an hour is one line, and nothing it was told is in it', async () => {
