@@ -30,5 +30,7 @@ try {
   ok('and shows no other Foldbase', !/Also on this device|Shared with you/i.test(card), card.replace(/\n+/g, ' / '));
   ok('a device that was empty shows no other either', !/Also on this device|Shared with you/i.test(await b.ev('(() => { const d = document.createElement("div"); d.innerHTML = spacesCard(); return d.innerText; })()')));
   await c.shot('typed-used-after');
+  const extra = await b.ev('localStorage.setItem("eodb-spaces", JSON.stringify([...listSpaces(), "An older one"])); spacesCard()');
+  ok('an added device can bring an older one in', extra.includes('Bring into this one'));
 } catch (e) { failed++; console.log('FAIL ' + e.message + ' | ' + S.errors.slice(0, 3).join(' | ').slice(0, 600)); }
 finally { await S.stop(); console.log(failed ? failed + ' failed' : 'all passed'); process.exit(failed ? 1 : 0); }
