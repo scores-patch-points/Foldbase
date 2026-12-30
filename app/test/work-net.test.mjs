@@ -2,6 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
@@ -37,4 +41,14 @@ test('once somebody else is in the Foldbase nothing is passed on, and what they 
   const friend = await open({ join: await all[0].share({ routes: R }) }); await friend.settle(); await friend.syncOnce(); for (const s of all) await s.syncOnce(); assert.equal(all[0].ownDevices().others.length, 1);
   await wait(400); const had = left(relay).length; ran.length = 0; assert.deepEqual((await a.put('double@1', [1, 2])).map((x) => x.out), [2, 4]); assert.ok(ran.every((r) => r[0] === 0), 'all of it here'); assert.ok(left(relay).length <= had);
   const f = await joinWork(friend, { kinds: [], net, times }); ends.push(() => f.close()); ran.length = 0; const p = f.put('double@1', [5]); p.catch(() => {}); await wait(1500); assert.deepEqual(ran, []);
+});
+
+test('THE POINT, with real programs: two headless nodes with --work; one is killed outright in the middle, and the other finishes what it had', async () => {
+  const { R, all: [me] } = await home(1), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'work-')); ends.push(() => fs.rmSync(dir, { recursive: true, force: true })); const said = path.join(dir, 'said');
+  fs.writeFileSync(path.join(dir, 'kinds.mjs'), `import fs from 'node:fs'; export const kinds = [{ name: 'double', v: 1, async run(n, { saved, save }) { for (let i = saved || 0; i < 12; i++) { fs.appendFileSync(${JSON.stringify(said)}, process.pid + ' ' + n + ' ' + i + '\\n'); await new Promise((r) => setTimeout(r, 700)); save(i + 1); } return n * 2; } }];`);
+  const node = async (i) => { const link = await me.deviceLink({ routes: R, name: `Node ${i}` }), c = spawn(process.execPath, [fileURLToPath(new URL('../headless.mjs', import.meta.url)), '--dir', path.join(dir, `n${i}`), '--passphrase', 'test', '--join', link, '--work', path.join(dir, 'kinds.mjs'), '--work-at-once', '1', '--no-update', '--syncMs', '500'], { stdio: 'ignore' }); ends.push(() => c.kill('SIGKILL')); return c; };
+  const nodes = [await node(1), await node(2)], w = await join(me, 'me', [], { room: () => 0, times: {}, net: {} }); const own = async (n) => { for (let i = 0; i < 200 && me.ownDevices().own.length < n; i++) { await me.syncOnce(); await wait(100); } }; await own(2); assert.equal(me.ownDevices().own.length, 2);
+  const lines = () => (fs.existsSync(said) ? fs.readFileSync(said, 'utf8').trim().split('\n').map((l) => l.split(' ').map(Number)) : []), p = w.put('double@1', [21]); for (let i = 0; i < 600 && lines().length < 9; i++) await wait(100);
+  const first = lines()[0][0], cut = Date.now(); nodes.find((c) => c.pid === first).kill('SIGKILL'); assert.deepEqual((await p).map((x) => x.out), [42]);
+  const then = lines().find((l) => l[0] !== first); assert.ok(then, 'the other did it'); assert.ok(then[2] >= 3, `it went on from ${then[2]}`); assert.ok(Date.now() - cut < 45_000, `${Date.now() - cut} ms`); console.log(`gone on from step ${then[2]} of 12; done ${Date.now() - cut} ms after the kill`);
 });

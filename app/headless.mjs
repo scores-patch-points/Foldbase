@@ -6,6 +6,7 @@
 //   node app/headless.mjs --dir /var/lib/eodb --passphrase "$PW" --join "eodb-join:1:…"                    # join an existing space
 //   ... --infer [--infer-model <name>] [--infer-url <url>] [--infer-api ollama|openai]   run a model for the space's other devices (infer.mjs; see below)
 //   ... --work <file.mjs>         do work for this person's other devices: the file, on this computer, exports `kinds` (work.mjs). Goes with --infer or alone
+//                                  parts are taken from the queue (work-net.mjs) while this computer has processors to spare; --work-at-once <n>: so many, however busy it is
 //   ... --worker --jobs <file.mjs>  run automations here, with this computer's own jobs (the `job` step; a `once` trigger runs on one device only)
 //   ... --infer-proxy [11435]     answer as an Ollama on this computer only, with the models the space's devices serve (infer-proxy.mjs; what the Ask chat can be pointed at)
 //   ... --infer-agents            with --infer-proxy: let agent tools (OpenCode, any OpenAI-style client) work through it; what they read goes to the device that runs the model
@@ -240,6 +241,9 @@ if (flags.infer || flags.work) {
     const { kinds } = await import(pathToFileURL(path.resolve(String(flags.work))).href), { doer, nameOf } = await import('./work.mjs');
     if (!Array.isArray(kinds) || !kinds.length) { console.error(`${flags.work} exports no kinds of work`); process.exit(2); }
     generate = doer(kinds, runtime); process.stdout.write(JSON.stringify({ work: kinds.map(nameOf) }) + '\n');
+    // and in the queue between the person's own devices (work-net.mjs): this computer takes parts while it has processors to spare, and none while it is crowded
+    const { joinWork } = await import('./work-net.mjs'), os = await import('node:os'), cores = os.cpus().length, most = Math.max(1, Math.floor(cores / 2));
+    await joinWork(space, { kinds, room: () => (flags['work-at-once'] ? Number(flags['work-at-once']) || 0 : Math.max(0, Math.min(most, Math.floor(cores - os.loadavg()[0])))), onError: (e) => process.stderr.write(`work: ${(e && e.message) || e}\n`) });
   }
   if (runtime) process.stdout.write(JSON.stringify({ infer: { api, url: runtime.url, model: model || null } }) + '\n');
   let lastErrors = '';   // a runtime that is down fails every pass: say it when it starts and when it changes, not every two seconds
