@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { makeLoad, noticed, gapOf, LEARNED } from '../load.mjs';
+import { makeLoad, noticed, gapOf, whatOf, LEARNED } from '../load.mjs';
 
 const ends = []; test.after(() => { for (const d of ends) fs.rmSync(d, { recursive: true, force: true }); });
 const temp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'load-')); ends.push(d); return d; }, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), wait = () => sleep(5);
@@ -22,7 +22,7 @@ test('more start while nobody would notice, none when they would, one always; an
 test('before the device is known, a quarter of its processors', async () => {
   const dir = temp(); let on = 0, most = 0; await Promise.all(Array.from({ length: 6 }, async (_, i) => { await sleep(i * 3); const done = await makeLoad({ dir, sense: async () => 30, cores: 8, wait, calm: () => true }).turn('x'); on++; most = Math.max(most, on); await sleep(60); on--; done(); })); assert.equal(most, 2);
 });
-test('a program that is gone holds no place, and only two words of a command are kept', async () => {
+test('a program that is gone holds no place, and only the program and its file are kept of a command', async () => {
   const dir = temp(), dead = new Set([7]), l = (pid) => makeLoad({ dir, pid, sense: async () => 30, cores: 1, wait, live: (p) => !dead.has(p) }); dead.clear(); await l(7).turn('node a.mjs --password hunter2'); const files = fs.readdirSync(path.join(dir, 'running')); assert.equal(fs.readFileSync(path.join(dir, 'running', files[0]), 'utf8').includes('hunter2'), false);
   let got = false; const p = l(8).turn('y').then((d) => { got = true; return d; }); await sleep(60); assert.equal(got, false); dead.add(7); (await p)();
 });
@@ -34,4 +34,7 @@ test('real programs: four at once on a quarter of this device, each ends as its 
 test('a crowded hour is not learned as usual, and one at a time runs in it while the device is not known', async () => {
   const dir = temp(), l = (calm) => makeLoad({ dir, sense: async () => 90, cores: 8, wait, calm: () => calm }); (await l(false).turn('x'))(); assert.equal(fs.existsSync(path.join(dir, 'usual.json')), false); assert.equal(await l(false).room(1), false); assert.equal(await l(false).room(0), true);
   (await l(true).turn('x'))(); assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'usual.json'), 'utf8')), [90]); assert.equal(await l(true).room(1), true); assert.equal(await l(true).room(2), false);
+});
+test('no word of a command that could be a password is kept', () => {
+  for (const [c, w] of [['mysql -psecret db', 'mysql'], ['KEY=secret node --test a/b.test.mjs secret', 'node b.test.mjs'], ['cd /secret && npm test', 'npm'], ['"/my secret/x" y', 'a command'], ["sh -c 'secret.sh'", 'sh'], ['/usr/bin/python3 -m pytest secret', 'python3']]) assert.equal(whatOf(c), w);
 });

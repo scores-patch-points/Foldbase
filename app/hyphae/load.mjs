@@ -6,12 +6,14 @@
 // (fewer programs want a processor than there are processors; else a crowded hour would be learned as usual): that is this device's own usual, kept in the folder. Slower than all but one in ODDS of those is a difference, and then nothing more is started. So the limit is this device's, today, and not a number of processors.
 // Until there are LEARNED such timings, a quarter of the processors is the limit, and one when the device is not calm.
 //
-// One always runs, however crowded the device: else a line behind other people's work would never move. Nothing that has begun is paused or ended: a test paused by us would fail by the clock.
+// One always runs, however crowded the device: else a line behind other people's work would never move. Nothing from the line is paused or ended once it has begun: a test paused by us would fail by the clock. What did not ask here and
+// crowds the device gives way (makeEase).
 //
 // THE LINE is files, so that nothing has to be left running to keep it: `line/<when>-<pid>` waits, `running/<when>-<pid>` runs. The first in line, and only that one, may start itself. One whose program is gone is cleared away
-// by whoever looks. The folder is this user's only (mode 700). A file holds the first two words of the command, never the rest, which can hold a password.
+// by whoever looks. The folder is this user's only (mode 700). A file holds the program's name and the file it runs, never
+// another word of the command, which can be a password.
 //
-// Typed gaps, hand-set: ODDS, LEARNED, KEPT, the quarter, OWN and that a second late costs a second of looking (gapOf). Memory is not weighed. Windows gives no count of waiting programs, so there it always passes for calm. What does not ask here is not managed. A number of a gone program that another
+// Typed gaps, hand-set: ODDS, LEARNED, KEPT, the quarter, OWN, MOST_PAUSED and that a second late costs a second of looking (gapOf). Memory is not weighed. Windows gives no count of waiting programs, so there it always passes for calm. What does not ask here is only made to give way. A number of a gone program that another
 // program was given keeps its place until that one ends.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -21,7 +23,8 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const HOUR = 3600_000, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const ODDS = 20, LEARNED = 20, KEPT = 200, OWN = 0.01;
+export const ODDS = 20, LEARNED = 20, KEPT = 200, OWN = 0.01, MOST_PAUSED = 0.9;
+export const RUNS_OTHERS = new Set(['node', 'python', 'python3', 'Python', 'ruby', 'perl', 'sh', 'bash', 'zsh', 'deno', 'bun', 'java']);
 /** ms until the next look: where what looking costs equals what being late costs, sqrt(2 x cost of a look x usual time between finds) (J. W. Young, 1974), and never more than OWN of a processor */
 export const gapOf = ({ cost, usual }) => Math.min(HOUR, Math.max(cost / OWN, Math.sqrt(2 * cost * Math.max(cost, usual))));
 
@@ -33,10 +36,54 @@ export async function feel() {
 /** is it slower than usual here? usual: timings with nothing of ours running. null: not known yet */
 export function noticed(now, usual) { if (usual.length < LEARNED) return null; const s = [...usual].sort((a, b) => a - b); return now > s[Math.min(s.length - 1, Math.ceil(s.length * (1 - 1 / ODDS)) - 1)]; }
 
+/** a program's name without anything it was told: the app it is part of, or its file; for one that runs others (node, python) also the file it runs */
+export function programOf(command) {
+  const c = String(command), app = c.indexOf('.app/');
+  if (app > 0 && c.startsWith('/')) return c.slice(c.lastIndexOf('/', app) + 1, app);
+  const [first, ...rest] = c.split(' '), name = path.basename(first) || first, runs = RUNS_OTHERS.has(name) && rest.find((a) => !a.startsWith('-'));
+  // only a file's own name, and only of what looks like a program: text handed over with -c or -e is not one
+  const file = runs && !rest.slice(0, rest.indexOf(runs)).some((a) => ['-c', '-e', '-p', '--eval', '--print'].includes(a)) && ['.js', '.mjs', '.cjs', '.ts', '.py', '.rb', '.pl', '.sh', '.jar'].includes(path.extname(runs)) ? path.basename(runs) : '';
+  return (file ? `${name} ${file}` : name).slice(0, 80);
+}
+/** what a command is called in the line: the first program in it and the file that runs, never another word, which could be a password */
+export function whatOf(command) {
+  for (const part of String(command).split(/&&|\|\||[;|\n]/)) {   // regex-ok: a command's form, not language
+    const words = part.trim().split(/\s+/), i = words.findIndex((w) => !w.includes('=')), first = path.basename(words[i] || '');   // regex-ok: the same
+    if (['', 'cd', 'export', 'set'].includes(first) || !/^[\w.+~/-]+$/.test(words[i])) continue; return programOf(words.slice(i).join(' '));   // regex-ok: a program's file name
+  } return 'a command';
+}
+
+export const lowest = (pid) => { try { os.setPriority(pid, os.constants.priority.PRIORITY_LOW); } catch { /* it ended */ } };
+/** hold a program for some seconds. What lets it go on is a program of its own, started first: it does so even if this one ends */
+export function pause(pid, secs) {
+  if (!Number.isInteger(pid) || pid <= 1 || !(secs > 0)) return;
+  const c = spawn('/bin/sh', ['-c', 'sleep "$1"; kill -CONT "$2"', 'goes-on', String(secs), String(pid)], { detached: true, stdio: 'ignore' });
+  c.on('error', () => {}); if (!c.pid) return; c.unref(); try { process.kill(pid, 'SIGSTOP'); } catch { /* it ended */ }
+}
+
+/** WHAT GIVES WAY. While there is more to do than processors: scripts that serve nobody go to the lowest priority, the largest first and no more of them than make up what is waiting; one LEFT BEHIND (what started it is gone) is also
+ * paused, a second at the next look, then two, four, up to most of the time between looks (Somayaji and Forrest, "Automated Response Using System-Call Delays", 2000: a delay that doubles stops a runaway, and a false alarm costs
+ * little). It always goes on again and loses nothing. When there is room again, shorter. -> ease(scripts: [{ pid, now, left }]): did anything change? Which scripts those are, the caller says (running.mjs). */
+export function makeEase({ load, lower = lowest, hold = pause, gap, cores = os.cpus().length }) {
+  const eased = new Set(), paused = new Map(); let crowded = null;
+  return (scripts) => {
+    const much = load(), is = much > 1; let acted = crowded !== null && is !== crowded; crowded = is;   // it became crowded, or stopped being
+    if (!is) { for (const [pid, n] of paused) if (n > 1) paused.set(pid, n - 1); else paused.delete(pid); return acted; }
+    const all = [...scripts].sort((a, b) => b.now - a.now), here = new Set(all.map((x) => x.pid)); let over = (much - 1) * cores;   // how many processors' worth of work is waiting
+    for (const x of all) {
+      if (over <= 0 || !(x.now > 0)) break; over -= x.now;
+      if (!eased.has(x.pid)) { eased.add(x.pid); lower(x.pid); acted = true; continue; }   // the gentlest first
+      if (x.left) { const n = (paused.get(x.pid) || 0) + 1; paused.set(x.pid, n); hold(x.pid, Math.min(2 ** (n - 1), MOST_PAUSED * gap() / 1000)); acted = true; }
+    }
+    for (const m of [eased, paused]) for (const pid of m.keys()) if (!here.has(pid)) m.delete(pid);   // it ended, and its number may be another's
+    return acted;
+  };
+}
+
 export const homeOf = () => process.env.HYPHAE_LOAD_DIR || path.join(os.homedir(), '.hyphae', 'load');
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
-export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().length, pid = process.pid, now = Date.now, live = alive, wait = sleep, calm = () => os.loadavg()[0] < cores } = {}) {
-  const at = (...p) => path.join(dir, ...p); for (const d of ['line', 'running']) fs.mkdirSync(at(d), { recursive: true, mode: 0o700 });
+export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().length, pid = process.pid, now = Date.now, live = alive, wait = sleep, calm = () => os.loadavg()[0] < cores, make = true } = {}) {
+  const at = (...p) => path.join(dir, ...p); if (make) for (const d of ['line', 'running']) fs.mkdirSync(at(d), { recursive: true, mode: 0o700 });
   const read = (f, or) => { try { return JSON.parse(fs.readFileSync(at(f), 'utf8')); } catch { return or; } }, write = (f, v) => { const t = at(`${f}.${pid}~`); fs.writeFileSync(t, JSON.stringify(v), { mode: 0o600 }); fs.renameSync(t, at(f)); };
   const names = (d) => fs.readdirSync(at(d)).sort().filter((n) => { if (live(Number(n.split('-')[1]))) return true; fs.rmSync(at(d, n), { force: true }); return false; });
   const show = () => Object.fromEntries(['running', 'line'].map((d) => [d, names(d).map((n) => ({ pid: Number(n.split('-')[1]), ...read(path.join(d, n), {}) }))]));
@@ -47,7 +94,7 @@ export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().lengt
   }
   /** wait for a turn. -> done(): give the place back */
   async function turn(what = '') {
-    const name = `${String(now()).padStart(14, '0')}-${pid}-${Math.random().toString(36).slice(2, 8)}`, said = { what: what.trim().split(/\s+/).slice(0, 2).join(' ').slice(0, 60), since: now() }; fs.writeFileSync(at('line', name), JSON.stringify(said), { mode: 0o600 });   // regex-ok: a command's words, not language
+    const name = `${String(now()).padStart(14, '0')}-${pid}-${Math.random().toString(36).slice(2, 8)}`, said = { what: whatOf(what), since: now() }; fs.writeFileSync(at('line', name), JSON.stringify(said), { mode: 0o600 });
     let full = 0;
     for (;;) {
       const t = performance.now(), line = names('line'), running = names('running'); const cost = performance.now() - t, usual = read('took.json', []).reduce((a, x, _, l) => a + x / l.length, 0) || 60_000;

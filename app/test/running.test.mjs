@@ -177,3 +177,9 @@ test('how often it looks is worked out: seldom when nothing happens, soon when s
   const H = 3600_000, at = (o) => gapOf({ cost: 100, finds: [], from: 0, now: H, ...o }); const hour = at({}), day = at({ now: 24 * H }), busy = at({ finds: Array.from({ length: 8 }, (_, i) => H - (8 - i) * 60_000) });
   assert.ok(day > hour && hour > busy, `${day} ${hour} ${busy}`); assert.ok(Math.abs(hour - Math.sqrt(2 * 100 * H)) < 1); assert.equal(at({ finds: Array(8).fill(H - 1) }), 100 / 0.01, 'at most a hundredth of a processor'); assert.ok(at({ cost: 5000, now: 1e12 }) <= H);
 });
+test('the line of heavy work is shown, with what runs and what waits; an older device that says nothing of it shows none; and the line itself is not made to give way', async () => {
+  const { makeLoad } = await import('../hyphae/load.mjs'), line = temp(), done = await makeLoad({ dir: line, sense: async () => 1 }).turn('node --test a.test.mjs --key secret'); let t = 0, cpu = 0; const did = [];
+  const w = makeRunning({ dir: temp(), line, lookMs: 0, uid: 7, now: () => t, see: () => { t += 60_000; cpu += 60; return { at: t, rows: [row({ pid: process.pid, ppid: 1, program: 'node load.mjs', cpu }), row({ pid: 51, ppid: 1, program: 'node b.mjs', cpu })] }; }, load: () => 9, lower: (p) => did.push(p), hold: (p) => did.push(p), jobsOf: async () => [], offersOf: async () => new Set() });
+  const a = await w.ask({ do: 'list' }); assert.deepEqual([a.line.running.map((x) => x.what), a.line.waiting], [['node a.test.mjs'], []]); await w.tick(); await w.tick(); assert.deepEqual(did, [51, 51]); w.stop();
+  const html = (x) => screenHtml({ devices: [{ id: 'a', name: 'A' }], at: 'a', answer: x }, { esc: String, ic: () => '' }); assert.ok(html(a).includes(COPY.LINE)); const { line: _, ...old } = a; assert.equal(html(old).includes(COPY.LINE), false); done();
+});
