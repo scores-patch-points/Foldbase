@@ -51,10 +51,13 @@ try {
   await sleep(500); await run('closeM(); 1');
   const said = () => run('JSON.stringify(ENGINE.view())'), before = await said();
   await shot('open');
+  ok('it is not on the page people work in', await run(`!document.querySelector('[onclick="seeSealed()"]')`));
+  await run(`U.setsec = 'security'; goSection('profile'); 1`); await sleep(300); await shot('security');
   await run(`[...document.querySelectorAll('[onclick="seeSealed()"]')].find((b) => b.checkVisibility()).click()`);
   ok('the press is seen at once: the colours are turned over', await run(`document.documentElement.classList.contains('xray') && getComputedStyle(document.documentElement).filter.includes('hue-rotate') && !!document.querySelector('#sealedbar')`));
   ok('and the sealed line to other servers keeps its name', await run('typeof EODB_SEALED.sealedText === "function" && typeof EODB_SEALED.sealedLine === "function"'));
   await waitFor(() => run(`!!document.querySelector('#sealedpaint') && document.querySelector('#sealedbar').innerText.includes('your storage provider included')`), 'the encrypted view');
+  await run(`goSection('home'); 1`);
   await sleep(600); await shot('sealed');
   await run(`document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light'); 1`); await sleep(400); await shot('sealed-other');
   await run(`document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light'); 1`);
