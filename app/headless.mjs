@@ -266,7 +266,11 @@ if (flags['work-run']) {
 if (queued.length || flags['work-run']) {
   const { joinWork } = await import('./work-net.mjs'), os = await import('node:os'), cores = os.cpus().length, most = Math.max(1, Math.floor(cores / 2));
   const onError = (e) => process.stderr.write(`work: ${(e && e.message) || e}\n`), note = (n) => process.stdout.write(JSON.stringify({ job: n }) + '\n');
-  const work = await joinWork(space, { kinds: queued, room: () => (flags['work-at-once'] ? Number(flags['work-at-once']) || 0 : Math.max(0, Math.min(most, Math.floor(cores - os.loadavg()[0])))), onError, note });
+  // how long each sort of work took each device, so that the next goes where it is done first (hyphae/queue.mjs): numbers and marks only, the last 2000 (typed gap), in this node's own folder
+  const book = path.join(dir, 'work-times.json'); let held = []; try { held = JSON.parse(fs.readFileSync(book, 'utf8')); } catch { /* none yet */ }
+  const past = new Map(Array.isArray(held) ? held : []), set = past.set.bind(past); let later = null;
+  past.set = (k, v) => { past.delete(k); set(k, v); later ||= setTimeout(() => { later = null; try { fs.writeFileSync(`${book}.new`, JSON.stringify([...past].slice(-2000)), { mode: 0o600 }); fs.renameSync(`${book}.new`, book); } catch (e) { onError(e); } }, 2000); return past; };
+  const work = await joinWork(space, { past, kinds: queued, room: () => (flags['work-at-once'] ? Number(flags['work-at-once']) || 0 : Math.max(0, Math.min(most, Math.floor(cores - os.loadavg()[0])))), onError, note });
   if (flags['work-run']) { const { listenPut } = await import('./work-put.mjs'); await listenPut(work, dir).then((at) => process.stdout.write(JSON.stringify({ workRun: { here: queued.some((k) => k.name === 'run'), at } }) + '\n'), onError); }
 }
 

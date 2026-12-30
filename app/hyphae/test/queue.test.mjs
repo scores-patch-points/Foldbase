@@ -4,16 +4,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeQueue } from '../queue.mjs';
 
-function world({ lose = 0, seed = 7 } = {}) {
+function world({ lose = 0, seed = 7, sig = null, past = undefined } = {}) {
   let t = 0, n = seed; const rnd = () => { n = (n * 1103515245 + 12345) % 2147483648; return n / 2147483648; };
   const at = [], devices = new Map(), dead = new Set(), cut = new Set(), notes = [], sent = [], ran = [];
   const later = (ms, f) => at.push([t + ms, f]), wait = (ms, signal) => new Promise((ok, no) => { later(ms, ok); signal?.addEventListener('abort', () => no(new Error('called off'))); });
   const add = (name, { rooms = 1, slow = 1, fails = false } = {}) => {
-    const kind = { name: 'work', v: 1, async run(x, { saved, save, signal, data }) {
+    const kind = { name: 'work', v: 1, ...(sig ? { sig } : {}), async run(x, { saved, save, signal, data }) {
       if (x.file) { const b = await data(x.file); return { n: x.n, by: name, sum: b.reduce((a, c) => (a * 31 + c) % 65521, 7) }; }
       ran.push([name, x.n, saved?.at || 0, t]); if (fails) throw new Error('broken here');
-      for (let i = saved?.at || 0; i < x.steps; i++) { await wait(1000 * slow, signal); if (dead.has(name)) return new Promise(() => {}); save({ at: i + 1 }); } ran.push([name, x.n, 'end', t]); return { n: x.n, by: name }; } };
-    const q = makeQueue({ me: name, now: () => t, kinds: [kind], room: () => rooms, note: (x) => notes.push(x), peers: () => [...devices.keys()],
+      for (let i = saved?.at || 0; i < x.steps; i++) { await wait(1000 * slow, signal); if (dead.has(name)) return new Promise(() => {}); if (!x.nosave) save({ at: i + 1 }); } ran.push([name, x.n, 'end', t]); return { n: x.n, by: name }; } };
+    const q = makeQueue({ me: name, past: past && name === 'a' ? past : new Map(), now: () => t, kinds: [kind], room: () => rooms, note: (x) => notes.push(x), peers: () => [...devices.keys()],
       send: (to, m) => { sent.push([name, to, m.t]); if (dead.has(name) || rnd() < lose) return; const copy = JSON.parse(JSON.stringify(m)); later(40, () => { if (!dead.has(to) && !dead.has(name) && !cut.has(`${name}>${to}`)) devices.get(to)?.hear(name, copy); }); } });
     devices.set(name, q); return q;
   };
@@ -70,6 +70,17 @@ test('ONCE, with devices going and coming back one after another: still never be
     await w.run(90_000); const begun = w.ran.filter((r) => r[2] !== 'end').map((r) => r[1]); assert.equal(new Set(begun).size, begun.length, `${seed}: ${begun}`); if (s.v) ended++; await w.run(30_000); for (const q of w.devices.values()) assert.deepEqual(q.state(), { keeping: [], under: [], doing: [], data: 0 }, `${seed}: nothing is left behind`);
   }
   assert.equal(ended, 60);
+});
+test('work moves to where it is done sooner: learned by the clock the first time, sent straight there the next', async () => {
+  const past = new Map(), times = []; for (let k = 0; k < 3; k++) { const w = world({ sig: (x) => String(x.steps), past }), a = w.add('a', { slow: 8 }); w.add('fast'); await w.run(4000); const from = w.now(); let end = 0; const s = settled(a.put('work@1', [{ n: 0, steps: 10, nosave: true }]).then((v) => { end = w.now(); return v; })); await w.run(100_000); right(s.v, 1); assert.equal(s.v[0].out.by, 'fast'); times.push(end - from); if (k) assert.ok(!w.ran.some((r) => r[0] === 'a'), 'the slow one is not begun on'); }
+  assert.ok(times[0] < 40_000, `${times}`); assert.ok(times[1] < 20_000, `${times}`);   // 80 s on the slow one alone
+});
+test('a slow device is left out when the others will be done before it, and used when it helps', async () => {
+  const go = async (n) => { const past = new Map([['work@1|5|a', 5000], ['work@1|5|slow', 40_000]]), w = world({ sig: (x) => String(x.steps), past }), a = w.add('a'); w.add('slow', { slow: 8 }); await w.run(4000); const from = w.now(); let end = 0; const s = settled(a.put('work@1', parts(n)).then((v) => { end = w.now(); return v; })); await w.run(200_000); right(s.v, n); return { used: w.ran.some((r) => r[0] === 'slow'), ms: end - from }; };
+  const few = await go(4), many = await go(24); assert.equal(few.used, false); assert.ok(few.ms < 24_000); assert.equal(many.used, true); assert.ok(many.ms < 24 * 5000, `${many.ms}`);
+});
+test('a wrong time is found out: one thought to be fast, and switched off or slow now, does not hold a part up', async () => {
+  const past = new Map([['work@1|5|a', 60_000], ['work@1|5|b', 1000]]), w = world({ sig: (x) => String(x.steps), past }), a = w.add('a'); w.add('b'); await w.run(4000); w.cutOff('b'); const s = settled(a.put('work@1', parts(1))); await w.run(20_000); right(s.v, 1); assert.equal(s.v[0].out.by, 'a');
 });
 const file = (n, k = 3) => Uint8Array.from({ length: n }, (_, i) => (i * k + (i >> 9)) % 251), sum = (b) => b.reduce((a, c) => (a * 31 + c) % 65521, 7);
 test('files go with the job: to those who work on it and the understudy, whole, and are let go afterwards', async () => {

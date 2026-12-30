@@ -22,7 +22,7 @@ const random = () => hex(globalThis.crypto.getRandomValues(new Uint8Array(8)));
 /** may this device pass work now: its own person's, with nobody else here */
 export const mayWork = (space) => { const d = space.ownDevices(); return !space.mirror && !d.others.length && space.audience() !== 'others' && space.onOwnList(); };
 
-export async function joinWork(space, { kinds = [], room = () => 1, note = () => {}, onError = () => {}, times = {}, net = {} } = {}) {
+export async function joinWork(space, { kinds = [], room = () => 1, note = () => {}, onError = () => {}, times = {}, net = {}, past = undefined } = {}) {
   const T = { ...NET, ...net }, me = space.devicePub, out = new Map(), seen = new Map();
   let lane = null, laneAt = 0, key = null, shut = false, timer = null, sending = null, queue = null;
   const own = () => (mayWork(space) ? space.ownDevices().own.filter((p) => p !== me) : []), labelOf = (pub) => hex(sha256(te.encode(`${lane.key}|${pub}`))).slice(0, 16);
@@ -60,7 +60,7 @@ export async function joinWork(space, { kinds = [], room = () => 1, note = () =>
     }));
     for (const [n, at] of seen) if (Date.now() - at > 2 * T.stale) seen.delete(n);
   }
-  queue = makeQueue({ me, peers: own, send, kinds, room, note, onError, times });
+  queue = makeQueue({ me, peers: own, send, kinds, room, note, onError, times, past });
   const active = () => { const s = queue.state(); return s.keeping.length + s.under.length + s.doing.length + waiting > 0; };
   let waiting = 0, beatAt = 0, lookAt = 0, looking = null, again = false;
   const live = (how) => !!lane && lane.bases.length > 0 && lane.bases[how]((_, i) => place(i).bell?.live()), pace = () => (live('every') ? T.told : active() || queue.offered() ? T.busy : live('some') ? T.bell : T.calm);

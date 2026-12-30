@@ -14,6 +14,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { profile } from './local/ai-sandbox.mjs';
 
 export const RUN = Object.freeze({ minutes: 20, print: 20_000, files: 4000 });
@@ -73,6 +74,7 @@ export function runClosed(command, dir, { minutes = RUN.minutes, signal = null }
   });
 }
 const folder = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-run-')));
+const sigOf = (command) => createHash('sha256').update(command).digest('hex').slice(0, 16);   // the times kept for a command are kept under this, not under its words
 let tried = null;
 /** is a command here truly closed in? Tried once: it may not read a file of the home folder, write beside its folder, or reach a port of this computer; and an ordinary one works. '' or what is wrong */
 export const holds = () => (tried ||= (async () => {
@@ -84,7 +86,7 @@ export const holds = () => (tried ||= (async () => {
     const bad = JSON.parse(line.slice(7)); if (fs.existsSync(beside)) bad.push('beside'); return bad.length ? `a command here is not closed in (${bad.join(', ')})` : '';
   } catch (e) { return String(e.message || e); } finally { srv.close(); for (const p of [probe, beside]) fs.rmSync(p, { force: true }); fs.rmSync(dir, { recursive: true, force: true }); }
 })());
-export const runKind = { name: 'run', v: 1, async run({ command, minutes }, { data, files, signal }) {
+export const runKind = { name: 'run', v: 1, sig: ({ command }) => sigOf(command), async run({ command, minutes }, { data, files, signal }) {
   const no = await holds(); if (no) throw new Error(no); const dir = folder();
   try { if (files.includes('files')) unpack(await data('files'), dir); const t = Date.now(), r = await runClosed(command, dir, { minutes: Math.min(RUN.minutes, Number(minutes) || RUN.minutes), signal }); return { ...r, ms: Date.now() - t }; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 } };

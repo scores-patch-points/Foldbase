@@ -9,6 +9,13 @@
 //   the asker goes quiet     the job goes on, and what came of it is held until it is fetched or the job ends (`until`)
 // When nothing is left to hand out, a device with room is given the part that has been out longest: the first answer counts and the other is told to stop.
 //
+// WHERE IT GOES. To whoever will have it done first, by the clock and not by a guess: from the moment it is handed out to its answer, files and all. Times are kept for each device, in the job and, for a kind that names its work
+// (`sig(input)`), from one job to the next (`past`).
+//   a device that would finish after the ones at work have done all that is left gets nothing
+//   a part on a slow device is given to a faster one too when that one, from the start, would still be first: so work moves
+//   (a part that went on from where another left it is not timed: how much of it was left is not known)
+//   a part of a sort never timed on a device with room is tried there once, when it has been out for `quiet`: that is how it is learned
+//
 // ONCE. A part that does something in the world (sends, publishes) is not for running twice. `once: true`: it is handed out only when the understudy has said it wrote that down, and one whose worker went quiet is never handed
 // out again: it is said to be 'not-known', and the person decides. A keeper that has named an understudy never names another in its place for
 // such a job, so there is one line of keepers, only the last of them can hand a part out, and two halves of a cut network never both do.
@@ -33,7 +40,7 @@ const nameOf = (k) => `${k.name}@${k.v}`;
  * me: this device's name. peers() -> names of the person's other devices heard of now. send(to, message): may be lost. room() -> how many parts this device may run now. kinds: what it can do.
  * Call `hear(from, message)` for what comes in and `tick()` every beat or oftener.
  */
-export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = Date.now, note = () => {}, times = {}, onError = () => {} }) {
+export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = Date.now, note = () => {}, times = {}, onError = () => {}, past = new Map() }) {
   const T = { ...QUEUE, ...times }, can = new Map(kinds.map((k) => [nameOf(k), k]));
   const kept = new Map(), under = new Map(), waits = new Map(), doing = new Map(), offers = new Map(), ended = new Map(), heard = new Map(), store = new Map(), coming = new Map(), fetched = new Set();
   // kept: jobs this device keeps; under: those it is understudy of; waits: those it asked for; doing: parts it runs; offers: job -> who keeps it, as far as heard here; ended: jobs over, so that a late message does not bring one back; fetched: those of them whose answer the asker has; store: data here, by hash; coming: data on its way
@@ -70,18 +77,35 @@ export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = D
     const free = others().filter((p) => heard.has(p) && !quiet(heard.get(p)) && p !== j.understudy && !(j.left || new Set()).has(p)), k = free.length ? free[Math.floor(Math.random() * free.length)] : null;
     j.understudy = k; j.seen = now(); if (k) tell(k, { t: 'copy', book: bookOf(j) });
   }
+  // ---- how long a part takes a device ----
+  const middle = (l) => [...l].sort((a, b) => a - b)[l.length >> 1], sigOf = (j, i) => { try { const k = can.get(j.kind); return k && k.sig ? `${j.kind}|${k.sig(j.parts[i].input)}` : null; } catch { return null; } };
+  const est = (j, i, who) => { const l = j.speed && j.speed.get(who); if (l) return middle(l); const g = sigOf(j, i); return g ? past.get(`${g}|${who}`) : undefined; };
+  function timed(j, i, who, ms) { (j.took ||= []).push(ms); j.speed ||= new Map(); (j.speed.get(who) || j.speed.set(who, []).get(who)).push(ms); const g = sigOf(j, i); if (g) { const k = `${g}|${who}`, was = past.get(k); past.set(k, was === undefined ? ms : Math.round((was + ms) / 2)); } }
+  /** would what is left be done sooner without this device? */
+  function better(j, i, who) {
+    const mine = est(j, i, who); if (mine === undefined) return false;
+    const slots = []; for (const [n, p] of j.parts.entries()) if (p.state === 'out') for (const [w, x] of p.by) { const e = est(j, n, w); if (w !== who && e !== undefined && !quiet(x.at)) slots.push({ e, free: Math.max(0, x.since + e - now()) }); }
+    if (slots.length) { let last = 0; for (const p of j.parts) if (p.state === 'waiting') { const s = slots.reduce((a, c) => (c.free + c.e < a.free + a.e ? c : a)); s.free += s.e; last = Math.max(last, s.free); } return last <= mine; }
+    // nobody at it yet: one known to be faster is waited for, two beats, if that is worth it
+    return now() - j.begun < 2 * T.beat && others().some((o) => o !== who && !(j.parts[i].failed || []).includes(o) && est(j, i, o) + 2 * T.beat < mine);
+  }
   function next(j, who) {
-    const mine = (p) => p.by.has(who) || (p.failed || []).includes(who), k = j.parts.findIndex((p) => p.state === 'waiting' && !mine(p)); if (k >= 0) return k;
+    const mine = (p) => p.by.has(who) || (p.failed || []).includes(who), k = j.parts.findIndex((p) => p.state === 'waiting' && !mine(p)); if (k >= 0) return better(j, k, who) ? -1 : k;
     if (j.once) return -1;
     const any = j.parts.findIndex((p) => p.state === 'waiting' && !p.by.size); if (any >= 0 && !others().some((o) => !(j.parts[any].failed || []).includes(o) && o !== who)) return any;   // it failed here before, but there is nobody else
-    let late = -1, since = Infinity; j.parts.forEach((p, i) => { if (p.state === 'out' && !mine(p) && p.by.size === 1) for (const w of p.by.values()) if (w.since < since) { since = w.since; late = i; } });
-    return late >= 0 && (j.took || []).length && now() - since > [...j.took].sort((a, b) => a - b)[j.took.length >> 1] ? late : -1;   // later than half of those that are done: another tries it too
+    let best = -1, gain = 0; j.parts.forEach((p, i) => {
+      if (p.state !== 'out' || mine(p) || p.by.size !== 1) return; const [[w, x]] = p.by, out = now() - x.since, there = est(j, i, w), here = est(j, i, who); let g = 0;
+      if (there !== undefined && here !== undefined && out < there) g = there - out - here;   // it would be first, from the start
+      else if ((j.took || []).length) g = out - middle(j.took);                               // later than half of those that are done
+      else if (here === undefined && sigOf(j, i) && out > T.quiet) g = out;                   // never timed here: tried once
+      if (g > gain) { gain = g; best = i; }
+    }); return best;
   }
   function hand(j, who) {
     if (j.keeper !== me || over(j)) return false;
     if (j.once && j.understudy && j.waitsFor) return false;   // one at a time: what was handed out last is not written down there yet
     const i = next(j, who); if (i < 0) return false; const p = j.parts[i];
-    p.state = 'out'; p.by.set(who, { since: now(), at: now() });
+    p.state = 'out'; p.by.set(who, { since: now(), at: now(), whole: p.saved === undefined });
     const give = () => tell(who, { t: 'part', id: j.id, term: j.term, i, kind: j.kind, input: p.input, saved: p.saved, ...(j.data ? { data: j.data, asker: j.asker } : {}) });
     if (j.once && j.understudy) { j.waitsFor = { i, give }; mark(j, i, { say: true }); } else { give(); mark(j, i); }
     return true;
@@ -134,7 +158,7 @@ export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = D
     if (m.t === 'out') {
       if (!j) { if (ended.has(m.id)) tell(from, { t: 'stop', id: m.id, i: m.i }); return; }
       const p = j.parts[m.i]; if (!p) return; tell(from, { t: 'stop', id: j.id, i: m.i }); if (p.state === 'done') return;
-      const w = p.by.get(from); if (m.ok) { if (w) (j.took ||= []).push(now() - w.since); for (const x of p.by.keys()) if (x !== from) tell(x, { t: 'stop', id: j.id, i: m.i }); p.by.clear(); p.state = 'done'; p.out = m.out; p.saved = undefined; p.error = undefined; }
+      const w = p.by.get(from); if (m.ok) { if (w && w.whole) { const ms = now() - w.since, g = sigOf(j, m.i); timed(j, m.i, from, ms); if (g) for (const [o, x] of p.by) if (o !== from && x.whole && past.get(`${g}|${o}`) === undefined) past.set(`${g}|${o}`, Math.max(ms, now() - x.since)); } for (const x of p.by.keys()) if (x !== from) tell(x, { t: 'stop', id: j.id, i: m.i }); p.by.clear(); p.state = 'done'; p.out = m.out; p.saved = undefined; p.error = undefined; }
       else { p.by.delete(from); (p.failed ||= []).push(from); p.error = m.error; if (!p.by.size) p.state = j.once || p.failed.length >= T.tries ? 'failed' : 'waiting'; }
       mark(j, m.i); if (over(j)) finish(j); else hand(j, from); return;
     }
@@ -165,8 +189,8 @@ export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = D
     }
     for (const u of [...under.values()]) {
       if (now() > u.until) { drop(u.id); continue; } if (!quiet(u.at)) continue;
-      under.delete(u.id); const was = u.keeper, j = { ...u, keeper: me, term: u.term + 1, left: new Set([was]) }; for (const p of j.parts) for (const [w, x] of p.by) if (w === was) p.by.delete(w); else x.at = now();   // the others are given time to say they are at it
-      j.parts.forEach((p) => { if (p.state === 'out' && !p.by.size) p.state = j.once ? 'not-known' : 'waiting'; }); kept.set(j.id, j); offers.set(j.id, { keeper: me, term: j.term, kind: j.kind, at: now(), asked: 0 }); nameUnderstudy(j);
+      under.delete(u.id); const was = u.keeper, j = { ...u, keeper: me, term: u.term + 1, begun: now(), left: new Set([was]) }; for (const p of j.parts) for (const [w, x] of p.by) if (w === was) p.by.delete(w); else x.at = now();   // the others are given time to say they are at it
+      j.parts.forEach((p) => { if (p.state === 'out' && !p.by.size) p.state = j.once ? 'not-known' : 'waiting'; }); kept.set(j.id, j); offers.set(j.id, { keeper: me, term: j.term, kind: j.kind, at: now(), asked: 0 }); if (!over(j)) nameUnderstudy(j);   // all done: the asker is told first, and may have it already; if not, one is named at the next beat
       for (const p of new Set([...others(), j.asker])) if (p !== me) tell(p, { t: 'moved', id: j.id, term: j.term, kind: j.kind }); else if (waits.has(j.id)) waits.get(j.id).at = now(); if (over(j)) finish(j);
     }
     for (const [id, w] of waits) if (now() > w.until) { waits.delete(id); drop(id); w.fail(Object.assign(new Error('the job was not finished in its time'), { code: 'TIMEOUT' })); }
@@ -182,7 +206,7 @@ export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = D
       if (!inputs.length) return Promise.resolve([]);
       const files = data && Object.entries(data).map(([n, b]) => { const hash = hashOf(b); return { name: n, hash, size: b.length, b }; }); if (sizes(files) > T.mostData) throw Object.assign(new Error('the files are too large to send'), { code: 'TOO_LARGE' });
       for (const f of files || []) store.set(f.hash, f.b); const said = files ? files.map(({ b, ...f }) => f) : undefined;
-      const j = { id, kind: name, data: said, once, until: Math.min(until, now() + T.hold), asker: me, term: 1, keeper: me, understudy: null, parts: inputs.map((input) => ({ input, state: 'waiting', by: new Map(), failed: [] })) };
+      const j = { id, kind: name, data: said, once, until: Math.min(until, now() + T.hold), asker: me, term: 1, begun: now(), keeper: me, understudy: null, parts: inputs.map((input) => ({ input, state: 'waiting', by: new Map(), failed: [] })) };
       const p = new Promise((done, fail) => waits.set(id, { done, fail, since: now(), at: now(), until: j.until, data: said })); kept.set(id, j); offers.set(id, { keeper: me, term: 1, kind: name, at: now(), asked: 0 });
       note({ asked: id, kind: name, parts: inputs.length }); nameUnderstudy(j); say(j); want(); return p;
     },
