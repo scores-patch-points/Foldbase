@@ -40,7 +40,7 @@ export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = D
   /** what changed in one part, for the understudy. A part done once is handed out only after this was answered */
   const mark = (j, i, extra) => { if (j.understudy) { const p = j.parts[i]; tell(j.understudy, { t: 'mark', id: j.id, term: j.term, i, part: { state: p.state, saved: p.saved, out: p.out, error: p.error, failed: p.failed, by: [...p.by.keys()] }, ...extra }); } };
   function nameUnderstudy(j) {
-    const free = others().filter((p) => p !== j.understudy && !(j.left || new Set()).has(p)), k = free.length ? free[Math.floor(Math.random() * free.length)] : null;
+    const free = others().filter((p) => heard.has(p) && !quiet(heard.get(p)) && p !== j.understudy && !(j.left || new Set()).has(p)), k = free.length ? free[Math.floor(Math.random() * free.length)] : null;
     j.understudy = k; j.seen = now(); if (k) tell(k, { t: 'copy', book: bookOf(j) });
   }
   function next(j, who) {
@@ -80,12 +80,13 @@ export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = D
   // ---- what comes in ----
   const newer = (id, term) => { const j = kept.get(id); if (j && term > j.term) { kept.delete(id); return true; } return !j; };
   function hear(from, m) {
-    if (!m || typeof m !== 'object' || typeof m.id !== 'string' && m.t !== 'any' && m.t !== 'copy') return; heard.set(from, now());
+    if (!m || typeof m !== 'object' || typeof m.id !== 'string' && m.t !== 'any' && m.t !== 'copy') return; if (from !== me) { heard.set(from, now()); for (const x of kept.values()) if (!x.understudy && !x.over) nameUnderstudy(x); }
     const j = kept.get(m.id), u = under.get(m.id);
     if (m.t === 'any') { for (const x of kept.values()) { if (!x.over) tell(from, { t: 'work', id: x.id, term: x.term, kind: x.kind }); else if (x.asker === from) finish(x); } return; }
     if (m.t === 'work' || m.t === 'moved') {   // `from` keeps this job
       if (ended.has(m.id)) return; const o = offers.get(m.id); if (o && o.term > m.term) { if (m.t === 'work') tell(from, { t: 'moved', id: m.id, term: o.term, keeper: o.keeper, kind: o.kind }); return; }
       const keeper = m.keeper || from; if (keeper !== me && !newer(m.id, m.term)) return;
+      if (!o && (!can.has(m.kind) || room() <= doing.size)) tell(from, { t: 'hi', id: m.id });   // no room, or not its kind of work: it can still hold the book
       if (!o || o.keeper !== keeper) offers.set(m.id, { keeper, term: m.term, kind: m.kind, at: now(), asked: 0 }); else o.at = now();
       for (const d of doing.values()) if (d.id === m.id) d.keeper = keeper; const w = waits.get(m.id); if (w) w.at = now(); want(); return;
     }
@@ -152,6 +153,8 @@ export function makeQueue({ me, peers, send, kinds = [], room = () => 1, now = D
     },
     hear, tick, ask: () => { for (const p of others().slice(0, T.near)) tell(p, { t: 'any' }); },
     state: () => ({ keeping: [...kept.values()].map((j) => ({ id: j.id, kind: j.kind, understudy: j.understudy, term: j.term, parts: j.parts.length, done: j.parts.filter((p) => p.state === 'done').length })), under: [...under.keys()], doing: [...doing.values()].map((d) => ({ id: d.id, i: d.i })) }),
+    /** is there a job heard of that this device could work on? */
+    offered: () => [...offers.values()].some((o) => can.has(o.kind)),
     stop: () => { for (const d of doing.values()) d.off.abort(); doing.clear(); },
   };
 }

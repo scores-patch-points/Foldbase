@@ -1,0 +1,40 @@
+// work-net.mjs over a real relay, with real spaces. What would show it wrong: work done one after another; a device gone and its work with it; anything of it in the log, or left at the relay; anybody but the person's own heard.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { openSpace } from '../engine.mjs';
+import { startRelay } from '../relay.mjs';
+import * as B from '../vendor/pharos/browser-store.mjs';
+import { joinWork } from '../work-net.mjs';
+
+const cells = JSON.parse(fs.readFileSync(new URL('../vendor/pharos/cells.json', import.meta.url), 'utf8')), ends = []; test.after(async () => { for (const f of ends.reverse()) await f(); });
+const wait = (ms, signal) => new Promise((ok, no) => { const t = setTimeout(ok, ms); signal?.addEventListener('abort', () => { clearTimeout(t); no(new Error('called off')); }); });
+const net = { busy: 60, calm: 300, together: 10 }, times = { beat: 200, quiet: 1200 };
+async function home(n) {
+  const relay = await startRelay({ port: 0 }); ends.push(() => relay.close()); const R = [`relay:${relay.url}`];
+  const open = async (o = {}) => { const s = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, ...o }); ends.push(() => s.close()); return s; };
+  const first = await open(); await first.share({ routes: R }); await first.settle(); await first.syncOnce(); const all = [first];
+  for (let i = 1; i < n; i++) { const s = await open({ join: await first.deviceLink({ routes: R, name: `Device ${i}` }) }); await s.settle(); await s.syncOnce(); all.push(s); }
+  for (let k = 0; k < 2; k++) for (const s of all) await s.syncOnce(); return { relay, R, open, all };
+}
+const kindOf = (who, ran, ms = 300) => ({ name: 'double', v: 1, async run(n, { saved, save, signal }) { ran.push([who, n, saved]); for (let i = saved || 0; i < 4; i++) { await wait(ms / 4, signal); save(i + 1); } return n * 2; } });
+const join = async (s, who, ran, o = {}) => { const w = await joinWork(s, { kinds: [kindOf(who, ran, o.ms)], net, times, ...o }); ends.push(() => w.close()); return w; };
+const left = (relay) => [...relay.boxes.values()].flatMap((m) => [...m.keys()]).filter((n) => n.startsWith('key/w-'));
+
+test('three devices share a job at once, nothing of it is in the log, and nothing is left at the relay', async () => {
+  const { relay, all } = await home(3), ran = [], ws = []; for (const [i, s] of all.entries()) ws.push(await join(s, i, ran, { ms: 1200 })); const before = all.map((s) => s.view().length);
+  const got = await ws[0].put('double@1', [...Array(12).keys()]); assert.deepEqual(got.map((p) => p.out), [...Array(12).keys()].map((n) => n * 2));
+  assert.equal(new Set(ran.map((r) => r[0])).size, 3, 'all three did some'); for (const s of all) await s.syncOnce(); assert.deepEqual(all.map((s) => s.view().length), before);
+  for (let i = 0; i < 60 && (left(relay).length || ws.some((w) => w.state().under.length)); i++) await wait(100); assert.deepEqual(left(relay), []); assert.deepEqual(ws.map((w) => w.state()), ws.map(() => ({ keeping: [], under: [], doing: [] })));
+});
+test('THE POINT: the device at work is switched off in the middle, and another goes on from where it was', async () => {
+  const { all } = await home(3), ran = [], a = await join(all[0], 0, ran, { room: () => 0 }), b = await join(all[1], 1, ran, { ms: 4000 }), p = a.put('double@1', [21]);
+  for (let i = 0; i < 100 && a.state().keeping[0]?.understudy === null || !ran.length; i++) await wait(50); await wait(2300); b.close(); const cut = Date.now(); await join(all[2], 2, ran, { ms: 400 });
+  assert.deepEqual((await p).map((x) => x.out), [42]); assert.ok(Date.now() - cut < 15_000); assert.equal(ran.at(-1)[0], 2); assert.ok(ran.at(-1)[2] >= 1, `from ${ran.at(-1)[2]}`);
+});
+test('once somebody else is in the Foldbase nothing is passed on, and what they send is not heard', async () => {
+  const { relay, R, open, all } = await home(2), ran = [], a = await join(all[0], 0, ran), b = await join(all[1], 1, ran);
+  const friend = await open({ join: await all[0].share({ routes: R }) }); await friend.settle(); await friend.syncOnce(); for (const s of all) await s.syncOnce(); assert.equal(all[0].ownDevices().others.length, 1);
+  await wait(400); const had = left(relay).length; ran.length = 0; assert.deepEqual((await a.put('double@1', [1, 2])).map((x) => x.out), [2, 4]); assert.ok(ran.every((r) => r[0] === 0), 'all of it here'); assert.ok(left(relay).length <= had);
+  const f = await joinWork(friend, { kinds: [], net, times }); ends.push(() => f.close()); ran.length = 0; const p = f.put('double@1', [5]); p.catch(() => {}); await wait(1500); assert.deepEqual(ran, []);
+});

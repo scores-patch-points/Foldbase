@@ -3052,6 +3052,17 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     get boxPublic() { return boxPub; },
     /** this device's word that model requests to it may be sealed to `box` (infer.mjs): what a serving node publishes */
     inferCard(box) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); const c = { pub: dev.pub, box }; return { ...c, sig: I.signBytes(dev.priv, inferMsg(h.name, c)) }; },
+    /**
+     * what the person's devices pass work to each other with (work-net.mjs): a box of its own on each relay this space uses, under a key made from the space's key, so its messages never meet the log and are removed once read;
+     * and this device's signature on one. null with no relay. Asked for again now and then, since the key may have been changed.
+     */
+    async workLane() {
+      if (dead || !share || torOnly) return null;
+      const key = hex(core.sha256(te.encode(`eodb-work-box/1|${await spaceKeyHexOf()}`))), seat = I.keyFromSeed(hex(core.sha256(te.encode(`eodb-work-keeper/1|${key}`)))), said = (text) => te.encode(`eodb-work/1|${h.name}|${text}`);
+      const bases = [...new Set(space.routeList().map((r) => (r.uri.startsWith('relay:') ? boxedBase(r.uri) : null)).filter(Boolean))];
+      return { key, carriers: bases.map((b) => N.httpCarrier(b, { spaceKey: key, ownerKey: () => relayKeys[BX.relayOrigin(b)], keeper: async () => BX.claimFor(seat.priv, seat.pub, await BX.boxOf(await BX.passFor(key, b))) })),
+        sign: (text) => I.signBytes(dev.priv, said(text)), verify: (pub, text, sig) => HEX(64)(pub) && HEX(128)(sig) && I.verifyBytes(pub, said(text), sig) };
+    },
     /** whether a card was signed by the device key it names, that key is `device`'s (a writer name without its tab), and it still holds a grant here */
     inferCardFrom(c, device) {
       if (!(c && HEX(64)(c.pub) && typeof c.box === 'string' && HEX(128)(c.sig) && c.pub.startsWith(String(device).replace(/^guest\./, '')) && capsNow.some((g) => g.subject === c.pub))) return false;   // regex-ok: writer name format

@@ -12,7 +12,7 @@ function world({ lose = 0, seed = 7 } = {}) {
     const kind = { name: 'work', v: 1, async run(x, { saved, save, signal }) {
       ran.push([name, x.n, saved?.at || 0, t]); if (fails) throw new Error('broken here');
       for (let i = saved?.at || 0; i < x.steps; i++) { await wait(1000 * slow, signal); if (dead.has(name)) return new Promise(() => {}); save({ at: i + 1 }); } ran.push([name, x.n, 'end', t]); return { n: x.n, by: name }; } };
-    const q = makeQueue({ me: name, now: () => t, kinds: [kind], room: () => rooms, note: (x) => notes.push(x), peers: () => [...devices.keys()].filter((d) => !dead.has(d)),
+    const q = makeQueue({ me: name, now: () => t, kinds: [kind], room: () => rooms, note: (x) => notes.push(x), peers: () => [...devices.keys()],
       send: (to, m) => { sent.push([name, to, m.t]); if (dead.has(name) || rnd() < lose) return; const copy = JSON.parse(JSON.stringify(m)); later(40, () => { if (!dead.has(to) && !dead.has(name) && !cut.has(`${name}>${to}`)) devices.get(to)?.hear(name, copy); }); } });
     devices.set(name, q); return q;
   };
