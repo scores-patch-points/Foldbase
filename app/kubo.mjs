@@ -34,7 +34,7 @@ export const settings = (word) => [
   ['Addresses.Gateway', []],
   ['Addresses.Swarm', ['/ip4/0.0.0.0/tcp/0', '/ip6/::/tcp/0', '/ip4/0.0.0.0/udp/0/quic-v1', '/ip6/::/udp/0/quic-v1', '/ip4/0.0.0.0/udp/0/quic-v1/webtransport', '/ip4/0.0.0.0/udp/0/webrtc-direct']],
   ['Routing.Type', 'autoclient'],   // looks things up and says what it holds; keeps no directory for strangers
-  ['Swarm.RelayService.Enabled', false],   // carries no one else's connections
+  ['Swarm.RelayService.Enabled', true],   // offers a way through to any node that asks, within libp2p's small limits (the owner, 30 Dec 2026)
   ['API.Authorizations', { foldbase: { AuthSecret: `bearer:${word}`, AllowedPaths: ['/api/v0'] } }],
 ];
 
