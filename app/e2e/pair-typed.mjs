@@ -11,7 +11,7 @@ try {
   const asks = (d) => waitFor('the password asked on ' + d.name, () => d.ev('!!document.getElementById("sec1")'), 120000), shown = (d) => d.ev('document.getElementById("cxnumber")?.innerText.replace(/\\D/g, "") || ""');
   await asks(b); ok('no figures before signing in there', (await shown(b)) === ''); await b.shot('typed-proof'); await b.type('#sec1', PW);
   const figures = await waitFor('the six figures', () => b.ev('document.getElementById("cxnumber")?.innerText.replace(/\\D/g, "") || ""'), 120000);
-  ok('the new device shows six figures', figures.length === 6, at()); await b.shot('typed-new-device');
+  ok('the new device shows six figures', figures.length === 6, at()); ok('and nothing else', await b.ev('(() => { const e = document.elementFromPoint(20, innerHeight - 20); return !!document.getElementById("addcover") && !e.closest("#main, #side, nav"); })()')); await b.shot('typed-new-device');
   const t1 = Date.now(); await a.shot('typed-mine');
   await a.ev(`document.getElementById('addfig').value = ${JSON.stringify(figures)}; document.getElementById('addform').requestSubmit(); 1`);
   const said = await waitFor('the verdict', () => a.ev('document.getElementById("cxend") ? document.getElementById("sheet").innerText.replace(/\\n+/g, " / ") : ""'), 180000);
@@ -47,5 +47,10 @@ try {
   await S.cdp('Page.navigate', { url: 'about:blank' }, e.tab); await S.cdp('Page.navigate', { url: url4 }, e.tab); await asks(e); await e.type('#sec1', PW); const fig4 = await waitFor('figures', () => shown(e), 60000);
   await a.type('#addfig', String((Number(fig4) + 1) % 1000000).padStart(6, '0')); await waitFor('the wrong figures refused', () => a.ev('/does not match/.test(document.getElementById("cxend")?.innerText || "")'), 60000);
   ok('the right password with the wrong figures lets nothing in', (await a.ev('ENGINE.devices().length')) === before);
+  // the new device's page is reloaded while its figures are up: it says so, and mine does not wait on it
+  await a.ev('closeM(); window.EODB_ADD_URL = null; addTypedOpen(); 1'); const url5 = await waitFor('a fifth code', () => a.ev('window.EODB_ADD_URL'), 90000);
+  await S.cdp('Page.navigate', { url: 'about:blank' }, e.tab); await S.cdp('Page.navigate', { url: url5 }, e.tab); await asks(e); await e.type('#sec1', PW); const fig5 = await waitFor('figures', () => shown(e), 60000);
+  await e.reload(); await waitFor('the reload said', () => e.ev('/This page was reloaded/.test(document.getElementById("sheet").innerText)'), 60000); ok('a reload says to scan again', !(await e.ev('!!document.getElementById("addcover")'))); await e.shot('typed-reloaded');
+  const t5 = Date.now(); await a.type('#addfig', fig5); await waitFor('mine says it has gone', () => a.ev('/has gone. Make a new code/.test(document.getElementById("cxend")?.innerText || "")'), 90000); ok('and mine says it has gone', Date.now() - t5 < 60000, ((Date.now() - t5) / 1000).toFixed(0) + 's');
 } catch (e) { failed++; console.log('FAIL ' + e.message + ' | ' + S.errors.slice(0, 3).join(' | ').slice(0, 600)); }
 finally { await S.stop(); console.log(failed ? failed + ' failed' : 'all passed'); process.exit(failed ? 1 : 0); }

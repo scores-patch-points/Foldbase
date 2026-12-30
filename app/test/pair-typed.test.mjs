@@ -43,3 +43,11 @@ test('a passkey signs in where it is known; one that is not, or one that only cl
   const lie = await meet({ words: [{ ...STRANGER, id: KEY.id }] }); assert.equal(lie.mine, 'LOGIN'); assert.equal(lie.asked, 0);
   const then = await meet({ words: [STRANGER, 'nine patient otters'] }); assert.equal(then.mine.ok, true);
 });
+test('a new device that went away after showing its figures: mine says so soon, not after the long wait', async () => {
+  const relay = await startRelay({ port: 0 }), secret = newSecret(); let gone = false, show; const shown = new Promise((r) => { show = r; });
+  try {
+    const phone = arrive(secret, [relay.url], { lookMs: 30, stopped: () => gone, login: async () => 'nine patient otters', join: async () => held, show: (f) => { gone = true; show(f); } }).catch((e) => e.code), t = Date.now();
+    await assert.rejects(welcome(secret, [relay.url], { lookMs: 30, soonMs: 400, typed: async () => shown, login: {}, way: async () => LINK, want: held }), { code: 'LEFT' });
+    assert.ok(Date.now() - t < 15_000); assert.equal(await phone, 'GONE');
+  } finally { await relay.close(); }
+});

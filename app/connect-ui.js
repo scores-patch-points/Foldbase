@@ -246,6 +246,13 @@ async function cxRenew() { try { const C = await connections(true); if (C && C.l
 /* ---- add a device: it shows six figures, and they are typed here (keys/ins-figure/pair-typed.mjs) ---- */
 const ADD_SCANNED = typeof location === 'object' ? new URLSearchParams(location.hash.slice(1)).get('add') : null;
 if (ADD_SCANNED) history.replaceState(history.state, '', location.pathname + location.search);
+/** kept in the tab's own name: it outlives a reload, and the app keeps this window's session storage in memory only (accounts.js) */
+const addMark = (on) => { if (on) window.name = 'foldbase-adding'; else if (window.name === 'foldbase-adding') window.name = ''; };
+/** while this device is being added there is nothing to see but the code: the empty Foldbase behind it is not the one it will have */
+const addCover = (on) => { const was = document.getElementById('addcover'); if (!on) { if (was) was.remove(); addMark(false); return; } if (was) return; const o = document.createElement('div'); o.id = 'addcover'; o.style.cssText = 'position:fixed;inset:0;z-index:89;background:var(--bg,#fff)'; document.body.append(o); };
+const ADD_CUT = !ADD_SCANNED && typeof window === 'object' && window.name === 'foldbase-adding';   // the page was reloaded while its figures were shown: that meeting is over
+if (ADD_SCANNED) { addMark(true); if (document.body) addCover(true); }
+function addCutShort() { addMark(false); cxSheet('Not added yet', '<div class="note" id="cxend">This page was reloaded. Make a new code on your other device and scan it.</div>' + cxWide('Close', 'closeM()')); }
 const typedPair = () => import('./keys/ins-figure/pair-typed.mjs');
 /** on the device that has the data */
 async function addTypedOpen() {
@@ -277,7 +284,7 @@ async function addTypedOpen() {
 }
 /** on the new device, which came by the code */
 async function addScanned(secret) {
-  let J = null;
+  let J = null, stopped = false; addCover(true); const keep = (title, html) => cxSheet(title, html, () => setTimeout(() => { if (document.getElementById('addcover')) keep(title, html); }, 0));   // nothing to stop here: the sheet stays
   try {
     const B = await waitBoot(), P = await typedPair(), prev = currentSpace(); let name = null;
     const here = !UNSAVED && (await B.keymodeFor(prev)) != null ? ENGINE : null;   // null: nothing was ever made on this device
@@ -287,11 +294,12 @@ async function addScanned(secret) {
       login: async ({ wrong, left, unknown }) => {
         const pk = EODB_KEYLOGIN.supported();
         const t = await askSecret(unknown ? 'Your other device does not know that passkey yet. Use your Foldbase password.' : wrong ? 'That is not your Foldbase password. ' + left + (left === 1 ? ' try' : ' tries') + ' left.' : 'Merge this device with your other one? Everything will be on both. Sign in with your Foldbase password' + (pk ? ' or passkey.' : '.'), false, { passkey: pk && !unknown ? async () => EODB_KEYLOGIN.mergeOf(await EODB_KEYLOGIN.passkeyGet()) : null });
-        if (t) { locked = t.id ? '' : t; cxSheet('Signing in', '<div class="note" role="status">Keep this open.</div>'); } return t;
+        if (t) { locked = t.id ? '' : t; keep('Signing in', '<div class="note" role="status">Keep this open.</div>'); } return t;
       },
-      show: (n) => cxSheet('Type this on your other device', cxFigures(n) + '<div class="note" role="status">Keep this open.</div>'),
+      show: (n) => cxSheet('Type this on your other device', cxFigures(n) + '<div class="note" role="status">Keep this open.</div>', () => { stopped = true; addCover(false); }),
+      stopped: () => stopped,
       join: async (link) => {
-        cxSheet('Copying\u2026', '<div class="note" role="status">Keep this open.</div>');
+        keep('Copying\u2026', '<div class="note" role="status">Keep this open.</div>');
         const base = B.spaceOf(link) || 'My Foldbase'; let n = base, i = 1; while (listSpaces().includes(n) || (await B.keymodeFor(n)) != null) n = base + ' ' + (++i);
         if (J) J.close(); J = await B.joinWhole(n, link, locked); name = n;
         await J.syncOnce(); return J.viewAll();
@@ -299,15 +307,15 @@ async function addScanned(secret) {
     });
     let sum = null;
     if (mine) {
-      cxSheet('Copying\u2026', '<div class="note" role="status">Bringing in what was here.</div>');
+      keep('Copying\u2026', '<div class="note" role="status">Bringing in what was here.</div>');
       sum = await EODB_GOOGLE_ONE.bringIn(J, here, { uid }); await J.settle(); await Promise.race([J.syncOnce().catch(() => {}), new Promise((ok) => setTimeout(ok, 15000))]);
     }
     J.close(); J = null;
     if (locked) unlocked(name, locked, false);
     rememberSpace(name, here ? prev : null);
     if (here && (await cxSettleOld(B, here, prev, sum)) === null) pickSpace(name);
-    if (window.EODB_AT) EODB_AT.show(name); LOCKING = true; location.reload();
-  } catch (e) { if (J) J.close(); if (e && e.code === 'GONE') return closeM(); cxFail(e); }
+    if (window.EODB_AT) EODB_AT.show(name); LOCKING = true; addMark(false); location.reload();
+  } catch (e) { if (J) J.close(); addCover(false); if (e && e.code === 'GONE') return closeM(); cxFail(e); }
 }
 
 /* ---- the list, and what is shared with each ---- */
