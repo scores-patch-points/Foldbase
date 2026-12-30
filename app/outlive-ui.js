@@ -65,11 +65,6 @@ function outliveCard() {
     ways.push(sw('Public relays', 'Run by other people. They see your network address, never your content.', publicOn(), 'publicSet'));
     if (reachHost() && (!REACH.now || REACH.now.can !== false)) { const n = REACH.now || {}, off = localStorage.getItem('eodb-reach') === 'off'; ways.push(sw('This computer as a server', off ? 'Off.' : n.url ? esc(n.url.replace('https://', '')) + (n.slow ? ' (slow)' : '') : n.error ? 'Trying again. ' + esc(n.error) + '.' : 'Setting up\u2026', !off, 'reachSet')); }
   }
-  const add = (title, say, kind) => '<div class="mrow"><span class="u-grow"><b>' + title + '</b><div class="note">' + say + '</div></span><button class="b" onclick="placeAdd(\'' + kind + '\')">' + (kind === 'folder' ? 'Choose' : 'Connect') + '</button></div>';
-  if (placesHost()) {
-    ways.push(add('A folder that syncs', 'The same one on each linked computer.', 'folder'));
-    if (!priv) ways.push(add('IPFS', 'Needs IPFS Desktop. Connect again after removing a device.', 'ipfs'));
-  }
   return h + ways.join('') + (window.EODB_SHELL ? '' : '<div class="mrow"><span class="u-grow"><b>The app itself</b><div class="note">One file. Opens with no website.</div></span><button class="b" onclick="saveApp()">' + ic('download-simple') + ' Save the app</button></div>') + '</div>';
 }
 const OUTLIVE_HOST = (uri) => { try { return new URL(uri.slice(uri.indexOf(':') + 1)).hostname; } catch { return ''; } };

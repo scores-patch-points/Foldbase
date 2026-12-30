@@ -1539,6 +1539,37 @@ html body #side .sw .swname svg { flex: none; width: 16px; height: 16px; color: 
 #side .mewho b { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #side .mewho .mestat { font-size: 12.5px; color: var(--mut); }
 .mestat.warn,#side .mewho .mestat.warn { color: var(--warn); }
+/* the cloud accounts, under the name. The colour is the state; a mark says it too where the person is needed */
+#side .clouds { display: flex; flex-wrap: wrap; gap: 2px; margin: -2px 12px 4px 59px; }
+#side .clouds:empty { display: none; }
+#side .cloud {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--mut);
+  cursor: pointer;
+}
+#side .cloud:hover { background: var(--sel); }
+#side .cloud>svg { width: 18px; height: 18px; }
+#side .cloud.ok { color: var(--ok); }
+#side .cloud.busy { color: var(--sending); animation: cloudsend 1.4s ease-in-out infinite; }
+#side .cloud.warn { color: var(--warn); }
+#side .cloud.bad { color: var(--bad); }
+#side .cloud i {
+  position: absolute;
+  right: 1px;
+  top: 0;
+  font: 800 11px/1 system-ui, sans-serif;
+}
+@keyframes cloudsend { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { #side .cloud.busy { animation: none; } }
+@media (pointer: coarse) { #side .cloud { width: 44px; height: 44px; } }
 /* the kinds of thing, as filters over Home */
 .kindbar {
   display: flex;

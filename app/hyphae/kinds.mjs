@@ -59,6 +59,8 @@ export const HYPHAE_KINDS = [
   // the account's own log, in a space only the person's own devices are in (app/keys/ins-pattern/account-store.mjs): a record, and a new device's agreement to join
   { op: 'acct-rec+', kind: 'acct-rec', cell: 'INS·Figure', addr: (b) => `acct-rec:${b.id}` },
   { op: 'acct-join+', kind: 'acct-join', cell: 'INS·Figure', addr: (b) => `acct-join:${b.node}:${b.sponsor}` },
+  // where a device of the account can be reached over IPFS while it lets the others browse through it (ipfs-line.mjs); empty when it does not. The newest of each device counts
+  { op: 'acct-way+', kind: 'acct-way', cell: 'INS·Figure', addr: (b) => `acct-way:${b.dev}:${b.at}` },
   // who was given what, when (access-journal.mjs): the account's own record of the access it handed out. It cites a
   // capability by id only — the name lives here, the scope there — so neither log alone puts a person beside an area.
   // ONE row per capability, and one revocation: the address says which, so a repeated write is the same record.

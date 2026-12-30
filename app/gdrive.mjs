@@ -38,10 +38,12 @@ export const forgetToken = (clientId) => { tokens.delete(clientId); };
 const ASK = { denied: 'You did not allow Foldbase to keep its locked data in your Google Drive.', missing: 'Google signed you in without access to the app folder in your Drive. Try again and leave the Drive box ticked.' };
 /** call from the tap itself (a popup). -> { done: Promise<token>, cancel() }. The token is kept for `clientId`, the place's; `as` is the client this device signs in with,
  *  where that is another one (a place made by the desktop app names a client a web page cannot use). `more` is signInWeb's own options. */
-export function signIn(clientId, { as = clientId, ...more } = {}) {
-  const { done, cancel } = (more.clientSecret ? signInApp : signInWeb)({ clientId: as, scope: SCOPE, ask: ASK, at: at(), ...more });
-  return { cancel, done: done.then((t) => { tokens.set(clientId, t); return t.token; }) };
+export function signIn(clientId, { as = clientId, app = false, keep = null, ...more } = {}) {   // `app`: the Android app's way. `keep(refresh)`: told what makes the sign-in last, where Google gave it
+  const { done, cancel } = (app ? signInApp : signInWeb)({ clientId: as, scope: SCOPE, ask: ASK, at: at(), ...(app ? { lasting: true } : {}), ...more });
+  return { cancel, done: done.then(({ refresh, ...t }) => { tokens.set(clientId, t); if (refresh && keep) keep(refresh); return t.token; }) };
 }
+/** a new hour's token for a place, got without asking anybody (gdrive-ui.js gdriveRenew) */
+export const holdToken = (clientId, { token, until }) => { tokens.set(clientId, { token, until }); return token; };
 /** forget the token and give the permission back to Google, best effort */
 export async function signOut(clientId, at) {
   const t = tokens.get(clientId); tokens.delete(clientId);
@@ -78,7 +80,7 @@ const deskFetcher = (host, client) => async (url, init = {}) => {
  */
 export function driveCarrier(clientId, { token, api = at().drive, fresh = 15000, retries = 3, wait = WAIT_MS, fetcher } = {}) {
   const host = desk();
-  token ||= host ? () => 'held by the app' : () => savedToken(clientId);
+  token ||= host ? () => 'held by the app' : async () => savedToken(clientId) || (globalThis.EODB_DRIVE_TOKEN ? await globalThis.EODB_DRIVE_TOKEN(clientId) : null);
   fetcher ||= host ? deskFetcher(host, clientId) : (...a) => fetch(...a);
   const ids = new Map();   // object name -> Drive file id
   let listedAt = 0;   // typed gap: a sync comes every few seconds; Drive is asked less often than that

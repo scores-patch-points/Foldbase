@@ -5,10 +5,10 @@
 <!-- The page Google sends a web copy of Foldbase back to after "Sign in with Gmail" (register <your address>/google-callback.html as the client's redirect URI).
      It hands what is after the # in its address to the app that opened it, takes it out of its own address, and closes. It loads nothing and sends nothing anywhere else.
      A sign-in the Android app began (its state starts app-) comes back with a code after the ?, which goes to the app through foldbase://link: the code is worth nothing
-     without the verifier that never left the app. -->
+     without the verifier that never left the app. One a web page began to keep (web-) has its code after the ? too, and is handed on as the rest are. -->
 <p style="font:16px system-ui;margin:24px">Signing you in. You can close this window.</p>
 <script>
-  const hash = location.hash, app = /[?&]state=app-/.test(location.search || '');   // the Android app's
+  const web = /[?&]state=web-/.test(location.search || ''), hash = web ? '#' + location.search.slice(1) : location.hash, app = /[?&]state=app-/.test(location.search || '');   // the Android app's
   history.replaceState(null, '', location.pathname);
   if (app) {
     const q = new URLSearchParams(location.search), back = new URLSearchParams({ google: '1' });

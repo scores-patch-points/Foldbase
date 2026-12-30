@@ -3,9 +3,24 @@
 'use strict';
 /* SIGNED IN WITH GOOGLE, not by app password: the same mailbox, so the same one Foldbase. A browser logs in to the mailbox with its page's token (XOAUTH2); the desktop app
    does the mailbox itself and the page is never given a token (desktop/gmail-signin.cjs box) */
-const googleCred = (s) => (s.oauth ? { address: s.address, oauth: true } : { address: s.address, pass: s.pass });
+const googleCred = (s) => (s.oauth ? { address: s.address, oauth: true, ...(s.hold ? { hold: s.hold } : {}) } : { address: s.address, pass: s.pass });
 const googleWeb = () => { try { const t = JSON.parse(sessionStorage.getItem('eodb-google-token') || 'null'); return t && t.until > Date.now() ? t : null; } catch (e) { return null; } };
-window.EODB_GOOGLE_TOKEN = (address) => { const t = googleWeb(); return t && window.EODB_GOOGLE.sameAddress(t.address) === window.EODB_GOOGLE.sameAddress(address) ? t.token : ''; };
+window.EODB_GOOGLE_TOKEN = async (address) => { const t = googleWeb() || await googleRenew(); return t && window.EODB_GOOGLE.sameAddress(t.address) === window.EODB_GOOGLE.sameAddress(address) ? t.token : ''; };
+/* A SIGN-IN THAT LASTS. Google's token is good for an hour. Where the person's own key was here to sign in with, what gets the next one is kept with this Foldbase's own secrets
+   (engine.mjs google().hold), as an app password is, and the hour is renewed before it ends: nobody is asked again. Without a key it ends with the hour, and says so */
+const GHOLD = { going: null, ended: '', early: 5 * 60 * 1000 };   // typed gap: how long before the hour ends
+const googleTokenKeep = (got, address) => { sessionStorage.setItem('eodb-google-token', JSON.stringify({ token: got.token, until: got.until, address })); if (typeof GMAIL !== 'undefined') { GMAIL.token = got.token; GMAIL.until = got.until; } };
+/** a new hour from what is kept: { token, until, address }, or null when nothing is, or Google has ended it. A line that failed is thrown: that is not signed out */
+function googleRenew() {
+  const g = !window.foldbaseHost && window.ENGINE && ENGINE.google ? ENGINE.google() : null, h = g && g.oauth && g.hold; if (!h || GHOLD.ended === h.refresh) return null;
+  return (GHOLD.going ||= window.EODB_GMAIL.renew(h, { at: gmailAt() }).then((got) => { googleTokenKeep(got, g.address); return { ...got, address: g.address }; },
+    (e) => { if (!e || e.code !== 'signed-out') throw e; GHOLD.ended = h.refresh; return null; }).finally(() => { GHOLD.going = null; }));
+}
+/** looked at each minute (gdrive-ui.js starts it): the hour is renewed before it ends, so Mail and Contacts never find it over */
+async function googleHoldTick() {
+  const t = googleWeb(); if (t && t.until - Date.now() > GHOLD.early) { if (typeof GMAIL !== 'undefined' && !GMAIL.token && window.ENGINE && ENGINE.google && ENGINE.google()) { GMAIL.token = t.token; GMAIL.until = t.until; } return; }
+  try { await googleRenew(); } catch (e) { /* no line: tried again in a minute */ }
+}
 if (window.foldbaseHost && window.foldbaseHost.gmail && window.foldbaseHost.gmail.box) window.EODB_GOOGLE_HOST = async (ask) => {
   const r = await window.foldbaseHost.gmail.box(ask); if (!r || r.error) throw Object.assign(new Error((r && r.error) || 'The app did not answer.'), r && r.code ? { code: r.code } : {}); return r.value;
 };
@@ -14,15 +29,14 @@ const googleCanOAuth = () => !!window.EODB_GOOGLE && !window.EODB_PORTABLE && (!
  *  is shown). The Android app signs in in the phone's own browser, which needs the secret too (gmail-read.mjs signInApp). */
 async function googleWebSignIn() {
   const id = gmailClientId(); if (!window.EODB_GMAIL.isClientId(id)) { gmailDialog('setup'); return null; }
-  const held = window.EODB_GKEY_HELD, clientSecret = window.EODB_SHELL ? (held && held.clientId === id ? held.clientSecret : localStorage.getItem('eodb-gmail-secret') || '') : '';
+  const held = window.EODB_GKEY_HELD, clientSecret = held && held.clientId === id ? held.clientSecret || '' : window.EODB_SHELL ? localStorage.getItem('eodb-gmail-secret') || '' : '';   // a browser signs in without it too, for the hour
   if (window.EODB_SHELL && !clientSecret) { gmailDialog('setup'); return null; }
   const scope = [...window.EODB_OWNAPP.FULL_SCOPES, 'https://www.googleapis.com/auth/drive.install'].join(' ');   // drive.install: "Open with Foldbase" in their Drive
-  const go = window.EODB_SHELL ? window.EODB_GMAIL.signInApp({ clientId: id, clientSecret, scope, at: gmailAt() }) : window.EODB_GMAIL.signInWeb({ clientId: id, scope, at: gmailAt() });
+  const go = window.EODB_SHELL ? window.EODB_GMAIL.signInApp({ clientId: id, clientSecret, lasting: true, scope, at: gmailAt() }) : window.EODB_GMAIL.signInWeb({ clientId: id, ...(clientSecret ? { clientSecret } : {}), scope, at: gmailAt() });
   const got = await go.done, r = await fetch(gmailAt().api + '/gmail/v1/users/me/profile', { headers: { authorization: 'Bearer ' + got.token } });
   const address = r.ok ? String((await r.json()).emailAddress || '') : ''; if (!address) throw new Error('Google did not say which account. Try again.');
-  sessionStorage.setItem('eodb-google-token', JSON.stringify({ token: got.token, until: got.until, address }));
-  GMAIL.token = got.token; GMAIL.until = got.until;
-  return { address, oauth: true };
+  googleTokenKeep(got, address);
+  return { address, oauth: true, ...(got.refresh ? { hold: { clientId: id, clientSecret, refresh: got.refresh } } : {}) };
 }
 /** what the mailbox of a sign-in at Google holds, then what any sign-in does (googleSignedIn) */
 async function googleWithOAuth(cred) {
@@ -135,15 +149,15 @@ async function googleOpenOne() {
   try { const w = await googleWayOf(s); if (!w) return false; if (w.way) return await googleOpenAccount(w.way, s); alert('Nothing is kept in this Gmail yet.'); return false; } finally { s.car.close(); }
 }
 /** keep the open Foldbase in this account: the way in first, then what is in it. The old way in goes only once the new one reads back */
-async function googleKeep({ address, pass, oauth = false, lock = '', name = '' }) {
+async function googleKeep({ address, pass, oauth = false, hold = null, lock = '', name = '' }) {
   if (!lock) lock = await googleWord(); if (!lock) throw new Error('It is kept in Google only under your Foldbase password.');   // before anything is sent
   const G = window.EODB_GOOGLE, had = ENGINE.google(), same = had && G.sameAddress(had.address) === G.sameAddress(address), id = same ? had.id : G.newGmailId(), kept = await ENGINE.keptGoogle();
-  const label = name || (kept && kept.label) || (D && D.name) || 'My Foldbase', car = G.googleShelf(googleCred({ address, pass, oauth }));
+  const label = name || (kept && kept.label) || (D && D.name) || 'My Foldbase', car = G.googleShelf(googleCred({ address, pass, oauth }));   // the mailbox is asked with the hour's token
   try {
     const link = await ENGINE.ownLink({ routes: DEFAULT_ROUTES, refreshable: true });
     const way = await G.saveWay(car, { link, label, role: 'Administrator', made: googleMade(), place: id, by: ENGINE.deviceName || '' }, { lock, replaces: same && kept ? [kept.google] : [] });
     await ENGINE.rememberKept({ google: way.name, lock, label, role: 'Administrator' }); googleBind(ENGINE.rootPub, address);
-    await Promise.race([ENGINE.setGoogle({ id, ...googleCred({ address, pass, oauth }) }, DEFAULT_ROUTES), new Promise((r) => setTimeout(r, 15000))]);   // what is in it goes on being sent after this
+    await Promise.race([ENGINE.setGoogle({ id, ...googleCred({ address, pass, oauth, hold }) }, DEFAULT_ROUTES), new Promise((r) => setTimeout(r, 15000))]);   // what is in it goes on being sent after this
     if (!oauth) localStorage.setItem('eodb-gmail-app', JSON.stringify({ address, pass })); if (typeof gmailForget === 'function') gmailForget();
     googleKeyPickup();
     return way;
@@ -218,6 +232,7 @@ async function googleStarted() {
 async function bringPending(o = {}) {
   if ((typeof isFolderFrame==='function'&&isFolderFrame(FRAMED))) return;   // a shared folder is nobody's own Foldbase: nothing is brought into it
   if (window.ENGINE && !UNSAVED && window.__SPACE) { googleNote('eodb-space-roots', window.__SPACE, ENGINE.rootPub); const g = ENGINE.google && ENGINE.google(); if (g) googleBind(ENGINE.rootPub, g.address); }
+  setTimeout(googleHoldTick, 0);
   const start = googleMap('eodb-google-start').space; if (start && start === window.__SPACE) { setTimeout(googleStarted, 0); return; }
   const go = () => googleBring(o);
   await (typeof navigator !== 'undefined' && navigator.locks && navigator.locks.request ? navigator.locks.request('eodb-bring', go) : go());   // two tabs: one at a time, and the second finds it done
@@ -284,7 +299,7 @@ async function googleOpenWay() {
 }
 async function googleOut() {
   if (!confirm('Sign this device out of Google? What is kept there stays there. To end the app password itself, remove it at Google.')) return;
-  localStorage.removeItem('eodb-gmail-app'); if (ENGINE.google && ENGINE.google()) await ENGINE.dropGoogle(); gmailForget(); if (typeof GMAIL !== 'undefined') GMAIL.address = ''; U.mid = null; refreshLog(); D = fold(); render();
+  localStorage.removeItem('eodb-gmail-app'); sessionStorage.removeItem('eodb-google-token'); if (ENGINE.google && ENGINE.google()) await ENGINE.dropGoogle(); gmailForget(); if (typeof GMAIL !== 'undefined') GMAIL.address = ''; U.mid = null; refreshLog(); D = fold(); render();
 }
 
 /* ---- their own Google app key on their other devices (google-key.mjs): a code from a device that has it, or their own mailbox. The desktop app holds its key in the main process ---- */

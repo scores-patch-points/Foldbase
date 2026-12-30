@@ -559,7 +559,7 @@ async function contactsTake(list) {
 async function contactsFiles(files) { try { const I = await import('./contacts-import.mjs'), l = []; for (const f of files) l.push(...I.fromFile(I.textOf(await f.arrayBuffer()))); await contactsTake(l); } catch (e) { alert('That file could not be read: ' + (e && e.message || e)); } }
 async function contactsPick() { try { const I = await import('./contacts-import.mjs'); await contactsTake(I.fromPicker(await navigator.contacts.select(['name', 'email', 'tel'], { multiple: true }))); } catch (e) { alert(e && e.message || e); } }
 /* from Google (contacts-google.mjs), for those signed in with their own Google app. The desktop app keeps its sign-in, so it stays up to date by itself; a browser's
-   sign-in lasts an hour, so there it is brought up to date while that lasts, or when asked again */
+   does too where their key is on the device (google-ui.js googleRenew); without it the sign-in lasts an hour, and it is brought up to date while that lasts, or when asked again */
 const contactsGoogleCan = () => !ENGINE.mirror && typeof googleCanOAuth === 'function' && googleCanOAuth();
 const contactsGoogleKey = () => 'eodb-google-contacts:' + (window.__SPACE || '');
 const contactsGoogleToken = () => { const t = googleWeb(); return t ? t.token : ''; };
@@ -567,7 +567,7 @@ const contactsGoogleToken = () => { const t = googleWeb(); return t ? t.token : 
 async function contactsGoogleGet() {
   const M = await import('./contacts-google.mjs'), desk = gmailDesk();
   if (desk) { const s = await desk.status(); return desk.contacts && s && s.full && s.signedIn ? async (page) => { const r = await desk.contacts(page); if (r && r.error) throw new Error(r.error); return r; } : null; }
-  const token = contactsGoogleToken(); if (!token) return null;
+  const token = contactsGoogleToken() || ((await googleRenew()) || {}).token; if (!token) return null;
   return async (page) => { const r = await fetch(gmailAt().people + M.listPath(page), { headers: { authorization: 'Bearer ' + token } }); return { status: r.status, body: await r.json().catch(() => null) }; };
 }
 let CONTACTS_PULLING = null;

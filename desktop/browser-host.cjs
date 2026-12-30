@@ -50,11 +50,14 @@ const fillScript = (username, password) => `(function(u, p) {
   return true;
 })(${JSON.stringify(String(username))}, ${JSON.stringify(String(password))})`;
 
-function createBrowsers({ emit, downloads, passwords, netLog, signins = createSignins({ session, fs: require('node:fs'), path, dir: app.getPath('userData') }) }) {
+// Chromium's codes: the proxy or its line is not there; and what a network that is cut off or blocks a site looks like
+const HOME_DOWN = new Set([-111, -115, -130]), CUT_OFF = new Set([-7, -15, -21, -100, -101, -102, -103, -104, -105, -106, -109, -118, -137, -324]);
+function createBrowsers({ emit, downloads, passwords, netLog, ways = () => null, signins = createSignins({ session, fs: require('node:fs'), path, dir: app.getPath('userData') }) }) {
   const frames = new Map(), owners = new Map(), prepared = new WeakSet(), pending = new Map(), files = new Map();
   const net = netLog || createNetLog();
   let requests = 0, counted = 0, made = 0;
 
+  const always = () => (ways()?.always ? 'home' : false);   // the person chose, on this computer, to browse through another of theirs
   const frameOf = (window) => {
     if (!window || window.isDestroyed()) return undefined;
     const have = frames.get(window.id); if (have) return have;
@@ -127,7 +130,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
     });
   };
 
-  const load = (tab, url) => tab.ready.then(() => tab.view.webContents.loadURL(url).catch(() => {}), () => emit(tab.window, { t: 'tab', id: tab.id, patch: { loading: false, error: 'Tor could not be set up for this tab, so nothing was loaded.' } }));
+  const load = (tab, url) => { tab.at = url; return tab.ready.then(() => tab.view.webContents.loadURL(url).catch(() => {}), () => emit(tab.window, { t: 'tab', id: tab.id, patch: { loading: false, error: `${tab.tor === 'home' ? 'The way through your other computer' : 'Tor'} could not be set up for this tab, so nothing was loaded.` } })); };
 
   // ---- jars -------------------------------------------------------------------------------------------------------------------------------------
   function makeJar(frame, { isPrivate, tor }) {
@@ -135,7 +138,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
     // lent: the sites whose kept sign-in is in use here. fresh: a sign-in made here, 'ask' (keep it?) or 'temp' (it goes with the jar). left: sites the person stopped using one on, here.
     const jar = { name: `j${made}`, frame, part, isPrivate, tor, tabs: new Set(), lent: new Set(), fresh: new Map(), left: new Set(), dirty: new Map(), timer: null };
     prepare(part, jar);
-    jar.ready = part.setProxy(tor ? TOR_PROXY : DIRECT);   // nothing is loaded in a Tor jar until it is pointed at Tor; if that cannot be done, nothing is loaded at all
+    jar.ready = Promise.resolve(tor === 'home' ? ways().proxy() : tor ? TOR_PROXY : DIRECT).then((p) => part.setProxy(p));   // nothing is loaded in a Tor jar until it is pointed at Tor; if that cannot be done, nothing is loaded at all. 'home': through the person's other computer, as strictly
     return jar;
   }
   /** a tab (or a tab about to be) is done with a jar; the last one out empties it */
@@ -187,7 +190,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
     if (key) {
       const kept = await signins.has(key, keep);
       const state = jar.lent.has(key) ? 'using' : jar.fresh.get(key) || (kept ? 'saved' : await signins.ended(key, keep) ? 'ended' : '');
-      signin = { site: key, state, kept, always: signins.always(key, keep), tor: jar.tor };
+      signin = { site: key, state, kept, always: signins.always(key, keep), tor: jar.tor === true };
     }
     if (!contents.isDestroyed() && contents.getURL() === url && tab.jar === jar) emit(tab.window, { t: 'tab', id: tab.id, patch: { signin } });
   }
@@ -197,7 +200,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
   /** the tab came to a site the person always wants their sign-in on: it is put in the jar, and the page asked for again. Not in a Tor jar: a sign-in never takes a tab off Tor by itself. */
   async function arrive(tab) {
     const jar = tab.jar, url = tab.view.webContents.getURL(), key = await keyOfTab(tab), keep = jar.frame.keep;
-    if (key && !jar.isPrivate && !jar.tor && !jar.lent.has(key) && !jar.left.has(key) && !jar.fresh.has(key) && signins.always(key, keep) && await signins.has(key, keep) && await lend(jar, key) && isWebUrl(url) && tab.view.webContents) load(tab, url);
+    if (key && !jar.isPrivate && jar.tor !== true && !jar.lent.has(key) && !jar.left.has(key) && !jar.fresh.has(key) && signins.always(key, keep) && await signins.has(key, keep) && await lend(jar, key) && isWebUrl(url) && tab.view.webContents) load(tab, url);
     tellAll(jar);
   }
 
@@ -221,7 +224,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
     contents.on('will-redirect', (e, url) => { if (!isWebUrl(url)) e.preventDefault(); });
     contents.on('did-start-loading', () => patch({ loading: true, error: null }));
     contents.on('did-stop-loading', () => { patch({ loading: false, ...position() }); look(tab).catch(() => {}); });
-    contents.on('did-navigate', () => { tab.talk = tab.coming ? tab.coming.hosts : new Map(); tab.coming = null; tab.asked = []; patch(position()); arrive(tab).catch(() => {}); }); contents.on('did-navigate-in-page', () => { patch(position()); setTimeout(() => look(tab).catch(() => {}), 700); });
+    contents.on('did-navigate', () => { tab.talk = tab.coming ? tab.coming.hosts : new Map(); tab.coming = null; tab.asked = []; tab.at = ''; patch(position()); arrive(tab).catch(() => {}); }); contents.on('did-navigate-in-page', () => { patch(position()); setTimeout(() => look(tab).catch(() => {}), 700); });
     contents.on('page-title-updated', (_e, title) => patch({ title }));
     contents.on('page-favicon-updated', (_e, icons) => patch({ icon: tab.isPrivate ? privateIcon(icons) : icons.find((i) => i.startsWith('https:') || i.startsWith('data:image/')) ?? null }));
     contents.on('did-finish-load', () => {   // sign-ins that stay: fill what this computer kept for this origin, and nothing else, never a private tab
@@ -235,7 +238,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
     });
     // code -130, only on a Tor tab: Tor is not running. Fails closed, same as any Tor tab always has — but says so plainly, and offers the one way through: continueWithoutTor,
     // never taken silently, only on the person's own tap (the screen asks, this does not retry on its own).
-    contents.on('did-fail-load', (_e, code, description, _url, isMainFrame) => { if (isMainFrame && code !== -3) patch({ loading: false, error: tor ? torError(code, description) : description, canSkipTor: tor && torDown(code) }); });
+    contents.on('did-fail-load', (_e, code, description, url, isMainFrame) => { if (isMainFrame && code !== -3) { tab.at = url; patch({ loading: false, error: tor === 'home' ? (HOME_DOWN.has(code) ? 'Your other computer could not be reached. It may be off, or one of the two networks may be in the way.' : description) : tor ? torError(code, description) : description, canSkipTor: tor === true && torDown(code), home: tor === 'home', canHome: !tor && CUT_OFF.has(code) && !!ways()?.ready }); } });
     contents.on('render-process-gone', () => patch({ loading: false, error: 'The page stopped working' }));
     contents.on('audio-state-changed', (e) => patch({ audible: e.audible }));
     contents.on('found-in-page', (_e, r) => emit(frame.window, { t: 'found', id: tab.id, active: r.activeMatchOrdinal, matches: r.matches }));
@@ -254,7 +257,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
       Menu.buildFromTemplate(items).popup({ window: frame.window });
     });
     frame.window.contentView.addChildView(view); view.setVisible(false); layout(frame);
-    patch({ jar: jar.name, ...(tor ? { tor: true } : {}) });
+    patch({ jar: jar.name, home: tor === 'home', ...(tor === true ? { tor: true } : {}) });
     if (isWebUrl(loadUrl)) load(tab, loadUrl);
     return tab;
   }
@@ -275,8 +278,8 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
       const near = home && home.isPrivate === isPrivate && (home.tor || !frame.tor || !key || home.lent.has(key) || (opener && key === await keyOfTab(opener)));
       const wants = !isPrivate && key && (input.using || signins.always(key, frame.keep)) && await signins.has(key, frame.keep);
       // a sign-in goes direct: Tor would mostly just break the sites that put you in one (banks, Google's own checks), for little gained once a site already knows who you are
-      const jar = near ? home : makeJar(frame, { isPrivate, tor: frame.tor && !wants });
-      makeTab(frame, input.id, { jar, loadUrl: input.url, first: wants && !jar.tor && !jar.lent.has(key) && !jar.left.has(key) ? lend(jar, key) : null });
+      const jar = near ? home : makeJar(frame, { isPrivate, tor: (frame.tor && !wants) || always() });
+      makeTab(frame, input.id, { jar, loadUrl: input.url, first: wants && jar.tor !== true && !jar.lent.has(key) && !jar.left.has(key) ? lend(jar, key) : null });
     } finally { if (home) leaveJar(home, input).catch(() => {}); }
   }
 
@@ -294,9 +297,15 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
   /** Tor failed to reach anything (canSkipTor on the tab's last error) and the person tapped through anyway: this ONE tab, for the rest of its life, goes direct, in a jar of its own — the
    *  window's own Tor default is untouched, and nothing else is told. Reloads where it was; returns false if Tor was never this tab's problem to begin with (nothing to skip). */
   async function continueWithoutTor(window, id) {
-    const frame = frameOf(window), tab = frame && frame.tabs.get(id); if (!frame || !tab || !tab.tor) return false;
+    const frame = frameOf(window), tab = frame && frame.tabs.get(id); if (!frame || !tab || tab.tor !== true) return false;
     moveTab(frame, tab, makeJar(frame, { isPrivate: tab.isPrivate, tor: false }), tab.view.webContents.getURL());
     return true;
+  }
+
+  /** through the person's other computer, or no longer: a jar of its own, as with Tor, so nothing picked up one way is shown the other. Only on their tap */
+  async function throughHome(window, id, on) {
+    const frame = frameOf(window), tab = frame && frame.tabs.get(id); if (!tab || (on ? !ways()?.ready || tab.tor : tab.tor !== 'home')) return false;
+    const url = tab.at || tab.view.webContents.getURL(); moveTab(frame, tab, makeJar(frame, { isPrivate: tab.isPrivate, tor: on ? 'home' : false }), url); return true;
   }
 
   /** what the person says about their sign-in on the site a tab is on. Answers with the words for what could not be done, or nothing. */
@@ -307,7 +316,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
     if (what === 'sometimes') signins.setAlways(key, false, keep);
     if (what === 'use' || (what === 'always' && !jar.lent.has(key))) {
       if (!(await signins.has(key, keep))) return 'There is no sign-in left to use for this site.';
-      if (jar.tor) { const direct = makeJar(frame, { isPrivate: false, tor: false }); emit(window, { t: 'tab', id, patch: { tor: false } }); moveTab(frame, tab, direct, url, lend(direct, key)); return ''; }
+      if (jar.tor === true) { const direct = makeJar(frame, { isPrivate: false, tor: false }); emit(window, { t: 'tab', id, patch: { tor: false } }); moveTab(frame, tab, direct, url, lend(direct, key)); return ''; }
       await lend(jar, key); load(tab, url);
     } else if (what === 'keep') {
       if (!(await signins.keep(key, jar.part, keep))) return 'This site has kept no sign-in here yet: sign in first.';
@@ -336,13 +345,13 @@ function createBrowsers({ emit, downloads, passwords, netLog, signins = createSi
     async navigate(window, id, url) {
       await there(window, id);
       const t = tabOf(window, id), f = frameOf(window); if (!t || !isWebUrl(url)) return;
-      const key = await signins.keyOf(url), wants = !t.isPrivate && signins.always(key, f.keep) && await signins.has(key, f.keep), tor = f.tor && !wants;
+      const key = await signins.keyOf(url), wants = !t.isPrivate && signins.always(key, f.keep) && await signins.has(key, f.keep), tor = (f.tor && !wants) || always();
       // a tab that has shown nothing yet has nothing in its jar: it takes the one that suits where it is going, as if it had been opened there
-      if (!t.view.webContents.getURL() && t.jar.tabs.size === 1 && t.jar.tor !== tor) { const jar = makeJar(f, { isPrivate: t.isPrivate, tor }); emit(window, { t: 'tab', id, patch: { tor } }); moveTab(f, t, jar, url, wants ? lend(jar, key) : null); return; }
-      if (wants && !t.jar.tor && !t.jar.lent.has(key) && !t.jar.left.has(key)) await lend(t.jar, key);
+      if (!t.view.webContents.getURL() && t.jar.tabs.size === 1 && t.jar.tor !== tor) { const jar = makeJar(f, { isPrivate: t.isPrivate, tor }); emit(window, { t: 'tab', id, patch: { tor: tor === true } }); moveTab(f, t, jar, url, wants ? lend(jar, key) : null); return; }
+      if (wants && t.jar.tor !== true && !t.jar.lent.has(key) && !t.jar.left.has(key)) await lend(t.jar, key);
       load(t, url);
     },
-    signin,
+    signin, throughHome,
     /** the "What this page is doing" panel opened on a tab, or closed: the page is watched only in between */
     async watch(window, id, on) {
       await there(window, id);

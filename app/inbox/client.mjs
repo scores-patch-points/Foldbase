@@ -137,6 +137,9 @@ export function inboxClient(account, fetcher = fetched, { ownerKey = account.own
     on: async (a) => { await call(`addresses/${a}`, { method: 'PUT' }, true); },
     off: async (a) => { await call(`addresses/${a}`, { method: 'DELETE' }); },
     page: async (a, html) => { await call(`addresses/${a}/page`, { method: 'PUT', headers: { 'Content-Type': 'text/html' }, body: html }, true); },
+    /** a locked page's readers (locked-page.mjs), all of them each time; and nobody */
+    lock: async (a, readers) => { await asked(`locks/${a}`, { method: 'PUT', body: JSON.stringify({ readers }) }, true); },
+    unlock: async (a) => { await asked(`locks/${a}`, { method: 'DELETE' }); },
     /** `runsEvery` (seconds) is said by your own machine that runs automations, so a Cloudflare inbox leaves them to it */
     items: async (runsEvery) => (await (await call('items', runsEvery ? { headers: { 'X-Foldbase-Runs-Every': String(runsEvery) } } : {})).json()).items,
     get: async (name) => new Uint8Array(await (await call(`items/${name}`)).arrayBuffer()),
