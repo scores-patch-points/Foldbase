@@ -40,3 +40,12 @@ test('the page looks once, however much newer data comes in and however often it
   let newer = 0, looks = 0; const ctx = vm.createContext({ ENGINE: { report: () => ({ newer }) }, EODB_VERSIONS: { running: async () => ({ sha: 'a' }), pin: async () => null }, window: { EODB_CHECK: async () => { looks++; return false; } } });
   vm.runInContext(`${fn};globalThis.see=newerSeen`, ctx); await ctx.see(); assert.equal(looks, 0); for (newer = 1; newer < 50; newer++) await ctx.see(); assert.equal(looks, 1);
 });
+
+test('the desktop app, which updates itself, is told to look and asks the person for nothing; one that cannot still says so', async () => {
+  const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), at = page.indexOf('let NEWER_SAID'), fn = page.slice(at, page.indexOf('const phone=()=>', at));
+  for (const [keeps, bars] of [[true, 0], [false, 1]]) {
+    let looks = 0; const added = [], host = { update: async () => { looks++; return keeps; } };
+    const ctx = vm.createContext({ ENGINE: { report: () => ({ newer: 1 }) }, EODB_VERSIONS: { running: async () => ({ sha: 'a', installed: true }), pin: async () => null }, foldbaseHost: host, window: { foldbaseHost: host }, document: { getElementById: () => null, createElement: () => ({}), body: { appendChild: (b) => added.push(b) } } });
+    vm.runInContext(`${fn};globalThis.see=newerSeen`, ctx); await ctx.see(); assert.equal(looks, 1); assert.equal(added.length, bars);
+  }
+});
