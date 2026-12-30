@@ -1,5 +1,5 @@
 // archive-org.mjs: putting a page or files on archive.org, for good. Two ways, and nothing of ours is on either:
-//   no account   the Wayback Machine saves the page while this computer shows it for a moment (wayback.mjs, desktop app)
+//   no account   this computer shows the page for a moment, the person presses Save on archive.org's own form (wayback.mjs, desktop app)
 //   an account   the person's own keys, kept on this device, and an upload from here straight to archive.org. The account's email may show on what is uploaded
 // EVERYTHING GOES THROUGH post(): the standard personal-details check has to have run (live-gate.mjs `must`), and each thing that fired has to have been allowed, before a byte leaves. There is no other way out of this file.
 import { gate, textOf } from './live-gate.mjs';
@@ -27,6 +27,13 @@ export async function checkKeys(keys, { fetch: go = (...a) => globalThis.fetch(.
   try { const r = await go(`${S3}/?check_auth=1`, { headers: auth(keys), cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(30_000) }), j = await r.json(); return j && j.authorized === true ? { ok: true, email: String(j.username || '') } : { ok: false, why: 'keys' }; } catch { return { ok: false, why: 'down' }; }
 }
 
+/** archive.org refuses some addresses outright (many a VPN's). For somebody signed in with their own keys that is worth another way there. A refused key (an XML or JSON answer), "too often" and "a bot" (429) are answers and are kept to */
+const turnedAway = (r, o) => r.status === 403 && !!(o.headers && o.headers.Authorization) && !/xml|json/i.test(r.headers.get('content-type') || '');   // regex-ok: a content type
+/** straight there; where that cannot be done, by `carry(url, o)` (desktop: by-relay.mjs, sealed from here to archive.org, which the relay cannot read) */
+export const eitherWay = (carry, direct = (...a) => globalThis.fetch(...a)) => async (url, o = {}) => {
+  let r = null, was = null; try { r = await direct(url, o); if (!turnedAway(r, o)) return r; } catch (e) { was = e; }
+  if (!carry || o.signal?.aborted) { if (r) return r; throw was; } try { return await carry(url, { ...o, signal: undefined }); } catch { if (r) return r; throw was; }
+};
 const isText = (bytes) => { try { const t = new TextDecoder('utf-8', { fatal: true }).decode(bytes); return t.includes('\0') ? null : t; } catch { return null; } };
 /** what goes up: the page if there is one, and the files ({ name, bytes }) -> [{ name, bytes, type }] with names archive.org takes, none twice */
 function parcels(page, files) {
@@ -52,7 +59,7 @@ export async function post({ state, scope, page: given = null, files = [], title
     else unread.push(`${f.from} (${hex(await crypto.subtle.digest('SHA-256', f.bytes)).slice(0, 12)})`);   // a file changed since is another file
   }
   const report = await gate(state, scope, texts, reader, { files: unread, must: true });
-  if (!keys) { onStep('Saving. This can take a few minutes'); const r = await wayback(plainName(page.title), new TextDecoder().decode(all[0].bytes)); if (!r || r.error || !r.url) throw new Error((r && r.error) || 'It was not saved.'); return { url: r.url, name, report }; }
+  if (!keys) { onStep('Getting an address for the page'); const r = await wayback(plainName(page.title), new TextDecoder().decode(all[0].bytes)); if (!r || r.error || !r.url) throw new Error((r && r.error) || 'It was not saved.'); return { url: r.url, name, report }; }
   const item = `${plainName(name).slice(0, 50)}-${hex(crypto.getRandomValues(new Uint8Array(5)))}`, uri = (s) => `uri(${encodeURIComponent(s)})`; let sent = 0;
   for (const f of all) {
     onStep(all.length > 1 ? `Uploading ${sent + 1} of ${all.length}` : 'Uploading'); let r;

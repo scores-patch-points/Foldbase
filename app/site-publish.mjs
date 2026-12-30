@@ -6,9 +6,9 @@
 import { buildSite, checkDomain, foldSite } from './publish-site.mjs';
 import { gate, textOf } from './live-gate.mjs';
 import { checkCopy, makeBundle, newSiteKey, reader } from './site-bundle.mjs';
-import { DOMAIN_KINDS, HOSTS, KINDS, HostError, checkToken, dnsRecords, homeOf, links, look, onIpfs, parseRepo, put } from './site-hosts.mjs';
+import { DOMAIN_KINDS, HOSTS, KINDS, HostError, checkToken, dnsRecords, homeOf, links, look, onIpfs, parseRepo, parseServer, put, serverLine } from './site-hosts.mjs';
 
-export { HOSTS, KINDS, checkCopy, dnsRecords, links, parseRepo };
+export { HOSTS, KINDS, checkCopy, dnsRecords, links, parseRepo, parseServer, serverLine };
 
 export const blank = () => ({ v: 1, key: null, seq: 0, on: '', hosts: {}, last: null, hooks: [] });
 export function readState(text) {
@@ -52,6 +52,14 @@ export async function connect(state, kind, typed, { save, fetch } = {}) {
   await save(state);
   return state;
 }
+/** the website's key, made now if there is none: a server of the person's own is set up with its public half before anything is published */
+export async function siteKey(state, { save, subtle = globalThis.crypto.subtle }) { if (!state.key) { state.key = await newSiteKey(subtle); await save(state); } return state.key.pub; }
+/** a server of the person's own: seen to answer, and kept. It must be one that takes this website, which the first publish shows */
+export async function connectOwn(state, typed, { save, fetch } = {}) {
+  const at = parseServer(typed); if (at.error) throw new HostError(at.error, 'typed');
+  try { await look('own', at, { fetch }); } catch (e) { throw new HostError(`${e.message} Paste the line on it first. A new domain can take an hour.`, e.code); }
+  state.hosts.own = { url: at.url }; await save(state); return state;
+}
 /** IPFS needs no account: a random secret of this site's own is made, and its name asked for. Nothing is published yet. */
 export async function connectIpfs(state, { save, ipfs, random = (b) => globalThis.crypto.getRandomValues(b) } = {}) {
   const secret = newSecret(random), name = await onIpfs(ipfs, secret);
@@ -89,7 +97,7 @@ const TAKEN_DOWN = `<!doctype html>
 function forHost(kind, state, domain) {
   const mine = domain && domainOn(state) === kind;
   if (kind === 'github') return { extra: [{ path: '.nojekyll', text: '' }, ...(mine ? [{ path: 'CNAME', text: `${domain}\n` }] : [])], hooks: [] };
-  if (kind === 'ipfs') return { extra: [], hooks: [] };
+  if (kind === 'ipfs' || kind === 'own') return { extra: [], hooks: [] };
   return { extra: [], hooks: [homeOf(kind, state.hosts[kind]), ...(mine ? [`https://${domain}/`] : [])] };
 }
 

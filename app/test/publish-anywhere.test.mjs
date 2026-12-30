@@ -3,6 +3,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createHash } from 'node:crypto';
@@ -12,8 +13,9 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 import { model } from '../connect/data.mjs';
 import { approve, withdraw } from '../publish-site.mjs';
 import { LIST, REGISTER, checkCopy, makeBundle, newSiteKey, reader, signList, workerText } from '../site-bundle.mjs';
-import { checkToken, dnsRecords, parseRepo } from '../site-hosts.mjs';
-import { blank, connect, liveAt, places, publishSite, readState } from '../site-publish.mjs';
+import { checkToken, dnsRecords, parseRepo, parseServer, serverLine } from '../site-hosts.mjs';
+import { serveSite } from '../site-server.mjs';
+import { blank, connect, connectOwn, liveAt, siteKey, places, publishSite, readState } from '../site-publish.mjs';
 import * as Stand from './site-hosts-standin.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), app = path.join(here, '..');
@@ -52,7 +54,7 @@ async function setup({ github = {}, codeberg = {}, both = true } = {}) {
   const opts = { save, fetch: net.fetch, judge: async (texts) => texts.map(() => []) };   // the gate has its own tests (live-gate.test.mjs)
   await connect(state, 'github', { repo: `${gh.owner}/${gh.repo}`, token: gh.token }, opts);
   if (both) await connect(state, 'codeberg', { repo: `https://codeberg.org/${cb.owner}/${cb.repo}`, token: cb.token }, opts);
-  return { gh, cb, net, s, state, kept, opts, publish: (more = {}) => publishSite(state, s.view(), { ...opts, who: s.owner(), ...more }) };
+  return { gh, cb, net, s, state, kept, opts, publish: async (more = {}) => { await s.settle(); return publishSite(state, s.view(), { ...opts, who: s.owner(), ...more }); } };   // settled first: what was just written shows in the view a moment later
 }
 const check = (w, place) => checkCopy(place, w.state.key.pub, { fetch: w.net.fetch });
 const read = async (w, url) => { const r = await w.net.fetch(url); return { status: r.status, text: await r.text() }; };
@@ -571,4 +573,20 @@ test('sw.js is the same file on every host and carries only the site’s public 
   assert.equal(text, workerText(w.state.key.pub));
   assert.equal(text, w.cb.files().get('sw.js').toString());
   assert.ok(!text.includes(w.state.key.jwk.d));
+});
+
+/* ---- a server of the person's own (site-server.mjs, the real one) ---- */
+
+test('a server of your own: set up with the website\u2019s public key, it takes what this website signs, beside GitHub, and nothing from another website', async () => {
+  const w = await setup({ both: false }), pub = await siteKey(w.state, w.opts), start = async (site, name) => { const s = await serveSite({ site, datadir: fs.mkdtempSync(path.join(os.tmpdir(), name)) }); servers.push(s); return `http://127.0.0.1:${s.port}/`; };
+  const go = (url, init) => (String(url).startsWith('http://127.0.0.1:') ? fetch(url, init) : w.net.fetch(url, init)), opts = { ...w.opts, fetch: go }, at = await start(pub, 'own-');
+  await connectOwn(w.state, at, opts); assert.equal(await siteKey(w.state, w.opts), pub, 'the key is made once'); assert.ok(places(w.state, '').mirrors.includes(at));
+  const r = await w.publish(opts); assert.ok(r.ok, JSON.stringify(r)); assert.deepEqual(r.results, { github: { ok: true }, own: { ok: true } }); assert.equal(await liveAt(at, w.state, { fetch: go }), 'live'); assert.match(await (await fetch(at)).text(), /Our garden/);
+  await w.publish({ ...opts, gone: true }); assert.equal(await liveAt(at, w.state, { fetch: go }), 'gone'); assert.match(await (await fetch(at)).text(), /taken down/);
+  w.state.hosts.own = { url: await start((await newSiteKey()).pub, 'oth-') }; const no = await w.publish(opts); assert.equal(no.results.own.code, 'other-site'); assert.ok(no.results.github.ok, 'the other place is not held up');
+  await assert.rejects(connectOwn(blank(), 'http://127.0.0.1:1/', opts), /did not answer.*Paste the line/);
+});
+test('the address of a server, and the line to paste on it', () => {
+  assert.equal(parseServer(' garden.example.org ').url, 'https://garden.example.org/'); for (const x of ['', 'garden', 'http://garden.example.org', 'garden.example.org/x', 'https://a:b@garden.example.org', 'garden.example.org?x', 'a b.org']) assert.ok(parseServer(x).error, x);
+  assert.equal(serverLine('KEY', 'garden.example.org', 'https://app.example'), 'curl -fsSL https://app.example/deploy/site/install.sh | sudo SITE_FROM=https://app.example bash -s -- KEY garden.example.org');
 });

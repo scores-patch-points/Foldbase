@@ -62,10 +62,16 @@ exports.createReachHost = function createReachHost({ dir, app, safeStorage, dial
     },
     /** put the checker on this computer (app/local/ai-reader.mjs: pinned files, about 560 MB). -> {} or { error } */
     async checker() { try { await (await load('local/ai-reader.mjs')).installReader(); return {}; } catch (e) { return { error: e.message }; } },
-    /** show one page to the Wayback Machine for as long as it takes to save it (app/wayback.mjs). One at a time. The page has been through the check (app/archive-org.mjs). -> { url } or { error } */
+    /** show one page at a public address (app/wayback.mjs) until it is saved. One at a time: the last one ends. The page has been through the check (app/archive-org.mjs). -> { address } or { error } */
     async wayback(name, html) {
-      if (saver) return { error: 'One is being saved already.' };
-      try { saver = (await load('wayback.mjs')).savePage({ dir: path.join(dir, 'reach'), name, html }); return await saver.done; } catch (e) { return { error: e.message }; } finally { saver = null; }
+      if (saver) saver.stop();
+      try { const go = (await load('archive-org.mjs')).eitherWay((await load('by-relay.mjs')).byRelay()); saver = (await load('wayback.mjs')).savePage({ dir: path.join(dir, 'reach'), name, html, fetcher: go }); saver.done.catch(() => {}); return { address: await saver.shown }; } catch (e) { return { error: e.message }; }
+    },
+    /** wait until the person has saved it there -> { url } or { error }; or, with `stop`, take the address away */
+    async saved(stop) { const s = saver; if (!s) return { error: 'Nothing is being shown.' }; if (stop) { s.stop(); return {}; } try { return await s.done; } catch (e) { return { error: e.message }; } finally { if (saver === s) saver = null; } },
+    /** one request to archive.org by a relay, for when it cannot be reached from here (app/by-relay.mjs, which goes nowhere else). -> { status, headers, body } or { error } */
+    async carry(url, o) {
+      try { const r = await (await load('by-relay.mjs')).byRelay()(url, o); return { status: r.status, headers: [...r.headers], body: new Uint8Array(await r.arrayBuffer()) }; } catch (e) { return { error: e.message }; }
     },
     async siteEnd(secret) {
       try { const m = markOf(secret); if (!sites().includes(m)) return {}; await (await pubNode()).end(secret); setSites(sites().filter((x) => x !== m)); if (!sites().length) pubEnd(); return {}; } catch (e) { return { error: `IPFS: ${e.message}` }; }
@@ -81,7 +87,7 @@ exports.createReachHost = function createReachHost({ dir, app, safeStorage, dial
     },
     register(ipcMain, { from, own }) {
       const on = (name, f) => ipcMain.handle(`foldbase:reach:${name}`, (e, ...a) => { if (!own(e.senderFrame ? e.senderFrame.url : '')) throw new Error('not for this page'); return f(e, ...a); });
-      on('status', () => this.status()); on('start', () => this.start()); on('stop', () => this.stop()); on('allow', (_e, l, s) => this.allow(l, s)); on('find', () => this.find()); on('drop', (_e, r) => this.drop(String(r))); on('open', (_e, h, k) => this.open(String(h), String(k))); on('site', (_e, s, f) => this.site(String(s), Array.isArray(f) ? f : null)); on('judge', (_e, t) => this.judge(Array.isArray(t) ? t : [])); on('checker', () => this.checker()); on('wayback', (_e, n, h) => this.wayback(String(n), String(h))); on('siteEnd', (_e, s) => this.siteEnd(String(s))); on('add', (e, k, s) => this.add(from(e), String(k), String(s || '')));
+      on('status', () => this.status()); on('start', () => this.start()); on('stop', () => this.stop()); on('allow', (_e, l, s) => this.allow(l, s)); on('find', () => this.find()); on('drop', (_e, r) => this.drop(String(r))); on('open', (_e, h, k) => this.open(String(h), String(k))); on('site', (_e, s, f) => this.site(String(s), Array.isArray(f) ? f : null)); on('judge', (_e, t) => this.judge(Array.isArray(t) ? t : [])); on('checker', () => this.checker()); on('wayback', (_e, n, h) => this.wayback(String(n), String(h))); on('carry', (_e, u, o) => this.carry(String(u), { method: String((o && o.method) || 'GET'), headers: (o && o.headers) || {}, body: o && o.body instanceof Uint8Array ? o.body : null })); on('saved', (_e, x) => this.saved(x === true)); on('siteEnd', (_e, s) => this.siteEnd(String(s))); on('add', (e, k, s) => this.add(from(e), String(k), String(s || '')));
     },
     /** nothing is left running when the app goes: the tunnel is stopped at once, before anything that waits */
     end() { if (reach) reach.stop().catch(() => {}); for (const b of bridges) b.close().catch(() => {}); ipfsEnd(); pubEnd(); clearTimeout(judgeEnd); judgeStop(); if (saver) saver.stop(); },

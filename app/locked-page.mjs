@@ -1,15 +1,15 @@
-// locked-page.mjs: a page on IPFS that anybody can fetch and only people with a code can read, until the code is withdrawn. A reader sees a plain web page that asks for a code: no account, no app, no name of ours.
+// locked-page.mjs: a page that anybody can fetch and only people with a code can read, until the code is withdrawn. A reader sees a plain web page that asks for a code: no account, no app, no name of ours.
 //
-//   on IPFS          the page's own small script and the writing, sealed under a key K made for it. Anybody may copy it.
-//   the link         the site's lasting address, and after the # a secret L, which a browser sends to nobody
+//   the page         its own small script and the writing, sealed under a key K made for it. The person's always-on server shows it (inbox/server.mjs or its Cloudflare twin, at /f/, as a form's page), and IPFS too if they ask for that
+//   the link         the page's address, and after the # a secret L, which a browser sends to nobody
 //   the code         one for each reader, made here, ten characters. Told to them another way than the link
-//   the inbox server (inbox/server.mjs, or its Cloudflare twin: the person's own, always on) keeps K for each reader, locked under L AND the code, and hands it over only to who proves the code
+//   that server      keeps K for each reader, locked under L AND the code, and hands it over only to who proves the code
 //
-// So the server, or IPFS, or the link, or the code, alone opens nothing; nor do the server and IPFS together. WITHDRAWING deletes a reader's copy of K at the server: from then on the link and the code open nothing.
+// So the server, or a copy, or the link, or the code, alone opens nothing. WITHDRAWING deletes a reader's copy of K at the server: from then on the link and the code open nothing.
 // What cannot be undone: a reader who already opened it may have kept the writing, or K, which opens the copy they had. A changed page gets a new K, which a withdrawn reader is not given.
-// The public gateway that shows the page to people without IPFS serves its script, and could change it to keep the code and the writing: for that risk there is no cure in a browser.
+// Whoever serves the page serves its script, and could change it to keep the code and the writing: for that risk there is no cure in a browser. It is why the person's own server serves it, and not a public IPFS gateway (which also would not load, 2026-12-30).
 import { contentOf, PAGE_CSS, cleanPage } from './publish-site.mjs';
-import { onIpfs, homeOf } from './site-hosts.mjs';
+import { onIpfs } from './site-hosts.mjs';
 
 const te = new TextEncoder(), subtle = () => globalThis.crypto.subtle, random = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n));
 const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join(''), unhex = (s) => Uint8Array.from(s.match(/../g) || [], (h) => parseInt(h, 16));   // regex-ok: hex format
@@ -70,7 +70,9 @@ export async function pageHtml(cfg) {
 const seal = async (key, at, bytes) => { const iv = random(12); return join(iv, new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: te.encode(at) }, key, bytes))); };
 const aes = (k) => subtle().importKey('raw', k, 'AES-GCM', false, ['encrypt']);
 export const newLock = () => ({ at: hex(random(16)), link: hex(random(32)), secret: hex(random(32)), name: '', keys: [], readers: [], servers: [], page: '' });
-export const linkOf = (lock) => `${homeOf('ipfs', lock)}#${b64(unhex(lock.link)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}`;
+const after = (lock) => `#${b64(unhex(lock.link)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}`;
+export const linkOf = (lock) => `${lock.servers[0]}/f/${lock.at}${after(lock)}`;
+export const ipfsLinkOf = (lock) => (lock.ipfs && lock.name ? `ipns://${lock.name}/${after(lock)}` : '');
 const bodyOf = (page) => { const p = cleanPage(page); return JSON.stringify({ title: p.title, html: contentOf(p) }); };
 export const stale = (lock, page) => lock.page !== bodyOf(page);
 
@@ -87,19 +89,21 @@ export async function tell(lock, boxes, rounds) {
   if (missed.length) throw Object.assign(new Error(`Not done yet at ${missed.join(', ')}. Try again.`), { code: 'missed' });
   lock.readers = lock.readers.filter((r) => !r.gone);
 }
-/** put the page up, or up again as it is now, for its readers. `boxes`: this person's always-on servers ({ server, lock, unlock }) */
+/** put the page up, or up again as it is now, for its readers. `boxes`: this person's always-on servers ({ server, lock, unlock, put, off }). On IPFS too where `lock.ipfs` */
 export async function putLocked(lock, page, { ipfs, boxes, save, rounds = ROUNDS }) {
   if (!boxes.length) throw new Error('This needs an always-on server. Add one under My cloud.');
   const body = bodyOf(page);
   lock.servers = [...new Set([...lock.servers, ...boxes.map((b) => b.server)])];
-  lock.name = lock.name || await onIpfs(ipfs, lock.secret); if (body !== lock.page || !lock.keys.length) lock.keys = [hex(random(32)), ...lock.keys].slice(0, 2);   // the one before still opens the page as it was, while the new one spreads
+  if (body !== lock.page || !lock.keys.length) lock.keys = [hex(random(32)), ...lock.keys].slice(0, 2);   // the one before still opens the page as it was, while the new one spreads
   await save(); await tell(lock, boxes, rounds);
   const sealed = b64(await seal(await aes(unhex(lock.keys[0])), lock.at, te.encode(body)));
-  await onIpfs(ipfs, lock.secret, [{ path: 'index.html', text: await pageHtml({ at: lock.at, rounds, servers: lock.servers, sealed }) }]);
+const html = await pageHtml({ at: lock.at, rounds, servers: lock.servers, sealed });
+  for (const origin of lock.servers) { const box = boxes.find((b) => b.server === origin); if (box) await box.put(lock.at, html); }
+  if (lock.ipfs) lock.name = await onIpfs(ipfs, lock.secret, [{ path: 'index.html', text: html }]);
   lock.page = body; await save(); return linkOf(lock);
 }
 export async function addReader(lock, name, { boxes, save, rounds }) { if (lock.readers.length >= MOST_READERS) throw new Error('That is the most readers one page can have.'); const r = { name: String(name).trim().slice(0, 80) || 'Reader', code: newCode() }; lock.readers.push(r); await save(); if (lock.keys.length) await tell(lock, boxes, rounds); await save(); return r; }
 /** kept as withdrawn until every server has heard, so that a failure is tried again and never forgotten */
 export async function withdraw(lock, code, { boxes, save, rounds }) { const r = lock.readers.find((x) => x.code === code); if (r) r.gone = true; await save(); await tell(lock, boxes, rounds); await save(); }
 /** nobody can open it any more, and it is no longer offered from here */
-export async function endLocked(lock, { ipfs, boxes, save }) { for (const r of lock.readers) r.gone = true; await save(); await tell(lock, boxes); if (ipfs) { const r = await ipfs.siteEnd(lock.secret); if (r && r.error) throw new Error(r.error); } }
+export async function endLocked(lock, { ipfs, boxes, save }) { for (const r of lock.readers) r.gone = true; await save(); await tell(lock, boxes); for (const b of boxes) if (lock.servers.includes(b.server)) await b.off(lock.at); if (lock.ipfs) { if (!ipfs) throw new Error('IPFS needs the desktop app.'); const r = await ipfs.siteEnd(lock.secret); if (r && r.error) throw new Error(r.error); } }

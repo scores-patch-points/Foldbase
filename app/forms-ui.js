@@ -3,6 +3,7 @@
   let F = null, M = null, I = null, S = null, storageForm = { kind: '', verifier: '' }, lib = null, mod = null, FU = null, previewTimer = null, saving = Promise.resolve(), collecting = false;
   const NOT_HERE = 'A form is published from the device that made this Foldbase, or one marked there as yours.';
   const load = async () => { if (!F) { [F, M, I, S] = await (mod || (mod = Promise.all([import('./forms.mjs'), import('./forms-matrix.mjs'), import('./inbox/client.mjs'), import('./inbox-storage.mjs')]))); } return F; };
+  const more = { site: () => import('./site-publish.mjs'), gate: () => import('./live-gate.mjs') };
   const HS = () => window.EODB_MATRIX || 'https://hyphae.social';
   // a person who has connected their own cloud means to use it
   // only an always-on server receives: Matrix stays for forms already published that way, and is not offered for new ones
@@ -127,12 +128,12 @@
   /* the blank form on IPFS too (site-publish.mjs putForm): kept with the website's secret, on this device only */
   const ipfsHost = () => { const p = window.foldbaseHost && window.foldbaseHost.places; return p && p.site ? p : null; };
   let siteM = null, siteSt = null;
-  const siteState = async () => { siteM = siteM || await import('./site-publish.mjs'); siteSt = siteM.readState(await ENGINE.hostingSecret()); return siteSt; };
+  const siteState = async () => { siteM = siteM || await more.site(); siteSt = siteM.readState(await ENGINE.hostingSecret()); return siteSt; };
   const siteOpts = () => ({ ipfs: ipfsHost(), save: async (s) => { await ENGINE.keepHostingSecret(JSON.stringify(s)); if (window.sitePublishReload) sitePublishReload(); } });
   const ipfsLink = () => (siteSt && FU && siteM.formAt(siteSt, FU.id)) || '';
   /* a form's questions are public: what is personal in them has to be allowed first (live-gate.mjs) */
   async function formGate() {
-    await siteState(); const G = await import('./live-gate.mjs'), t = TB(FU.tb), own = new Set([FU.id, FU.tb, ...(t ? t.f.map((f) => f.id) : [])]), o = siteOpts();
+    await siteState(); const G = await more.gate(), t = TB(FU.tb), own = new Set([FU.id, FU.tb, ...(t ? t.f.map((f) => f.id) : [])]), o = siteOpts();
     return await liveRun(async (judge) => { await G.gate(siteSt, 'form:' + FU.id, G.textsOf(FU.conf.def, own), judge); return true; }, siteSt, o.save);
   }
   async function ipfsForm() { await siteState(); await siteM.putForm(siteSt, FU.id, await pageFor(FU.conf.server), siteOpts()); }

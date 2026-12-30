@@ -17,8 +17,8 @@ const page = { title: 'Plans', blocks: [{ t: 'p', html: 'the hidden words' }] };
 
 for (const [name, make] of [['the Node server', own], ['the Cloudflare one', cloud]]) {
   const start = async () => {
-    const b = await make(), account = await newInbox({ server: b.url, operatorToken: OP, fetcher: b.fetcher }), c = inboxClient(account, b.fetcher); let html = ''; const ipfs = { site: async (_s, f) => { if (f) html = f[0].text; return { name: 'k51test' }; }, siteEnd: async () => ({}) };
-    const lock = X.newLock(), o = { ipfs, boxes: [{ server: b.url, lock: c.lock, unlock: c.unlock }], save: async () => {}, rounds: ROUNDS };
+    const b = await make(), account = await newInbox({ server: b.url, operatorToken: OP, fetcher: b.fetcher }), c = inboxClient(account, b.fetcher); let html = ''; const ipfs = { site: async () => assert.fail('IPFS was not asked for'), siteEnd: async () => assert.fail('nor to end') }, put = async (at, h) => { await c.on(at); await c.page(at, h); html = await (await b.fetcher(`${b.url}/f/${at}`)).text(); assert.equal(html, h); };
+    const lock = X.newLock(), o = { ipfs, boxes: [{ server: b.url, lock: c.lock, unlock: c.unlock, off: c.off, put }], save: async () => {}, rounds: ROUNDS };
     /** what the page's own script does */
     const read = async (code, link = lock.link, from = html) => {
       const cfg = JSON.parse(/\)\((\{.*?\}), async function derive/s.exec(from)[1]), secret = Uint8Array.from(link.match(/../g), (h) => parseInt(h, 16)), k = await X.derive(code, secret, cfg.at, cfg.rounds, crypto.subtle), un = (s) => Uint8Array.from(atob(s), (x) => x.charCodeAt(0)), t = new TextEncoder();
@@ -33,7 +33,7 @@ for (const [name, make] of [['the Node server', own], ['the Cloudflare one', clo
     assert.match(await w.read(ann.code), /the hidden words/); assert.match(await w.read(ann.code.toLowerCase().replace('-', ' ')), /the hidden words/); assert.equal(await w.read('22222-22222'), 403); assert.equal(await w.read(ann.code, 'ab'.repeat(32)), 403, 'the code without the link');
     await X.withdraw(w.lock, ann.code, w.o); assert.equal(await w.read(ann.code), 403); assert.match(await w.read(bob.code), /the hidden words/); assert.deepEqual(w.lock.readers.map((r) => r.name), ['Bob']);
     const old = w.html(); await X.putLocked(w.lock, { ...page, blocks: [{ t: 'p', html: 'newer words' }] }, w.o); assert.match(await w.read(bob.code), /newer/); assert.match(await w.read(bob.code, w.lock.link, old), /hidden/, 'while the new page spreads, the old one still opens');
-    await X.endLocked(w.lock, w.o); assert.equal(await w.read(bob.code), 403);
+    await X.endLocked(w.lock, w.o); assert.equal(await w.read(bob.code), 403); assert.equal((await w.b.fetcher(X.linkOf(w.lock).split('#')[0])).status, 404, 'the page is gone too');
   });
   test(`${name}: what is public, and what the server keeps, hold neither the writing nor a key, and name nobody`, async () => {
     const w = await start(), ann = await X.addReader(w.lock, 'Ann', w.o); await X.putLocked(w.lock, page, w.o); const out = w.html(), kept = w.b.dump(); assert.ok(kept.includes('proof'));
@@ -47,7 +47,11 @@ for (const [name, make] of [['the Node server', own], ['the Cloudflare one', clo
   });
 }
 test('a server that does not hear keeps the reader listed as not withdrawn, and trying again finishes it', async () => {
-  let up = true; const held = []; const box = { server: 'https://a.example', lock: async (_a, r) => { if (!up) throw new Error('no answer'); held.push(r); }, unlock: async () => { if (!up) throw new Error('no answer'); held.push({}); } }, o = { ipfs: { site: async () => ({ name: 'k51x' }) }, boxes: [box], save: async () => {}, rounds: ROUNDS };
+  let up = true; const held = []; const box = { put: async () => {}, off: async () => {}, server: 'https://a.example', lock: async (_a, r) => { if (!up) throw new Error('no answer'); held.push(r); }, unlock: async () => { if (!up) throw new Error('no answer'); held.push({}); } }, o = { ipfs: { site: async () => ({ name: 'k51x' }) }, boxes: [box], save: async () => {}, rounds: ROUNDS };
   const l = X.newLock(), a = await X.addReader(l, 'Ann', o); await X.putLocked(l, page, o); up = false; await assert.rejects(X.withdraw(l, a.code, o), /Not done yet at a\.example/); assert.equal(l.readers[0].gone, true); up = true; await X.withdraw(l, a.code, o); assert.deepEqual(l.readers, []); assert.deepEqual(held.at(-1), {});
   await assert.rejects(X.putLocked(X.newLock(), page, { ...o, boxes: [] }), /always-on server/);
+});
+test('a copy on IPFS only where it was asked for, with an IPFS URL of its own', async () => {
+  let text = ''; const box = { server: 'https://a.example', lock: async () => {}, unlock: async () => {}, off: async () => {}, put: async () => {} }, o = { ipfs: { site: async (_s, f) => { text = f[0].text; return { name: 'k51x' }; } }, boxes: [box], save: async () => {}, rounds: ROUNDS }, l = X.newLock(); await X.addReader(l, 'Ann', o);
+  assert.match(await X.putLocked(l, page, o), /^https:\/\/a\.example\/f\/[0-9a-f]{32}#[A-Za-z0-9_-]{43}$/); assert.equal(text, ''); assert.equal(X.ipfsLinkOf(l), ''); l.ipfs = true; await X.putLocked(l, page, o); assert.ok(text && !text.includes('hidden words')); assert.match(X.ipfsLinkOf(l), /^ipns:\/\/k51x\/#/);
 });
