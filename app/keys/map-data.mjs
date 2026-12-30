@@ -264,6 +264,8 @@ export const UNPLACED = {
   'forms-matrix.mjs': 'public forms over Matrix; Matrix\'s own crypto and the form seal (form-seal): reading needed',
   'forms.mjs': 'placed: see STAYS',
   'immune-bench.mjs': 'a bench that signs with real keys; not a key act',
+  'ipfs-carrier.mjs': 'a transport (IPFS): it seals only which IPFS program each of a space\'s own computers runs, under a key made from the space\'s secret, and makes the key of the space\'s IPNS name; the pieces are sealed before they get here; no cell chosen',
+  'locked-page.mjs': 'a public page whose key can be withdrawn: the page sealed under a key of its own, which the person\'s own server hands out only while they allow it; no cell chosen: reading needed',
   'inbox-storage.mjs': 'the blind inbox on Cloudflare (a carrier): cell uncertain, reading needed',
   'inbox-worker.mjs': 'the blind inbox on Cloudflare (a carrier): cell uncertain, reading needed',
   'infer-seal.mjs': 'a sealed model request and its reply, made from keys/con-figure/pq-wrap.mjs and keys/seg-figure/sealed.mjs, no cipher of its own; no cell chosen',
