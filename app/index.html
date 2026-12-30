@@ -141,6 +141,7 @@ const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
 const framed=new URLSearchParams(location.search).get('framed');
 const spaceName=()=>framed||sessionStorage.getItem('eodb-space')||localStorage.getItem('eodb-space')||(JSON.parse(localStorage.getItem('eodb-spaces')||'[]')[0])||'Work';
 import * as Passkey from './keys/con-figure/passkey.mjs';window.EODB_PASSKEY=Passkey;
+import * as PasskeyDoor from './passkey-door.mjs';window.EODB_PASSKEY_DOOR=PasskeyDoor;
 import * as Stay from './keys/sig-figure/stay.mjs';
 import {coverNode,coverChoice,coverWords,coverMeter,carriers} from './cover.mjs';window.EODB_COVER={choice:coverChoice,words:coverWords,meter:coverMeter,ready:()=>carriers().length>0};
 import {nudge as safetyNudge} from './safety-nudge.mjs';window.EODB_NUDGE=safetyNudge;
@@ -2601,7 +2602,7 @@ function askPassphrase(kind,premsg,spare,leave,mine){return new Promise(done=>{
   const SHELL=!!window.EODB_SHELL;   // the Android app: only ways that work from inside it. A passkey (none on GrapheneOS) and the other accounts fail there; Google's sign-in comes back from the phone's browser
   ways.append(lb);if(!noRelayHere())ways.append(rb);if(canPk&&!SHELL)ways.append(pb);
   // what a key opens: the person's list of spaces on the relay. One space opens at once; several are chosen from.
-  const finish=async(secret,how)=>{const k=await klOpen(secret);if(k==='opened'||k==='cancelled')return;   // opened: the space took over the screen
+  const finish=async(secret,how)=>{const k=await klOpen(secret,false,how==='passkey'?doorRelay():null);if(k==='opened'||k==='cancelled')return;   // opened: the space took over the screen
     if(k==='locked')return err(KL_LOCKED);
     if(how==='key')return err('No account was found for that key. Check it, or sign in another way.');
     if(!confirm('Nothing is kept under this passkey yet. Start a new Foldbase and keep it under it?'))return;
@@ -3853,7 +3854,9 @@ function vRecoveryKey(){if(!window.EODB_KEYLOGIN)return '';
  if(!keepRelay())return '<div class="card"><div class="note">'+esc(NO_KEEP)+'</div></div>';
  return '<div class="card"><div class="mrow">'+ic('key')+'<span><b>Your recovery key</b><div class="note">'+(window.EODB_SHELL?'Copy it':'Download it')+' and keep it somewhere private: anyone who has it can open your Foldbase. It is not kept anywhere else.</div></span><button class="b p" onclick="downloadRecoveryKey()">'+(window.EODB_SHELL?ic('key')+' Show':ic('download-simple')+' Download')+'</button></div></div>';}
 async function downloadRecoveryKey(){try{await newRecoveryKeyFile((D&&D.name)||'');if(!window.EODB_SHELL)alert('Your recovery key was downloaded as \u201cFoldbase recovery key.txt\u201d. Put it somewhere private. It is not kept anywhere else, so if you lose it you cannot get it again (you can make a new one).');}catch(e){alert('The recovery key was not made: '+(e&&e.message||e));}}
-async function addAccountPasskey(){try{const secret=await EODB_KEYLOGIN.passkeyCreate();await keepUnder([secret]);alert('Passkey added. On a new device, choose Continue with a passkey.');}
+/* the passkey also signs in a device being added (pair-typed.mjs): what it is checked against is kept on the person's own list */
+async function passkeyMerges(secret){try{const C=await connections(true);if(C)await C.setPasskey(await EODB_KEYLOGIN.mergeOf(secret));}catch(e){console.warn('passkey for adding a device:',e&&e.message||e);}}
+async function addAccountPasskey(){try{const secret=await EODB_KEYLOGIN.passkeyCreate();await keepUnder([secret],'',{at:doorRelay()||''});await passkeyMerges(secret);alert('Passkey added. On a new device, choose Continue with a passkey.');}
  catch(e){alert(e&&e.name==='NotAllowedError'?'No passkey was made. This device may have no app that keeps passkeys. A password works everywhere.':e&&e.code==='NO_PRF'?e.message:'The passkey was not set up: '+(e&&e.message||e));}}
 /* how this device's keys are kept at rest, said plainly. Only a passkey's secret is held by the device's secure hardware; a browser cannot put any other key there. */
 function keysAtRest(){const pk=window.EODB_PASSKEY,space=openingSpace();if(!pk||window.EODB_CANT_SAVE)return '';
@@ -3863,7 +3866,7 @@ function keysAtRest(){const pk=window.EODB_PASSKEY,space=openingSpace();if(!pk||
 /* no lock sheet opens by itself: the Home card and Settings offer a password or a passkey. Signing in with a passkey must not lead straight into making a second one. */
 /* ---- the key changes by itself (keys/sig-pattern/auto-rotate.mjs): what holds it, and writing saved ways back in again afterwards ---- */
 async function turnCheck(){if(!window.ENGINE||ENGINE.role==='solo'||!ENGINE.rotationState)return;
- try{if(ENGINE.lookAtKept&&keepRelay())await ENGINE.lookAtKept(keptThere);
+ try{if(ENGINE.lookAtKept&&(keepRelay()||doorRelay()))await ENGINE.lookAtKept(keptThere);
   let s=await ENGINE.rotationState();
   if(s&&s.refresh.length){const link=await ENGINE.ownLink({routes:DEFAULT_ROUTES,refreshable:true});
    const left=[];for(const k of s.refresh.filter(k=>!k.place))try{if(k.google)await googleRefresh(k,link);else await EODB_KEYLOGIN.saveSpace(keptBox(k),{link,label:k.label,role:k.role},k.lock);}catch(e){left.push(k);console.warn('saved way back in:',e&&e.message||e);}
@@ -4576,11 +4579,13 @@ const NO_RELAY='This app has no relay to look in. Use a link from your other dev
 /* where a box that opens a Foldbase elsewhere can be kept: this page's relay, else an online one the person added. A copy on this computer has neither at first, and its own memory is no place for it. A page served from elsewhere falls back to its own address, as opening does: if that keeps nothing, the write fails and no key is made */
 const keepRelay=()=>{const own=(DEFAULT_ROUTES||[]).find(u=>u.startsWith('relay:')),added=own?null:ENGINE&&ENGINE.routeList?ENGINE.routeList().map(r=>r.uri).find(u=>u.startsWith('relay:https://')):null;return (own||added||'').slice(6)||(window.EODB_SHELL||onThisComputer()||location.protocol==='file:'?null:relayOfPage());};
 const NO_KEEP='Add a backup place first: a relay, in Settings, Devices.';
-const keptBox=k=>{const at=keepRelay();if(!at)throw new Error(NO_KEEP);return EODB_HTTP(at,{spaceKey:k.seed});};
+/* a passkey asked for in the browser (passkey-door.mjs) is foldbase.org's, so its list is where foldbase.org keeps it */
+const doorRelay=()=>window.EODB_PASSKEY_DOOR&&EODB_PASSKEY_DOOR.viaDoor()?window.EODB_PASSKEY_AT||FILES_ONLY['https://foldbase.org']:null;
+const keptBox=k=>{const at=k.at||keepRelay();if(!at)throw new Error(NO_KEEP);return EODB_HTTP(at,{spaceKey:k.seed});};
 /** is this Foldbase still in that box? Throws where it cannot be told */
 const keptThere=async k=>{const r=await EODB_KEYLOGIN.openSpaces(keptBox(k),k.lock);if(r.entries.some(e=>spaceIdOf(e.link)===ENGINE.rootPub))return true;if(r.failed)throw new Error('it could not be read');return false;};
-const klRelay=()=>keepRelay()||relayOfPage();
-const klBox=async secret=>{const at=klRelay();if(!at)throw new Error(NO_RELAY);const a=await EODB_KEYLOGIN.accountOf(secret);return {seed:a.seedHex,car:EODB_HTTP(at,{spaceKey:a.seedHex}),lock:a.lock};};
+const klRelay=()=>keepRelay()||doorRelay()||relayOfPage();
+const klBox=async(secret,from)=>{const at=from||klRelay();if(!at)throw new Error(NO_RELAY);const a=await EODB_KEYLOGIN.accountOf(secret);return {seed:a.seedHex,car:EODB_HTTP(at,{spaceKey:a.seedHex}),lock:a.lock};};
 /* the Android app cannot save a file: the text is shown, to be copied */
 function downloadText(name,text){if(window.EODB_SHELL){handSheet(esc(name),handBox('madetext',text,true)+'<div class="u-mt6">'+handCopy('madetext')+'</div><div class="note u-mt6">Copy it somewhere private. It is not shown again.</div>');return;}
  const url=URL.createObjectURL(new Blob([text],{type:'text/plain'})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);}
@@ -4589,20 +4594,20 @@ const KL_LOCKED='Your Foldbases are there, but they could not be read. Try again
 /* two copies are the same space when their links hold the same space key; a copy kept again is newer than the first */
 const spaceIdOf=link=>{try{return window.__EODB_BOOT.rootOf(link);}catch{return link;}};
 /* `beside`: on the screen of a Foldbase that will not unlock, its copy is added next to it. As a link it would lead straight back to the locked one, which is already on this device */
-async function klOpen(secret,beside){const {car,lock}=await klBox(secret),got=await EODB_KEYLOGIN.openSpaces(car,lock),all=got.entries,entries=all.filter((e,i)=>all.findIndex(o=>spaceIdOf(o.link)===spaceIdOf(e.link))===i);
+async function klOpen(secret,beside,from){const {car,lock}=await klBox(secret,from),got=await EODB_KEYLOGIN.openSpaces(car,lock),all=got.entries,entries=all.filter((e,i)=>all.findIndex(o=>spaceIdOf(o.link)===spaceIdOf(e.link))===i);
  if(!entries.length){return got.locked?'locked':'none';}
  const pick=entries.length===1?entries[0]:entries[+(await askPick('Which Foldbase do you want to open?',entries.map((e,i)=>[String(i),(e.label||'A Foldbase')+(e.role?' ('+e.role+')':'')]),'database')||-1)];
  if(!pick)return 'cancelled';if(beside)await openKeptSpace(pick.link);else if(!usePasted(pick.link))alert('That Foldbase opened, but its link could not be used here.');return 'opened';}
 /* keep this space under each secret given (the entry is locked under each; the relay sees none of it) */
-async function keepUnder(secrets,label,{retry=false}={}){if(!keepRelay())throw new Error(NO_KEEP);const link=await ENGINE.ownLink({routes:DEFAULT_ROUTES,refreshable:true}),entry={link,label:(label||'').trim()||(D&&D.name)||'My space',role:ENGINE.role==='guest'?'Member':'Administrator'};
+async function keepUnder(secrets,label,{retry=false,at=''}={}){if(!at&&!keepRelay())throw new Error(NO_KEEP);const link=await ENGINE.ownLink({routes:at?phoneWays():DEFAULT_ROUTES,refreshable:true}),entry={link,label:(label||'').trim()||(D&&D.name)||'My space',role:ENGINE.role==='guest'?'Member':'Administrator'};
  // `retry`: the person already holds the secret (a passkey), so a box that could not be written is written later (turnCheck). A recovery key is handed over only once it opens something
- for(const s of secrets){const {car,lock,seed}=await klBox(s),kept={seed,lock,label:entry.label,role:entry.role};if(retry)await ENGINE.rememberKept({...kept,due:true});await EODB_KEYLOGIN.saveSpace(car,entry,lock);await ENGINE.rememberKept(kept);}}
+ for(const s of secrets){const {car,lock,seed}=await klBox(s,at),kept={seed,lock,at,label:entry.label,role:entry.role};if(retry)await ENGINE.rememberKept({...kept,due:true});await EODB_KEYLOGIN.saveSpace(car,entry,lock);await ENGINE.rememberKept(kept);}}
 /* a recovery key: made, this space kept under it, and the file downloaded. The key is nowhere else. */
-async function newRecoveryKeyFile(label){const key=EODB_RECOVERY.newRecoveryKey();await keepUnder([await EODB_KEYLOGIN.secretFromKey(key)],label);downloadText('Foldbase recovery key.txt',EODB_RECOVERY.recoveryKeyFile(key,{label:label||(D&&D.name)||'',at:(window.EODB_SHELL?'':linkBase())||keepRelay()}));return key;}
+async function newRecoveryKeyFile(label,at=''){const key=EODB_RECOVERY.newRecoveryKey();await keepUnder([await EODB_KEYLOGIN.secretFromKey(key)],label,{at});downloadText('Foldbase recovery key.txt',EODB_RECOVERY.recoveryKeyFile(key,{label:label||(D&&D.name)||'',at:(window.EODB_SHELL?'':linkBase())||keepRelay()}));return key;}
 /* a space just made by signing in: kept under the passkey (and, for a passkey, a recovery key too, so that losing the passkey is not the end) */
-async function attachKeyLogin(k){if(k.secret)await keepUnder([k.secret],window.NEW_NAME,{retry:true});
+async function attachKeyLogin(k){const at=k.passkey&&doorRelay()||'';if(k.secret)await keepUnder([k.secret],window.NEW_NAME,{retry:true,at});
  if(!k.secret){await newRecoveryKeyFile(window.NEW_NAME);if(!window.EODB_SHELL)alert('Your recovery key was downloaded as \u201cFoldbase recovery key.txt\u201d. It is the only way into your account. Put it somewhere private: it cannot be shown again or recovered.');}
- if(k.passkey){await newRecoveryKeyFile(window.NEW_NAME);if(!window.EODB_SHELL)alert('Your passkey is set up, and a recovery key was downloaded as \u201cFoldbase recovery key.txt\u201d. Keep that file somewhere private: it opens your account if you lose the passkey, and it cannot be shown again.');}}
+ if(k.passkey){await passkeyMerges(k.secret);await newRecoveryKeyFile(window.NEW_NAME,at);if(!window.EODB_SHELL)alert('Your passkey is set up, and a recovery key was downloaded as \u201cFoldbase recovery key.txt\u201d. Keep that file somewhere private: it opens your account if you lose the passkey, and it cannot be shown again.');}}
 /* a small box for a recovery key: typed, pasted, or read from the file */
 function askKey(){return new Promise(resolve=>{const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:2500;background:rgba(0,0,0,.5);display:flex;padding:18px;overflow:auto';
  o.innerHTML='<form class="card" style="margin:auto;width:min(440px,100%);padding:16px" autocomplete="off"><div class="note u-mb10">Enter your recovery key, or choose the file you downloaded.</div><input type="text" class="txt mono" id="rkin" aria-label="Recovery key" placeholder="FBRK-XXXX-XXXX-…" autocomplete="off" spellcheck="false"><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="b p" type="submit">Continue</button><label class="b" style="cursor:pointer">Choose file<input type="file" id="rkfile" hidden accept=".txt,text/plain"></label><button class="b g u-push" type="button" id="rkcancel">Cancel</button></div></form>';
@@ -4655,7 +4660,7 @@ async function openFromAccount(kind,andKeys){
  closeM();kind=kind||await askPick('Where is it kept?',shell?[['google','Google'],...(klRelay()?[['key','Recovery key']]:[])]:andKeys?[['passkey','Passkey'],['key','Recovery key'],...ACCOUNT_KINDS]:ACCOUNT_KINDS,'database');if(!kind)return;
  try{
   if(kind==='google'){await googleOpenOne();return;}
-  if(kind==='passkey'){const k=await klOpen(await EODB_KEYLOGIN.passkeyGet());if(k==='none')alert('Nothing is kept under that passkey.');if(k==='locked')alert(KL_LOCKED);return;}
+  if(kind==='passkey'){const k=await klOpen(await EODB_KEYLOGIN.passkeyGet(),false,doorRelay());if(k==='none')alert('Nothing is kept under that passkey.');if(k==='locked')alert(KL_LOCKED);return;}
   if(kind==='key'){const t=await askKey();if(!t)return;const s=await EODB_KEYLOGIN.secretFromKey(t);if(!s)return alert('That does not look like a recovery key.');const k=await klOpen(s);if(k==='none')alert('Nothing is kept under that key.');if(k==='locked')alert(KL_LOCKED);return;}
   const places=await signInAccount(kind);if(places)await offerKept(places);}
  catch(e){alert('Could not open from that account: '+(e&&e.message||e));}}

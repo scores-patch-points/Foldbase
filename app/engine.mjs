@@ -3515,10 +3515,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** a way back in this device can write again after a change of key: the account box it was saved in (keylogin.mjs accountOf), kept in this device's sealed store */
     /* `google`: the name of the way in kept in the person's Google account (google-login.mjs); there is one. `place`: a route of this Foldbase that keeps a copy under a password (`lock` is recovery.mjs lockOf, not the password); one for each.
        `old`: writing it again did not work yet, so it is tried again and the person is told ('told': they have saved another copy since, so it is only tried again). `due`: a key's box that is not written yet, so rotationState names it until it is */
-    async rememberKept({ seed, lock, label = '', role = '', google = '', place = '', old = false, due = false, again = false }) {
+    async rememberKept({ seed, lock, label = '', role = '', google = '', place = '', at = '', old = false, due = false, again = false }) {
       if (again) await copySaved();   // the person saved it themself
       const all = (await savedBoxes()).filter((k) => (google ? !k.google : place ? k.place !== place : k.google || k.place || k.lock !== lock));
-      await store.putSecret('kept-accounts', te.encode(JSON.stringify([...all, { seed, lock, label, role, ...(google ? { google } : place ? { place } : { looked: Date.now() }), ...(old ? { old } : {}), ...(due ? { due } : {}) }])));
+      await store.putSecret('kept-accounts', te.encode(JSON.stringify([...all, { seed, lock, label, role, ...(at ? { at } : {}), ...(google ? { google } : place ? { place } : { looked: Date.now() }), ...(old ? { old } : {}), ...(due ? { due } : {}) }])));
     },
     /** words typed and not yet saved (typed.js typedScratch): one sealed slot on this device, overwritten at each key, emptied after the save. Never the log */
     async typingKeep(v) { await store.putSecret('typing', te.encode(v == null ? '' : JSON.stringify(v))); },

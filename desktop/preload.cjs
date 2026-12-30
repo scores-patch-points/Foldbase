@@ -111,4 +111,6 @@ if (kept) for (const [k, v] of kept) localStorage.setItem(k, v);
 if (kept) contextBridge.exposeInMainWorld('foldbaseKeep', { set: (k, v) => ipcRenderer.send('foldbase:keep:set', k, v), ask: (op, name, body, fresh) => invoke('foldbase:keep', op, name, body, fresh) });
 // Foldbase running from a sealed drive (desktop/drive-boot.cjs): where its files are asked for, an address and a name; elsewhere there is none
 const drv = process.argv.find((a) => a.startsWith('--foldbase-drive=')), sealed = drv ? JSON.parse(decodeURIComponent(drv.slice(17))) : null;
-contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio, disk, sealed });
+/** a passkey, used in the person's own browser (passkey-door.cjs): what comes back is sealed to the page */
+const passkey = { ask: (asked) => invoke('foldbase:passkey', 'ask', asked), cancel: () => invoke('foldbase:passkey', 'cancel') };
+contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, passkey, reach, places, update, radio, disk, sealed });

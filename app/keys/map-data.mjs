@@ -264,6 +264,7 @@ export const UNPLACED = {
   'pairs.mjs': 'talks between two people: invites, messages and receipts sealed under a secret only those two hold, agreed through a one-time key (pq-wrap.mjs); and a new secret when a device is taken out, sealed to a key each side made for that talk alone and signed with another (P-256); no cell chosen yet',
   'engine.mjs': 'placed: see STAYS',
   'google-key.mjs': 'the person\'s own Google app key on its way to their other devices: sealed on the device under a key the browser will not give out, and on the way as a pairing drop or a locked file in their own mailbox; no cell chosen',
+  'passkey-door.mjs': 'a passkey\'s secret, used in the person\'s browser and sealed (X-Wing, pq-wrap.mjs) to the desktop app that asked; no cell chosen: reading needed',
   'home-line.mjs': 'a person\'s own computer as their way out: fresh X25519 keys, signed by each device\'s account key, then AES-GCM over the relay; no cell chosen: reading needed',
   'forms-matrix.mjs': 'public forms over Matrix; Matrix\'s own crypto and the form seal (form-seal): reading needed',
   'forms.mjs': 'placed: see STAYS',

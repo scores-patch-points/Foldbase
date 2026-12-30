@@ -284,9 +284,10 @@ async function addScanned(secret) {
     const mine = !!here && !here.mirror && EODB_GOOGLE_ONE.whose(here, []) === 'own';
     let locked = '';   // what came in is locked here with the same password
     await P.arrive(secret, pairRelays(location.origin), {
-      login: async ({ wrong, left }) => {
-        const t = await askSecret(wrong ? 'That is not your Foldbase password. ' + left + (left === 1 ? ' try' : ' tries') + ' left.' : 'Merge this device with your other one? Everything will be on both. Sign in with your Foldbase password.', false);
-        if (t) { locked = t; cxSheet('Signing in', '<div class="note" role="status">Keep this open.</div>'); } return t;
+      login: async ({ wrong, left, unknown }) => {
+        const pk = EODB_KEYLOGIN.supported();
+        const t = await askSecret(unknown ? 'Your other device does not know that passkey yet. Use your Foldbase password.' : wrong ? 'That is not your Foldbase password. ' + left + (left === 1 ? ' try' : ' tries') + ' left.' : 'Merge this device with your other one? Everything will be on both. Sign in with your Foldbase password' + (pk ? ' or passkey.' : '.'), false, { passkey: pk && !unknown ? async () => EODB_KEYLOGIN.mergeOf(await EODB_KEYLOGIN.passkeyGet()) : null });
+        if (t) { locked = t.id ? '' : t; cxSheet('Signing in', '<div class="note" role="status">Keep this open.</div>'); } return t;
       },
       show: (n) => cxSheet('Type this on your other device', cxFigures(n) + '<div class="note" role="status">Keep this open.</div>'),
       join: async (link) => {

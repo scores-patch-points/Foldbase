@@ -1,6 +1,6 @@
 // pair-typed.mjs: add a device I control. My device shows a QR code holding only a meeting secret. The new device shows six figures, and they are typed into mine: one way. The figures are checked by
 // the same exchange that checks a password (merge-auth.mjs), so whoever else scanned the QR code learns nothing from it, and one code allows one try. Then the person
-// signs in: the Foldbase password typed on the new device is checked by mine, by the same exchange under the key the figures gave (nothing about it is learnt by either side or the relay), and every try is
+// signs in: the Foldbase password typed on the new device (or a passkey used there) is checked by mine, by the same exchange under the key the figures gave (nothing about it is learnt by either side or the relay), and every try is
 // counted by mine. So neither a photographed code nor my device left unlocked is enough. Only then is the way in sent, sealed under the key that check ended with. The new device then says what it holds, and mine says whether it worked.
 import { makeRecord, ask, answer, prove, accept } from './merge-auth.mjs';
 import { leave, collect } from './link.mjs';
@@ -35,7 +35,7 @@ async function meeting(secret, relays, { waitMs = 600_000, lookMs = 500, stopped
 }
 export const newSecret = () => random(16);
 
-/** the new device. `login({ wrong, left })`: the Foldbase password, typed here, or null to stop: asked before the figures are shown, and again when it was wrong; `show(figures)`; `join(link)` joins and gives the records it then holds. Ends when mine has been told */
+/** the new device. `login({ wrong, left, unknown })`: the Foldbase password typed here, or a passkey's { id, password } (keylogin.mjs mergeOf; `unknown`: the other device has not met that passkey), or null to stop: asked before the figures are shown, and again when it was wrong; `show(figures)`; `join(link)` joins and gives the records it then holds. Ends when mine has been told */
 export async function arrive(secret, relays, { show, join, login, ...o }) {
   let text = await login({ wrong: false }); if (!text) throw fail('GONE', 'Stopped.');
   const M = await meeting(secret, relays, o), figures = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0'), record = await makeRecord(password(figures)), keeper = random(32);
@@ -47,10 +47,10 @@ export async function arrive(secret, relays, { show, join, login, ...o }) {
   const met = await accept(mine, proved.msg), line = await aes(met, 'login'), tell = async (step, v) => M.say(step, { sealed: b64(await seal(line, v)) }), told = async (step) => open(line, unb64((await M.hear(step)).sealed));
   let key = null;
   for (let i = 0; !key; i++) {
-    const me = { link: await sha(`login|${met}`), asker: random(32), keeper }, a = await ask(text, me); await tell(`login-${i}`, { asker: me.asker, msg: a.msg });
+    const me = { link: await sha(`login|${met}`), asker: random(32), keeper }, a = await ask(text.password || text, me); await tell(`login-${i}`, { asker: me.asker, msg: a.msg, ...(text.id ? { id: text.id } : {}) });
     const got = await told(`login-answer-${i}`); if (got.no) throw fail('TOO_MANY', got.no);
-    const p = await prove(a, got.msg); if (p) { key = p.key; await tell(`login-proof-${i}`, { msg: p.msg }); break; }
-    text = got.left > 0 ? await login({ wrong: true, left: got.left }) : null; await tell(`login-proof-${i}`, { msg: null, stop: !text });
+    const p = got.unknown ? null : await prove(a, got.msg); if (p) { key = p.key; await tell(`login-proof-${i}`, { msg: p.msg }); break; }
+    text = got.left > 0 ? await login({ wrong: true, left: got.left, ...(got.unknown ? { unknown: true } : {}) }) : null; await tell(`login-proof-${i}`, { msg: null, stop: !text });
     if (!text) throw got.left > 0 ? fail('GONE', 'Stopped.') : fail('TOO_MANY', 'Too many wrong passwords. Try again tomorrow.');
   }
   const way = await open(await aes(key, 'way'), unb64((await M.hear('way')).sealed));
@@ -72,11 +72,11 @@ export async function welcome(secret, relays, { typed, way, login, want, stage =
   const line = await aes(p.key, 'login'), link = await sha(`login|${p.key}`), tell = async (step, x) => M.say(step, { sealed: b64(await seal(line, x)) }), told = async (step) => open(line, unb64((await M.hear(step)).sealed));
   let key = null;
   for (let i = 0; !key; i++) {
-    const got = await told(`login-${i}`), kept = await login.answer(got.msg, { link, asker: got.asker, keeper });
+    const got = await told(`login-${i}`), kept = await login.answer(got.msg, { link, asker: got.asker, keeper }, got.id);
     if (!kept) { const no = 'Too many wrong passwords. Try again tomorrow.'; await tell(`login-answer-${i}`, { no }); throw fail('TOO_MANY', no); }
-    await tell(`login-answer-${i}`, { msg: kept.msg, left: kept.left });
+    await tell(`login-answer-${i}`, kept.unknown ? { unknown: true, left: kept.left } : { msg: kept.msg, left: kept.left });
     const proof = await told(`login-proof-${i}`); if (proof.stop) throw fail('LOGIN', kept.left > 0 ? 'Stopped on the new device.' : 'Too many wrong passwords. Try again tomorrow.');
-    if (proof.msg) { try { key = await accept(kept, proof.msg); } catch (e) { throw fail('LOGIN', 'The sign-in could not be checked.'); } }
+    if (proof.msg && !kept.unknown) { try { key = await accept(kept, proof.msg); } catch (e) { throw fail('LOGIN', 'The sign-in could not be checked.'); } }
   }
   await login.passed(); await M.say('way', { sealed: b64(await seal(await aes(key, 'way'), { link: await way() })) });
   stage('copying'); const back = await aes(key, 'done'), has = new Set();

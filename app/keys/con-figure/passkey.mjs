@@ -2,6 +2,7 @@
 // A passkey that supports the WebAuthn "prf" extension gives back the same 32 secret bytes each time, only after the person proves it is them. The
 // space's password is kept on this device LOCKED under a key made from those bytes: without the passkey the record opens nothing. The password still
 // works, and nothing here changes how the space itself is encrypted. A passkey belongs to the web address it was made on.
+import { here, viaDoor } from '../../passkey-door.mjs';
 const te = new TextEncoder(), td = new TextDecoder();
 const b64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b)));
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -10,8 +11,8 @@ const fail = (code, message) => Object.assign(new Error(message), { code });
 const NO_PRF = 'The app that keeps this passkey cannot lock Foldbase with it. Keep using your password.';
 const at = (space) => `eodb-passkey:${space}`;
 
-const defaults = (o) => ({ storage: globalThis.localStorage, credentials: globalThis.navigator?.credentials, rpId: globalThis.location?.hostname, ...o });
-export const supported = () => !!(globalThis.PublicKeyCredential && globalThis.navigator?.credentials && globalThis.isSecureContext);
+const defaults = (o) => ({ storage: globalThis.localStorage, ...here(), ...o });
+export const supported = () => viaDoor() || !!(globalThis.PublicKeyCredential && globalThis.navigator?.credentials && globalThis.isSecureContext);
 
 /** what is kept for a space: { v, rpId, salt, keys: [{ id, label, made, iv, ct }] }, or null */
 export function record(space, storage = globalThis.localStorage) {
