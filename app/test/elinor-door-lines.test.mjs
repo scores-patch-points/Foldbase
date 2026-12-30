@@ -14,3 +14,7 @@ test("library questions go one after another; one that fails, before or after le
   await assert.rejects(L.said(async () => { throw new Error("y"); }), /y/); await assert.rejects(L.said(async (free) => { free(); await tick(); throw new Error("z"); }), /z/); assert.equal(await L.said(() => 2), 2);
 });
 test("the page puts what comes late under the question it answers", () => { const s = fs.readFileSync(new URL("../elinor/chat/page.html", import.meta.url), "utf8"), send = s.slice(s.indexOf("async function send("), s.indexOf('fetch("/about")')); assert.equal(send.split("log.append(").length - 1, 1, "only its own box is put on the page's list"); assert.match(send, /r\.free/); });
+test("one whose asker has left before its turn is passed over; one already begun is finished, and the next goes on", async () => {
+  const L = openLines(), slow = later(), ran = []; let left = false; const gone = () => left, a = L.said(async () => { ran.push("a"); await slow.p; return "a"; }, gone), b = L.said(() => { ran.push("b"); }, gone), c = L.said(() => { ran.push("c"); return "c"; });
+  await tick(); left = true; slow.go(); assert.equal(await a, "a"); assert.equal(await b, null); assert.equal(await c, "c"); assert.deepEqual(ran, ["a", "c"]); assert.equal(await L.library(() => ran.push("d"), gone), null); assert.equal(await L.library(() => "e"), "e");
+});
