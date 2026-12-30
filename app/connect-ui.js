@@ -162,11 +162,33 @@ async function cxMove(id, r, pw) {
   } finally { J.close(); }
   localStorage.setItem('eodb-own-root:' + root, '1');   // the password was typed here: what own-share.mjs asks on a device that joined
   if (r.extra && r.extra.code) { const t = await EODB_LINK.takeExtra(r.extra.code, r.extra.relay); if (t) sessionStorage.setItem('eodb-link-key', t); }
-  if (locked) { unlocked(n, locked, false); if (locked === pw) alert('From now on this device opens with your Foldbase password.'); } cxShut(); own.close();
-  const empty = !EODB_GOOGLE_ONE.broughtLine(sum, { locked: 0, later: 0 }) && !own.devices().length && own.role !== 'guest' && !EODB_GOOGLE_ONE.leavesBehind(own) && !own.view().some((e) => e.op === 'dm-pair+' || e.op === 'ct+');
-  rememberSpace(n, empty ? null : prev);
-  if (empty) { localStorage.setItem('eodb-spaces', JSON.stringify(listSpaces().filter((x) => x !== prev))); await B.dropLink(prev); }   // nothing was ever made in it
+  if (locked) { unlocked(n, locked, false); if (locked === pw) alert('From now on this device opens with your Foldbase password.'); } cxShut();
+  rememberSpace(n, prev);
+  const kept = await cxSettleOld(B, own, prev, sum); own.close(); if (kept === null) pickSpace(n);
   if (window.EODB_AT) EODB_AT.show(n); LOCKING = true; location.reload();
+}
+/* ---- one Foldbase on a device (the owner, 29 Dec 2026): when the person's own arrives, what was made here goes into it ---- */
+const listIn = (k) => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } };
+const listAdd = (k, n) => localStorage.setItem(k, JSON.stringify([...new Set([...listIn(k), n])]));
+/** what becomes of the one that was here, `old`, once its things are in the new one (`sum`; null when nothing was to be brought). An unused one goes; one wholly brought is
+ *  no longer listed, and stays on the device; one with something left behind, or someone else's, stays listed. Gives the name to remember beside the new one, or null */
+async function cxSettleOld(B, old, prev, sum) {
+  const left = EODB_GOOGLE_ONE.leavesBehind(old), made = sum && EODB_GOOGLE_ONE.broughtLine(sum, { locked: 0, later: 0 });
+  if (sum && !made && !left && !old.devices().length && !old.view().some((e) => e.op === 'dm-pair+' || e.op === 'ct+')) {   // nothing was ever made in it
+    localStorage.setItem('eodb-spaces', JSON.stringify(listSpaces().filter((x) => x !== prev))); await B.dropLink(prev); return null; }
+  if (sum && !left && !sum.big && !sum.away) listAdd('eodb-brought', prev);
+  if (!sum && EODB_GOOGLE_ONE.whose(old, []) !== 'own') listAdd('eodb-theirs', prev);
+  return prev;
+}
+/** Settings, "Bring in": one of this device's own, copied into the open one. Nothing is taken out of it */
+async function bringOne(n) {
+  const B = await waitBoot(), locked = (await B.keymodeFor(n)) === 'passphrase', pw = locked ? await askSecret('Its password.', false) : null; if (locked && !pw) return;
+  let S = null;
+  try {
+    S = await B.readSpace(n, pw || undefined); const sum = await EODB_GOOGLE_ONE.bringIn(ENGINE, S, { uid }), left = EODB_GOOGLE_ONE.leavesBehind(S);
+    if (!left && !sum.big && !sum.away) listAdd('eodb-brought', n);
+    await ENGINE.settle(); refreshLog(); D = fold(); render(); snack(EODB_GOOGLE_ONE.broughtLine(sum, { locked: 0, later: 0 }) || 'Nothing new in it.');
+  } catch (e) { alert('Not brought in: ' + ((e && e.message) || e)); } finally { if (S) S.close(); }
 }
 /** the other end said "This is mine too": the figures, and a yes that only the person holding both can give */
 function cxAsked(C, id, ask) {
@@ -252,20 +274,34 @@ async function addTypedOpen() {
 }
 /** on the new device, which came by the code */
 async function addScanned(secret) {
+  let J = null;
   try {
     const B = await waitBoot(), P = await typedPair(), prev = currentSpace(); let name = null;
+    const here = !UNSAVED && (await B.keymodeFor(prev)) != null ? ENGINE : null;   // null: nothing was ever made on this device
+    const mine = !!here && !here.mirror && EODB_GOOGLE_ONE.whose(here, []) === 'own';
+    let locked = '';
+    if (mine && here.report().keymode === 'passphrase') { locked = await askSecret('This device has a password. Make one for it again.', true); if (!locked) return closeM(); }   // what was locked here stays locked
     cxSheet('Adding this device', '<div class="note" role="status">Making a code\u2026</div>');
     await P.arrive(secret, pairRelays(location.origin), {
       show: (n) => cxSheet('Type this on your other device', cxFigures(n) + '<div class="note" role="status">Keep this open.</div>'),
       join: async (link) => {
         cxSheet('Copying\u2026', '<div class="note" role="status">Keep this open.</div>');
         const base = B.spaceOf(link) || 'My Foldbase'; let n = base, i = 1; while (listSpaces().includes(n) || (await B.keymodeFor(n)) != null) n = base + ' ' + (++i);
-        const J = await B.joinWhole(n, link, ''); name = n;
-        try { await J.syncOnce(); return J.viewAll(); } finally { J.close(); }
+        if (J) J.close(); J = await B.joinWhole(n, link, locked); name = n;
+        await J.syncOnce(); return J.viewAll();
       },
     });
-    rememberSpace(name, prev); if (window.EODB_AT) EODB_AT.show(name); LOCKING = true; location.reload();
-  } catch (e) { cxFail(e); }
+    let sum = null;
+    if (mine) {
+      cxSheet('Copying\u2026', '<div class="note" role="status">Bringing in what was here.</div>');
+      sum = await EODB_GOOGLE_ONE.bringIn(J, here, { uid }); await J.settle(); await Promise.race([J.syncOnce().catch(() => {}), new Promise((ok) => setTimeout(ok, 15000))]);
+    }
+    J.close(); J = null;
+    if (locked) unlocked(name, locked, false);
+    rememberSpace(name, here ? prev : null);
+    if (here && (await cxSettleOld(B, here, prev, sum)) === null) pickSpace(name);
+    if (window.EODB_AT) EODB_AT.show(name); LOCKING = true; location.reload();
+  } catch (e) { if (J) J.close(); cxFail(e); }
 }
 
 /* ---- the list, and what is shared with each ---- */

@@ -3483,7 +3483,8 @@ function spacesCard(){const l=listSpaces(),cur=currentSpace(),row=(icon,label,ru
 function oneSpaceCard(row){const cur=currentSpace(),list=k=>{try{return JSON.parse(localStorage.getItem(k)||'[]');}catch(e){return [];}},theirs=list('eodb-theirs'),brought=list('eodb-brought'),l=listSpaces();
  const open=n=>row(n===cur?'check':theirs.includes(n)?'users-three':'archive',esc(spaceLabel(n)),n===cur?'void 0':'switchSpace(listSpaces()['+l.indexOf(n)+'])',n===cur?' cur':''),others=l.filter(n=>n!==cur&&!brought.includes(n));
  const shared=others.filter(n=>theirs.includes(n)),before=others.filter(n=>!theirs.includes(n));
- const bring=n=>typeof googleCanBring==='function'&&googleCanBring(n)?row('download-simple','Bring into this one','googleBringOne(listSpaces()['+l.indexOf(n)+'])'):'';
+ const signed=!!(window.ENGINE&&ENGINE.google&&ENGINE.google()),own=!!window.ENGINE&&!ENGINE.mirror&&ENGINE.role!=='guest';
+ const bring=n=>{const how=signed?(typeof googleCanBring==='function'&&googleCanBring(n)?'googleBringOne':''):own&&typeof bringOne==='function'?'bringOne':'';return how?row('download-simple','Bring into this one',how+'(listSpaces()['+l.indexOf(n)+'])'):'';};
  return (shared.length?'<div class="gt">SHARED WITH YOU</div><div class="card stlinks">'+shared.map(open).join('')+'</div>':'')+(before.length?'<div class="gt">ALSO ON THIS DEVICE</div><div class="card stlinks">'+before.map(n=>open(n)+bring(n)).join('')+'</div>':'')
   +'<div class="card stlinks u-mt10">'+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove from this device','removeSpace()',' danger')+'</div>';}
 /* ---- who can see what (exposure.mjs): the one screen that says, in plain words, what this space exposes and to whom ---- */

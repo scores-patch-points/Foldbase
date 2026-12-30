@@ -16,5 +16,19 @@ try {
   ok('my device says it worked', /It worked/.test(said), said + ' \u2014 ' + ((Date.now() - t1) / 1000).toFixed(1) + 's after Confirm');
   await waitFor('the note on the new device', async () => (await b.ev('typeof ENGINE !== "undefined" && !!ENGINE && ENGINE.view().some((e) => e.body && e.body.title === "alpha note")')), 120000);
   ok('the new device opens with the note, under the same name', (await b.ev('spaceLabel()')) === space, at() + ' from scan'); await b.shot('typed-new-after');
+
+  // a device that already has its own things: they go into the one it is added to, and it is left with one
+  const c = await S.device(S.base, { name: 'used device', width: 390 }); await S.begin(c); await c.note('beta note');
+  await a.ev('closeM(); window.EODB_ADD_URL = null; addTypedOpen(); 1'); const url2 = await waitFor('a second code', () => a.ev('window.EODB_ADD_URL'), 90000);
+  await S.cdp('Page.navigate', { url: 'about:blank' }, c.tab); await S.cdp('Page.navigate', { url: url2 }, c.tab);
+  const fig2 = await waitFor('six figures on the used device', () => c.ev('document.getElementById("cxnumber")?.innerText.replace(/\\D/g, "") || ""'), 120000);
+  await a.ev(`document.getElementById('addfig').value = ${JSON.stringify(fig2)}; document.getElementById('addform').requestSubmit(); 1`);
+  await a.sees('beta note', 180000); ok('what the used device had is on my device', true);
+  await waitFor('the used device opens the one it was added to', () => c.ev('typeof ENGINE !== "undefined" && !!ENGINE && typeof D !== "undefined" && !!D && spaceLabel() === ' + JSON.stringify(space)), 120000);
+  await c.sees('beta note'); await c.sees('alpha note'); ok('and has both notes', true);
+  const card = await c.ev('(() => { const d = document.createElement("div"); d.innerHTML = spacesCard(); return d.innerText; })()');
+  ok('and shows no other Foldbase', !/Also on this device|Shared with you/i.test(card), card.replace(/\n+/g, ' / '));
+  ok('a device that was empty shows no other either', !/Also on this device|Shared with you/i.test(await b.ev('(() => { const d = document.createElement("div"); d.innerHTML = spacesCard(); return d.innerText; })()')));
+  await c.shot('typed-used-after');
 } catch (e) { failed++; console.log('FAIL ' + e.message + ' | ' + S.errors.slice(0, 3).join(' | ').slice(0, 600)); }
 finally { await S.stop(); console.log(failed ? failed + ' failed' : 'all passed'); process.exit(failed ? 1 : 0); }
