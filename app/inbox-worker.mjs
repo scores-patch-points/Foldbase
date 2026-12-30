@@ -21,12 +21,15 @@ const HOUR = 3600_000, DAYS = 30, PIECE = 1_500_000;
 const OWNER_ONLY_WORDS = 'only the owner’s devices can change what this inbox publishes, what it does with answers or where it keeps them';
 const NO_OWNER_KEY = 'this inbox was opened without an owner’s key, so it publishes nothing new: connect the server again from Foldbase';
 /** what takes the owner's key */
-const ownersOnly = (method, rest) => (method === 'PUT' && (rest.startsWith('addresses/') || rest.startsWith('automation/'))) || ((method === 'PUT' || method === 'DELETE') && rest === 'storage');
+const ownersOnly = (method, rest) => (method === 'PUT' && (rest.startsWith('addresses/') || rest.startsWith('automation/') || rest.startsWith('locks/'))) || ((method === 'PUT' || method === 'DELETE') && rest === 'storage');
 const ROOM = 500 * 1024 * 1024;   // one database on Cloudflare's free plan
 const ID = /^[a-f0-9]{32}$/, ITEM = /^[a-f0-9]{32}\.[a-f0-9]{24}$/, HEX64 = /^[a-f0-9]{64}$/;
 // typed in, not measured. A webhook is smaller than on the Node server: sealing it costs this Worker's limited processor time.
 export const LIMITS = { webhook: 1024 * 1024, sealed: 10 * 1024 * 1024, page: 8 * 1024 * 1024, relayObject: 5 * 1024 * 1024, relayBytes: 200 * 1024 * 1024, relayPosts: 2000, waiting: 2000, waitingBytes: 300 * 1024 * 1024, outsideBytes: 5 * 1024 * 1024 * 1024, posts: 30, windowMs: 10 * 60_000 };
 const RECHECK = 6 * HOUR;
+/** the keys of a locked page (locked-page.mjs): { reader: { proof: a hash, key: sealed bytes } }, or null */
+const locksIn = (v) => { const l = v && v.readers && typeof v.readers === 'object' ? Object.entries(v.readers) : []; return l.length && l.length <= 200 && l.every(([id, r]) => ID.test(id) && r && HEX64.test(r.proof) && typeof r.key === 'string' && /^[A-Za-z0-9+/=]{40,400}$/.test(r.key)) ? Object.fromEntries(l.map(([id, r]) => [id, { proof: r.proof, key: r.key }])) : null; };   // regex-ok: base64
+const LOCK_TRIES = 10;   // typed gap: how many tries at one page from one connection in ten minutes
 const KEPT = ['x-hub-signature-256', 'stripe-signature', 'x-github-event', 'x-signature'];
 const SIZES = [...PAD_SIZES.map((n, i) => [n + SEALED_OVERHEAD + 512, ['up to 4 KB', 'up to 16 KB', 'up to 64 KB', 'up to 256 KB', 'up to 1 MB', 'up to 4 MB'][i]]), [Infinity, 'over 4 MB']];   // a padded reply plus what sealing adds, and 512 bytes of room (forms.mjs)
 const PAGE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https:; font-src data:; media-src data: blob:; connect-src 'self'; form-action 'none'; base-uri 'none'";
@@ -36,6 +39,7 @@ const ABOUT = {
   records: [
     'Counts, published at /log one hour behind: how many things arrived (by rough size), were collected, expired or were refused. No sender, no address.',
     'What is waiting: the sealed item, which address it was left at, and the hour it came. Deleted when its owner has saved it, or after 30 days.',
+    'For each page locked with codes: a fingerprint of each reader’s proof, and their key, sealed so that this server cannot open it. Deleted when withdrawn.',
   ],
   couldSee: [
     'This inbox runs in its owner’s Cloudflare account. Cloudflare sees every connection: IP address, address used, time and size.',
@@ -53,6 +57,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS items (name TEXT PRIMARY KEY, inbox TEXT NOT NULL, address TEXT NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL, outside INTEGER NOT NULL DEFAULT 0)',
   'CREATE TABLE IF NOT EXISTS storage (inbox TEXT PRIMARY KEY, kind TEXT NOT NULL, sealed BLOB NOT NULL, ok INTEGER NOT NULL, error TEXT NOT NULL, checked INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS pieces (owner TEXT NOT NULL, n INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (owner, n))',
+  'CREATE TABLE IF NOT EXISTS locks (address TEXT PRIMARY KEY, inbox TEXT NOT NULL, readers TEXT NOT NULL)',   // locked pages: each reader's key, sealed (locked-page.mjs)
   'CREATE TABLE IF NOT EXISTS hours (hour INTEGER NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (hour, kind))',
   'CREATE TABLE IF NOT EXISTS log (hour INTEGER PRIMARY KEY, entry TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS objects (name TEXT PRIMARY KEY, size INTEGER NOT NULL, outside TEXT NOT NULL DEFAULT \'\')',
@@ -329,6 +334,12 @@ async function owner(env, request, inbox, rest) {
     if (every) await q(db, 'INSERT INTO machines (inbox, until) VALUES (?, ?) ON CONFLICT (inbox) DO UPDATE SET until = excluded.until', inbox, Date.now() + 3 * every * 1000).run();
     return json(200, { items: (await q(db, 'SELECT name, address, size, at, EXISTS (SELECT 1 FROM yours WHERE yours.name = items.name) AS yours FROM items WHERE inbox = ? ORDER BY at', inbox).all()).results });
   }
+  if ((m = rest.match(/^locks\/([^/]+)$/)) && ID.test(m[1])) {
+    const had = await q(db, 'SELECT inbox FROM locks WHERE address = ?', m[1]).first(); if (had && had.inbox !== inbox) return fail(409, 'that address is taken');
+    if (method === 'PUT') { const b = await read(request, 256 * 1024); let r = null; try { r = locksIn(JSON.parse(new TextDecoder().decode(b))); } catch { /* not one */ } if (!r) return fail(400, 'not a lock'); await q(db, 'INSERT INTO locks (address, inbox, readers) VALUES (?, ?, ?) ON CONFLICT (address) DO UPDATE SET readers = excluded.readers', m[1], inbox, JSON.stringify(r)).run(); return json(201, { on: true }); }
+    if (method === 'DELETE') { await q(db, 'DELETE FROM locks WHERE address = ?', m[1]).run(); return json(200, { on: false }); }
+    return fail(405, 'no route');
+  }
   if ((m = rest.match(/^items\/(.+)$/)) && ITEM.test(m[1])) {
     const item = await q(db, 'SELECT outside FROM items WHERE name = ? AND inbox = ?', m[1], inbox).first();
     if (!item) return fail(404, 'no such item');
@@ -341,6 +352,14 @@ async function owner(env, request, inbox, rest) {
     if (method === 'DELETE') { await forget(env, m[1]); await count(db, 'collected'); return json(200, { shredded: true }); }
   }
   return fail(404, 'no route');
+}
+
+/** a reader's proof for their sealed key. One answer for a wrong proof, a withdrawn reader and a page that never was */
+async function unlockFor(db, request, address) {
+  if (flooding(request, `k|${address}`, LOCK_TRIES)) return fail(429, 'too many from this connection');
+  const b = await read(request, 1024); let v = null, all = null; try { v = JSON.parse(new TextDecoder().decode(b)); } catch { /* not one */ }
+  const row = await q(db, 'SELECT readers FROM locks WHERE address = ?', address).first(); try { all = row && JSON.parse(row.readers); } catch { /* none */ }
+  const r = v && ID.test(v.r) && HEX64.test(v.p) && all && Object.hasOwn(all, v.r) ? all[v.r] : null; return r && same(await sha(v.p), r.proof) ? json(200, { key: r.key }) : fail(403, 'no');
 }
 
 async function openInbox(db, request, operator) {
@@ -484,6 +503,7 @@ export default {
         if (!page) return fail(404, 'this form is closed');
         return new Response(page, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache' } });
       }
+      if ((m = u.match(/^\/k\/([a-f0-9]{32})$/))) return method === 'POST' ? await unlockFor(db, request, m[1]) : fail(405, 'send with POST');
       if (u === '/v1/inboxes' && method === 'POST') return await openInbox(db, request, env.OPERATOR_TOKEN || '');
       if ((m = u.match(/^\/v1\/inboxes\/([a-f0-9]{32})\/(.+)$/))) { await tidy(env); return await owner(env, request, m[1], m[2]); }
       if (env.APP_COMMIT && method === 'GET' && !u.startsWith('/v1/')) return await appFile(env, u);

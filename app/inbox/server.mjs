@@ -10,6 +10,7 @@
 //   POST /v1/inboxes             operator: { id, secretHash, ownerHash, pub }
 //   PUT /v1/inboxes/:i/addresses/:a    owner's key: switch an address on        PUT .../:a/page   owner's key: its page
 //   DELETE /v1/inboxes/:i/addresses/:a     secret: switch an address off
+//   PUT /v1/inboxes/:i/locks/:a    owner's key: who may have a locked page's key (locked-page.mjs)    DELETE  secret: nobody       POST /k/:a   anyone: a reader's proof, for their key, still sealed
 //   GET  /v1/inboxes/:i/items    secret    GET / DELETE /v1/inboxes/:i/items/:name   secret: take one / shred it
 // Two keys, because the inbox's secret is kept in its owner's space, where every member reads it. The secret collects and closes. What the public is served takes the owner's key, which only the owner's
 // devices hold (inbox/client.mjs), and which does everything the secret does. An inbox registered without an owner's key opens no address and takes no page.
@@ -38,6 +39,7 @@ export const ABOUT = {
   records: [
     'Counts, published at /log one hour behind: how many things arrived (by rough size), were collected, expired or were refused. No sender, no inbox, no address.',
     'What is waiting: the sealed item, which address it was left at, and the hour it came. Shredded when its owner has saved it, or when it expires.',
+    'For each page locked with codes: a fingerprint of each reader’s proof, and their key, sealed so that this server cannot open it. Deleted when withdrawn.',
     'For each inbox: its public key, a fingerprint of its owner secret, and its addresses.',
   ],
   couldSee: [
@@ -49,6 +51,10 @@ export const ABOUT = {
     'The company hosting the machine can see network traffic, and copies of the disk may keep what was shredded.',
   ],
 };
+
+/** the keys of a locked page (locked-page.mjs): { reader: { proof: a hash, key: sealed bytes } }, or null */
+const locksIn = (v) => { const l = v && v.readers && typeof v.readers === 'object' ? Object.entries(v.readers) : []; return l.length && l.length <= 200 && l.every(([id, r]) => ID.test(id) && r && HEX64.test(r.proof) && typeof r.key === 'string' && /^[A-Za-z0-9+/=]{40,400}$/.test(r.key)) ? Object.fromEntries(l.map(([id, r]) => [id, { proof: r.proof, key: r.key }])) : null; };   // regex-ok: base64
+const LOCK_TRIES = 10;   // typed gap: how many tries at one page from one connection in ten minutes
 
 /** who is counted as one: an IPv4 address, or an IPv6 line (a /64: a home has 2^64 addresses to choose from). As in pipe/server.mjs; this server is installed without it */
 export function sourceOf(address) {
@@ -66,7 +72,7 @@ const shred = (f) => {
 export function serve(opts = {}) {
   const dir = path.resolve(opts.datadir || './inbox-data'), now = opts.now || Date.now, limits = { ...LIMITS, ...(opts.limits || {}) };
   const days = opts.days || 30, operator = opts.operatorToken || process.env.INBOX_OPERATOR_TOKEN || '';
-  for (const d of ['inboxes', 'addresses', 'items', 'pages']) fs.mkdirSync(path.join(dir, d), { recursive: true, mode: 0o700 });
+  for (const d of ['inboxes', 'addresses', 'items', 'pages', 'locks']) fs.mkdirSync(path.join(dir, d), { recursive: true, mode: 0o700 });
   const at = (...p) => path.join(dir, ...p);
   const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
   const hourOf = (t) => Math.floor(t / HOUR) * HOUR;
@@ -100,10 +106,10 @@ export function serve(opts = {}) {
 
   const seen = new Map();   // memory only
   const from = (req) => { const a = req.socket.remoteAddress || ''; return sourceOf(/^(::1|127\.|::ffff:127\.)/.test(a) ? req.headers['x-real-ip'] || a : a); };   // regex-ok: a loopback address
-  const flooding = (req, address) => {
+  const flooding = (req, address, posts = limits.posts) => {
     const who = sha(`${address}|${from(req)}`), t = now();
     const recent = (seen.get(who) || []).filter((x) => t - x < limits.windowMs);
-    if (recent.length >= limits.posts) return true;
+    if (recent.length >= posts) return true;
     recent.push(t); seen.set(who, recent);
     if (seen.size > 10000) for (const [k, v] of seen) if (t - v.at(-1) >= limits.windowMs) seen.delete(k);
     return false;
@@ -154,7 +160,7 @@ export function serve(opts = {}) {
     const rec = read(at('inboxes', `${inbox}.json`));
     const given = sha(bearer(req)), held = !!rec?.ownerHash && same(given, rec.ownerHash);
     if (!rec || !(held || same(given, rec.secretHash))) return fail(res, 401, 'not your inbox');
-    if (!held && req.method === 'PUT' && rest.startsWith('addresses/')) return fail(res, 403, rec.ownerHash ? OWNER_ONLY : NO_OWNER_KEY);
+    if (!held && req.method === 'PUT' && (rest.startsWith('addresses/') || rest.startsWith('locks/'))) return fail(res, 403, rec.ownerHash ? OWNER_ONLY : NO_OWNER_KEY);
     let m;
     if ((m = rest.match(/^addresses\/([^/]+)(\/page)?$/)) && ID.test(m[1])) {
       const file = at('addresses', `${m[1]}.json`), had = read(file), page = at('pages', m[1]);
@@ -167,6 +173,12 @@ export function serve(opts = {}) {
       if (!m[2] && req.method === 'DELETE') { if (had) fs.writeFileSync(file, JSON.stringify({ inbox, on: false })); if (fs.existsSync(page)) fs.unlinkSync(page); return send(res, 200, { on: false }); }
       return fail(res, 405, 'no route');
     }
+    if ((m = rest.match(/^locks\/([^/]+)$/)) && ID.test(m[1])) {
+      const f = at('locks', `${m[1]}.json`), had = read(f); if (had && had.inbox !== inbox) return fail(res, 409, 'that address is taken');
+      if (req.method === 'PUT') return body(req, res, 256 * 1024, (b) => { let r = null; try { r = locksIn(JSON.parse(b)); } catch { /* not one */ } if (!r) return fail(res, 400, 'not a lock'); fs.writeFileSync(`${f}.new`, JSON.stringify({ inbox, readers: r }), { mode: 0o600 }); if (had) shred(f); fs.renameSync(`${f}.new`, f); send(res, 201, { on: true }); });
+      if (req.method === 'DELETE') { if (had) shred(f); return send(res, 200, { on: false }); }
+      return fail(res, 405, 'no route');
+    }
     if (rest === 'items' && req.method === 'GET') return send(res, 200, { items: itemsOf(inbox).map((name) => { const s = fs.statSync(at('items', inbox, name)); return { name, address: name.slice(0, 32), size: s.size, at: s.mtimeMs }; }).sort((a, b) => a.at - b.at) });
     if ((m = rest.match(/^items\/([^/]+)$/)) && ITEM.test(m[1])) {
       const f = at('items', inbox, m[1]);
@@ -175,6 +187,15 @@ export function serve(opts = {}) {
       if (req.method === 'DELETE') { shred(f); note('collected'); return send(res, 200, { shredded: true }); }
     }
     return fail(res, 404, 'no route');
+  }
+
+  /** a reader's proof for their sealed key. One answer for a wrong proof, a withdrawn reader and a page that never was */
+  function unlockFor(req, res, address) {
+    if (flooding(req, `k|${address}`, LOCK_TRIES)) return fail(res, 429, 'too many from this connection');
+    return body(req, res, 1024, (b) => {
+      let v = null; try { v = JSON.parse(b); } catch { /* not one */ } const lock = read(at('locks', `${address}.json`)), r = v && ID.test(v.r) && HEX64.test(v.p) && lock && Object.hasOwn(lock.readers, v.r) ? lock.readers[v.r] : null;
+      return r && same(sha(v.p), r.proof) ? send(res, 200, { key: r.key }) : fail(res, 403, 'no');
+    });
   }
 
   const esc = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
@@ -195,6 +216,7 @@ export function serve(opts = {}) {
         const gzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] || '')), plain = fs.readFileSync(page);
         return send(res, 200, gzip ? zlib.gzipSync(plain) : plain, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', Vary: 'Accept-Encoding', ...(gzip ? { 'Content-Encoding': 'gzip' } : {}) });
       }
+      if ((m = u.match(/^\/k\/([a-f0-9]{32})$/))) return req.method === 'POST' ? unlockFor(req, res, m[1]) : fail(res, 405, 'send with POST');
       if (u === '/v1/inboxes' && req.method === 'POST') {
         if (!operator || !same(bearer(req), operator)) return fail(res, 401, 'the operator token is needed to open an inbox');
         return body(req, res, 4096, (b) => {

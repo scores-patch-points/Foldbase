@@ -151,7 +151,7 @@
   };
   // tinted while there is a link: a phone has no room for the words, and a person has to be able to see that a document is out
   window.docLinkButton = (d) => (d.kind === 'sheet' || ENGINE.mirror ? '' : '<button class="b g su-link' + (linked(d.id) ? ' su-shared' : '') + '" aria-pressed="' + linked(d.id) + '" title="Copy link" aria-label="Copy link" onclick="' + call('docLinkCopy', d.id) + '">' + ic('link') + '</button>');
-  window.docLinkMenu = (d) => (L && !ENGINE.mirror && linked(d.id) ? '<button onclick="' + call('docLinkOff', d.id) + '">' + ic('link') + ' Turn off link</button>' : '');
+  window.docLinkMenu = (d) => (window.lockedMenu ? lockedMenu(d) : '') + (L && !ENGINE.mirror && linked(d.id) ? '<button onclick="' + call('docLinkOff', d.id) + '">' + ic('link') + ' Turn off link</button>' : '');
   /** the documents that have a link out, whoever made it: for Shared and Who can see what. null: not known yet */
   window.docLinksOut = () => {
     if (!LOG.some((e) => e.op === 'link=')) return [];
