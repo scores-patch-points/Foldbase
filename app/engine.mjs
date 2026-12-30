@@ -3060,7 +3060,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (dead || !share || torOnly) return null;
       const key = hex(core.sha256(te.encode(`eodb-work-box/1|${await spaceKeyHexOf()}`))), seat = I.keyFromSeed(hex(core.sha256(te.encode(`eodb-work-keeper/1|${key}`)))), said = (text) => te.encode(`eodb-work/1|${h.name}|${text}`);
       const bases = [...new Set(space.routeList().map((r) => (r.uri.startsWith('relay:') ? boxedBase(r.uri) : null)).filter(Boolean))];
-      return { key, carriers: bases.map((b) => N.httpCarrier(b, { spaceKey: key, ownerKey: () => relayKeys[BX.relayOrigin(b)], keeper: async () => BX.claimFor(seat.priv, seat.pub, await BX.boxOf(await BX.passFor(key, b))) })),
+      return { key, bases, watch: (base, onNotice) => (watchable(`relay:${base}`) ? watchRelay(base, { spaceKey: key, onNotice }) : null), carriers: bases.map((b) => N.httpCarrier(b, { spaceKey: key, ownerKey: () => relayKeys[BX.relayOrigin(b)], keeper: async () => BX.claimFor(seat.priv, seat.pub, await BX.boxOf(await BX.passFor(key, b))) })),
         sign: (text) => I.signBytes(dev.priv, said(text)), verify: (pub, text, sig) => HEX(64)(pub) && HEX(128)(sig) && I.verifyBytes(pub, said(text), sig) };
     },
     /** whether a card was signed by the device key it names, that key is `device`'s (a writer name without its tab), and it still holds a grant here */

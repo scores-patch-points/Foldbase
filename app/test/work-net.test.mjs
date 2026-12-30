@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
-import { joinWork } from '../work-net.mjs';
+import { joinWork, MARK } from '../work-net.mjs';
 import { holds } from '../work-run.mjs';
 
 const shut = await holds();   // '' or why commands are not run on this machine
@@ -25,7 +25,7 @@ async function home(n) {
 }
 const kindOf = (who, ran, ms = 300) => ({ name: 'double', v: 1, async run(n, { saved, save, signal }) { ran.push([who, n, saved]); for (let i = saved || 0; i < 4; i++) { await wait(ms / 4, signal); save(i + 1); } return n * 2; } });
 const join = async (s, who, ran, o = {}) => { const w = await joinWork(s, { kinds: [kindOf(who, ran, o.ms)], net, times, ...o }); ends.push(() => w.close()); return w; };
-const left = (relay) => [...relay.boxes.values()].flatMap((m) => [...m.keys()]).filter((n) => n.startsWith('key/w-'));
+const left = (relay) => [...relay.boxes.values()].flatMap((m) => [...m.keys()]).filter((n) => n.startsWith('key/w-') && n !== MARK);
 
 test('three devices share a job at once, nothing of it is in the log, and nothing is left at the relay', async () => {
   const { relay, all } = await home(3), ran = [], ws = []; for (const [i, s] of all.entries()) ws.push(await join(s, i, ran, { ms: 1200 })); const before = all.map((s) => s.view().length);
