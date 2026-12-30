@@ -10,7 +10,7 @@ function liveReader() {
 /** -> did the person allow everything in `error.findings`? */
 function liveAsk(error) {
   return new Promise((done) => {
-    const row = (f, i) => '<label class="mrow"><input type="checkbox" data-live="' + i + '" onchange="liveTicks()"><span class="u-grow"><b>' + esc(f.value) + '</b><div class="note">' + esc(f.name) + (f.times > 1 ? ', ' + f.times + ' times' : '') + (f.near ? ': ' + esc(f.near) : '') + '</div>' + (f.by && f.by.length ? '<div class="note">Caught by: ' + esc(f.by.join('; ')) + '</div>' : '') + '</span></label>';
+    const row = (f, i) => '<label class="mrow"><input type="checkbox" data-live="' + i + '" onchange="liveTicks()"><span class="u-grow"><b>' + esc(f.value) + '</b><div class="note">' + esc(f.name) + (f.times > 1 ? ', ' + f.times + ' times' : '') + (f.near ? ': ' + esc(f.near) : '') + '</div>' + (f.kind !== 'unread' && f.by && f.by.length ? '<div class="note">Caught by: ' + esc(f.by.join('; ')) + '</div>' : '') + '</span></label>';
     openSheet('<div id="livegate"><div class="fh u-mb10"><h2>' + (String(error.scope).startsWith('locked:') ? 'Share these?' : String(error.scope).startsWith('archive:') ? 'Make these public for good?' : 'Make these public?') + '</h2></div><div class="note u-mb8">Tick each one you allow. Illness, secrets told in words and pictures are not checked.</div>' + error.findings.map(row).join('') + liveHow(error.report)
       + '<div class="su-acts u-mt8"><button class="b" onclick="closeM()">Cancel</button><button class="b p" id="livego" disabled onclick="liveGo()">Allow</button></div></div>');
     let yes = false; window.KEEP_CLOSE = () => done(yes);

@@ -3,7 +3,8 @@
 .gtop .su-link.su-shared { background: var(--accbg); color: var(--acc); }
 #siteui { display: flex; flex-direction: column; gap: 12px; max-width: 720px; }
 #siteui .tbar { margin: 0; }
-#siteui .su-acts, #siteui .su-row, #siteui .su-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#sheet .su-acts, #siteui .su-acts, #siteui .su-row, #siteui .su-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#livegate .mrow b { white-space: normal; overflow-wrap: anywhere; }
 #siteui .su-row, #siteui .su-gone { overflow-wrap: anywhere; }
 #siteui .su-field > span { min-width: 5em; }
 #siteui .su-field > .txt { flex: 1; width: auto; min-width: 12em; }
