@@ -419,8 +419,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // routes that exist only on THIS device (a bridge on 127.0.0.1 with its own token): kept with this device's secrets, never in the log, a link or a file. Another member could not use one, and the token is nobody else's.
   let localRoutes = []; try { const v = await store.getSecret('local-routes'); if (v) localRoutes = JSON.parse(td.decode(v)).filter((u) => isLoopbackRoute(u) || isGmail(u)); } catch (e) { /* none */ }
   // the person's own Google account as a place (gmail-store.mjs): { id, address, pass }, in this device's sealed store and nowhere else. `google` hands one over when a space is opened by a way in kept there.
+  // `oauth`: signed in at Google. `hold`, where there is one, is what gets a new hour's token (gmail-read.mjs renew): as strong as an app password, and kept in the same place
+  const googleOf = ({ id, address, pass, oauth = false, hold = null }) => ({ id, address: String(address), ...(oauth ? { oauth: true, ...(hold && hold.refresh ? { hold: { clientId: String(hold.clientId), clientSecret: String(hold.clientSecret), refresh: String(hold.refresh) } } : {}) } : { pass: String(pass) }) });
+  let driveIn = null; try { const v = await store.getSecret('drive-signin'); if (v && v.length) driveIn = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
   let googleIn = null; try { const v = await store.getSecret('google-signin'); if (v && v.length) googleIn = JSON.parse(td.decode(v)); } catch (e) { /* none */ }
-  if (google) { googleIn = { id: google.id, address: google.address, ...(google.oauth ? { oauth: true } : { pass: google.pass }) }; await store.putSecret('google-signin', te.encode(JSON.stringify(googleIn))); if (!localRoutes.includes(`gmail:${google.id}`)) { localRoutes.push(`gmail:${google.id}`); await store.putSecret('local-routes', te.encode(JSON.stringify(localRoutes))); } }
+  if (google) { googleIn = googleOf(google); await store.putSecret('google-signin', te.encode(JSON.stringify(googleIn))); if (!localRoutes.includes(`gmail:${google.id}`)) { localRoutes.push(`gmail:${google.id}`); await store.putSecret('local-routes', te.encode(JSON.stringify(localRoutes))); } }
   // what this device is (a node, or a server that stays on and keeps a full copy) and what the places only this device has are for: kept with this device's secrets
   let nodeRole = 'node', roleSaid = false; try { const v = await store.getSecret('node-role'); if (v && v.length) { roleSaid = true; if (td.decode(v) === 'server') nodeRole = 'server'; } } catch (e) { /* none */ }
   let localRoles = {}; try { const v = await store.getSecret('place-roles'); if (v) { const o = JSON.parse(td.decode(v)); for (const [u, r] of Object.entries(o)) if (r === 'dead-drop' || r === 'personal') localRoles[u] = r; } } catch (e) { /* none */ }
@@ -1011,7 +1014,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // What the page is told of a route: whether it answered, and why not. It counts what goes through the sealed carrier, as it always has: one file that will not go is told of as that file
   // (`stuck`), not as a route that is down.
   const track = (uri, c) => { const mark = (ok, err) => { if (err && err.status === 409) return;   // "that name is taken" is an answer, not a place that is down
-    if (err && err.status === 403 && boxedBase(uri) !== null) needsKey.add(uri); if (routeHealth.get(uri)?.ok !== ok) stir++; routeHealth.set(uri, { ok, error: ok ? null : String(err && err.message || err), at: Date.now() }); };
+    if (err && err.status === 403 && boxedBase(uri) !== null) needsKey.add(uri); if (routeHealth.get(uri)?.ok !== ok) stir++; routeHealth.set(uri, { ok, error: ok ? null : String(err && err.message || err), ...(!ok && err && err.code === 'signed-out' ? { signedOut: true } : {}), at: Date.now() }); };
     return { ...(c.verify === false ? { verify: false } : {}), version: (n) => (c.version ? c.version(n) : undefined), list: async () => { const t0 = shadow ? tnow() : 0; try { const r = await c.list(); mark(true); if (listFailed.delete(uri)) clearWaits(uri); if (shadow) shadow.listed(uri, r, tnow() - t0); if (pacer) pacer.listed(uri, Array.isArray(r) ? r.length : 0); if (ladder) ladder.listed(uri, Array.isArray(r) ? r : []); return r; } catch (e) { mark(false, e); listFailed.add(uri); if (shadow) shadow.failed(uri, e); throw e; } }, get: async (n) => { try { const r = await c.get(n); mark(true); if (r) saw(uri, n, r); if (shadow) shadow.answered(uri); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); throw e; } }, putNew: async (n, b) => { try { const r = await c.putNew(n, b); needsKey.delete(uri); mark(true); if (shadow) { shadow.answered(uri); shadow.pushed(uri, n); } if (pacer) pacer.put(uri, n); if (ladder) ladder.pushed(uri, n); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); if (ladder && e && e.status === 409) ladder.pushed(uri, n); /* the route holds another version under this name and does not list it: a send that did not show */ throw e; } } }; };
   // the same carrier with its calls counted, for the connections that are not guarded (a device connected straight, a phone beside this one)
   const watched = (uri, c) => { const w = Object.create(c); for (const k of ['list', 'get', 'putNew']) if (typeof c[k] === 'function') w[k] = (...a) => activity.run(uri, k, () => c[k](...a)); return w; };
@@ -2597,7 +2600,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     setGate(fn) { syncGate = typeof fn === 'function' ? fn : null; },
     routeList() {
       if (!share) return [];
-      const list = [...new Set([...share.routes, ...learned(), ...localRoutes])].filter((u) => !isHand(u) && !isDirect(u) && !(share.dropped || []).includes(u)).map((uri) => { const x = routeHealth.get(uri), l = memory.state(uri); return { uri, ok: x ? !!x.ok : null, error: x && x.error || null, ...(localRoutes.includes(uri) ? { local: true } : {}), ...(needsKey.has(uri) ? { needsKey: true } : {}), ...(l && (l.misses || l.ms !== null) ? { learned: l } : {}), ...(suspects ? suspects.row(uri) : {}), ...(care ? care.row(uri) : {}) }; });
+      const list = [...new Set([...share.routes, ...learned(), ...localRoutes])].filter((u) => !isHand(u) && !isDirect(u) && !(share.dropped || []).includes(u)).map((uri) => { const x = routeHealth.get(uri), l = memory.state(uri); return { uri, ok: x ? !!x.ok : null, error: x && x.error || null, ...(x && x.signedOut ? { signedOut: true } : {}), ...(localRoutes.includes(uri) ? { local: true } : {}), ...(needsKey.has(uri) ? { needsKey: true } : {}), ...(l && (l.misses || l.ms !== null) ? { learned: l } : {}), ...(suspects ? suspects.row(uri) : {}), ...(care ? care.row(uri) : {}) }; });
       if (directOn() && (canIntroduce() || space.directPeers().length)) { const n = space.directPeers().length; list.push({ uri: DIRECT, ok: n ? true : null, error: null, peers: n }); }
       return list;
     },
@@ -2840,10 +2843,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** this device's Google sign-in for this space: { id, address, pass }, or null */
     google() { return googleIn ? { ...googleIn } : null; },
     /** keep this space in a folder of the person's own Gmail: from this device only. The same `id` again with a new app password replaces the old one. */
-    async setGoogle({ id, address, pass, oauth = false }, first = []) {
+    async setGoogle({ id, address, pass, oauth = false, hold = null }, first = []) {
       if (!gmailRoute(id)) throw new core.PharosError('BAD_ROUTE', 'a Google place is named by its number');
       if (googleIn && googleIn.id !== id) await this.dropGoogle();
-      googleIn = { id, address: String(address), ...(oauth ? { oauth: true } : { pass: String(pass) }) };   // `oauth`: signed in at Google, and the token is not the space's to keep
+      googleIn = googleOf({ id, address, pass, oauth, hold });
       await store.putSecret('google-signin', te.encode(JSON.stringify(googleIn)));
       const uri = `gmail:${id}`; memory.drop(uri); routeHealth.delete(uri);
       await this.addLocalRoute(uri, first);
@@ -2854,6 +2857,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       googleIn = null; await store.putSecret('google-signin', new Uint8Array(0));
       await this.removeLocalRoute(uri); routeHealth.delete(uri); had?.close?.();
     },
+    /** a Google Drive sign-in that lasts, for the place `client` names, or null to forget it: { client, clientId, clientSecret, refresh }. This device's only, like the one above */
+    driveHold() { return driveIn ? { ...driveIn } : null; },
+    async setDriveHold(h) { driveIn = h && h.refresh ? { client: String(h.client), clientId: String(h.clientId), clientSecret: String(h.clientSecret), refresh: String(h.refresh) } : null; await store.putSecret('drive-signin', driveIn ? te.encode(JSON.stringify(driveIn)) : new Uint8Array(0)); },
     /** the routes only this device has */
     localRoutes() { return [...localRoutes]; },
     // ---- what this network is for: its ID and this device's, what each place and device is for, and who it is for (network-id.mjs, network-plan.mjs) ----

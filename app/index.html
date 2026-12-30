@@ -79,7 +79,7 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 import {openSpace,parseJoin,sha} from './engine.mjs';window.EODB_SHA=sha;
 import './buffer-shim.mjs';   // Node's Buffer, for mime.mjs below, on pages that have no Node
 import * as MIME from './mime.mjs';window.EODB_MIME=MIME;
-import * as Feeds from './feeds.mjs';window.EODB_FEEDS=Feeds;import * as Podcast from './podcast.mjs';window.EODB_PODCAST=Podcast;import * as GmailImap from './gmail-imap.mjs';window.EODB_GMAIL_IMAP=GmailImap;import * as GoogleLogin from './google-login.mjs';window.EODB_GOOGLE=GoogleLogin;import * as GoogleOne from './google-one.mjs';window.EODB_GOOGLE_ONE=GoogleOne;import * as SealedNet from './sealed-net.mjs';window.EODB_SEALED=SealedNet;
+import * as Feeds from './feeds.mjs';window.EODB_FEEDS=Feeds;import * as Podcast from './podcast.mjs';window.EODB_PODCAST=Podcast;import * as GmailImap from './gmail-imap.mjs';window.EODB_GMAIL_IMAP=GmailImap;import * as GoogleLogin from './google-login.mjs';window.EODB_GOOGLE=GoogleLogin;import * as GoogleOne from './google-one.mjs';window.EODB_GOOGLE_ONE=GoogleOne;import * as Clouds from './clouds.mjs';window.EODB_CLOUDS=Clouds;import * as SealedNet from './sealed-net.mjs';window.EODB_SEALED=SealedNet;
 import * as Gmail from './gmail-read.mjs';window.EODB_GMAIL=Gmail;   // reading Gmail in Mail (gmail-ui.js)
 import * as OwnApp from './setup/own-app.mjs';window.EODB_OWNAPP=OwnApp;import * as VideoLink from './video-link.mjs';window.EODB_VIDEO=VideoLink;import * as DriveHtml from './drive-html.mjs';window.EODB_DHTML=DriveHtml;import * as GoogleKey from './google-key.mjs';window.EODB_GKEY=GoogleKey;window.EODB_GKEY_BOX=GoogleKey.deviceBox();EODB_GKEY_BOX.load().then(k=>{window.EODB_GKEY_HELD=k;});   // how a person makes their own Google app (gmail-ui.js)
 import {browserCache} from './cache.mjs';
@@ -1461,14 +1461,21 @@ function statusOf(r,sm,f){const say=(say,tone)=>({say,tone:tone||'warn'}),s=r.sh
  // a device shows what it has only when it writes, so one that is quiet reads as behind though it may have everything: that is not known either way, and is not said
  return at('in-sync').length===others.length?say('Up to date on '+(others.length+1)+' devices','ok'):say('All changes sent','ok');}
 /* the map reads the whole log, so it is asked again only when the log has grown or half a minute has passed */
-let ST_MAP=null,ST_AT='';
-function statusNow(){try{const k=LOG.length+':'+Math.floor(Date.now()/30000),r=ENGINE.report();
+let ST_MAP=null,ST_AT='',ST_REP=null;
+function statusNow(){try{const k=LOG.length+':'+Math.floor(Date.now()/30000),r=ST_REP=ENGINE.report();
   if(r.share&&k!==ST_AT){ST_AT=k;ST_MAP=ENGINE.syncMap();const N=nicks();for(const d of ST_MAP.devices)d.name=N[String(d.device).replace('guest.','')]||d.name;}
   return statusOf(r,r.share?ST_MAP:null,{unsaved:UNSAVED,cantSave:!!window.EODB_CANT_SAVE,temporary:!!window.EODB_TEMPORARY,mirror:!!ENGINE.mirror});}catch(e){return {say:'',tone:'off'};}}
-function statusTick(){const s=statusNow();for(const e of document.querySelectorAll('.mestat')){if(e.textContent!==s.say)e.textContent=s.say;e.className='mestat '+s.tone;}}
+function statusTick(){const s=statusNow();for(const e of document.querySelectorAll('.mestat')){if(e.textContent!==s.say)e.textContent=s.say;e.className='mestat '+s.tone;}cloudsTick();}
+/* the cloud accounts this Foldbase is kept in, under the name: each one's colour is how it stands (clouds.mjs). A tap signs in again where that is what it needs, else opens the places */
+function cloudOut(u){try{if(u.startsWith('gdrive:'))return !gdriveDesk()&&!gdriveSignedIn(gdriveIdOf(u));if(isMail(u))return !!mailNeed(u);if(u.startsWith('matrix:'))return !!matrixNeed(u);}catch(e){}return false;}
+function cloudsNow(){try{if(!window.EODB_CLOUDS||UNSAVED||!window.ENGINE)return '';const s=(ST_REP||{}).share;return s?EODB_CLOUDS.cloudsHtml(EODB_CLOUDS.cloudsOf(ENGINE.routeList(),{pending:s.pending,isOut:cloudOut}),esc):'';}catch(e){return '';}}
+let CLOUDS_AT='';
+function cloudsTick(){const e=document.querySelector('.clouds');if(!e)return;const h=cloudsNow();if(h===CLOUDS_AT)return;CLOUDS_AT=h;const had=document.activeElement&&e.contains(document.activeElement)?document.activeElement.dataset.uri:null;e.innerHTML=h;if(had)[...e.children].find(b=>b.dataset.uri===had)?.focus();}
+function cloudTap(u){if(ENGINE.routeList().some(r=>r.uri===u&&(r.signedOut||cloudOut(u)))){if(u.startsWith('gmail:'))return googleAgain();if(u.startsWith('gdrive:'))return gdriveConnect();const i=ENGINE.routeList().findIndex(r=>r.uri===u);if(isMail(u)||u.startsWith('matrix:'))return driveSignIn(i);}
+ U.setsec='backup';goSection('profile');}
 /** the person at the foot of the sidebar: their picture, their name, and the one status line. A tap opens Settings, or the way in while nothing is saved. */
 function meRow(){let p={};try{p=ENGINE.profile()||{};}catch(e){}const name=String(p.username||'').trim(),s=statusNow(),pic=photoSrc(p.photo);
- return (window.assistantOldWay?assistantOldWay():'')+'<button class="me'+(U.sel==='profile'?' on':'')+'" onclick="openProfile()" aria-label="'+esc((name||'You')+'. Settings')+'"><span class="mepic">'+(pic?'<img alt="" src="'+esc(pic)+'">':name?esc(name.charAt(0).toUpperCase()):ic('user'))+'</span><span class="mewho"><b>'+esc(name||'You')+'</b><span class="mestat '+s.tone+'">'+esc(s.say)+'</span></span>'+ic('sliders-horizontal')+'</button>';}
+ return (window.assistantOldWay?assistantOldWay():'')+'<button class="me'+(U.sel==='profile'?' on':'')+'" onclick="openProfile()" aria-label="'+esc((name||'You')+'. Settings')+'"><span class="mepic">'+(pic?'<img alt="" src="'+esc(pic)+'">':name?esc(name.charAt(0).toUpperCase()):ic('user'))+'</span><span class="mewho"><b>'+esc(name||'You')+'</b><span class="mestat '+s.tone+'">'+esc(s.say)+'</span></span>'+ic('sliders-horizontal')+'</button><div class="clouds" role="group" aria-label="Your clouds">'+(CLOUDS_AT=cloudsNow())+'</div>';}
 /* what used to have rows of its own in the menu, as one list in Settings */
 const TOOLS=[['calendar','calendar-blank','Calendar',''],['contacts','users-three','Contacts',''],['mail','envelope','Mail','Read and send your email here'],['auto','git-branch','Automations','Steps that run by themselves'],['portals','user','Portals','Give one person a page of their own records'],['sql','code','SQL','Ask your tables questions'],
  ['storage','hard-drives','Storage','How much there is, and where it is kept'],['cloud','cloud','My cloud',''],['bin','trash','Recycle bin','What you deleted'],['actions','clock-counter-clockwise','Actions','What was done, and undo'],['branches','git-branch','Branches','Try changes without touching the original'],['log','list','Activity log','Every change, in order']];
