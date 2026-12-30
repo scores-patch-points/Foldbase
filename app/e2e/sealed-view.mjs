@@ -52,10 +52,12 @@ try {
   const said = () => run('JSON.stringify(ENGINE.view())'), before = await said();
   await shot('open');
   await run(`[...document.querySelectorAll('[onclick="seeSealed()"]')].find((b) => b.checkVisibility()).click()`);
-  ok('the press is seen at once: the colours are turned over', await run(`document.documentElement.classList.contains('xray') && getComputedStyle(document.documentElement).filter.includes('invert') && !!document.querySelector('#sealedbar')`));
+  ok('the press is seen at once: the colours are turned over', await run(`document.documentElement.classList.contains('xray') && getComputedStyle(document.documentElement).filter.includes('hue-rotate') && !!document.querySelector('#sealedbar')`));
   ok('and the sealed line to other servers keeps its name', await run('typeof EODB_SEALED.sealedText === "function" && typeof EODB_SEALED.sealedLine === "function"'));
   await waitFor(() => run(`!!document.querySelector('#sealedpaint') && document.querySelector('#sealedbar').innerText.includes('your storage provider included')`), 'the encrypted view');
   await sleep(600); await shot('sealed');
+  await run(`document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light'); 1`); await sleep(400); await shot('sealed-other');
+  await run(`document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light'); 1`);
   // the text a person can read: whatever is not clear
   const legible = `[...document.querySelectorAll('body *')].filter((e) => !e.closest('#sealedbar,svg,script,style') && e.checkVisibility() && getComputedStyle(e).webkitTextFillColor !== 'rgba(0, 0, 0, 0)').flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data.trim())).filter(Boolean).join('|')`;
   const inked = `(() => { const c = document.querySelector('#sealedpaint'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; })()`;

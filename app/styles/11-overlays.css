@@ -392,8 +392,19 @@ button.btn {
 .gapp li { margin: 8px 0; }
 
 /* ---- sealed view: the person's text and pictures are clear, and sealed-view.mjs paints the stored bytes where they stand. It marks the app's own words data-plain ---- */
-/* the colours turned over, like an X-ray plate */
-html.xray { filter: invert(1) grayscale(1) sepia(0.45) hue-rotate(165deg) contrast(1.05); background: var(--bg); }
+/* an X-ray plate, the same from either theme: black, cold light, every box see-through with its edges showing, grain and scan lines over it. Meant to be looked at, not worked in: only the way out is easy to read */
+/* the filter is on the root, so what is fixed to the window stays there. From the light theme everything is turned over first, so light and dark change names */
+html.xray { --xlit: 255, 255, 255; --xoff: 0, 0, 0; background: rgb(var(--xoff)); filter: grayscale(1) contrast(1.9) brightness(1.15) sepia(1) saturate(9) hue-rotate(152deg); }
+html.xray[data-theme="light"] { --xlit: 0, 0, 0; --xoff: 255, 255, 255; filter: invert(1) grayscale(1) contrast(1.9) brightness(1.15) sepia(1) saturate(9) hue-rotate(152deg); }
+html.xray body { --xedge: rgba(var(--xlit), 0.2); --xflesh: rgba(var(--xlit), 0.045); background: transparent; }
+html.xray body *:not(#sealedbar, #sealedbar *, #sealedpaint, svg *) { background: var(--xflesh) !important; box-shadow: inset 0 0 0 1px var(--xedge) !important; border-color: var(--xedge) !important; }
+html.xray #sealedbar { z-index: 2147483001; }
+html.xray #sealedpaint { filter: drop-shadow(0 0 5px currentColor) drop-shadow(0 0 1px currentColor); }
+html.xray::before, html.xray::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; }
+html.xray::before { background: repeating-linear-gradient(0deg, rgba(var(--xoff), 0.42) 0 2px, transparent 2px 4px), radial-gradient(ellipse at 50% 45%, rgba(var(--xlit), 0.14), transparent 55%, rgba(var(--xoff), 0.75) 100%); }
+html.xray::after { height: 22vh; bottom: auto; background: linear-gradient(transparent, rgba(var(--xlit), 0.24)); border-bottom: 2px solid rgba(var(--xlit), 0.75); animation: xscan 5s linear infinite; }
+@keyframes xscan { from { transform: translateY(-22vh); } to { transform: translateY(100vh); } }
+@media (prefers-reduced-motion: reduce) { html.xray::after { display: none; } }
 html.sealedview body *:not([data-plain],#sealedbar,#sealedbar *),
 html.sealedview :is(input,textarea),
 html.sealedview ::placeholder,
