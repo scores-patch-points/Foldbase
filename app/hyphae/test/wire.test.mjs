@@ -134,3 +134,7 @@ test('it tries the next place while nothing is heard, leaves a working one alone
   F.secrets.delete(F.b.pub); leave(dir, planFor(F)); await it.look(); assert.ok(!S.line('wg', 'syncconf').at(-1).input.includes(b)); assert.equal(S.line('ip', 'add').filter((s) => s.args.includes('link')).length, 1, 'the others keep their tunnel');
   leave(dir, { v: 1, on: false }); const n = S.line('ip', 'delete').length; await it.look(); assert.equal(facts.at(-1).up, false); assert.equal(S.line('ip', 'delete').length, n + 1);
 });
+test('a tunnel left by one that crashed is taken down at the start, even when the plan is off', async () => {
+  const f = leave(folder(), { v: 1, on: false }), S = stand(), it = carry({ file: f, system: linux(S.run), run: S.run, lookMs: 1e9 }); closers.push(() => it.stop()); await it.look();
+  assert.ok(S.said.some((s) => s.cmd === 'ip' && s.args.join(' ') === 'link delete dev hyphae0')); assert.equal(S.line('ip', 'add').length, 0);
+});

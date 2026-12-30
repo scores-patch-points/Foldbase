@@ -96,7 +96,8 @@ export function readPlan(file, now = Date.now()) {
 
 /** keeps the tunnel as the plan in `file` says. -> { look(), stop(), now() } */
 export function carry({ file, system, run = runProgram, log = () => {}, tell = () => {}, clock = Date.now, lookMs = LOOK_MS }) {
-  let card = null, done = '', at = null, line = Promise.resolve(), stopped = false, said = ''; const peers = new Map();   // key -> { rx, heard, tried }
+  let card = null, done = '', at = null, stopped = false, said = '', line = Promise.resolve().then(() => system.down()).catch(() => {});   // one before this may have ended without taking its tunnel down, and nothing here would know of it
+  const peers = new Map();   // key -> { rx, heard, tried }
   const say = (t) => { if (t !== said) { said = t; log(t); } };
   const down = async (why) => { if (card) { await system.down(); card = null; } done = ''; at = null; peers.clear(); say(`no tunnel: ${why}`); tell({ up: false, why }); };
   async function pass() {
