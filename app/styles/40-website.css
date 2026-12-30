@@ -49,3 +49,10 @@
 .sodlg .so-url { font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
 .sodlg .so-url a { color: var(--blue); }
 .sodlg .sofoot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+/* a game, over everything until it is closed */
+#gamebox { position: fixed; inset: 0; z-index: 2400; display: flex; flex-direction: column; background: #000; }
+#gamebox header { display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--card); color: var(--ink); }
+#gamebox header .note { flex: 1; }
+#gamebox main { flex: 1; min-height: 0; }
+#gamebox iframe { border: 0; width: 100%; height: 100%; display: block; }

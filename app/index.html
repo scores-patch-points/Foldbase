@@ -63,6 +63,7 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 <script src="./sources.js"></script>
 <script src="./always-on.js"></script>
 <script src="./forms-ui.js"></script>
+<script src="./games-ui.js"></script>
 <script src="./site-ui.js"></script>
 <script src="./live-gate-ui.js"></script><script src="./locked-ui.js"></script><script src="./archive-ui.js"></script><script src="./site-publish-ui.js"></script>
 <script src="./site-online-ui.js"></script>
@@ -1198,7 +1199,7 @@ function render0(){
  if(U.sel.startsWith('doc:')){if(U.lastSel&&!U.lastSel.startsWith('doc:'))U.docFrom=U.lastSel;}U.lastSel=U.sel;   // back from a document returns to where it was opened from
  if(U.full&&U.sel!=='doc:'+U.full)U.full=null;document.body.classList.toggle('immersive',!!U.full||!!(U.view&&(U.vfull===U.view||U.vedit===U.view)));
  document.body.dataset.at=U.sel.startsWith('doc:')?'doc':TB(U.sel)?'table':U.sel;cacheLabel();side();tabbar();const m=document.getElementById('main');
- const view=drawn(()=>U.sel==='browser'?'<h1>Browse</h1>':U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?(typeof hypFilesHtml==='function'?hypFilesHtml():'')+vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='shared'?vShared():U.sel==='storage'?vStorage():String(U.sel).startsWith('fork:')?vFork():U.sel==='project'?vProject():U.sel==='chat'?vChat():U.sel==='messages'?vMessages():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='feeds'?vFeeds():U.sel==='cloud'?vCloud():/^(portals|seat)(:|$)/.test(U.sel)?vPortals():/^site(:|$)/.test(U.sel)?vSite():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='branches'?vBranches():U.sel==='home'?vHome():vTable());
+ const view=drawn(()=>U.sel==='browser'?'<h1>Browse</h1>':U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?(typeof hypFilesHtml==='function'?hypFilesHtml():'')+vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='shared'?vShared():U.sel==='storage'?vStorage():String(U.sel).startsWith('fork:')?vFork():U.sel==='project'?vProject():U.sel==='chat'?vChat():U.sel==='messages'?vMessages():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='feeds'?vFeeds():U.sel==='games'?vGames():U.sel==='cloud'?vCloud():/^(portals|seat)(:|$)/.test(U.sel)?vPortals():/^site(:|$)/.test(U.sel)?vSite():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='branches'?vBranches():U.sel==='home'?vHome():vTable());
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
@@ -1277,8 +1278,8 @@ function renameSpace(){document.querySelectorAll('#side .menu.on').forEach(x=>x.
  document.getElementById('modal').classList.add('on');focusId('rsn');}
 function renameDone(){const v=document.getElementById('rsn').value;closeM();saveSpaceName(v);}
 /* ---- which sections the menus show: a choice made on each device ---- */
-const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Tables'],['chat','chat-circle-text','AI Chat'],['messages','chat-text','Messages'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts'],['browser','globe','Browser'],['feeds','rss','Feeds']];
-function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,messages:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true,feeds:true},p);}   // Settings > Appearance can hide one on this device
+const SECTIONS=[['notes','note-pencil','Notes'],['files','archive','Files'],['videos','film-slate','Videos'],['audio','file-audio','Audio'],['docs','file-text','Documents'],['sheets','grid-nine','Spreadsheets'],['tables','database','Tables'],['chat','chat-circle-text','AI Chat'],['messages','chat-text','Messages'],['mail','envelope','Mail'],['calendar','calendar-blank','Calendar'],['contacts','users-three','Contacts'],['browser','globe','Browser'],['feeds','rss','Feeds']].concat(window.foldbaseHost?[['games','game-controller','Games']]:[]);   // Games: the desktop app only (games-ui.js)
+function menuPrefs(){let p={};try{p=JSON.parse(localStorage.getItem('eodb-menu')||'{}');}catch{}return Object.assign({notes:true,files:true,videos:true,audio:true,sheets:true,docs:true,tables:true,chat:true,messages:true,auto:false,sql:false,net:true,mail:true,calendar:true,contacts:true,browser:true,feeds:true,games:true},p);}   // Settings > Appearance can hide one on this device
 const shows=k=>menuPrefs()[k];
 function setShown(k,on){const p=menuPrefs();p[k]=on;localStorage.setItem('eodb-menu',JSON.stringify(p));render();}
 function goSection(k){U.feed=null;if(k==='logins'){k='profile';U.setsec='conn';}U.view=null;U.open=null;NAVOPEN=false;U.sel=k==='tables'?'ws':k;render();window.scrollTo(0,0);}
@@ -1325,7 +1326,7 @@ function crumbSegs(){
  else if(U.sel==='where'){push('Automations');push('What goes where');}
  else if(U.sel==='videos')push('Videos');
  else if(U.sel==='audio')push('Audio');
- else if(U.sel==='sheets')push('Spreadsheets');else if(U.sel==='mail')push('Mail');else if(U.sel==='calendar')push('Calendar');else if(U.sel==='contacts')push('Contacts');else if(U.sel==='feeds')push('Feeds');
+ else if(U.sel==='sheets')push('Spreadsheets');else if(U.sel==='mail')push('Mail');else if(U.sel==='calendar')push('Calendar');else if(U.sel==='contacts')push('Contacts');else if(U.sel==='games')push('Games');else if(U.sel==='feeds')push('Feeds');
  else if(U.sel==='net'){push('Settings',"openSettings()");push('Devices',"U.setsec='devices';goSection('profile')");push('Connection details');}
  else if(U.sel==='profile')push('Settings');
  else if({storage:1,log:1,cloud:1,bin:1,branches:1,actions:1,auto:1,sql:1}[U.sel]){push('Settings',"openSettings()");push('Tools and history',"U.setsec='tools';goSection('profile')");push({storage:'Storage and resources',log:'Activity log',cloud:'My cloud',bin:'Recycle bin',branches:'Branches',actions:'Actions',auto:'Automations',sql:'SQL'}[U.sel]);}

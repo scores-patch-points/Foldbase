@@ -291,7 +291,7 @@ app.whenReady().then(async () => {
   radioHost.restore().catch((e) => console.warn('Foldbase: radio did not start again:', e.message));
   await pair(origin); console.log('Foldbase: the bridges\' key is in this window\'s session');
   const own = (contents) => contents.getURL().startsWith(origin);   // the permissions below are for Foldbase's own window; a page in a tab is asked about through the screen
-  pages.setPermissionRequestHandler((contents, permission, callback) => callback(own(contents) && ['media', 'display-capture', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'notifications'].includes(permission)));
+  pages.setPermissionRequestHandler((contents, permission, callback) => callback(own(contents) && ['media', 'display-capture', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'notifications', 'pointerLock'].includes(permission)));   // pointerLock: a game holds the mouse until Esc
   pages.setPermissionCheckHandler((contents, permission) => !!contents && own(contents) && ['media', 'clipboard-sanitized-write', 'fullscreen'].includes(permission));
   // recording the screen from Foldbase (capture.js): the system's own picker where there is one, else the first screen
   pages.setDisplayMediaRequestHandler((_request, callback) => { desktopCapturer.getSources({ types: ['screen', 'window'] }).then((s) => callback(s.length ? { video: s[0] } : {})).catch(() => callback({})); }, { useSystemPicker: true });
