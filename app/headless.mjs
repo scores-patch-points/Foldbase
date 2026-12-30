@@ -6,6 +6,7 @@
 //   node app/headless.mjs --dir /var/lib/eodb --passphrase "$PW" --join "eodb-join:1:…"                    # join an existing space
 //   ... --infer [--infer-model <name>] [--infer-url <url>] [--infer-api ollama|openai]   run a model for the space's other devices (infer.mjs; see below)
 //   ... --work <file.mjs>         do work for this person's other devices: the file, on this computer, exports `kinds` (work.mjs). Goes with --infer or alone
+//   ... --running               let your own other devices see what runs on this computer, and stop it (running.mjs, running-ask.mjs). Typing it says this Foldbase is yours
 //   ... --worker --jobs <file.mjs>  run automations here, with this computer's own jobs (the `job` step; a `once` trigger runs on one device only)
 //   ... --infer-proxy [11435]     answer as an Ollama on this computer only, with the models the space's devices serve (infer-proxy.mjs; what the Ask chat can be pointed at)
 //   ... --infer-agents            with --infer-proxy: let agent tools (OpenCode, any OpenAI-style client) work through it; what they read goes to the device that runs the model
@@ -228,7 +229,7 @@ if (flags.worker) {
 //   --infer-url <url>             where the runtime is (or $EODB_INFER_URL)
 //   --infer-api ollama|openai     which API the runtime speaks (openai: llama.cpp's server, LM Studio, vLLM...; default url http://127.0.0.1:8080/v1)
 //   --infer-ms <n>                how often to look for requests (default 2000)
-if (flags.infer || flags.work) {
+if (flags.infer || flags.work || flags.running) {
   const { serve, ollama, openaiCompatible, T } = await import('./infer.mjs');
   const api = String(flags['infer-api'] || 'ollama');
   if (api !== 'ollama' && api !== 'openai') { console.error(`--infer-api is ollama or openai, not "${api}"`); process.exit(2); }
@@ -241,10 +242,16 @@ if (flags.infer || flags.work) {
     if (!Array.isArray(kinds) || !kinds.length) { console.error(`${flags.work} exports no kinds of work`); process.exit(2); }
     generate = doer(kinds, runtime); process.stdout.write(JSON.stringify({ work: kinds.map(nameOf) }) + '\n');
   }
+  let from = null;
+  if (flags.running) {
+    const { makeRunning } = await import('./running.mjs'), { runningKind, isRunning, mayAsk } = await import('./running-ask.mjs'), { doer } = await import('./work.mjs');
+    generate = doer([...(generate && generate !== runtime ? (await import(pathToFileURL(path.resolve(String(flags.work))).href)).kinds : []), runningKind(space, makeRunning({ dir: path.join(dir, 'running') }))], runtime);
+    from = (q) => !isRunning(q.model) || mayAsk(space, q.entry); process.stdout.write(JSON.stringify({ running: true }) + '\n');
+  }
   if (runtime) process.stdout.write(JSON.stringify({ infer: { api, url: runtime.url, model: model || null } }) + '\n');
   let lastErrors = '';   // a runtime that is down fails every pass: say it when it starts and when it changes, not every two seconds
   serve(space, {
-    generate, passMs: Number(flags['infer-ms'] || T.passMs),
+    generate, from, passMs: Number(flags['infer-ms'] || T.passMs),
     onPass: (r) => {
       const errors = r.errors.map((e) => e.error), said = JSON.stringify(errors), quiet = said === lastErrors && !r.advertised && !r.served.length; lastErrors = said;
       if (!quiet && (r.advertised || r.served.length || errors.length)) process.stdout.write(JSON.stringify({ infer: { advertised: r.advertised, served: r.served, errors } }) + '\n');

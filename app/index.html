@@ -970,6 +970,18 @@ function rmSessionHtml(){
 /* bytes in words, up to gigabytes */
 const sizeWords=b=>b>=1073741824?(b/1073741824).toFixed(1)+' GB':fmtSize(b||0);
 function openStorage(){goSection('storage');}
+/* what is running on each of the person's devices, and stopping it there (running.mjs on that computer, running-ask.mjs between them, running-ui.mjs the words). Asked only when looked at */
+let RUN=null;const RUNS={at:'',answer:null,turn:0},runHost=()=>window.foldbaseHost&&window.foldbaseHost.running||null;
+async function loadRun(){if(!RUN){const [ui,far]=await Promise.all([import('./running-ui.mjs'),import('./running-ask.mjs')]);RUN={...ui,...far};}return RUN;}
+function runDevices(){const l=runHost()?[{id:'here',name:RUN.COPY.here}]:[];if(!ENGINE.mirror)for(const d of RUN.runningOn(ENGINE)){if(String(ENGINE.devicePub||'').startsWith(d.replace('guest.','')))continue;const k=(ENGINE.devices()||[]).find(x=>String(x.pub||'').startsWith(d.replace('guest.','')));l.push({id:d,name:k&&(personName(k)||k.device)||'Device'});}return l;}
+const runAsk=(at,q)=>at==='here'?runHost()(q):RUN.askRunning(ENGINE,at,q);
+async function runShow(at){await loadRun();const all=runDevices();RUNS.at=all.some(d=>d.id===at)?at:all.length?all[0].id:'';RUNS.answer=null;const mine=++RUNS.turn;if(U.sel==='running')render();if(!RUNS.at)return;
+ let a;try{a=await runAsk(RUNS.at,{do:'list'});}catch(e){console.warn('running:',e&&e.message||e);a={error:'no-answer'};}if(mine!==RUNS.turn)return;RUNS.answer=a;if(U.sel==='running')render();}
+async function runAct(b){const {at,do:what,name}=b.dataset,q=RUN.orderFor(RUNS.answer,what,name),where=(runDevices().find(d=>d.id===at)||{}).name||'';if(!q||at!==RUNS.at)return;
+ if(what==='stop'&&!confirm(RUN.COPY.sureStop(name,where,q.parts.length)))return;if(what==='quiet'&&!confirm(RUN.COPY.sureQuiet(name,where)))return;b.disabled=true;
+ let r;try{r=await runAsk(at,q);}catch(e){r={error:'no-answer'};}snack(RUN.said(what,r));runShow(at);}
+function openRunning(){goSection('running');runShow(RUNS.at);}
+function vRunning(){return RUN?RUN.screenHtml({devices:runDevices(),at:RUNS.at,answer:RUNS.answer},{esc,ic}):'<h1>What is running</h1>';}
 /* what each device says it has and serves, and lending this one (resources.mjs) */
 let RES=null,SHARE_STOP=null;const SHARE_KEY='eodb-share-device';
 const CMP={info:null,models:null,asking:false,answer:'',by:'',loading:false};
@@ -994,7 +1006,8 @@ let OWN=null,OWN_OF=null;
 const ownSettings={get:k=>localStorage.getItem(k),set:(k,v)=>v==null?localStorage.removeItem(k):localStorage.setItem(k,v)};
 const ownFull=()=>!!(window.foldbaseHost&&window.foldbaseHost.system);
 async function ownShare(){if(OWN&&OWN_OF===ENGINE)return OWN;const M=await import('./own-share.mjs');if(OWN&&OWN_OF===ENGINE)return OWN;if(OWN)await OWN.close().catch(()=>{});
- OWN_OF=ENGINE;OWN=M.makeOwnShare(ENGINE,{full:ownFull(),settings:ownSettings,lending:()=>!!SHARE_STOP,
+ const runs=runHost(),far=runs?await import('./running-ask.mjs'):null;
+ OWN_OF=ENGINE;OWN=M.makeOwnShare(ENGINE,{full:ownFull(),settings:ownSettings,work:runs?[far.runningKind(ENGINE,{ask:runs})]:[],lending:()=>!!SHARE_STOP,
   room:async()=>{try{const e=await navigator.storage.estimate();return{total:e.quota||0,free:Math.max(0,(e.quota||0)-(e.usage||0))};}catch(x){return null;}},
   battery:async()=>{try{return navigator.getBattery?await navigator.getBattery():null;}catch(x){return null;}}});
  OWN.line=()=>M.shareLine(OWN.state,ownFull());return OWN;}
@@ -1057,6 +1070,7 @@ function vNetwork(){
   h+=RM.viewing?rmTopHtml():rmKnocksHtml()+rmPoolHtml()+devMapFold(devCount(),'Open a device',rmCardsHtml());   // device cards (a tap opens that screen) or the live session
   if(linked&&!ENGINE.mirror)h+='<button class="b nadd" onclick="addDeviceSheet()">'+ic('plus')+' Add a device I control</button>';
   h+='<button class="b nadd" onclick="openStorage()">'+ic('hard-drives')+' Storage and resources</button>';
+  h+='<button class="b nadd" onclick="openRunning()">'+ic('cpu')+' What is running</button>';
   const top=h;h='';
   try{h+=accountCard();}catch(e){console.warn('my devices:',e&&e.message||e);}
   h+=netMore();
@@ -1199,7 +1213,7 @@ function render0(){
  if(U.sel.startsWith('doc:')){if(U.lastSel&&!U.lastSel.startsWith('doc:'))U.docFrom=U.lastSel;}U.lastSel=U.sel;   // back from a document returns to where it was opened from
  if(U.full&&U.sel!=='doc:'+U.full)U.full=null;document.body.classList.toggle('immersive',!!U.full||!!(U.view&&(U.vfull===U.view||U.vedit===U.view)));
  document.body.dataset.at=U.sel.startsWith('doc:')?'doc':TB(U.sel)?'table':U.sel;cacheLabel();side();tabbar();const m=document.getElementById('main');
- const view=drawn(()=>U.sel==='browser'?'<h1>Browse</h1>':U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?(typeof hypFilesHtml==='function'?hypFilesHtml():'')+vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='shared'?vShared():U.sel==='storage'?vStorage():String(U.sel).startsWith('fork:')?vFork():U.sel==='project'?vProject():U.sel==='chat'?vChat():U.sel==='messages'?vMessages():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='feeds'?vFeeds():U.sel==='cloud'?vCloud():/^(portals|seat)(:|$)/.test(U.sel)?vPortals():/^site(:|$)/.test(U.sel)?vSite():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='branches'?vBranches():U.sel==='home'?vHome():vTable());
+ const view=drawn(()=>U.sel==='browser'?'<h1>Browse</h1>':U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?(typeof hypFilesHtml==='function'?hypFilesHtml():'')+vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='shared'?vShared():U.sel==='storage'?vStorage():U.sel==='running'?vRunning():String(U.sel).startsWith('fork:')?vFork():U.sel==='project'?vProject():U.sel==='chat'?vChat():U.sel==='messages'?vMessages():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='feeds'?vFeeds():U.sel==='cloud'?vCloud():/^(portals|seat)(:|$)/.test(U.sel)?vPortals():/^site(:|$)/.test(U.sel)?vSite():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='branches'?vBranches():U.sel==='home'?vHome():vTable());
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
@@ -1533,7 +1547,7 @@ function jumpItems(){const J=[];const add=(icon,label,hint,run)=>J.push({icon,la
  for(const [k,i,n] of [['sheets','grid-nine','Spreadsheets'],['videos','film-slate','Videos'],['audio','file-audio','Audio']])add(i,n,'Library',()=>goSection(k));
  for(const [k,i,n] of TOOLS)if(!['auto','sql','cloud','storage'].includes(k))add(i,n,'Settings',()=>goSection(k));
  add('chat-circle-text','AI Chat','Tools',()=>{U.sel='chat';render();});add('globe','Browser','Tools',()=>{openBrowser();});add('eye','Explore: click any word (or Alt-click one, any time)','Mode',()=>{toggleExplore();});add('globe','Browser settings: home page and search engine','Browser',async()=>{await openBrowser();if(BZ)BZ.command('panel','settings');});add('git-branch','Automations','Tools',()=>{U.sel='auto';render();});add('code','SQL','Tools',()=>{U.sel='sql';render();});
- add('hard-drives','My cloud','',()=>{U.sel='cloud';render();});add('broadcast','Devices','Settings',()=>{U.setsec='devices';goSection('profile');});add('broadcast','Connection details: how your devices reach each other','Settings',()=>goSection('net'));add('key','Recovery key','Settings',()=>{U.setsec='recovery';goSection('profile');});add('hard-drives','Storage and resources','',()=>{openStorage();});add('sliders-horizontal','Settings','',()=>{openSettings();});
+ add('hard-drives','My cloud','',()=>{U.sel='cloud';render();});add('broadcast','Devices','Settings',()=>{U.setsec='devices';goSection('profile');});add('broadcast','Connection details: how your devices reach each other','Settings',()=>goSection('net'));add('key','Recovery key','Settings',()=>{U.setsec='recovery';goSection('profile');});add('cpu','What is running','',()=>openRunning());add('hard-drives','Storage and resources','',()=>{openStorage();});add('sliders-horizontal','Settings','',()=>{openSettings();});
  if(shows('messages')){add('chat-text','Messages','',()=>goSection('messages'));if(window.msgJumps)for(const m of msgJumps())add(m.icon,m.label,m.hint,m.run);}
  add('plug','Connected apps: log into other services','Settings',()=>{U.sel='profile';U.setsec='conn';render();});
  for(const w of D.ws){add('database',w.name,'Database',()=>goWs(w.id));

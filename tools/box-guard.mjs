@@ -26,6 +26,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { seconds, stop } from '../app/running.mjs';
+export { seconds, stop };
 
 /** the shapes of a throwaway load: what an experiment starts to make the machine busy, and nothing else */
 const THROWAWAY = [
@@ -34,13 +36,6 @@ const THROWAWAY = [
   /^(\S*\/)?perl -e\b.*\bwhile\b/,
   /^(\S*\/)?yes( |$)/, /^(\S*\/)?stress(-ng)?( |$)/, /^(\S*\/)?cpuburn/, /^cat \/dev\/(zero|urandom)/,
 ];   // regex-ok: matching process command lines against known throwaway shapes
-
-/** "[[dd-]hh:]mm:ss[.cc]" in seconds, the form ps prints for elapsed and cpu time; null when it is not that form */
-export function seconds(text) {
-  const m = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)$/.exec(String(text).trim());   // regex-ok: a time in ps's own format
-  if (!m) return null;
-  return (Number(m[1] || 0) * 86400) + (Number(m[2] || 0) * 3600) + (Number(m[3]) * 60) + Number(m[4]);
-}
 
 /** rows from `ps -axo pid=,ppid=,uid=,etime=,time=,command=` */
 export function parse(text) {
@@ -73,18 +68,8 @@ export function classify(rows, { minSeconds = 600, minCpu = 0.1, me = { uid: -1,
   return out.sort((a, b) => b.avgCpu - a.avgCpu);
 }
 
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const snapshot = () => parse(spawnSync('ps', ['-axo', 'pid=,ppid=,uid=,etime=,time=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).stdout);
-
-/** stop these processes: SIGTERM, a moment to end, then SIGKILL; and say honestly which are still alive */
-export async function stop(list, { graceMs = 2000 } = {}) {
-  for (const p of list) try { process.kill(p.pid, 'SIGTERM'); } catch (e) { /* gone already */ }
-  const t = Date.now(); while (Date.now() - t < graceMs && list.some((p) => alive(p.pid))) await sleep(100);
-  for (const p of list) if (alive(p.pid)) try { process.kill(p.pid, 'SIGKILL'); } catch (e) { /* gone */ }
-  await sleep(200);
-  return { stopped: list.filter((p) => !alive(p.pid)).map((p) => p.pid), stillAlive: list.filter((p) => alive(p.pid)).map((p) => p.pid) };
-}
 
 const age = (s) => (s >= 86400 ? `${Math.floor(s / 86400)}d${Math.floor((s % 86400) / 3600)}h` : s >= 3600 ? `${Math.floor(s / 3600)}h${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 60)}m${Math.floor(s % 60)}s`);
 const line = (p) => `${String(p.pid).padStart(7)}  ${age(p.elapsed).padStart(7)}  ${(p.avgCpu * 100).toFixed(0).padStart(4)}%  ${p.kind.padEnd(8)}  ${p.command.slice(0, 80)}`;
