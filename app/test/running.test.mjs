@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { makeRunning, programOf, normalOf, judge, unusual, rowsOf, between, pause, HOUR } from '../running.mjs';
+import { makeRunning, gapOf, programOf, normalOf, judge, unusual, rowsOf, between, pause, HOUR } from '../running.mjs';
 import { runningKind, runningOn, askRunning, mayAsk } from '../running-ask.mjs';
 import { screenHtml, orderFor, COPY } from '../running-ui.mjs';
 import { openSpace } from '../engine.mjs';
@@ -171,4 +171,9 @@ test('the screen says what was found, and names are never taken for markup', () 
   const h = screenHtml({ devices: [{ id: 'here', name: 'This device' }], at: 'here', answer }, o);
   for (const w of ['34,688', '50%', COPY.busy, COPY.why.unusual, COPY.quiet, COPY.wake]) assert.ok(h.includes(w), w); assert.ok(!h.includes('<img'));
   assert.ok(screenHtml({ devices: [], at: '', answer: null }, o).includes(COPY.none));
+});
+
+test('how often it looks is worked out: seldom when nothing happens, soon when something does, and never at a cost of its own that counts', () => {
+  const H = 3600_000, at = (o) => gapOf({ cost: 100, finds: [], from: 0, now: H, ...o }); const hour = at({}), day = at({ now: 24 * H }), busy = at({ finds: Array.from({ length: 8 }, (_, i) => H - (8 - i) * 60_000) });
+  assert.ok(day > hour && hour > busy, `${day} ${hour} ${busy}`); assert.ok(Math.abs(hour - Math.sqrt(2 * 100 * H)) < 1); assert.equal(at({ finds: Array(8).fill(H - 1) }), 100 / 0.01, 'at most a hundredth of a processor'); assert.ok(at({ cost: 5000, now: 1e12 }) <= H);
 });
