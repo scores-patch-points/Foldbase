@@ -127,15 +127,16 @@
     try {
       await load();
       const state = await readState(space);
-      const out = await G.putOnline({
-        key, state, save: (s) => space.keepHostingSecret(JSON.stringify(s)), entries: LOG, who: typeof ENGINE.owner === 'function' ? ENGINE.owner() : undefined, own: use || fresh ? '' : SO.own, use, fresh,
+      const out = await liveRun((judge) => G.putOnline({
+        judge, key, state, save: (s) => space.keepHostingSecret(JSON.stringify(s)), entries: LOG, who: typeof ENGINE.owner === 'function' ? ENGINE.owner() : undefined, own: use || fresh ? '' : SO.own, use, fresh,
         onStep: (step) => {
           if (me.stop || space !== ENGINE) throw new G.Refused('stopped');
           SO.step = step;
           if (quiet && step === 'pages') { quiet = false; go('work', { step }); }
           else if (!quiet && SO.screen === 'work' && showing()) draw();
         },
-      });
+      }), state, (s) => space.keepHostingSecret(JSON.stringify(s)));
+      if (!out) { SO.run = null; return closeM(); }
       key = ''; SO.own = ''; SO.step = 'wait';
       if (SO.screen === 'work' && showing()) draw();
       told();

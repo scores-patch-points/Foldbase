@@ -1,4 +1,5 @@
-// site-hosts.mjs: the two places a person can put their website, spoken to from the page itself, with a token of theirs for one repository.
+// site-hosts.mjs: the places a person can put their website. GitHub and Codeberg are spoken to from the page itself, with a token of theirs for one repository;
+// IPFS (no account) through the desktop app, which runs it (public-ipfs.mjs, handed in as `ipfs`). People without IPFS read it through a public gateway, which serves the page and so is trusted not to change it.
 // There is nothing between the browser and the host: api.github.com and codeberg.org both answer a web page on any origin.
 //   GitHub     its REST API documents CORS from any origin. Contents read/write on one repository is the whole permission; Pages is turned on once, by hand.
 //   Codeberg   its Forgejo API has CORS on, with Authorization allowed, and a token can be limited to one repository. Codeberg Pages (git-pages) serves
@@ -9,7 +10,10 @@ import { LIST } from './site-bundle.mjs';
 export const HOSTS = {
   github: { name: 'GitHub', api: 'https://api.github.com', web: 'https://github.com', branch: 'gh-pages' },
   codeberg: { name: 'Codeberg', api: 'https://codeberg.org/api/v1', web: 'https://codeberg.org', branch: 'pages' },
+  ipfs: { name: 'IPFS' },
 };
+/** the ones a domain can point at: a gateway holds no certificate for anybody's domain */
+export const DOMAIN_KINDS = ['github', 'codeberg'];
 export const KINDS = Object.keys(HOSTS);
 
 export const links = {
@@ -51,7 +55,7 @@ export function checkToken(kind, typed) {
 }
 
 /** where a host serves a repository's website when no domain is involved */
-export const homeOf = (kind, { owner, repo }) => `https://${owner.toLowerCase()}.${kind === 'github' ? 'github.io' : 'codeberg.page'}/${repo}/`;
+export const homeOf = (kind, { owner, repo, name }) => (kind === 'ipfs' ? `https://${name}.ipns.dweb.link/` : `https://${owner.toLowerCase()}.${kind === 'github' ? 'github.io' : 'codeberg.page'}/${repo}/`);
 
 /* ---- DNS: what to type at a registrar. From GitHub's and Codeberg's own documentation, read 2026-12-15 ---- */
 const ADDRESSES = {
@@ -132,6 +136,7 @@ async function codebergFiles(call, commit) {
  * and that were not made here. `at` is the branch's commit, or null when there is no branch yet; put() refuses if it has moved since.
  */
 export async function look(kind, conf, { fetch: go = (...a) => globalThis.fetch(...a) } = {}) {
+  if (kind === 'ipfs') return { list: null, strangers: [], at: null };   // only this device holds its key, so nothing of anybody else's can be there
   const call = caller(kind, conf, go), { info, owner, repo } = await repositoryOf(kind, conf, call), branch = HOSTS[kind].branch;
   if (kind === 'github') {
     const ref = await call('GET', `/git/ref/heads/${branch}`, undefined, [404, 409]);
@@ -193,11 +198,19 @@ async function putCodeberg(call, seen, files) {
   await call('POST', '/contents', { message: MESSAGE, author: AUTHOR, committer: AUTHOR, files: ops, ...to });
 }
 
+/** through the desktop app: `files` put, or with none only the lasting name -> name */
+export async function onIpfs(ipfs, secret, files) {
+  if (!ipfs) throw new HostError('IPFS needs the desktop app.', 'down');
+  const r = await ipfs.site(secret, files); if (!r || r.error) throw new HostError((r && r.error) || 'IPFS did not answer.', 'down');
+  return r.name;
+}
+
 /**
  * Put `files` ([{ path, text }]) on the host as the whole website: what is not among them is not served afterwards.
  * `seen` is what look() said. `hooks` (Codeberg) are the addresses it should serve at. Resolves { hooks: [addresses still needing a webhook added by hand] }.
  */
-export async function put(kind, conf, seen, files, { hooks = [], fetch: go = (...a) => globalThis.fetch(...a) } = {}) {
+export async function put(kind, conf, seen, files, { hooks = [], ipfs = null, fetch: go = (...a) => globalThis.fetch(...a) } = {}) {
+  if (kind === 'ipfs') { await onIpfs(ipfs, conf.secret, files); return { hooks: [] }; }
   const call = caller(kind, conf, go);
   if (kind === 'github') { await putGithub(call, seen, files); return { hooks: [] }; }
   // before the commit: it is the push that tells Codeberg Pages to read the branch

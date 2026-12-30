@@ -14,12 +14,22 @@ exports.createReachHost = function createReachHost({ dir, app, safeStorage, dial
   let node = null;
   const ipfs = () => (node ||= load('kubo.mjs').then(async (k) => { const home = path.join(dir, 'ipfs'); return k.startKubo(home, await k.getKubo(home), { log: (t) => console.warn('Foldbase IPFS:', t) }); }).catch((e) => { node = null; throw e; }));
   const ipfsEnd = () => { const n = node; node = null; if (n) n.then((x) => x.stop(), () => {}); };
+  // public websites and forms (app/public-ipfs.mjs) run in a second one with an identity of its own, so that a public page does not name the node sealed pieces move through. On while anything is published
+  let pub = null; const pubDir = path.join(dir, 'ipfs-public'), pubList = path.join(pubDir, 'sites.json');
+  const sites = () => { try { return JSON.parse(fs.readFileSync(pubList, 'utf8')); } catch { return []; } };
+  const setSites = (l) => { fs.mkdirSync(pubDir, { recursive: true, mode: 0o700 }); fs.writeFileSync(pubList, JSON.stringify(l), { mode: 0o600 }); };
+  const markOf = (secret) => require('node:crypto').createHash('sha256').update(`foldbase-public-mark|${secret}`).digest('hex').slice(0, 16);
+  const pubNode = () => (pub ||= Promise.all([load('kubo.mjs'), load('public-ipfs.mjs')]).then(async ([k, p]) => { const n = await k.startKubo(pubDir, await k.getKubo(path.join(dir, 'ipfs')), { log: (t) => console.warn('Foldbase public IPFS:', t) }); return { ...p.publicIpfs({ ...n, log: (t) => console.warn('Foldbase public IPFS:', t) }), stop: n.stop }; }).catch((e) => { pub = null; throw e; }));
+  const pubEnd = () => { const n = pub; pub = null; if (n) n.then((x) => x.stop(), () => {}); };
+  const pubKeep = () => { if (sites().length) pubNode().catch((e) => { console.warn('Foldbase: public pages are not up yet:', e.message); setTimeout(pubKeep, 60_000).unref?.(); }); };
+  let judge = null, judgeEnd = null; const judgeStop = () => { const j = judge; judge = null; if (j) j.close(); };
   const open = async (kept) => { const m = await load('local-bridge.mjs'), own = kept.kind === 'ipfs' ? await ipfs() : {}, b = await m.startLocalBridge({ ...kept, ...(own.api ? { api: own.api, word: own.word } : {}), cors: [origin()], log: (t) => console.warn('Foldbase:', t) }); const it = { ...b, kept: { ...kept, token: b.token, port: b.port } }; bridges.push(it); return it; };
   return {
     status: async () => (await get()).status(), start: async () => (await get()).start(), stop: async () => { const r = await get(); await r.stop(); return r.status(); },
     allow: async (list, space) => (await get()).allow((Array.isArray(list) ? list : []).map(String), String(space || '')),
     /** the bridges there were last time, at the same addresses: the page still has their routes. One that cannot start (a stick not plugged in) is tried again every minute */
     async restore() {
+      pubKeep();   // not waited for: the page opens meanwhile
       let list = []; try { if (sealed()) list = JSON.parse(safeStorage.decryptString(fs.readFileSync(file))); } catch { return; }
       for (const kept of list) { const go = async () => { try { await open(kept); } catch (e) { console.warn('Foldbase: a place is not there yet:', e.message); setTimeout(go, 60_000).unref?.(); } }; await go(); }
     },
@@ -36,6 +46,23 @@ exports.createReachHost = function createReachHost({ dir, app, safeStorage, dial
       const i = bridges.findIndex((b) => b.route === String(route)); if (i < 0) return {};
       const [b] = bridges.splice(i, 1); save(); await b.close().catch(() => {}); if (!bridges.some((x) => x.kept.kind === 'ipfs')) ipfsEnd(); return {};
     },
+    /** a public website or form on IPFS. No files: only its lasting name. -> { name } or { error } */
+    async site(secret, files) {
+      try {
+        const n = await pubNode(); if (!files) { const name = await n.name(secret); if (!sites().length) pubEnd(); return { name }; }
+        const r = await n.put(secret, files), m = markOf(secret), l = sites(); if (!l.includes(m)) setSites([...l, m]); return r;
+      } catch (e) { if (!sites().length) pubEnd(); return { error: `IPFS: ${e.message}` }; }
+    },
+    /** names and places in what is about to be public (app/live-gate.mjs), by the reader installed here (app/local/ai-reader.mjs), which opens no connection. { spans } | { none } | { error } */
+    async judge(texts) {
+      try {
+        if (!judge) { const python = (await load('local/ai-reader.mjs')).readerPython(); if (!python) return { none: true }; judge = (await load('hyphae/ai-judge.mjs')).startJudge({ python }); }
+        clearTimeout(judgeEnd); return { spans: await judge(texts.map(String)) };
+      } catch (e) { judgeStop(); return { error: e.message }; } finally { judgeEnd = setTimeout(judgeStop, 5 * 60_000); judgeEnd.unref?.(); }
+    },
+    async siteEnd(secret) {
+      try { const m = markOf(secret); if (!sites().includes(m)) return {}; await (await pubNode()).end(secret); setSites(sites().filter((x) => x !== m)); if (!sites().length) pubEnd(); return {}; } catch (e) { return { error: `IPFS: ${e.message}` }; }
+    },
     async add(window, kind, secret) {
       try {
         if (kind === 'ipfs') { const had = bridges.find((b) => b.kept.kind === 'ipfs' && b.kept.secret === secret); const b = had || await open({ kind, secret: String(secret) }); save(); return { route: b.route }; }
@@ -47,9 +74,9 @@ exports.createReachHost = function createReachHost({ dir, app, safeStorage, dial
     },
     register(ipcMain, { from, own }) {
       const on = (name, f) => ipcMain.handle(`foldbase:reach:${name}`, (e, ...a) => { if (!own(e.senderFrame ? e.senderFrame.url : '')) throw new Error('not for this page'); return f(e, ...a); });
-      on('status', () => this.status()); on('start', () => this.start()); on('stop', () => this.stop()); on('allow', (_e, l, s) => this.allow(l, s)); on('find', () => this.find()); on('drop', (_e, r) => this.drop(String(r))); on('open', (_e, h, k) => this.open(String(h), String(k))); on('add', (e, k, s) => this.add(from(e), String(k), String(s || '')));
+      on('status', () => this.status()); on('start', () => this.start()); on('stop', () => this.stop()); on('allow', (_e, l, s) => this.allow(l, s)); on('find', () => this.find()); on('drop', (_e, r) => this.drop(String(r))); on('open', (_e, h, k) => this.open(String(h), String(k))); on('site', (_e, s, f) => this.site(String(s), Array.isArray(f) ? f : null)); on('judge', (_e, t) => this.judge(Array.isArray(t) ? t : [])); on('siteEnd', (_e, s) => this.siteEnd(String(s))); on('add', (e, k, s) => this.add(from(e), String(k), String(s || '')));
     },
     /** nothing is left running when the app goes: the tunnel is stopped at once, before anything that waits */
-    end() { if (reach) reach.stop().catch(() => {}); for (const b of bridges) b.close().catch(() => {}); ipfsEnd(); },
+    end() { if (reach) reach.stop().catch(() => {}); for (const b of bridges) b.close().catch(() => {}); ipfsEnd(); pubEnd(); clearTimeout(judgeEnd); judgeStop(); },
   };
 };

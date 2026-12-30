@@ -4,8 +4,9 @@
 // `state` is what this device keeps for the space's website: the site's key, the tokens, which place the domain points at. It is one of the device's
 // secrets (engine.mjs hostingSecret) and never an entry in the log. `save(state)` keeps it; functions that change it call that themselves.
 import { buildSite, checkDomain, foldSite } from './publish-site.mjs';
+import { gate, textOf } from './live-gate.mjs';
 import { checkCopy, makeBundle, newSiteKey, reader } from './site-bundle.mjs';
-import { HOSTS, KINDS, HostError, checkToken, dnsRecords, homeOf, links, look, parseRepo, put } from './site-hosts.mjs';
+import { DOMAIN_KINDS, HOSTS, KINDS, HostError, checkToken, dnsRecords, homeOf, links, look, onIpfs, parseRepo, put } from './site-hosts.mjs';
 
 export { HOSTS, KINDS, checkCopy, dnsRecords, links, parseRepo };
 
@@ -20,7 +21,7 @@ export function readState(text) {
 
 export const connected = (state) => KINDS.filter((k) => state.hosts[k]);
 /** the place the person's domain points at: the one they chose, while it is connected */
-export const domainOn = (state) => (connected(state).includes(state.on) ? state.on : connected(state)[0] || '');
+export const domainOn = (state) => { const can = connected(state).filter((k) => DOMAIN_KINDS.includes(k)); return can.includes(state.on) ? state.on : can[0] || ''; };
 export const domainOf = (entries, who) => checkDomain(foldSite(entries, who).settings.domain).domain || '';
 
 /**
@@ -51,7 +52,25 @@ export async function connect(state, kind, typed, { save, fetch } = {}) {
   await save(state);
   return state;
 }
-export async function disconnect(state, kind, { save }) {
+/** IPFS needs no account: a random secret of this site's own is made, and its name asked for. Nothing is published yet. */
+export async function connectIpfs(state, { save, ipfs, random = (b) => globalThis.crypto.getRandomValues(b) } = {}) {
+  const secret = newSecret(random), name = await onIpfs(ipfs, secret);
+  state.hosts.ipfs = { secret, name }; await save(state); return state;
+}
+const newSecret = (random = (b) => globalThis.crypto.getRandomValues(b)) => [...random(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, '0')).join('');
+/** a blank form's page on IPFS, under a name of its own that is kept with the website's (`state.forms`) -> its address */
+export async function putForm(state, id, text, { save, ipfs }) {
+  const had = (state.forms || {})[id], secret = had ? had.secret : newSecret(), name = await onIpfs(ipfs, secret, [{ path: 'index.html', text }]);
+  state.forms = { ...state.forms, [id]: { secret, name } }; await save(state); return homeOf('ipfs', { name });
+}
+export const formAt = (state, id) => { const f = (state.forms || {})[id]; return f ? homeOf('ipfs', f) : ''; };
+export async function endForm(state, id, { save, ipfs }) {
+  const f = (state.forms || {})[id]; if (!f) return; await endIpfs(ipfs, f.secret); const { [id]: _, ...rest } = state.forms; state.forms = rest; await save(state);
+}
+async function endIpfs(ipfs, secret) { const r = ipfs ? await ipfs.siteEnd(secret) : { error: 'IPFS needs the desktop app.' }; if (r && r.error) throw new HostError(r.error, 'down'); }
+
+export async function disconnect(state, kind, { save, ipfs }) {
+  if (kind === 'ipfs' && state.hosts.ipfs) await endIpfs(ipfs, state.hosts.ipfs.secret);
   delete state.hosts[kind];
   if (kind === 'codeberg') state.hooks = [];
   await save(state);
@@ -70,22 +89,25 @@ const TAKEN_DOWN = `<!doctype html>
 function forHost(kind, state, domain) {
   const mine = domain && domainOn(state) === kind;
   if (kind === 'github') return { extra: [{ path: '.nojekyll', text: '' }, ...(mine ? [{ path: 'CNAME', text: `${domain}\n` }] : [])], hooks: [] };
+  if (kind === 'ipfs') return { extra: [], hooks: [] };
   return { extra: [], hooks: [homeOf(kind, state.hosts[kind]), ...(mine ? [`https://${domain}/`] : [])] };
 }
 
 /**
  * Publish the website as it stands (or, with `gone`, a signed "this website was taken down") to every connected place.
  * Resolves { ok, seq, results: { [kind]: { ok } | { ok: false, error, code } } }. One place failing does not stop the other: that is the point of two.
+ * Personal details that the person has not allowed stop it (live-gate.mjs GateError); `judge` is the name reader, and without one that has to be allowed too.
  * A place holding a website signed by another key is left alone unless its kind is in `replace`.
  */
-export async function publishSite(state, entries, { save, fetch, who, now = Date.now(), gone = false, replace = [], subtle = globalThis.crypto.subtle } = {}) {
+export async function publishSite(state, entries, { save, fetch, ipfs, who, now = Date.now(), gone = false, replace = [], judge = null, subtle = globalThis.crypto.subtle } = {}) {
   const kinds = connected(state), results = {}, seen = {};
-  if (!kinds.length) throw new Error('Connect GitHub or Codeberg first.');
+  if (!kinds.length) throw new Error('Connect a place first.');
   let pages;
   if (gone) pages = [{ path: 'index.html', text: TAKEN_DOWN }];
   else {
     pages = buildSite(entries, who).files.filter((f) => f.path.endsWith('.html'));
     if (!pages.length) throw new Error('Nothing is public yet.');
+    await gate(state, 'site', pages.map((p) => textOf(p.text)), judge);   // before any place is spoken to
   }
   if (!state.key) { state.key = await newSiteKey(subtle); await save(state); }   // kept before anything is signed with it
   const R = reader(subtle, state.key.pub);
@@ -112,7 +134,7 @@ export async function publishSite(state, entries, { save, fetch, who, now = Date
   await Promise.all(ready.map(async (kind) => {
     const h = forHost(kind, state, domain);
     try {
-      hooks.push(...(await put(kind, state.hosts[kind], seen[kind], [...files, ...h.extra], { hooks: h.hooks, fetch })).hooks);
+      hooks.push(...(await put(kind, state.hosts[kind], seen[kind], [...files, ...h.extra], { hooks: h.hooks, fetch, ipfs })).hooks);
       results[kind] = { ok: true };
     } catch (e) { results[kind] = { ok: false, error: e.message, code: e.code || '' }; }
   }));

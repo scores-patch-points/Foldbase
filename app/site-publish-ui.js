@@ -5,6 +5,7 @@
   let status = {}, checking = '', timer = null, tries = 0;
 
   const save = (state) => ENGINE.keepHostingSecret(JSON.stringify(state));
+  const ipfsHost = () => { const p = window.foldbaseHost && window.foldbaseHost.places; return p && p.site ? p : null; };   // the desktop app runs it
   const onPage = () => U.sel === 'site' || U.sel.startsWith('site:');
   function load() {
     if (loading === ENGINE) return;
@@ -54,9 +55,11 @@
 
   function placeView(kind, where) {
     if (form && form.kind === kind) return connectView(kind);
+    if (kind === 'ipfs' && !st.hosts.ipfs && (!ipfsHost() || guard('private'))) return '';
     const host = M.HOSTS[kind], conf = st.hosts[kind], place = where.each.find((p) => p.kind === kind);
     if (!place) return '<div class="su-row"><span class="sp-name">' + host.name + '</span><button class="b" onclick="siteConnect(\'' + kind + '\')">Connect</button></div>';
-    let h = '<div class="su-row"><span class="sp-name">' + host.name + '</span>' + (st.last ? out(place.address, bare(place.address)) + chip(place.address) : '<span class="note">' + esc(conf.owner + '/' + conf.repo) + '</span>') + '</div>';
+    let h = '<div class="su-row"><span class="sp-name">' + host.name + '</span>' + (st.last ? out(place.address, bare(place.address)) + chip(place.address) : '<span class="note">' + esc(kind === 'ipfs' ? 'Connected' : conf.owner + '/' + conf.repo) + '</span>') + '</div>';
+    if (kind === 'ipfs' && st.last) h += '<div class="sp-step">New pages can take minutes. Keep this computer on.</div>';
     const e = errors[kind];
     if (e && e.code === 'token' && conf.auto && window.siteOnline) h += '<div class="su-acts"><button class="b p" onclick="siteOnline.again()">Let Foldbase in again</button></div>';
     else if (e) h += '<div class="alert">' + esc(e.error) + (e.code === 'other-key' ? ' <button class="b" onclick="siteReplace(\'' + kind + '\')">Replace it</button>' : '') + '</div>';
@@ -69,7 +72,7 @@
   }
 
   function domainView(domain, kinds) {
-    const on = M.domainOn(st), now = M.dnsRecords(on, domain, st.hosts[on]), spare = kinds.find((k) => k !== on);
+    const on = M.domainOn(st), now = M.dnsRecords(on, domain, st.hosts[on]), spare = kinds.find((k) => k !== on && k !== 'ipfs');
     let h = '<details class="sp-domain"><summary>DNS records</summary>' + table(now.records);
     if (now.whole) h += '<details><summary>If ' + esc(domain) + ' is the whole domain</summary>' + table(now.whole) + '</details>';
     if (on === 'github') h += '<div class="sp-step">' + out(M.links.github.prove, 'Verify the domain with GitHub') + ' so nobody else can claim it</div>';
@@ -96,7 +99,7 @@
     if (said) h += '<div class="alert">' + esc(said) + '</div>';
     for (const kind of M.KINDS) h += placeView(kind, where);
     if (!kinds.length) return window.siteOnline && !form ? '<details class="setmore"><summary>More</summary>' + h + download + '</details>' : h + download;   // with "Put it online" above, connecting by hand is the rare way
-    if (domain) h += domainView(domain, kinds);
+    if (domain && M.domainOn(st)) h += domainView(domain, kinds);
     h += '<details class="setmore"><summary>More</summary><div class="su-acts">';
     if (st.last && !st.last.gone) h += '<button class="b" onclick="siteTakeDown()"' + (busy ? ' disabled' : '') + '>Take down</button>';
     for (const kind of kinds) h += '<button class="b" onclick="siteDisconnect(\'' + kind + '\')"' + (busy ? ' disabled' : '') + '>Disconnect ' + M.HOSTS[kind].name + '</button>';
@@ -120,7 +123,8 @@
     if (busy) return;
     busy = true; said = ''; errors = {}; checking = ''; status = {}; render();
     try {
-      const done = await M.publishSite(st, LOG, { save, who: ENGINE.owner(), ...more });
+      const done = await liveRun((judge) => M.publishSite(st, LOG, { save, judge, ipfs: ipfsHost(), who: ENGINE.owner(), ...more }), st, save);
+      if (!done) { busy = false; return render(); }
       for (const [kind, r] of Object.entries(done.results)) if (!r.ok) errors[kind] = r;
       if (done.ok) snack(more.gone ? 'Taken down' : 'Published');
     } catch (e) { said = e.message; }
@@ -134,7 +138,14 @@
     if (confirm('Take the website down? Every place it is published will say it was taken down, and the pages go. Copies that people kept, and older versions in Codeberg’s history, are not removed.')) press({ gone: true });
   };
   window.sitePointAt = async (kind) => { st.on = kind; await save(st); press({}); };
-  window.siteConnect = (kind) => { form = kind ? { kind, repo: '', token: '', error: '', busy: false } : null; render(); };
+  const PUBLIC = 'Anyone can read it, and copies can\u2019t be recalled. Your internet address shows. It stays up while this computer is on.';
+  async function ipfsConnect() {
+    if (busy || !confirm('Put the website on IPFS? ' + PUBLIC)) return;
+    busy = true; delete errors.ipfs; said = ''; render();
+    try { await M.connectIpfs(st, { save, ipfs: ipfsHost() }); checking = ''; } catch (e) { said = e.message; }
+    busy = false; render();
+  }
+  window.siteConnect = (kind) => { if (kind === 'ipfs') return ipfsConnect(); form = kind ? { kind, repo: '', token: '', error: '', busy: false } : null; render(); };
   window.sitePublishForm = (key, value) => { if (form) form[key] = value; };
   window.siteConnectSave = async () => {
     const f = form;
@@ -148,8 +159,8 @@
     render();
   };
   window.siteDisconnect = async (kind) => {
-    if (!confirm('Disconnect ' + M.HOSTS[kind].name + '? Its token is removed from this device. The website stays there as it is.')) return;
-    await M.disconnect(st, kind, { save });
+    if (!confirm(kind === 'ipfs' ? 'Disconnect IPFS? This computer stops offering the website. Copies others kept stay.' : 'Disconnect ' + M.HOSTS[kind].name + '? Its token is removed from this device. The website stays there as it is.')) return;
+    try { await M.disconnect(st, kind, { save, ipfs: ipfsHost() }); } catch (e) { errors[kind] = { ok: false, error: e.message, code: '' }; return render(); }
     delete errors[kind]; checking = '';
     render();
   };

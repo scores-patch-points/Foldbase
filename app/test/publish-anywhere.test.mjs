@@ -49,7 +49,7 @@ async function setup({ github = {}, codeberg = {}, both = true } = {}) {
   show(s, 'home'); show(s, 'hours');
   const state = blank(), kept = [];
   const save = async (x) => { kept.push(JSON.stringify(x)); };
-  const opts = { save, fetch: net.fetch };
+  const opts = { save, fetch: net.fetch, judge: async (texts) => texts.map(() => []) };   // the gate has its own tests (live-gate.test.mjs)
   await connect(state, 'github', { repo: `${gh.owner}/${gh.repo}`, token: gh.token }, opts);
   if (both) await connect(state, 'codeberg', { repo: `https://codeberg.org/${cb.owner}/${cb.repo}`, token: cb.token }, opts);
   return { gh, cb, net, s, state, kept, opts, publish: (more = {}) => publishSite(state, s.view(), { ...opts, who: s.owner(), ...more }) };
