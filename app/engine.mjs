@@ -115,6 +115,14 @@ export const sha = (bytes) => hex(core.sha256(bytes));
 
 // The page's own hashing silently dropped `undefined` fields; pharos refuses them (an undefined value has no canonical form). Normalise the same way the
 // page did: undefined keys disappear, undefined array items and non-finite numbers become null, raw bytes stay bytes.
+/** a device's own word about itself, as plain short text: another device wrote it, so what could reorder or hide text on a screen is taken out */
+const ABOUT_KINDS = ['computer', 'phone', 'tablet', 'server'];
+function aboutIn(body) {
+  const a = body && body.about; if (!a || typeof a !== 'object') return null;
+  const text = (v, n) => (typeof v === 'string' ? [...v.replace(/[\p{C}\u2028\u2029]/gu, '')].slice(0, n).join('').trim() : '');   // regex-ok: control and direction characters, not language
+  const out = { computer: text(a.computer, 60), kind: ABOUT_KINDS.includes(a.kind) ? a.kind : '', system: text(a.system, 40) };
+  return out.computer || out.kind || out.system ? out : null;
+}
 export function clean(v) {
   if (v === undefined) return undefined;
   if (v === null || typeof v === 'string' || typeof v === 'boolean') return v;
@@ -3807,27 +3815,32 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** every device's name in the log: { devicePubKey -> name } */
     deviceNames() { const m = {}; for (const e of core.fold(h).entries) if (e.kind === 'device-name' && e.body && e.body.device && e.body.name) m[e.body.device.slice(0, 8)] = e.body.name; return m; },
     /** this device's own shared profile: { username, photo, bio } — empty strings until set. Other devices' profiles are theirs (see people()). */
-    profile() { const me = root ? root.pub : dev.pub; const e = core.fold(h).entries.filter((x) => x.kind === 'profile' && x.body && x.body.account === me).at(-1); return e && e.body ? { username: e.body.username || '', photo: e.body.photo || '', bio: e.body.bio || '' } : { username: '', photo: '', bio: '' }; },
-    /** the other devices that have written here: { id, name (what they call themselves, or ''), photo, device (its generated handle, or '') } */
+    profile() { const me = root ? root.pub : dev.pub; const e = core.fold(h).entries.filter((x) => x.kind === 'profile' && x.body && x.body.account === me).at(-1); return e && e.body ? { username: e.body.username || '', photo: e.body.photo || '', bio: e.body.bio || '', ...(aboutIn(e.body) ? { about: aboutIn(e.body) } : {}) } : { username: '', photo: '', bio: '' }; },
+    /** the other devices that have written here: { id, name (what they call themselves, or ''), photo, device (the computer's own name where it shares that, else its generated handle, or ''), about, first, last, wrote (its entries, and when, by its own clock) } */
     people() {
       const who = (by) => { const p = String(by).split('.'); return p[0] === 'guest' ? p[1] : p[0]; };
-      const m = new Map(), get = (id) => m.get(id) || m.set(id, { id, name: '', photo: '', device: '' }).get(id);
-      for (const e of core.entries(h)) if (!['frame', 'kind', 'signature'].includes(e.kind) && e.by && !refused.has(e.id)) get(who(e.by));
+      const m = new Map(), get = (id) => m.get(id) || m.set(id, { id, name: '', photo: '', device: '', about: null, first: 0, last: 0, wrote: 0 }).get(id);
+      for (const e of core.entries(h)) if (!['frame', 'kind', 'signature'].includes(e.kind) && e.by && !refused.has(e.id)) { const x = get(who(e.by)), t = +new Date(e.at) || 0; x.wrote++; if (t) { x.last = Math.max(x.last, t); x.first = x.first ? Math.min(x.first, t) : t; } }
       const names = space.deviceNames();
-      for (const e of core.fold(h).entries) if (e.kind === 'profile' && e.body && e.by && !refused.has(e.id)) { const x = get(who(e.by)); x.name = e.body.username || ''; x.photo = e.body.photo || ''; x.device = e.body.device || x.device; }
+      for (const e of core.fold(h).entries) if (e.kind === 'profile' && e.body && e.by && !refused.has(e.id)) { const x = get(who(e.by)); x.name = e.body.username || ''; x.photo = e.body.photo || ''; x.about = aboutIn(e.body); x.device = (x.about && x.about.computer) || e.body.device || x.device; }
       for (const x of m.values()) x.device = x.device || names[x.id] || '';
       m.delete(devId);
       return [...m.values()].filter((x) => /^[0-9a-f]{8}$/.test(x.id));   // regex-ok: id format
     },
     /** set username / photo / bio: a new entry that supersedes this device's last one (weave, never erase), signed and synced */
-    setProfile({ username = '', photo = '', bio = '' } = {}) {
+    setProfile({ username = '', photo = '', bio = '', about = space.profile().about } = {}) {
       mustWrite();
       const me = root ? root.pub : dev.pub;
-      const body = clean({ account: me, device: deviceName, username, photo, bio });
+      const told = aboutIn({ about }), body = clean({ account: me, device: deviceName, username, photo, bio, ...(told ? { about: told } : {}) });
       const prior = core.fold(h).entries.filter((x) => x.kind === 'profile' && x.body && x.body.account === me).map((x) => x.id);
       const e = core.weave(h, { cell: 'DEF·Figure', kind: 'profile', addr: `profile:${(root ? root.pub : dev.pub).slice(0, 16)}`, body, of: prior });
       soon();
       return e;
+    },
+    /** what this device says of itself to the devices it is linked to: { computer (its own name), kind, system }, or null to stop saying it (what was said stays in the history). Written only when it changed. Whether it may be said is the caller's to settle (device-about.mjs mayTell) */
+    setAbout(about) {
+      const now = space.profile(), next = aboutIn({ about }); if (JSON.stringify(now.about || null) === JSON.stringify(next)) return null;
+      return space.setProfile({ ...now, about: next });
     },
     /** wait until everything so far is signed and saved; rejects with the real error if saving failed */
     async settle() { clearTimeout(timer); timer = null; await ownBusy; signNow(); try { await store.flush(); await blobApi.settled(); await blobStore.flush(); } finally { status(); } },

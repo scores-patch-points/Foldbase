@@ -208,6 +208,7 @@ import * as Opencode from './opencode.mjs';
 import * as OcFind from './oc-find.mjs';
 import * as OcSession from './oc-session.mjs';
 import * as TermUI from './term-ui.mjs';
+import {FarTerminal} from './remote-term.mjs';
 import * as Agent from './agent.mjs';
 import * as AgentDoor from './agent-door.mjs';
 import * as AgentFrontier from './agent-frontier.mjs';
@@ -223,7 +224,7 @@ window.Project=Project;
 window.Opencode=Opencode;
 window.OcFind=OcFind;
 window.OcSession=OcSession;
-window.TermUI=TermUI;
+window.TermUI=TermUI;window.FarTerminal=FarTerminal;
 window.Agent=Agent;
 window.AgentDoor=AgentDoor;
 window.AgentFrontier=AgentFrontier;
@@ -3269,21 +3270,26 @@ async function termPoll(){
  if(!TERM_UI.term)return;
  try{const st=await TERM_UI.term.status();TERM_UI.info=st;TERM_UI.opencode=st.opencode||null;termRefreshStat();}catch(e){/* a status miss is retried on the next tick */}
 }
-async function openTerminal(){
+/* a terminal on another computer of mine (remote-term.mjs): that computer asks for its own login, and only the screen and what is typed travel, sealed between the two */
+async function accountControl(pub){const E=acctEngine();if(!E)return;let d=null;try{d=EODB_ACCOUNT.devices(E).find(x=>x.pub===pub);}catch(e){return;}
+  const A=EODB_NETUI.COPY.account,name=d&&d.name||A.unnamed,user=await askFor(A.controlAsk(name),'');if(!user||!user.trim())return;
+  const [hops,{RELAYS}]=await Promise.all([import('./browse-hops.mjs'),import('./relays.mjs')]),st=EODB_ACCOUNT.stateOf(E),relay=RELAYS.find(r=>r.only==='first');if(!st||!relay)return;
+  openTerminal({name,line:{relay:relay.at,acct:st.acct,home:pub,me:E.devicePub,sign:t=>E.signStatement(t),own:()=>{try{return hops.ownDevices(EODB_ACCOUNT.devices(E));}catch(e){return [];}}},user:user.trim()});}
+async function openTerminal(far){far=far&&far.line?far:null;
  const modal=document.getElementById('modal'),sheet=document.getElementById('sheet');
  modal.classList.remove('bottom','ctx','center');modal.classList.add('on','ful','term');
  sheet.innerHTML='<div class="termwrap"><div class="tbar2"><b>Terminal</b><span id="termstat" class="tstatus">Connecting…</span><span class="u-push"></span>'
-  +'<button class="b" id="termoc" onclick="termStartOpencode()">'+ic('code')+' Run opencode</button>'
+  +(far?'':'<button class="b" id="termoc" onclick="termStartOpencode()">'+ic('code')+' Run opencode</button>')
   +'<button class="b" id="termchat" style="display:none" onclick="termUseInChat()">'+ic('code')+' Use in chat</button>'
   +'<button class="b g" onclick="closeM()">'+ic('x')+' Close</button></div>'
   +'<div id="termscreen" class="tscreen" tabindex="0" role="application" aria-label="Terminal on the computer running Foldbase"></div>'
   +'<textarea id="tinput" class="tinput" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Terminal input"></textarea>'
-  +'<div class="tfoot">Typing goes to the shell on the computer running Foldbase. Ctrl-C interrupts; Ctrl-V or paste sends text. Closing ends this shell.</div></div>';
+  +'<div class="tfoot">Typing goes to '+(far?esc(far.name):'the shell on the computer running Foldbase')+'. Ctrl-C interrupts; Ctrl-V or paste sends text. Closing ends this shell.</div></div>';
  window.KEEP_CLOSE=closeTerminal;
  const el=document.getElementById('termscreen'),inp=document.getElementById('tinput');
  TERM_UI.el=el;TERM_UI.cfg=termCfg();TERM_UI.opencode=null;TERM_UI.info=null;
  const lay=termLayout(el);TERM_UI.cols=lay.cols;TERM_UI.rows=lay.rows;
- const term=new window.TermUI.Terminal({url:TERM_UI.cfg.url,key:TERM_UI.cfg.key,
+ const term=new (far?window.FarTerminal:window.TermUI.Terminal)({url:TERM_UI.cfg.url,key:TERM_UI.cfg.key,...(far||{}),
   onPaint:(html)=>{if(TERM_UI.el===el)termPaint(html);},
   onStatus:(st)=>{if(!TERM_UI.term)return;if(st.state==='exit'){termSetStat('The shell ended'+(st.code!=null?' (exit '+st.code+')':'')+'. Close this panel and open a new terminal.',false);try{inp.disabled=true;}catch(e){}}},
   onExit:()=>{}});
@@ -3301,6 +3307,7 @@ async function openTerminal(){
   const st=await term.status();
   TERM_UI.info=st;TERM_UI.opencode=st.opencode||null;
   const info=await term.start({cols:TERM_UI.cols,rows:TERM_UI.rows});
+  if(far){termSetStat(far.name,true);try{inp.focus({preventScroll:true});}catch(e){}return;}
   TERM_UI.info={...st,...info};
   termRefreshStat();
   clearInterval(TERM_UI.poll);TERM_UI.poll=setInterval(termPoll,4000);
@@ -3325,7 +3332,7 @@ function closeTerminal(){
  const m=document.getElementById('modal');if(m)m.classList.remove('term');
  const s=document.getElementById('sheet');if(s)s.innerHTML='';
 }
-window.openTerminal=openTerminal;window.termStartOpencode=termStartOpencode;window.termUseInChat=termUseInChat;window.closeTerminal=closeTerminal;
+window.accountControl=accountControl;window.openTerminal=openTerminal;window.termStartOpencode=termStartOpencode;window.termUseInChat=termUseInChat;window.closeTerminal=closeTerminal;
 
 /* ---- askOpenCode: one continuing session per chat thread, streamed deltas. The link (thread -> server session)
    is kept in this browser beside the log (oc-session.mjs): a session id is meaningful only to the server that
@@ -3753,9 +3760,21 @@ function openCenter(html){document.getElementById('sheet').innerHTML=html;const 
 function nicks(){try{return JSON.parse(localStorage.getItem('eodb-nicks')||'{}');}catch{return {};}}
 const personName=x=>nicks()[x.id]||x.name||x.device||x.id;
 async function saveMyName(v){try{ENGINE.setProfile({...ENGINE.profile(),username:String(v||'').trim().slice(0,40)});await ENGINE.settle();ENGINE.syncOnce();}catch(e){alert('Could not save your name: '+(e&&e.message||e));}refreshLog();D=fold();render();}
-function vPeople(){const L=ENGINE.people(),mine=ENGINE.profile().username,n=nicks();
+/* this device's own name, told to the devices it is linked to (device-about.mjs): by itself only among the person's own devices; anywhere else when they tick it. The choice is kept per Foldbase, the name per device */
+let DA=null,ABOUT_ME=null;import('./device-about.mjs').then(async m=>{let host=null;try{host=window.foldbaseHost&&foldbaseHost.system?await foldbaseHost.system():null;}catch(e){/* an older desktop app */}ABOUT_ME=m.aboutOf(navigator,host);DA=m;tellDevice();if(U.sel==='profile')render();}).catch(e=>console.warn('devices:',e&&e.message||e));
+const TELL='eodb-tell-device:',MY_DEVICE='eodb-device-name',tellSaid=()=>localStorage.getItem(TELL+openingSpace()),tellsDevice=()=>!!(DA&&ENGINE&&DA.mayTell(ENGINE,tellSaid()));
+function tellDevice(){if(!DA||!ENGINE||UNSAVED||ENGINE.mirror||ENGINE.role==='solo')return;try{const on=tellsDevice();if(ENGINE.setAbout(on?{...ABOUT_ME,computer:localStorage.getItem(MY_DEVICE)||ABOUT_ME.computer}:null))ENGINE.settle().then(()=>ENGINE.syncOnce()).catch(()=>{});}catch(e){console.warn('device name:',e&&e.message||e);}}
+setInterval(tellDevice,30000);
+function setTell(on){localStorage.setItem(TELL+openingSpace(),on?'on':'off');tellDevice();render();}
+function saveDeviceName(v){v=String(v||'').trim().slice(0,60);if(v)localStorage.setItem(MY_DEVICE,v);else localStorage.removeItem(MY_DEVICE);tellDevice();render();}
+const deviceTitle=x=>nicks()[x.id]||(x.mine&&x.about&&x.about.computer)||personName(x);
+function vPeople(){const L=DA?DA.linkedDevices(ENGINE):ENGINE.people(),mine=ENGINE.profile().username,n=nicks(),me=ABOUT_ME||{computer:'',system:''},solo=ENGINE.role==='solo';
+ let far=new Set();try{const E=acctEngine();if(E)far=new Set(EODB_ACCOUNT.devices(E).filter(d=>d.status==='active'&&!d.self).map(d=>d.pub));}catch(e){/* not linked */}
  return '<div class="gt">NAMES</div><div class="card"><div class="note u-mb6">Your name, shared with the devices you are linked to</div><div style="display:flex;gap:8px"><input id="myname" class="txt" value="'+esc(mine)+'" placeholder="'+esc(ENGINE.deviceName)+'" onkeydown="if(event.key===\'Enter\')saveMyName(this.value)"><button class="b p" onclick="saveMyName(document.getElementById(\'myname\').value)">Save</button></div>'+
- '<div class="note" style="margin:12px 0 2px">Linked devices ('+L.length+')</div>'+(L.map(x=>'<div class="mrow" onclick="nickSheet(\''+x.id+'\')">'+ic('user')+'<span><b>'+esc(personName(x))+'</b><div class="note">'+esc(n[x.id]&&x.name?'calls themselves '+x.name:x.name?x.device:'has not shared a name yet')+'</div></span><button class="b g">Nickname</button></div>').join('')||'<div class="note">None yet.</div>')+'</div>';}
+ '<div class="note u-mb6" style="margin-top:12px">This device\'s name</div><div style="display:flex;gap:8px"><input id="mydevice" class="txt" maxlength="60" value="'+esc(localStorage.getItem(MY_DEVICE)||me.computer)+'" onkeydown="if(event.key===\'Enter\')saveDeviceName(this.value)"><button class="b p" onclick="saveDeviceName(document.getElementById(\'mydevice\').value)">Save</button></div>'+
+ (solo||ENGINE.mirror?'':'<label class="note" style="display:flex;gap:8px;margin-top:8px"><input type="checkbox" '+(tellsDevice()?'checked':'')+' onchange="setTell(this.checked)"> Show it to linked devices, with '+esc(me.system||'what it runs')+'. What was shown stays in the history.</label>')+
+ '<div class="note" style="margin:12px 0 2px">Linked devices ('+L.length+')</div>'+(L.map(x=>{const t=deviceTitle(x),says=[x.name&&x.name!==t?(n[x.id]?'calls themselves ':'')+x.name:'',n[x.id]&&x.about&&x.about.computer?x.about.computer:''].filter(Boolean).join(' · ');
+  return '<div class="mrow" onclick="nickSheet(\''+x.id+'\')">'+ic('user')+'<span><b>'+esc(t)+'</b>'+(says?'<div class="note">'+esc(says)+'</div>':'')+(DA?DA.lines(x,ago,far.has(x.pub)):[]).map(l=>'<div class="note">'+esc(l)+'</div>').join('')+'</span><button class="b g">Nickname</button></div>';}).join('')||'<div class="note">None yet.</div>')+'</div>';}
 function nickSheet(id){const x=ENGINE.people().find(p=>p.id===id)||ENGINE.devices().find(d=>d.id===id);if(!x)return;   // a mirror writes nothing, so it is only among the grants
  openSheet('<div class="fh u-mb10"><h2>Nickname</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div><div class="note u-mb10">Only this device sees your nickname for '+esc(x.name||x.device||x.id)+'. Leave it empty to use their own name.</div><input id="nk" class="txt" value="'+esc(nicks()[id]||'')+'" onkeydown="if(event.key===\'Enter\')nickSave(\''+id+'\')"><button class="b p u-mt10" onclick="nickSave(\''+id+'\')">'+ic('check')+' Save</button>');
  document.getElementById('modal').classList.add('on');focusId('nk');}
@@ -4071,6 +4090,15 @@ async function homeTick(E){const hops=await import('./browse-hops.mjs');let st=n
   if(sig===HOME_SIG)return;HOME_SIG=sig;if(HOME_END){HOME_END.stop();HOME_END=null;}if(!on)return;
   const [{homeEnd,pipeDial},{RELAYS}]=await Promise.all([import('./home-line.mjs'),import('./relays.mjs')]),ours=RELAYS.find(r=>r.only==='first');if(!ours||HOME_SIG!==sig)return;
   HOME_END=homeEnd({relay:ours.at,acct,me,sign,own:()=>HOME_OWN,dial:pipeDial('ws://'+location.host+'/pipe/')});}
+/* what the desktop app's icon shows (desktop/tray.cjs), and what lets my devices control this computer (desktop/remote-host.cjs): places by host only, my devices, and nothing kept in a space */
+let CONNECTION_RELAY=null;import('./relays.mjs').then(m=>{CONNECTION_RELAY=(m.RELAYS.find(r=>r.only==='first')||{}).at||null;}).catch(()=>{});
+window.EODB_CONNECTION=()=>{const out={online:navigator.onLine,open:false,share:null,places:[],account:null,me:null,devices:[],linked:[],relay:CONNECTION_RELAY,browsing:!!HOME_END};
+  try{const e=window.ENGINE,s=e&&(e.report()||{}).share;out.open=!!e;out.share=s?{pending:Number(s.pending)||0}:null;
+    out.places=(e&&s&&e.routeList?e.routeList():[]).map(r=>{const u=String(r.uri),i=u.indexOf(':');let host='';try{host=new URL(u.slice(i+1)).host;}catch(x){/* a place with no address */}return {kind:u.slice(0,i),host,ok:r.ok===undefined?null:r.ok};});}catch(x){/* between spaces */}
+  try{if(window.ENGINE&&DA)out.linked=DA.linkedDevices(ENGINE).filter(x=>x.pub).map(x=>({name:String(deviceTitle(x)).slice(0,60),system:(x.about&&x.about.system)||'',now:!!x.now,last:Math.max(x.heard||0,x.last||0)}));}catch(x){/* between spaces */}
+  try{const E=acctEngine(),st=E&&EODB_ACCOUNT.stateOf(E);if(st){out.account=st.acct;out.me=E.devicePub;out.devices=EODB_ACCOUNT.devices(E).map(d=>({pub:d.pub,name:String(d.name||'').slice(0,60),self:d.self,status:d.status,recovery:!!d.recovery}));}}catch(x){/* not linked */}
+  return out;};
+window.EODB_CONNECTION_SIGN=(text,me)=>{const E=acctEngine();if(!E||E.devicePub!==me||!String(text).startsWith('foldbase-home/1\n'))return null;return E.signStatement(text);};
 async function accountOpenFrame(name,hash){privateFrame(window,name);const f=openAccountFrame(name,hash||'',false);let E=await frameEngine(f);
   if(!hash&&f.contentWindow.keepNow){if(!await f.contentWindow.keepNow())throw new Error('the new network could not be kept');E=await frameEngine(f);}   // a new network keeps nothing until something has to be kept: it is made real first, as for a conversation
   return E;}

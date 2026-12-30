@@ -126,7 +126,7 @@ async function cxMerge(id) {
   try {
     const C = await connections(true); cxSheet('This is mine too', '<div class="note" role="status">Waiting for the other device. Keep Foldbase open there.</div>' + key);
     const r = await C.merge(id, {
-      number: (n) => cxSheet('The same number?', cxFigures(n) + '<div class="note" id="cxsaid" role="status">Look at the other device. If it shows this number, press \u201cYes, it is mine\u201d there.</div>' + key),
+      number: (n) => cxSheet('Type this on the other device', cxFigures(n) + '<div class="note" id="cxsaid" role="status">Then its Foldbase password is asked here.</div>' + key),
       password: async (o) => { const t = await cxTyped(o); if (t) pw = t; return t; },
     });
     await cxMove(id, r, pw);
@@ -190,16 +190,18 @@ async function bringOne(n) {
     await ENGINE.settle(); refreshLog(); D = fold(); render(); snack(EODB_GOOGLE_ONE.broughtLine(sum, { locked: 0, later: 0 }) || 'Nothing new in it.');
   } catch (e) { alert('Not brought in: ' + ((e && e.message) || e)); } finally { if (S) S.close(); }
 }
-/** the other end said "This is mine too": the figures, and a yes that only the person holding both can give */
+/** the other end said "This is mine too": the figures it shows are typed here, never shown here, so a yes cannot be pressed without holding both. One try */
 function cxAsked(C, id, ask) {
   const close = () => document.getElementById('cxask')?.remove(); close();
   const o = document.createElement('div'); o.className = 'gcard'; o.id = 'cxask'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
   const draw = (h) => { o.innerHTML = '<div class="card">' + h + '</div>'; };
-  draw(mineBand() + '<h2 class="u-m0">Is that your own device?</h2>' + cxFigures(ask.number) + '<div class="note">Say yes only if you are holding it and it shows this number. It gets everything here.</div><div class="note" id="cxasksaid" role="status"></div><button class="b p wide u-mt10" id="cxno" type="button">No</button><button class="b wide u-mt8" id="cxyes" type="button">Yes, it is mine</button>');
+  draw(mineBand() + '<h2 class="u-m0">Merge that device with this one?</h2><div class="note u-mt8">Only if you are holding it. It gets everything here. Type the six figures it shows.</div><form id="cxyes" autocomplete="off"><input class="txt u-mt8" id="cxfig" inputmode="numeric" maxlength="7" aria-label="The six figures on the other device" style="width:100%;font-size:28px;text-align:center;letter-spacing:4px"><div class="note" id="cxasksaid" role="status"></div><button class="b p wide u-mt10" type="submit">Merge</button></form><button class="b wide u-mt8" id="cxno" type="button">No</button>');
   document.body.appendChild(o);
   o.querySelector('#cxno').onclick = () => { close(); ask.no().catch(() => {}); };
-  o.querySelector('#cxyes').onclick = async () => {
+  o.querySelector('#cxyes').onsubmit = async (ev) => {
+    ev.preventDefault(); const typed = o.querySelector('#cxfig').value.replace(/\D/g, ''); if (typed.length !== 6) return;   // regex-ok: digits
     try {
+      if (typed !== ask.number) { await ask.no(); draw('<h2 class="u-m0">Not merged</h2><div class="note u-mt8" id="cxasksaid" role="status">That is not what the other device shows. To try again, press \u201cThis is mine too\u201d there.</div><button class="b wide u-mt10" type="button" onclick="document.getElementById(\'cxask\').remove()">Close</button>'); return; }
       if (ask.needsPassword && !await foldbasePassword()) return;
       await ask.yes(); cxWait(C, id, ask, o, draw);
     } catch (e) { const s = o.querySelector('#cxasksaid'); if (s) s.textContent = String((e && e.message) || e); }
@@ -251,6 +253,7 @@ async function addTypedOpen() {
     if (UNSAVED && !await keepNow()) return;
     const base = phoneBase(); if (!base) return besideOpen();
     const P = await typedPair(), secret = P.newSecret(), relays = pairRelays(new URL(base).origin);
+    const C = await connections(true); if (!C) return; if (!C.hasPassword() && !await foldbasePassword()) return;   // what the new device signs in with
     let stopped = false, give; const typed = new Promise((r) => { give = r; });
     try { await choosePhoneWays(); } catch (e) { /* the usual routes */ }
     await ENGINE.settle(); const want = await P.marksOf(ENGINE.viewAll());
@@ -267,8 +270,8 @@ async function addTypedOpen() {
       const link = others ? await ENGINE.deviceLink({ routes: phoneWays(), name: 'Device' }) : await ENGINE.ownLink({ routes: phoneWays(), refreshable: true });
       await ENGINE.settle(); await ENGINE.syncOnce(); return link;
     };
-    const v = await P.welcome(secret, relays, { typed: () => typed, way, want, stopped: () => stopped,
-      stage: (s) => say(s === 'there' ? 'The new device is there. Type the six figures it shows.' : s === 'checking' ? 'Checking the code\u2026' : 'Copying. Keep both open.') });
+    const v = await P.welcome(secret, relays, { typed: () => typed, way, want, login: C.login, stopped: () => stopped,
+      stage: (s) => say(s === 'there' ? 'The new device is there. Type the six figures it shows.' : s === 'checking' ? 'Checking the code\u2026' : s === 'login' ? 'The code is right. Checking the sign-in\u2026' : 'Copying. Keep both open.') });
     cxSheet(v.ok ? 'It worked' : v.missing ? 'Not complete' : 'It did not work', '<div class="note" id="cxend">' + esc(v.ok ? 'The new device has all ' + v.records + ' records of ' + spaceLabel() + '. Files open there when tapped.' : v.missing ? v.missing + ' of ' + v.records + ' records are not there yet.' : v.why) + '</div>' + cxWide('Close', 'closeM()'));
   } catch (e) { if (e && e.code === 'GONE') return; cxSheet('It did not work', '<div class="note" id="cxend">' + esc((e && e.message) || e) + '</div>' + cxWide('Close', 'closeM()')); }
 }
@@ -279,10 +282,12 @@ async function addScanned(secret) {
     const B = await waitBoot(), P = await typedPair(), prev = currentSpace(); let name = null;
     const here = !UNSAVED && (await B.keymodeFor(prev)) != null ? ENGINE : null;   // null: nothing was ever made on this device
     const mine = !!here && !here.mirror && EODB_GOOGLE_ONE.whose(here, []) === 'own';
-    let locked = '';
-    if (mine && here.report().keymode === 'passphrase') { locked = await askSecret('This device has a password. Make one for it again.', true); if (!locked) return closeM(); }   // what was locked here stays locked
-    cxSheet('Adding this device', '<div class="note" role="status">Making a code\u2026</div>');
+    let locked = '';   // what came in is locked here with the same password
     await P.arrive(secret, pairRelays(location.origin), {
+      login: async ({ wrong, left }) => {
+        const t = await askSecret(wrong ? 'That is not your Foldbase password. ' + left + (left === 1 ? ' try' : ' tries') + ' left.' : 'Merge this device with your other one? Everything will be on both. Sign in with your Foldbase password.', false);
+        if (t) { locked = t; cxSheet('Signing in', '<div class="note" role="status">Keep this open.</div>'); } return t;
+      },
       show: (n) => cxSheet('Type this on your other device', cxFigures(n) + '<div class="note" role="status">Keep this open.</div>'),
       join: async (link) => {
         cxSheet('Copying\u2026', '<div class="note" role="status">Keep this open.</div>');
@@ -301,7 +306,7 @@ async function addScanned(secret) {
     rememberSpace(name, here ? prev : null);
     if (here && (await cxSettleOld(B, here, prev, sum)) === null) pickSpace(name);
     if (window.EODB_AT) EODB_AT.show(name); LOCKING = true; location.reload();
-  } catch (e) { if (J) J.close(); cxFail(e); }
+  } catch (e) { if (J) J.close(); if (e && e.code === 'GONE') return closeM(); cxFail(e); }
 }
 
 /* ---- the list, and what is shared with each ---- */

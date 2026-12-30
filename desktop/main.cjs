@@ -2,7 +2,7 @@
 // Foldbase in a window of its own. It runs Foldbase's own server inside this process (app/serve.mjs, on this computer only), shows the page in a window, and gives the
 // page a real Chromium to browse with (browser-host.cjs): so Browse here is a web browser, with tabs, sign-ins that stay, downloads, find, and every site, not a frame.
 // The bridges the page uses (VLC, search, canon, Panini) are the server's, and this window is already given their key, so there is nothing to pair.
-const { app, BrowserWindow, Menu, ipcMain, session, shell, desktopCapturer } = require('electron');
+const { app, BrowserWindow, Menu, Tray, nativeImage, ipcMain, session, shell, desktopCapturer } = require('electron');
 const path = require('node:path');
 // The app is Foldbase, not Electron: what the Dock, the menu bar and the About panel say, and the icon they show.
 // The data folder keeps the name it has always had, so an update finds what was already kept there.
@@ -12,7 +12,7 @@ if (process.env.FOLDBASE_USERDATA) app.setPath('userData', process.env.FOLDBASE_
 const { pathToFileURL } = require('node:url');
 const { createBrowsers } = require('./browser-host.cjs');
 const { isWebUrl } = require('./browser-rules.cjs');
-const { systemInfo } = require('./system-info.cjs');
+const { systemInfo, computerName, systemName } = require('./system-info.cjs');
 const { createUpdates, oldShell, TYPED, PAGE_SAFE } = require('./updates.cjs');
 const hyphae = require('./hyphae-drive.cjs').createHyphaeDrives({ BrowserWindow, shell, spawn: require('node:child_process').spawn, fs: require('node:fs'), path, dir: path.join(__dirname, '..') });
 const updates = createUpdates({ fs: require('node:fs'), path, spawn: require('node:child_process').spawn, execPath: process.execPath, dir: path.join(__dirname, '..') });
@@ -78,7 +78,7 @@ function takeLink() {
     .then((r) => { if (r.response === 0 && !w.isDestroyed()) return w.webContents.executeJavaScript(`usePasted(${JSON.stringify(link)});1`, true); }).catch(() => {});
 }
 app.on('open-url', (e, url) => { e.preventDefault(); waitingLink = openedLink(url); takeLink(); });
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', () => showWindow());
 
 async function startServer() {
   const { server, signInBack, useKey } = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'serve.mjs')).href);
@@ -138,7 +138,7 @@ ipcMain.handle(H + 'net', async (e) => {
   return { counters: { ...netLog.counters }, osFirewall: osFw, vpn: vpnStatus(require('node:os').networkInterfaces()), proxy: String(proxy || ''), ledgerDepth: netLog.ledger.length, recent: netLog.ledger.slice(-50) };
 });
 ipcMain.handle(H + 'traffic', (_e, n) => browsers.traffic(n));
-ipcMain.handle('foldbase:system', () => systemInfo(app.getPath('userData')));
+ipcMain.handle('foldbase:system', () => ({ ...systemInfo(app.getPath('userData')), name: computerName(), system: systemName() }));
 ipcMain.handle(P + 'available', () => !!(passwords && passwords.available()));
 ipcMain.handle(P + 'list', () => (passwords ? passwords.list() : []));
 ipcMain.handle(P + 'save', (_e, origin, username, password) => { if (!passwords) throw new Error('the password store is not ready'); return passwords.save(String(origin || ''), String(username || ''), String(password || '')); });
@@ -163,6 +163,22 @@ ipcMain.handle(X + 'restart', () => savedTyped().then(() => { app.relaunch(); ap
 /** what is typed in the page and not yet written is written before the window goes (typed.js); a page that does not answer in 3 s is not waited for */
 const savedTyped = (w = win) => (w && !w.isDestroyed() ? Promise.race([w.webContents.executeJavaScript('window.EODB_SAVE_TYPED?EODB_SAVE_TYPED().then(()=>true):true'), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}) : Promise.resolve());
 
+/** the icon beside the clock (tray.cjs), and this computer controlled from the person's other devices (remote-host.cjs), turned on only from that icon or at the command line */
+let tray = null, remote = null, quitting = false;
+const keepFile = () => path.join(app.getPath('userData'), 'keep-running.json');
+const keepRunning = () => { if (!tray || !require('./tray.cjs').KEEPS[process.platform] || (vault && vault.on)) return false; try { return JSON.parse(require('node:fs').readFileSync(keepFile(), 'utf8')) !== false; } catch { return true; } };
+function showWindow() { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.webContents.setBackgroundThrottling(true); win.show(); win.focus(); } else if (origin && !(vault && vault.on)) makeWindow(); }
+app.on('before-quit', () => { quitting = true; });
+app.on('will-quit', () => { if (remote) remote.stop(); if (tray) tray.end(); });
+async function wireTray() {
+  const os = require('node:os'), fs = require('node:fs');
+  remote = require('./remote-host.cjs').createRemoteHost({ dir: process.env.FOLDBASE_REMOTE_DIR || path.join(os.homedir(), '.foldbase', 'remote'), log: (t) => console.log(t),
+    page: (code) => (win && !win.isDestroyed() && win.webContents.getURL().startsWith(`${origin}/`) ? win.webContents.executeJavaScript(code) : Promise.reject(new Error('no page'))) });
+  tray = require('./tray.cjs').createTray({ Tray, Menu, nativeImage, facts: remote.facts, keep: keepRunning,
+    act: { show: showWindow, quit: () => app.quit(), turn: remote.turn, end: remote.endAll, keep: (on) => { try { fs.writeFileSync(keepFile(), JSON.stringify(on), { mode: 0o600 }); } catch { /* it stays as it was */ } } } });
+  await remote.start();   // after the icon: a page that is slow or locked must not hold it back
+}
+
 function makeWindow() {
   win = new BrowserWindow({ width: 1320, height: 880, minWidth: 480, minHeight: 480, title: 'Foldbase', icon: path.join(__dirname, '..', 'app', 'icon-512.png'), backgroundColor: '#17171a', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), additionalArguments: process.env.FOLDBASE_DRIVE_URL ? [`--foldbase-drive=${encodeURIComponent(JSON.stringify({ url: process.env.FOLDBASE_DRIVE_URL, name: process.env.FOLDBASE_DRIVE_NAME || 'Drive' }))}`] : [], contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true, ...(vault && vault.on ? vault.web : {}) } });
   const wc = win.webContents;
@@ -170,10 +186,11 @@ function makeWindow() {
   wc.setWindowOpenHandler(({ url }) => { if (process.env.FOLDBASE_DRIVE_URL && url.startsWith(process.env.FOLDBASE_DRIVE_URL)) return { action: 'allow', overrideBrowserWindowOptions: { webPreferences: { sandbox: true, contextIsolation: true, preload: undefined } } }; if (isWebUrl(url)) shell.openExternal(url); return { action: 'deny' }; });   // a link meant for another window goes to the person's own browser
   wc.on('will-navigate', (e, url) => { if (new URL(url).origin !== origin) { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); } });   // Foldbase's window shows Foldbase and nothing else
   let saved = false;
-  win.on('close', (e) => { if (saved) return; e.preventDefault(); const w = win; savedTyped(w).then(shutDisks).then((ok) => { if (!ok) return; return Promise.resolve(vault && vault.on && vault.settled(3000)).then(() => { saved = true; if (!w.isDestroyed()) w.close(); }); }); });   // quitting closes the window too, so this covers Quit, closing and a restart for an update
+  // closed with the icon there: hidden, and still at work (Chromium would slow a hidden page to once a minute, so not that)
+  win.on('close', (e) => { if (saved) return; e.preventDefault(); if (!quitting && keepRunning()) { savedTyped(win); win.webContents.setBackgroundThrottling(false); win.hide(); return; } const w = win; savedTyped(w).then(shutDisks).then((ok) => { if (!ok) return; return Promise.resolve(vault && vault.on && vault.settled(3000)).then(() => { saved = true; if (!w.isDestroyed()) w.close(); }); }); });   // quitting closes the window too, so this covers Quit, closing and a restart for an update
   win.on('closed', () => { win = null; });
   // the page holds a close back (beforeunload: a file being edited, a copy under way); Electron then neither asks nor closes, so ask here. Not while the updater restarts: it waits for later.
-  wc.on('will-prevent-unload', (e) => { if (restarting) return; const { dialog } = require('electron'); if (dialog.showMessageBoxSync(win, { type: 'question', message: 'Leave Foldbase?', detail: 'What is not saved or not finished will be lost.', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1 }) === 0) e.preventDefault(); });
+  wc.on('will-prevent-unload', (e) => { if (restarting) return; const { dialog } = require('electron'); if (dialog.showMessageBoxSync(win, { type: 'question', message: 'Leave Foldbase?', detail: 'What is not saved or not finished will be lost.', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1 }) === 0) e.preventDefault(); else quitting = false; });
   if (old) wc.on('did-finish-load', () => wc.executeJavaScript(`typeof offerDownload==='function'&&offerDownload('This Mac app is old. Get a new one.',${JSON.stringify(DOWNLOAD)})`).catch(() => {}));
   win.loadURL(`${origin}/index.html`);
 }
@@ -207,7 +224,7 @@ function keepCurrent() {
     return true;
   };
   keeping = updates.keep({ away, safe, restart: () => {   // a page may refuse to be closed: then nothing starts again, and it is asked again later
-    const again = () => app.relaunch(); app.once('will-quit', again); restarting = true; app.quit(); setTimeout(() => { restarting = false; app.removeListener('will-quit', again); keeping.again(); }, 15000);
+    const again = () => app.relaunch(); app.once('will-quit', again); restarting = true; app.quit(); setTimeout(() => { restarting = quitting = false; app.removeListener('will-quit', again); keeping.again(); }, 15000);
   } });
   app.on('browser-window-blur', () => { left = Date.now(); keeping.left(); });
   app.on('browser-window-focus', () => { left = 0; keeping.back(); });
@@ -260,7 +277,7 @@ function wireDisks() {
   app.on('before-quit', (e) => {
     if (!disks.status().open.length) return;
     e.preventDefault();
-    shutDisks().then((ok) => { if (ok) app.quit(); });
+    shutDisks().then((ok) => { if (ok) app.quit(); else quitting = false; });
   });
   return disks;
 }
@@ -297,8 +314,9 @@ app.whenReady().then(async () => {
   pages.setDisplayMediaRequestHandler((_request, callback) => { desktopCapturer.getSources({ types: ['screen', 'window'] }).then((s) => callback(s.length ? { video: s[0] } : {})).catch(() => callback({})); }, { useSystemPicker: true });
   menu(); makeWindow(); if (vault) vault.attach({ window: () => win, disks: () => disks.closeAll('the vault locked'), disksNow: () => disks.closeNow('the vault locked').catch(() => {}), make: makeWindow, typed: savedTyped, tabs: (w) => browsers.dispose(w), origin: () => origin, own: (url) => url.startsWith(`${origin}/`) }); console.log('Foldbase: window opened');
   if (updates.available()) keepCurrent();
+  if (!process.env.FOLDBASE_DRIVE_URL) wireTray().catch((e) => console.warn('Foldbase: no icon beside the clock:', e.message));
   require('./sync-status.cjs').watch(() => win, path.join(__dirname, '..', 'sync-status.json'));   // sync facts only, written for diagnosis; nothing comes in through it
-  app.on('activate', () => { if (!BrowserWindow.getAllWindows().length && !(vault && vault.on)) makeWindow(); });
+  app.on('activate', () => { if (win && !win.isDestroyed() && !win.isVisible()) showWindow(); else if (!BrowserWindow.getAllWindows().length && !(vault && vault.on)) makeWindow(); });
 }).catch((e) => { console.error('Foldbase could not start:', e && e.stack || e); app.exit(1); });
 app.on('will-quit', () => { if (reachHost) reachHost.end(); if (radioHost) radioHost.end(); if (vault) vault.end(); });
 app.on('window-all-closed', () => app.quit());   // the server is part of this app: closing the last window ends it

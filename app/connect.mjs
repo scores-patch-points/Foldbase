@@ -204,6 +204,11 @@ export function makeConnect({ main, openLink, dropLink = async () => {}, routes,
     async setPassword(text) { await load(); const v = await M.makeRecord(text); try { await main.ownSay('password', v); delete state.password; } catch (e) { if (!['OTHERS', 'NOT_OWN'].includes(e.code)) throw e; state.password = v; } await save(); return v; },
     /** is this the Foldbase password? The same check two devices make, with this one at both ends */
     async checkPassword(text) { await load(); const p = password(); if (!p) return false; const at = { link: main.rootPub, asker: main.devicePub, keeper: main.rootPub }, a = await M.ask(text, at), k = await M.answer(p, a.msg, at), w = await M.prove(a, k.msg); if (!w) return false; try { await M.accept(k, w.msg); return true; } catch (e) { return false; } },
+    /** for a device being added by typed figures (pair-typed.mjs): the Foldbase password typed there, checked here. Every answer is one guess of the day's, counted before it is given; null when none are left */
+    login: {
+      answer: async (msg, at) => { await load(); state.day = state.day.filter((t) => now() - t < DAY); if (!password() || state.day.length >= GUESSES_DAY) return null; state.day.push(now()); await save(); return { ...await M.answer(password(), msg, at), left: GUESSES_DAY - state.day.length }; },
+      passed: async () => { state.day = []; await save(); },
+    },
     /** show a code: { code, sas, reply, cancel, done }. `done` gives the new link, once the other device is in and nobody else can be */
     async show({ label = '' } = {}) {
       await load(); const name = `link-${random(8)}`, pass = random(32), E = await openLink(name, { ...NEVER, pass }); let over = false;

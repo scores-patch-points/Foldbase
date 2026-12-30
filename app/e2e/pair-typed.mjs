@@ -1,13 +1,15 @@
 // pair-typed.mjs: add a device by a code typed one way, in two browsers, a relay on this computer.   node app/e2e/pair-typed.mjs   (SHOTS=<folder> keeps screenshots)
 import { start, waitFor } from './devices.mjs';
 
-let failed = 0; const ok = (name, pass, detail = '') => { if (!pass) failed++; console.log((pass ? 'PASS ' : 'FAIL ') + name + (detail ? ' \u2014 ' + detail : '')); };
+const PW = 'nine patient otters'; let failed = 0; const ok = (name, pass, detail = '') => { if (!pass) failed++; console.log((pass ? 'PASS ' : 'FAIL ') + name + (detail ? ' \u2014 ' + detail : '')); };
 const S = await start();
 try {
   const a = await S.device(S.base, { name: 'has the data' }); await S.begin(a); await a.note('alpha note'); const space = await a.ev('spaceLabel()');
-  await a.ev('window.EODB_ADD_URL = null; addTypedOpen(); 1'); const url = await waitFor('the code to scan', () => a.ev('window.EODB_ADD_URL'), 90000);
+  await a.ev('window.EODB_ADD_URL = null; addTypedOpen(); 1'); await a.type('#sec1, #sec2', PW, PW); const url = await waitFor('the code to scan', () => a.ev('window.EODB_ADD_URL'), 90000);
   const t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(1) + 's';
   const b = await S.device(url, { name: 'new device', width: 390 });
+  const asks = (d) => waitFor('the password asked on ' + d.name, () => d.ev('!!document.getElementById("sec1")'), 120000), shown = (d) => d.ev('document.getElementById("cxnumber")?.innerText.replace(/\\D/g, "") || ""');
+  await asks(b); ok('no figures before signing in there', (await shown(b)) === ''); await b.shot('typed-proof'); await b.type('#sec1', PW);
   const figures = await waitFor('the six figures', () => b.ev('document.getElementById("cxnumber")?.innerText.replace(/\\D/g, "") || ""'), 120000);
   ok('the new device shows six figures', figures.length === 6, at()); await b.shot('typed-new-device');
   const t1 = Date.now(); await a.shot('typed-mine');
@@ -21,6 +23,7 @@ try {
   const c = await S.device(S.base, { name: 'used device', width: 390 }); await S.begin(c); await c.note('beta note');
   await a.ev('closeM(); window.EODB_ADD_URL = null; addTypedOpen(); 1'); const url2 = await waitFor('a second code', () => a.ev('window.EODB_ADD_URL'), 90000);
   await S.cdp('Page.navigate', { url: 'about:blank' }, c.tab); await S.cdp('Page.navigate', { url: url2 }, c.tab);
+  await asks(c); await c.type('#sec1', PW);
   const fig2 = await waitFor('six figures on the used device', () => c.ev('document.getElementById("cxnumber")?.innerText.replace(/\\D/g, "") || ""'), 120000);
   await a.ev(`document.getElementById('addfig').value = ${JSON.stringify(fig2)}; document.getElementById('addform').requestSubmit(); 1`);
   await a.sees('beta note', 180000); ok('what the used device had is on my device', true);
@@ -32,5 +35,17 @@ try {
   await c.shot('typed-used-after');
   const extra = await b.ev('localStorage.setItem("eodb-spaces", JSON.stringify([...listSpaces(), "An older one"])); spacesCard()');
   ok('an added device can bring an older one in', extra.includes('Bring into this one'));
+
+  // the wrong password is refused by the device that has the data, though the figures were right; then wrong figures
+  ok('the device that was added is locked with the Foldbase password', (await b.ev(`EODB_CHECKPW(${JSON.stringify(PW)})`)) === true && (await b.ev('EODB_CHECKPW("other words here")')) === false);
+  const before = await a.ev('ENGINE.devices().length');
+  await a.ev('closeM(); window.EODB_ADD_URL = null; addTypedOpen(); 1'); const url3 = await waitFor('a third code', () => a.ev('window.EODB_ADD_URL'), 90000);
+  const e = await S.device(url3, { name: 'not signed in', width: 390 }); await asks(e); await e.type('#sec1', 'seven loud herons'); const fig3 = await waitFor('its figures', () => shown(e), 60000);
+  await a.type('#addfig', fig3); await waitFor('the password refused', () => e.ev('/That is not your Foldbase password/.test(document.body.innerText)'), 60000); ok('the right figures with the wrong password let nothing in', !(await e.ev('typeof ENGINE !== "undefined" && !!ENGINE && ENGINE.view().some((x) => x.body && x.body.title === "alpha note")')) && (await a.ev('ENGINE.devices().length')) === before);
+  await e.shot('typed-wrong-login'); await e.ev('document.getElementById("seccancel").click()'); await waitFor('my device says so', () => a.ev('/Stopped on the new device/.test(document.getElementById("cxend")?.innerText || "")'), 60000); ok('and my device says it was stopped', true);
+  await a.ev('closeM(); window.EODB_ADD_URL = null; addTypedOpen(); 1'); const url4 = await waitFor('a fourth code', () => a.ev('window.EODB_ADD_URL'), 90000);
+  await S.cdp('Page.navigate', { url: 'about:blank' }, e.tab); await S.cdp('Page.navigate', { url: url4 }, e.tab); await asks(e); await e.type('#sec1', PW); const fig4 = await waitFor('figures', () => shown(e), 60000);
+  await a.type('#addfig', String((Number(fig4) + 1) % 1000000).padStart(6, '0')); await waitFor('the wrong figures refused', () => a.ev('/does not match/.test(document.getElementById("cxend")?.innerText || "")'), 60000);
+  ok('the right password with the wrong figures lets nothing in', (await a.ev('ENGINE.devices().length')) === before);
 } catch (e) { failed++; console.log('FAIL ' + e.message + ' | ' + S.errors.slice(0, 3).join(' | ').slice(0, 600)); }
 finally { await S.stop(); console.log(failed ? failed + ' failed' : 'all passed'); process.exit(failed ? 1 : 0); }

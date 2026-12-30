@@ -89,7 +89,10 @@ const accepted = (ws, key) => ws.write(`HTTP/1.1 101 Switching Protocols\r\nUpgr
  * the same each time for one computer; the site's name, the two devices' keys and everything else go sealed between the two, which check each other's keys.
  * Nothing proves here who may wait at a tag: anyone who knows the account and the computer's key can, and push the computer out (the phone then refuses them and says so). HOME_WAIT: lines one tag may hold waiting. Typed in */
 export const HOMES = { wait: 4, waitMs: 10 * 60_000 };
-const MEET = /^(home|via)\/([0-9a-f]{32})$/;   // regex-ok: a line's place, not language
+/** a person's own computer they control from another of their devices (remote-end.mjs): it waits on desk/<tag>, the other comes to to/<tag>. The same joining, and as blind; a login lasts longer than a page, so
+ * these lines may run for hours and carry more, and one address may hold only a few. Typed in */
+export const DESKS = { ms: 8 * 60 * 60_000, bytes: 1024 * 1024 * 1024, perAddress: 8 };
+const MEET = /^(home|via|desk|to)\/([0-9a-f]{32})$/, WAITS = { home: 'home', desk: 'desk' }, COMES = { via: 'home', to: 'desk' };   // regex-ok: a line's place, not language
 
 /** what answers a page that asks for a line: { upgrade(req, ws, where), close() }. serve() is this with a server of its own; a copy of Foldbase on this computer has it on its own (serve.mjs) */
 export function piping(opts = {}) {
@@ -97,7 +100,7 @@ export function piping(opts = {}) {
   const dial = opts.dial || ((where, ip) => { const [host, port] = where.split(':'); return net.connect({ host: ip || host, port: Number(port) }); });
   const look = opts.look || (opts.resolver?.length ? asker(opts.resolver) : ask), clock = opts.clock || Date.now, homes = opts.homes ? { ...HOMES, ...(opts.homes === true ? {} : opts.homes) } : null;
   const named = new Set([...(opts.others ? [] : DESTINATIONS), ...(opts.to || [])]), from = opts.from?.length ? new Set(opts.from.map(sourceOf)) : null;   // from: the first of two pipes, whose people cannot be told apart here
-  const open = new Map(), recent = new Map(), sockets = new Set(), waiting = new Map();   // memory only. recent: when each address last opened lines, for windowMs and no longer
+  const open = new Map(), recent = new Map(), sockets = new Set(), waiting = new Map(), desks = new Map();   // memory only. desks: control lines each address holds now. recent: when each address last opened lines, for windowMs and no longer
   const forget = () => { const t = clock(); for (const [k, ts] of recent) { const left = ts.filter((x) => t - x < limits.windowMs); if (left.length) recent.set(k, left); else recent.delete(k); } };
   const sweeper = setInterval(forget, Math.max(10, Math.min(5_000, limits.windowMs / 4))); sweeper.unref();   // also when nobody comes; at most seconds past the window
   const why = opts.why ? (reason) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${reason}\n`) : () => {};   // for trying it out: never who
@@ -110,20 +113,21 @@ export function piping(opts = {}) {
     if (!key || String(req.headers.upgrade).toLowerCase() !== 'websocket') return refuse(400, 'Bad Request');
     const direct = req.socket.remoteAddress || '', who = sourceOf(/^(::1|127\.|::ffff:127\.)/.test(direct) ? String(req.headers['x-real-ip'] || direct) : direct);
     if (relays) await relays.ready;
-    const second = !opts.onlyFirst && !!relays?.knows(who), alone = !!from && !relays, meet = homes && !second && !alone ? MEET.exec(where) : null;   // second: this line came through another relay
-    if (meet && meet[1] === 'home') { /* a person's own computer, a program: it names no origin */ } else if (alone ? !from.has(who) : !second && origins && !origins.has(req.headers.origin)) return refuse(403, 'Forbidden');   // a relay names no origin: it would only say whose copy a person uses
+    const second = !opts.onlyFirst && !!relays?.knows(who), alone = !!from && !relays, meet = homes && !second && !alone ? MEET.exec(where) : null, desk = !!meet && (meet[1] === 'desk' || meet[1] === 'to'), at = meet && `${WAITS[meet[1]] || COMES[meet[1]]}/${meet[2]}`;   // second: this line came through another relay
+    if (meet && (WAITS[meet[1]] || desk && !req.headers.origin)) { /* a person's own computer, a program: it names no origin */ } else if (alone ? !from.has(who) : !second && origins && !origins.has(req.headers.origin)) return refuse(403, 'Forbidden');   // a relay names no origin: it would only say whose copy a person uses
     if (meet) { /* below */ } else if (second ? named.has(where) || relays.has(where) : !named.has(where) && !relays?.has(where) && !opts.sites) return refuse(403, 'Forbidden');   // from a relay to a site and nothing else, so never three in a row
     const many = second || alone, part = limits.open * EITHER, full = relays && !opts.onlyFirst && ((second ? carried : total - carried) >= part || second && opts.others.length > 1 && (open.get(who) || 0) >= part * ONE_RELAY);   // many: people who cannot be told apart here. The first has counted each
     const now = clock(), wide = wideOf(who), line = mail ? `mail ${who}` : who, lately = (recent.get(line) || []).filter((t) => now - t < limits.windowMs);
     if (total >= limits.open || full || !many && (wide && (open.get(wide) || 0) >= limits.open * WIDE || (open.get(who) || 0) >= limits.openPerAddress || lately.length >= (mail ? Math.min(limits.perAddress, MAILBOX.perAddress) : limits.perAddress))) return refuse(429, 'Too Many Requests');
-    if (meet?.[1] === 'home' && (waiting.get(meet[2])?.length || 0) >= homes.wait) return refuse(429, 'Too Many Requests');
-    if (meet?.[1] === 'via' && !waiting.get(meet[2])?.length) return refuse(404, 'Not Found');   // that computer is not there: the page says so
+    if (desk && (desks.get(who) || 0) >= DESKS.perAddress) return refuse(429, 'Too Many Requests');
+    if (meet && WAITS[meet[1]] && (waiting.get(at)?.length || 0) >= homes.wait) return refuse(429, 'Too Many Requests');
+    if (meet && COMES[meet[1]] && !waiting.get(at)?.length) return refuse(404, 'Not Found');   // that computer is not there: the page says so
     if (!many) { lately.push(now); recent.set(line, lately); }
     if (recent.size > 10000) forget(); if (recent.size > 10000) recent.clear();
 
-    total++; if (second) carried++; for (const k of [who, wide]) if (k) open.set(k, (open.get(k) || 0) + 1); sockets.add(ws);   // a place is taken before the name is looked up, so waiting look-ups are counted too
-    const leave = () => { total--; if (second) carried--; sockets.delete(ws); for (const k of [who, wide]) { const left = (open.get(k) || 1) - 1; if (left) open.set(k, left); else open.delete(k); } };
-    if (meet) return meeting(meet[1], meet[2], ws, key, leave);
+    total++; if (second) carried++; if (desk) desks.set(who, (desks.get(who) || 0) + 1); for (const k of [who, wide]) if (k) open.set(k, (open.get(k) || 0) + 1); sockets.add(ws);   // a place is taken before the name is looked up, so waiting look-ups are counted too
+    const leave = () => { total--; if (desk) { const left = (desks.get(who) || 1) - 1; if (left) desks.set(who, left); else desks.delete(who); } if (second) carried--; sockets.delete(ws); for (const k of [who, wide]) { const left = (open.get(k) || 1) - 1; if (left) open.set(k, left); else open.delete(k); } };
+    if (meet) return meeting(!!WAITS[meet[1]], at, ws, key, leave, desk ? { ...limits, ...DESKS } : limits);
     let ip = null;
     if (!named.has(where)) { ip = await publicSite(where, look); const no = !ip || !relays?.has(where) && relays?.is(ip); if (no || ws.destroyed) { leave(); return no ? refuse(403, 'Forbidden') : undefined; } }
     const tcp = dial(where, ip);
@@ -147,7 +151,7 @@ export function piping(opts = {}) {
     accepted(ws, key);
   };
   /** a home line waits until its person's other device comes; then each is the other's far end. Neither may speak before that */
-  function meeting(kind, tag, ws, key, leave) {
+  function meeting(waits, tag, ws, key, leave, limits) {
     const me = { ws, other: null, over: false, moved: 0 };
     const end = () => {
       if (me.over) return; me.over = true; clearTimeout(me.timer); leave();
@@ -164,7 +168,7 @@ export function piping(opts = {}) {
       else if (opcode !== 10 && count(data.length) && !me.other.ws.write(frame(2, data))) { ws.pause(); me.other.ws.once('drain', () => ws.resume()); }
     }, end));
     accepted(ws, key);
-    if (kind === 'home') { const q = waiting.get(tag) || []; q.push(me); waiting.set(tag, q); me.timer = setTimeout(end, homes.waitMs); me.timer.unref(); return; }
+    if (waits) { const q = waiting.get(tag) || []; q.push(me); waiting.set(tag, q); me.timer = setTimeout(end, homes.waitMs); me.timer.unref(); return; }
     const q = waiting.get(tag), home = q?.shift(); if (q && !q.length) waiting.delete(tag);
     if (!home || home.over) return end();
     clearTimeout(home.timer); me.other = home; home.other = me;

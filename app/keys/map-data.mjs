@@ -91,7 +91,7 @@ export const ACTS = [
   A('merge-password', 'seal', 'INS·Figure', 'nominated', 'built', 'hybrid', ['keys/ins-figure/merge-auth.mjs', 'export '],
     'A new device proves it was given the Foldbase password (or its recovery key) to a device that has it, over the link between them, and only then is it sent the way in. The password is never sent.', 'OPAQUE (vendored, @serenity-kit/opaque) for the password, and X-Wing for the key the way in is sealed under, so a recording needs both broken. OPAQUE itself is not post-quantum: a quantum attacker who takes part at the time could guess the password.'),
   A('add-typed', 'seal', 'INS·Figure', 'nominated', 'built', 'hybrid', ['keys/ins-figure/pair-typed.mjs', 'export async function welcome'],
-    'Six figures the new device shows, typed into mine, checked by the same exchange as the merge password; the way in is sealed under the key that ends with. The drops before it are under a key from the secret in the QR code.'),
+    'A device being added shows six figures, typed into the one that has the data, and the person signs in on it with the Foldbase password; the way in is sealed under the key those two checks end with.', 'Both checks are merge-auth.mjs\'s, so what is said of merge-password holds here. The device that has the data counts the password tries.'),
   A('pq-cosign', 'seal', 'INS·Figure', 'nominated', 'partly', 'forgery', ['keys/ins-figure/pq-sign.mjs', 'export function cosign'],
     'A second signature on a signed batch, by an ML-DSA-65 key, so that a batch counts as signed only when both the Ed25519 one and this one check.', 'The primitive and its rules are built and tested (test/pq-sign.test.mjs); the engine does not make or ask for it, so the forgery class is still open. The header of pq-sign.mjs says what is missing.'),
   A('held-receipt', 'seal', 'INS·Figure', 'nominated', 'built', 'forgery', ['peers-first.mjs', 'self.sign(receiptText'],
@@ -208,7 +208,7 @@ export const MOVED = {
   'ins-figure': {
     'envelope.mjs': 'it makes one sealed object', 'link.mjs': 'it makes an offer under a password', 'welcome.mjs': 'it makes an offer sealed to a device', 'beside.mjs': 'it makes an offer shown on a screen',
     'beside-carry.mjs': 'it carries that offer', 'pim-seal.mjs': 'it makes the mail key', 'agent-seal.mjs': 'it makes the agent\'s sealed files', 'live-crypto.mjs': 'it makes a sealed stream chunk',
-    'pair-typed.mjs': 'it makes an offer to one device, checked by six typed figures',
+    'pair-typed.mjs': 'the code typed one way when a device is added, and the sign-in after it: the way in, sealed for that one device',
     'merge-auth.mjs': 'it makes the key a new device\'s way in is sealed under, from a password both ends know',
     'recovery.mjs': 'it makes one object that holds the share link under a passphrase', 'pq-sign.mjs': 'it makes a second signature on one signed batch (and checks it, and pins the key that made it: ALSO)',
   },

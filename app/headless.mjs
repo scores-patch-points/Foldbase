@@ -15,6 +15,7 @@
 //   ... --no-update  stay on this version: without it, a node started from a download or an unchanged main keeps itself at the newest one (local/stay.mjs)
 //   ... --tor        this node can also reach .onion addresses, through the Tor SOCKS port on this machine (--tor-socks, default 127.0.0.1:9050)
 //   ... --way-out    the way out for your browsing from your other devices: waits at our relay for them (home-line.mjs); this node must be in your account
+//   ... --remote     log in to your own computers from each other, by SSH or screen (remote.mjs, remote-end.mjs). To be logged in to, this one also needs `remote.mjs on`, run at it
 //   ... --tor-only   every connection goes through Tor or does not happen; kept in <dir>/tor.json until --tor off (tor.mjs)
 //   ... --radio [--reticulum-licence yes] [--rnode <port> --region eu868]   Reticulum, and LoRa through an RNode, fetched after a yes (reticulum/radio.mjs)
 //   ... --read-for <lxmf address>[,...]   with --radio: read web pages for these, this person's own devices, and nothing else for them (lxmf-bot.mjs `read`)
@@ -144,6 +145,13 @@ if (space.role !== 'guest' && routes.length) {
 // optional: write one identifying entry so the exchange is visible (e.g. --note "hello from hyphae-secure")
 if (flags.note && !process.env.FOLDBASE_AGAIN) { space.append('ws+', { id: `w:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 6)}`, name: String(flags.note) }); await space.settle(); await space.syncOnce(); }
 
+// its own name, told to the devices it is linked to: by itself only among the person's own (device-about.mjs mayTell), anywhere else with --device-name NAME; --device-name off says nothing. A mirror writes nothing
+{
+  const { mayTell } = await import('./device-about.mjs'), said = flags['device-name'], os = await import('node:os');
+  const tell = async () => { try { const on = mayTell(space, said ? (said === 'off' ? 'off' : 'on') : ''); if (space.mirror || space.role === 'solo') return; if (space.setAbout(on ? { computer: typeof said === 'string' ? said : os.hostname(), kind: 'server', system: { darwin: 'macOS', win32: 'Windows', linux: 'Linux' }[process.platform] || process.platform } : null)) await space.settle(); } catch (e) { process.stderr.write(`device name: ${e && e.message || e}\n`); } };
+  await tell(); setInterval(tell, 60_000).unref();
+}
+
 const refused = new Set();   // routes this node will not use whoever named them: each is said once
 space.onStatus(() => { for (const r of space.routeList()) { const why = !refused.has(r.uri) && unreachableHere(r.uri, reach); if (why) { refused.add(r.uri); process.stdout.write(JSON.stringify({ refused: shown(r.uri), why }) + '\n'); } } });
 const down = () => space.routeList().filter((r) => r.error && !r.error.startsWith('refused:')).map((r) => `${shown(r.uri)}: ${r.error}`);   // on Tor, why it is waiting
@@ -175,6 +183,20 @@ if (flags['way-out']) {
   if (!st || !own().includes(space.devicePub)) { console.error('--way-out: this node is not one of your devices yet (My devices, as one).'); process.exit(2); }
   homeEnd({ relay, acct: st.acct, me: space.devicePub, sign: (t) => space.signStatement(t), own, dial: siteDial() });
   process.stdout.write(JSON.stringify({ wayOut: relay }) + '\n');
+}
+
+// log in to this person's own computers from each other (remote-end.mjs), only with --remote [wss://our.relay/pipe/]. It lets this node ask for another; this computer itself can be asked for only
+// once someone at it has also run `remote.mjs on`. Both must be active devices of one account, and the computer's own login is still needed.
+if (flags.remote) {
+  const AS = await import('./keys/ins-pattern/account-store.mjs'), { ownDevices, relayHop } = await import('./browse-hops.mjs'), { remoteEnd, remoteAsk, settings } = await import('./remote-end.mjs'), { RELAYS } = await import('./relays.mjs');
+  const relay = flags.remote === true ? RELAYS.find((r) => r.only === 'first')?.at : String(flags.remote), devices = () => { try { return AS.devices(space); } catch { return []; } }, own = () => ownDevices(devices()), st = AS.stateOf(space);
+  if (tor.mode) { console.error('--remote: not with Tor.'); process.exit(2); }
+  if (!relay || !relayHop(relay)) { console.error('--remote: only one of our relays (relays.mjs).'); process.exit(2); }
+  if (!st || !own().includes(space.devicePub)) { console.error('--remote: this node is not one of your devices yet (My devices, as one).'); process.exit(2); }
+  const cfg = { dir, relay, acct: st.acct, me: space.devicePub, sign: (t) => space.signStatement(t), own, devices, nameOf: (pub) => devices().find((d) => d.pub === pub)?.name };
+  const end = remoteEnd(cfg), ask = await remoteAsk(cfg).catch((e) => { process.stderr.write(`remote: ${e.message}\n`); return null; });
+  process.on('exit', () => { end.stop(); ask?.stop(); });
+  process.stdout.write(JSON.stringify({ remote: relay, letsIn: settings(dir).on ? settings(dir).ways : [] }) + '\n');
 }
 
 // Tor only, with Tor down: the passes below wait for it. A mail, a link or an automation tried now would be recorded as failed, and not tried again.
