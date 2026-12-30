@@ -16,7 +16,7 @@ import * as H from '../hyphae/index.mjs';
 import { honorAsks } from '../keys/con-figure/account-pockets.mjs';
 import vm from 'node:vm';
 import * as NetUI from '../network-ui.mjs';
-import { createAccount, accountOf, stateOf, offerJoin, sponsorJoins, bindPocket, revokeDevice, devices, tendAccount, records, signerOf } from '../keys/ins-pattern/account-store.mjs';
+import { createAccount, accountOf, stateOf, offerJoin, sponsorJoins, bindPocket, revokeDevice, devices, tendAccount, records, signerOf, ways, sayWay } from '../keys/ins-pattern/account-store.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -187,4 +187,14 @@ test('10. the link a real device makes for adding another is text in one box, an
   assert.ok(!/<img\b/.test(html), 'no picture'); assert.equal(html.split(link).length - 1, 1, 'the text link is in the sheet once');   // regex-ok: reading our own rendered markup
   assert.ok(html.replace(/<textarea\b[\s\S]*<\/textarea>/, '').indexOf(link.slice(12, 40)) < 0, 'and in nothing but the text box');   // regex-ok: reading our own rendered markup
   await assert.rejects(p.qr(link), /not shown as a picture/); assert.match(await p.qr('https://foldbase.org/#p=abc'), /^data:image\/svg/);   // regex-ok: our own words
+});
+
+test('a computer says where it is reached over IPFS: the others read it, only of itself, only while it is in the account, and it can take it back', async () => {
+  const { founder: D1, others: [D2], sync } = await room(1); createAccount(D1); await markMine(D1, D2); await sync();
+  for (let i = 0; i < 3; i++) { offerJoin(D2); await sync(); sponsorJoins(D1); await sync(); }
+  assert.equal(stateOf(D1).nodes.get(D2.devicePub)?.status, 'active');
+  assert.ok(sayWay(D2, 'peerTwo')); assert.equal(sayWay(D2, 'peerTwo'), null, 'said once'); await sync(); assert.equal(ways(D1).get(D2.devicePub), 'peerTwo');
+  D1.append('acct-way+', { dev: D2.devicePub, peer: 'elsewhere', at: Date.now() + 1e6 }); await sync(); assert.equal(ways(D2).get(D2.devicePub), 'peerTwo', 'nobody says it for another');
+  sayWay(D2, ''); await sync(); assert.equal(ways(D1).has(D2.devicePub), false); sayWay(D2, 'peerNew', 1); await sync(); assert.equal(ways(D1).get(D2.devicePub), 'peerNew', 'a clock that went back does not hide the newest');
+  await assert.rejects(async () => D1.setAudience('others')); revokeDevice(D1, D2.devicePub); await sync(); assert.equal(ways(D1).has(D2.devicePub), false);
 });

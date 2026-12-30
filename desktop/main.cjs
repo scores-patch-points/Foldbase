@@ -126,6 +126,7 @@ ipcMain.handle(H + 'continueWithoutTor', (e, id) => browsers.continueWithoutTor(
 ipcMain.handle(H + 'answer', (_e, request, allow) => browsers.answer(String(request), !!allow));
 ipcMain.handle(H + 'download', (_e, id, action) => browsers.download(String(id), String(action)));
 ipcMain.handle(H + 'clear', (_e, cookies, cache) => browsers.clear(!!cookies, !!cache));
+ipcMain.handle(H + 'throughHome', (e, id, on) => browsers.throughHome(from(e), String(id), on === true));
 ipcMain.handle(H + 'configure', (e, keep, tor) => browsers.configure(from(e), !!keep, !!tor));
 ipcMain.handle(H + 'dispose', (e) => browsers.dispose(from(e)));
 ipcMain.handle(H + 'net', async (e) => {
@@ -294,12 +295,13 @@ app.whenReady().then(async () => {
   const inside = vault && vault.on, files = inside ? vault.files : require('node:fs'); pages = inside ? vault.session : ses.defaultSession;
   passwords = createPasswords({ safeStorage, fs: files, path, dir: userData });
   extensions = createExtensions({ fs: files, path, dir: userData, load: async (folder) => ses.defaultSession.loadExtension(folder) });
-  browsers = createBrowsers({ ...(inside ? { signins: require('./signins.cjs').createSignins({ session: vault.signins, fs: files, path, dir: userData }) } : {}), emit: (window, event) => { if (window && !window.isDestroyed()) window.webContents.send('foldbase:browser:event', event); }, passwords, netLog });
+  browsers = createBrowsers({ ...(inside ? { signins: require('./signins.cjs').createSignins({ session: vault.signins, fs: files, path, dir: userData }) } : {}), emit: (window, event) => { if (window && !window.isDestroyed()) window.webContents.send('foldbase:browser:event', event); }, passwords, netLog, ways: () => reachHost && reachHost.ways });
+  app.on('login', (e, _wc, _details, info, answer) => { if (!info.isProxy || !reachHost) return; e.preventDefault(); reachHost.ways.login(info).then((w) => (w ? answer(...w) : answer()), () => answer()); });   // the way through the person's other computer asks for a word only this app has
   wireFoldbaseTraffic(pages);
   require('./claim-run.cjs').createCloud({ app, session: ses, shell, WebContentsView: require('electron').WebContentsView }).register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });   // "My cloud": set up and claim the person's own server
   require('./gmail-signin.cjs').createGmail({ safeStorage, fs: files, path, dir: userData, openExternal: (url) => shell.openExternal(url), browserSession: (window) => browsers.profile(window, 'google'), browserDownload: (passes) => browsers.downloaded(passes), View: require('electron').WebContentsView, userAgent: app.userAgentFallback, standin: process.env.FOLDBASE_GOOGLE_STANDIN || '', downloads: app.getPath('downloads'), clipboard: require('electron').clipboard, gcloudPath: process.env.FOLDBASE_GCLOUD ?? null, serverHears, keyRelay: process.env.FOLDBASE_GOOGLE_STANDIN ? process.env.FOLDBASE_KEY_RELAY || '' : '', ...(process.env.FOLDBASE_GOOGLE_STANDIN && process.env.FOLDBASE_CALLBACK_PORT ? { callbackPort: Number(process.env.FOLDBASE_CALLBACK_PORT) } : {}) }).register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });   // Sign in with Gmail, for Mail
   require('./passkey-door.cjs').createPasskeyDoor({ openExternal: (url) => shell.openExternal(url), page: process.env.FOLDBASE_PASSKEY_PAGE || undefined, back: () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); app.focus({ steal: true }); win.focus(); } } }).register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });
-  reachHost = require('./reach.cjs').createReachHost({ dir: userData, app, safeStorage, dialog: require('electron').dialog, origin: () => origin, emit: (s) => { if (win && !win.isDestroyed()) win.webContents.send('foldbase:reach:event', s); } });
+  reachHost = require('./reach.cjs').createReachHost({ dir: userData, app, safeStorage, dialog: require('electron').dialog, shell, origin: () => origin, keysWindow: (parent) => { const { BrowserWindow, session } = require('electron'); return require('./archive-keys.cjs').archiveKeys({ BrowserWindow, session, parent }); }, emit: (s) => { if (win && !win.isDestroyed()) win.webContents.send('foldbase:reach:event', s); } });
   reachHost.register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });
   radioHost = require('./radio.cjs').createRadioHost({ dir: userData }); radioHost.register(ipcMain, { own: (url) => !!origin && url.startsWith(`${origin}/`) });   // Radio (LoRa): nothing fetched before a yes
   const ext = inside ? [] : await extensions.start().catch((e) => [{ folder: '', name: '', ok: false, error: (e && e.message) || String(e) }]);
@@ -312,7 +314,7 @@ app.whenReady().then(async () => {
   radioHost.restore().catch((e) => console.warn('Foldbase: radio did not start again:', e.message));
   await pair(origin); console.log('Foldbase: the bridges\' key is in this window\'s session');
   const own = (contents) => contents.getURL().startsWith(origin);   // the permissions below are for Foldbase's own window; a page in a tab is asked about through the screen
-  pages.setPermissionRequestHandler((contents, permission, callback) => callback(own(contents) && ['media', 'display-capture', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'notifications'].includes(permission)));
+  pages.setPermissionRequestHandler((contents, permission, callback) => callback(own(contents) && ['media', 'display-capture', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'notifications', 'pointerLock'].includes(permission)));   // pointerLock: a game holds the mouse until Esc
   pages.setPermissionCheckHandler((contents, permission) => !!contents && own(contents) && ['media', 'clipboard-sanitized-write', 'fullscreen'].includes(permission));
   // recording the screen from Foldbase (capture.js): the system's own picker where there is one, else the first screen
   pages.setDisplayMediaRequestHandler((_request, callback) => { desktopCapturer.getSources({ types: ['screen', 'window'] }).then((s) => callback(s.length ? { video: s[0] } : {})).catch(() => callback({})); }, { useSystemPicker: true });

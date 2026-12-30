@@ -14,6 +14,7 @@
 // alone, whatever it is called. There is no call here that deletes a place.
 // WHERE THE KEY GOES: api.github.com, in the Authorization header, and this device's own secrets: with the connection once there is one and, until then,
 // with `making`, so that a tab closed halfway can finish. A key that was refused is not kept.
+import { gate, textOf } from '../live-gate.mjs';
 import { buildSite } from '../publish-site.mjs';
 import { LIST, reader } from '../site-bundle.mjs';
 import { domainOf, liveAt, places, publishSite } from '../site-publish.mjs';
@@ -237,10 +238,11 @@ const FROM_PUBLISH = { token: 'denied', missing: 'denied', down: 'down', moved: 
  *   own, use, fresh   as for findPlace
  * Resolves { login, address, hadSite }, with the connection kept in `state` as if the person had typed it in. Throws Refused.
  */
-export async function putOnline({ key, state, save, entries, who, own = '', use = '', fresh = false, onStep = () => {}, fetcher = (...a) => fetch(...a), sleep = wait }) {
+export async function putOnline({ key, state, save, entries, who, own = '', use = '', fresh = false, judge = null, onStep = () => {}, fetcher = (...a) => fetch(...a), sleep = wait }) {
   const built = buildSite(entries, who).files;
   if (!built.length) throw new Refused('nothing');
   if (built.some((f) => f.text.includes(key))) throw new Refused('leak');
+  await gate(state, 'site', built.filter((f) => f.path.endsWith('.html')).map((f) => textOf(f.text)), judge);   // before a repository is made
   const api = client(key, fetcher);
   onStep('account');
   let me;
@@ -277,7 +279,7 @@ export async function putOnline({ key, state, save, entries, who, own = '', use 
     await meanwhile(state);   // before anything is written there
     try {
       onStep('pages');
-      const done = await publishSite(state, entries, { save: meanwhile, who, fetch: fetcher, replace: spot.replace ? ['github'] : [] });
+      const done = await publishSite(state, entries, { save: meanwhile, who, judge, fetch: fetcher, replace: spot.replace ? ['github'] : [] });
       const r = done.results.github;
       if (!r?.ok) throw new Refused(FROM_PUBLISH[r?.code] || 'other', { step: 'pages', name: place.name, said: r?.error || '' });
       onStep('on');

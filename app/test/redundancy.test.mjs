@@ -258,7 +258,7 @@ async function world(hosts) {
   const adapters = { relay: (uri, spaceKey) => {
     const host = new URL(uri.slice('relay:'.length)).hostname, c = N.httpCarrier(rs.get(host).url, { spaceKey }), go = (f, name) => async (...a) => {
       if (rule.down.has(host)) throw gone();
-      if (name && rule.refuseBlobs.has(host) && String(a[0]).startsWith('blob/')) { if (rule.refuseBlobs.get(host) === null) rule.refuseBlobs.set(host, a[0]); if (rule.refuseBlobs.get(host) === a[0]) throw gone(); }
+      if (name && rule.refuseBlobs.has(host) && String(a[0]).startsWith('blob/')) { if (rule.refuseBlobs.get(host) === null) rule.refuseBlobs.set(host, a[0]); if (rule.refuseBlobs.get(host) === a[0]) throw Object.assign(new Error('it will not take this file'), { status: 500 }); }
       return f(...a);
     };
     return { list: go(() => c.list()), get: go((n) => c.get(n)), putNew: go((n, b) => c.putNew(n, b), true) };

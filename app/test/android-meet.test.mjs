@@ -9,7 +9,8 @@ new Function('window', readFileSync(new URL('../../android/web/config.js', impor
 
 test('the space itself names no server, and Messages does', () => {
   assert.equal(relaysOf(window.EODB_ROUTES).length, 0);
-  assert.equal(relaysOf([...window.EODB_ROUTES, ...window.EODB_MEET]).length, 2);
+  const meet = relaysOf([...window.EODB_ROUTES, ...window.EODB_MEET]);
+  assert.ok(meet.length >= 1 && !meet.some((r) => r.includes('workers.dev')), 'a place to meet, and none on Cloudflare');
   const ui = readFileSync(new URL('../messages-ui.js', import.meta.url), 'utf8');
   assert.ok(ui.includes('window.EODB_MEET') && ui.includes('window.EODB_SITE'));
 });
@@ -17,5 +18,5 @@ test('the space itself names no server, and Messages does', () => {
 test('an invite made in the app opens on the website', () => {
   const link = inviteLink({ relays: relaysOf(window.EODB_MEET), secret: 'a'.repeat(64) }, window.EODB_SITE);
   assert.ok(link.startsWith('https://foldbase.org/link.html#i='));
-  assert.equal(readInvite(link).relays.length, 2);
+  assert.deepEqual(readInvite(link).relays, relaysOf(window.EODB_MEET));
 });
