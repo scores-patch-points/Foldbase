@@ -204,7 +204,7 @@ const callsInside = (body) => {
 };
 const aiName = (name) => { if (name !== 'ai-audit' && name !== 'ai-leases') throw new Error('no such AI record'); return name; };
 // what a person's own mail accounts leave in a space (pim.mjs): a space with any of it is not opened to other people (setAudience)
-const PERSONAL_KINDS = new Set(['dm-pair', 'dm-invite', 'dm-in', 'dm-out', 'radio', 'radio-out', 'mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct', 'acct-rec', 'acct-join', 'acct-journal', 'acct-ai']);   // what a space holds that must stay among the person's own devices: their mail, and the list of those devices (the account's own log)
+const PERSONAL_KINDS = new Set(['dm-pair', 'dm-invite', 'dm-in', 'dm-out', 'radio', 'radio-out', 'mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct', 'acct-rec', 'acct-join', 'acct-journal', 'acct-ai', 'acct-way']);   // what a space holds that must stay among the person's own devices: their mail, and the list of those devices (the account's own log)
 const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name', 'rekey', 'ice-set', 'device-set']);   // the last says where devices send and which are admins/always-on
 // a file passed by hand (space-file.mjs) is a route only while someone is holding it: a sync pass never dials it
 const BY_HAND = 'file:by-hand';

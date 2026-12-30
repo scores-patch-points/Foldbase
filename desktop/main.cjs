@@ -126,6 +126,7 @@ ipcMain.handle(H + 'continueWithoutTor', (e, id) => browsers.continueWithoutTor(
 ipcMain.handle(H + 'answer', (_e, request, allow) => browsers.answer(String(request), !!allow));
 ipcMain.handle(H + 'download', (_e, id, action) => browsers.download(String(id), String(action)));
 ipcMain.handle(H + 'clear', (_e, cookies, cache) => browsers.clear(!!cookies, !!cache));
+ipcMain.handle(H + 'throughHome', (e, id, on) => browsers.throughHome(from(e), String(id), on === true));
 ipcMain.handle(H + 'configure', (e, keep, tor) => browsers.configure(from(e), !!keep, !!tor));
 ipcMain.handle(H + 'dispose', (e) => browsers.dispose(from(e)));
 ipcMain.handle(H + 'net', async (e) => {
@@ -277,7 +278,8 @@ app.whenReady().then(async () => {
   const inside = vault && vault.on, files = inside ? vault.files : require('node:fs'); pages = inside ? vault.session : ses.defaultSession;
   passwords = createPasswords({ safeStorage, fs: files, path, dir: userData });
   extensions = createExtensions({ fs: files, path, dir: userData, load: async (folder) => ses.defaultSession.loadExtension(folder) });
-  browsers = createBrowsers({ ...(inside ? { signins: require('./signins.cjs').createSignins({ session: vault.signins, fs: files, path, dir: userData }) } : {}), emit: (window, event) => { if (window && !window.isDestroyed()) window.webContents.send('foldbase:browser:event', event); }, passwords, netLog });
+  browsers = createBrowsers({ ...(inside ? { signins: require('./signins.cjs').createSignins({ session: vault.signins, fs: files, path, dir: userData }) } : {}), emit: (window, event) => { if (window && !window.isDestroyed()) window.webContents.send('foldbase:browser:event', event); }, passwords, netLog, ways: () => reachHost && reachHost.ways });
+  app.on('login', (e, _wc, _details, info, answer) => { if (!info.isProxy || !reachHost) return; e.preventDefault(); reachHost.ways.login(info).then((w) => (w ? answer(...w) : answer()), () => answer()); });   // the way through the person's other computer asks for a word only this app has
   wireFoldbaseTraffic(pages);
   require('./claim-run.cjs').createCloud({ app, session: ses, shell, WebContentsView: require('electron').WebContentsView }).register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });   // "My cloud": set up and claim the person's own server
   require('./gmail-signin.cjs').createGmail({ safeStorage, fs: files, path, dir: userData, openExternal: (url) => shell.openExternal(url), browserSession: (window) => browsers.profile(window, 'google'), browserDownload: (passes) => browsers.downloaded(passes), View: require('electron').WebContentsView, userAgent: app.userAgentFallback, standin: process.env.FOLDBASE_GOOGLE_STANDIN || '', downloads: app.getPath('downloads'), clipboard: require('electron').clipboard, gcloudPath: process.env.FOLDBASE_GCLOUD ?? null, serverHears, keyRelay: process.env.FOLDBASE_GOOGLE_STANDIN ? process.env.FOLDBASE_KEY_RELAY || '' : '', ...(process.env.FOLDBASE_GOOGLE_STANDIN && process.env.FOLDBASE_CALLBACK_PORT ? { callbackPort: Number(process.env.FOLDBASE_CALLBACK_PORT) } : {}) }).register(ipcMain, { from, own: (url) => !!origin && url.startsWith(`${origin}/`) });   // Sign in with Gmail, for Mail

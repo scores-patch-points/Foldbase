@@ -76,7 +76,7 @@ export function homeThrough(cfg) {
             let o = null; try { o = whoOf(await ways.in.open(data)); } catch { /* not sealed with these keys */ }
             if (!o || o.dev !== home || !own().includes(o.dev) || !verify(o.dev, enc(homeSays(t, theirs, mine.pub, o.dev)), o.sig)) return over('onerror', 'other');   // a stranger, or the relay itself: it hears nothing of who this is
             sure = true;
-            this.ws.send(await ways.out.seal(enc(JSON.stringify({ dev: me, sig: sign(phoneSays(t, mine.pub, theirs, me)) }))));
+            this.ws.send(await ways.out.seal(enc(JSON.stringify({ dev: me, sig: await sign(phoneSays(t, mine.pub, theirs, me)) }))));
             return this.ws.send(await ways.out.seal(enc(`open ${where}`.padEnd(OPEN, ' '))));
           }
           const plain = await ways.in.open(data);
@@ -114,7 +114,7 @@ export function homeEnd(cfg) {
         const mine = await fresh(), k = await keysOf(mine, theirs, t, theirs, mine.pub); ways = { in: oneWay(k.up), out: oneWay(k.down) };
         ws.send(enc(JSON.stringify({ eph: mine.pub })));
         ways.mine = mine.pub;
-        return ws.send(await ways.out.seal(enc(JSON.stringify({ dev: me, sig: sign(homeSays(t, mine.pub, theirs, me)) }))));
+        return ws.send(await ways.out.seal(enc(JSON.stringify({ dev: me, sig: await sign(homeSays(t, mine.pub, theirs, me)) }))));
       }
       const plain = await ways.in.open(data);
       if (!sure) {

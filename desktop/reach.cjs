@@ -13,7 +13,12 @@ exports.createReachHost = function createReachHost({ dir, app, safeStorage, dial
   // IPFS is the app's own (app/kubo.mjs): one for all spaces, started when a place needs it and stopped when none does
   let node = null;
   const ipfs = () => (node ||= load('kubo.mjs').then(async (k) => { const home = path.join(dir, 'ipfs'); return k.startKubo(home, await k.getKubo(home), { log: (t) => console.warn('Foldbase IPFS:', t) }); }).catch((e) => { node = null; throw e; }));
-  const ipfsEnd = () => { const n = node; node = null; if (n) n.then((x) => x.stop(), () => {}); };
+  const ipfsEnd = (all) => { if (!all && ways.needsIpfs()) return; const n = node; node = null; if (n) n.then((x) => x.stop(), () => {}); };
+  // browsing through another of the person's computers, and letting theirs through this one (own-way.cjs)
+  const ways = require('./own-way.cjs').createOwnWay({ load, ipfs, log: (t) => console.warn('Foldbase, own computers:', t) });
+  const signs = new Map(); let signed = 0;
+  /** the page signs: the device's key stays there. An answer that does not come is none */
+  const signBy = (page) => (text) => new Promise((ok, no) => { const id = ++signed, late = setTimeout(() => { signs.delete(id); no(new Error('no signature')); }, 10_000); signs.set(id, (sig) => { clearTimeout(late); signs.delete(id); ok(sig); }); page.send('foldbase:reach:sign', id, text); });
   // public websites and forms (app/public-ipfs.mjs) run in a second one with an identity of its own, so that a public page does not name the node sealed pieces move through. On while anything is published
   let pub = null; const pubDir = path.join(dir, 'ipfs-public'), pubList = path.join(pubDir, 'sites.json');
   const sites = () => { try { return JSON.parse(fs.readFileSync(pubList, 'utf8')); } catch { return []; } };
@@ -87,11 +92,18 @@ exports.createReachHost = function createReachHost({ dir, app, safeStorage, dial
         const had = bridges.find((b) => b.kept.dir === dirOf), b = had || await open({ kind, dir: dirOf }); save(); return { route: b.route };
       } catch (e) { return { error: kind === 'ipfs' ? `IPFS could not start: ${e.message}` : `That folder could not be used: ${e.message}` }; }
     },
+    ways,
+    async way(page, c) {
+      const id = (x) => (/^[0-9a-f]{64}$/.test(x) ? x : ''), o = c || {}, serve = o.serve === true;   // regex-ok: a key's hex format
+      const r = await ways.set({ acct: id(o.acct), me: id(o.me), own: (Array.isArray(o.own) ? o.own : []).map(id).filter(Boolean), serve, via: id(o.via), peer: String(o.peer || ''), always: o.always === true, sign: signBy(page) });
+      if (!bridges.some((x) => x.kept.kind === 'ipfs')) ipfsEnd(); return r;
+    },
     register(ipcMain, { from, own }) {
       const on = (name, f) => ipcMain.handle(`foldbase:reach:${name}`, (e, ...a) => { if (!own(e.senderFrame ? e.senderFrame.url : '')) throw new Error('not for this page'); return f(e, ...a); });
+      on('way', (e, c) => this.way(e.sender, c)); on('signed', (_e, n, sig) => { signs.get(n)?.(String(sig || '')); });
       on('status', () => this.status()); on('start', () => this.start()); on('stop', () => this.stop()); on('allow', (_e, l, s) => this.allow(l, s)); on('find', () => this.find()); on('drop', (_e, r) => this.drop(String(r))); on('open', (_e, h, k) => this.open(String(h), String(k))); on('site', (_e, s, f) => this.site(String(s), Array.isArray(f) ? f : null)); on('judge', (_e, t) => this.judge(Array.isArray(t) ? t : [])); on('checker', () => this.checker()); on('wayback', (_e, n, h) => this.wayback(String(n), String(h))); on('carry', (_e, u, o) => this.carry(String(u), { method: String((o && o.method) || 'GET'), headers: (o && o.headers) || {}, body: o && o.body instanceof Uint8Array ? o.body : null })); on('saved', (_e, x) => this.saved(x === true)); on('archiveKeys', (e) => this.archiveKeys(from(e))); on('siteEnd', (_e, s) => this.siteEnd(String(s))); on('add', (e, k, s) => this.add(from(e), String(k), String(s || '')));
     },
     /** nothing is left running when the app goes: the tunnel is stopped at once, before anything that waits */
-    end() { if (reach) reach.stop().catch(() => {}); for (const b of bridges) b.close().catch(() => {}); ipfsEnd(); pubEnd(); clearTimeout(judgeEnd); judgeStop(); if (saver) saver.stop(); },
+    end() { if (reach) reach.stop().catch(() => {}); for (const b of bridges) b.close().catch(() => {}); ways.end(); ipfsEnd(true); pubEnd(); clearTimeout(judgeEnd); judgeStop(); if (saver) saver.stop(); },
   };
 };
