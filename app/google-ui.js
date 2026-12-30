@@ -216,6 +216,7 @@ async function googleStarted() {
 }
 /** after a Foldbase opens: what this device knows of it is noted; a new one from googleFresh is kept; what is written down to bring in, is; and, once a load, whether this is still the account's one */
 async function bringPending(o = {}) {
+  if (isFolderFrame(FRAMED)) return;   // a shared folder is nobody's own Foldbase: nothing is brought into it
   if (window.ENGINE && !UNSAVED && window.__SPACE) { googleNote('eodb-space-roots', window.__SPACE, ENGINE.rootPub); const g = ENGINE.google && ENGINE.google(); if (g) googleBind(ENGINE.rootPub, g.address); }
   const start = googleMap('eodb-google-start').space; if (start && start === window.__SPACE) { setTimeout(googleStarted, 0); return; }
   const go = () => googleBring(o);

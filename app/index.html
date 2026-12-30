@@ -26,6 +26,7 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 <script src="./gmail-ui.js"></script>
 <script src="./google-ui.js"></script>
 <script src="./connect-ui.js"></script>
+<script src="./folders-ui.js"></script>
 <script src="./feeds-ui.js"></script>
 <script src="./hyphae-place.js"></script>
 <script src="./podcast-ui.js"></script>
@@ -90,7 +91,7 @@ import * as Features from './features.mjs';window.EODB_FEATURES=Features;
 import * as NetUI from './network-ui.mjs';window.EODB_NETUI=NetUI;
 import * as Turn from './turn.mjs';window.EODB_TURNLIB=Turn;
 import * as AccountStore from './keys/ins-pattern/account-store.mjs';window.EODB_ACCOUNT=AccountStore;import * as AccessJournal from './hyphae/access-journal.mjs';window.EODB_ACCESS=AccessJournal;import {honorAsks as honorAsksFn} from './keys/con-figure/account-pockets.mjs';window.EODB_HONOR=honorAsksFn;
-import * as BesideCode from './keys/ins-figure/beside.mjs';window.EODB_BESIDE=BesideCode;import * as Connect from './connect.mjs';window.EODB_CONNECT=Connect;import * as BesideCarry from './keys/ins-figure/beside-carry.mjs';window.EODB_BESIDE_CARRY=BesideCarry;import * as Scan from './scan.mjs';window.EODB_SCAN=Scan;
+import * as BesideCode from './keys/ins-figure/beside.mjs';window.EODB_BESIDE=BesideCode;import * as Connect from './connect.mjs';window.EODB_CONNECT=Connect;import * as Folders from './folders.mjs';window.EODB_FOLDERS=Folders;import * as BesideCarry from './keys/ins-figure/beside-carry.mjs';window.EODB_BESIDE_CARRY=BesideCarry;import * as Scan from './scan.mjs';window.EODB_SCAN=Scan;
 import * as Pull from './pull.mjs';window.EODB_PULL=Pull;
 import * as Media from './media.mjs';window.EODB_MEDIA=Media;
 import * as Paths from './paths.mjs';window.EODB_PATHS=Paths;
@@ -145,6 +146,9 @@ import {coverNode,coverChoice,coverWords,coverMeter,carriers} from './cover.mjs'
 import {nudge as safetyNudge} from './safety-nudge.mjs';window.EODB_NUDGE=safetyNudge;
 // is this the password of the open space? asked before a passkey is made to stand in for it
 window.EODB_CHECKPW=async(password)=>{const space=window.__SPACE||spaceName();try{const s=await B.openBrowserStore({name:space,backend:(await B.autoBackend('eodb-log-'+space)).backend,passphrase:password});s.close();return true;}catch(e){if(e&&e.code==='WRONG_PASSPHRASE')return false;throw e;}};
+// the open app, shown as this space's stored bytes (sealed-view.mjs)
+import {toggleSealed} from './sealed-view.mjs';
+window.EODB_SEALED=async(space,data,stamp)=>toggleSealed([(await B.autoBackend('eodb-log-'+space)).backend,(await B.autoBackend('eodb-blobs-'+space)).backend],data,stamp);
 // 'lost': entries are here and their key is not, so the name is taken and opening it says so, where a missing key mode alone would start an empty one
 const keymodeFor=async(space)=>{try{const b=(await B.autoBackend('eodb-log-'+(space||spaceName()))).backend;return await b.getMeta('keymode')??(await B.keyLost(b)?'lost':undefined);}catch{return null;}};
 // a password space this device has unlocked opens without asking again (stay.mjs)
@@ -1220,16 +1224,16 @@ const ACCOUNTS=new Map();   // space -> its frame
 const accountsHost=()=>{try{return FRAMED&&window.parent!==window&&window.parent.showAccount?window.parent:window;}catch{return window;}};
 const sealsAway=n=>localStorage.getItem('eodb-seal:'+n)==='on'||guard('askpw',n);   // asked for every time means after switching too
 const openHere=w=>{try{return w.ENGINE.report().keymode==='passphrase';}catch(e){return false;}};   // unlocked with a password, so there is something to lock
-function showAccount(n){const own=n===window.__SPACE;
+function showAccount(n){const own=n===window.__SPACE,inside=isFolderFrame(n);   // a shared folder belongs to this Foldbase: showing it locks nothing, and it is never what this device opens next
  const shown=[...ACCOUNTS].find(([,f])=>f.style.display!=='none');const leaving=shown?shown[0]:window.__SPACE;
- if(leaving!==n&&sealsAway(leaving)&&openHere(shown?shown[1].contentWindow:window)){
+ if(!inside&&leaving!==n&&sealsAway(leaving)&&openHere(shown?shown[1].contentWindow:window)){
   if(leaving===window.__SPACE){pickSpace(n);if(window.EODB_AT)EODB_AT.show(n);lockSoon();return;}   // this window's own account: only a reload forgets its key
   ACCOUNTS.get(leaving).remove();ACCOUNTS.delete(leaving);
  }
  if(!own&&!ACCOUNTS.has(n)){const f=document.createElement('iframe');f.className='account';f.title='Account: '+n;f.allow='microphone; camera; clipboard-read; clipboard-write; fullscreen';
   f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:200;background:var(--bg)';f.src=location.pathname+'?framed='+encodeURIComponent(n);document.body.appendChild(f);ACCOUNTS.set(n,f);}
  for(const [name,f] of ACCOUNTS)f.style.display=name===n?'block':'none';
- localStorage.setItem('eodb-space',n);if(window.EODB_AT)EODB_AT.show(n);closeM();}
+ if(!inside){localStorage.setItem('eodb-space',n);if(window.EODB_AT)EODB_AT.show(n);}closeM();}
 /* a space opened in a frame of its own WITHOUT being shown unless asked: a conversation is made in the background, and joined from an invitation. `hash` (a join link) goes in the frame's address, where the app reads it at boot. */
 function openAccountFrame(n,hash,show){
  if(show&&hash&&window.__SPACE&&![...ACCOUNTS.values()].some(f=>f.style.display!=='none')&&sealsAway(window.__SPACE)&&openHere(window)){lockSoon(()=>history.replaceState(null,'',location.pathname+location.search+hash));return null;}   // showing it locks this one, which reloads the window: the link goes with it
@@ -1391,12 +1395,13 @@ function spaceMenu(){const cur=currentSpace();const l=spacesShown();
  h+='<div class="mi" onclick="renameSpace()">'+ic('note-pencil')+'<span>Rename this one\u2026</span></div><div class="mi" onclick="openSettings()">'+ic('sliders-horizontal')+'<span>Settings</span></div>';
  if(typeof spaceLookSheet==='function')h+='<div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));spaceLookSheet()">'+ic('sliders-horizontal')+'<span>Color and look\u2026</span></div>';
  if(!ONE_SPACE)h+='<div class="mi" onclick="openNewSpace()">'+ic('plus')+'<span>New Foldbase\u2026</span></div><div class="mi" onclick="document.querySelectorAll(\'.menu\').forEach(m=>m.classList.remove(\'on\'));openFromAccount(null,true)">'+ic('key')+'<span>Open from an account\u2026</span></div><div class="ms"></div>';
+ if(!UNSAVED)h+='<div class="mi" onclick="seeSealed()">'+ic('lock-simple')+'<span>See it encrypted</span></div>';
  if(canLock())h+='<div class="mi" onclick="lockHere()">'+ic('lock-simple')+'<span>Lock</span></div>';
  h+='<div class="mi" onclick="removeSpace()">'+ic('trash')+'<span>Remove from this device\u2026</span></div>';
  return h+'</div>';}
 function spaceTap(ev){if(!matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches)return menuToggle('spmenu',ev);ev.stopPropagation();NAVOPEN=false;render();
  const row=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="closeM();'+run+'">'+(icon?ic(icon):'<span class="gap"></span>')+'<span>'+label+'</span></button>';const cur=currentSpace(),l=spacesShown();
- openSheet('<div class="fh u-mb6"><h2>Your Foldbases</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>'+l.map((x,i)=>row(x===cur?'check':'',(typeof spaceDot==='function'?spaceDot(x):'')+esc(spaceLabel(x)),x===cur?'void 0':'switchSpace(spacesShown()['+i+'])',x===cur?' cur':'')).join('')+row('note-pencil','Rename this one','renameSpace()')+row('sliders-horizontal','Settings','openSettings()')+(typeof spaceLookSheet==='function'?row('sliders-horizontal','Color and look','spaceLookSheet()'):'')+(ONE_SPACE?'':row('plus','New Foldbase','openNewSpace()')+row('key','Open from an account','openFromAccount(null,true)'))+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove from this device','removeSpace()',' danger'));
+ openSheet('<div class="fh u-mb6"><h2>Your Foldbases</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>'+l.map((x,i)=>row(x===cur?'check':'',(typeof spaceDot==='function'?spaceDot(x):'')+esc(spaceLabel(x)),x===cur?'void 0':'switchSpace(spacesShown()['+i+'])',x===cur?' cur':'')).join('')+row('note-pencil','Rename this one','renameSpace()')+row('sliders-horizontal','Settings','openSettings()')+(typeof spaceLookSheet==='function'?row('sliders-horizontal','Color and look','spaceLookSheet()'):'')+(ONE_SPACE?'':row('plus','New Foldbase','openNewSpace()')+row('key','Open from an account','openFromAccount(null,true)'))+(UNSAVED?'':row('lock-simple','See it encrypted','seeSealed()'))+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove from this device','removeSpace()',' danger'));
  document.getElementById('modal').classList.add('on','bottom');}
 function spaceHead(){let init='';try{const p=ENGINE.profile();init=String(p.username||'').trim().charAt(0).toUpperCase();}catch{}
  const many=manySpaces(),name=esc(spaceLabel());   // with several, which one this is gets a row of its own, under the buttons: the whole name, in its colour. With one there is nothing to switch, so it is not shown
@@ -1453,7 +1458,7 @@ const TOOLS=[['calendar','calendar-blank','Calendar',''],['contacts','users-thre
 function toolsHtml(){const count={bin:()=>binItems().length,contacts:()=>PIM().contacts.length};
  return '<div class="card stlinks">'+TOOLS.map(([k,i,n,under])=>{let c=0;try{c=count[k]?count[k]():0;}catch(e){}const say=k==='branches'&&ENGINE.branch.open!=='main'?'You are on a branch':under;return '<button class="srow" onclick="goSection(\''+k+'\')">'+ic(i)+'<span>'+n+(say?'<small>'+say+'</small>':'')+'</span>'+(c?'<em>'+c+'</em>':'')+ic('caret-right')+'</button>';}).join('')+'</div>';}
 /* ---- Shared: who has access, and letting somebody in. A link opens everything, and this page says so before it makes one. ---- */
-function vShared(){refreshInvites();const guest=ENGINE.role==='guest';let h='<h1>Shared</h1>'+(typeof cxCard==='function'?cxCard():'');
+function vShared(){refreshInvites();const guest=ENGINE.role==='guest';let h='<h1>Shared</h1>'+(typeof foldersCard==='function'?foldersCard():'')+(typeof cxCard==='function'?cxCard():'');
  if(NETINV.length)h+='<div class="card rowcard"><div class="mrow">'+ic('chat-circle-text')+'<span><b>Someone invited you to a private conversation</b></span><button class="b p" onclick="openNetwork()">See it</button></div></div>';
  if(guest||ENGINE.mirror){h+='<div class="card rowcard"><div class="mrow">'+ic(ENGINE.mirror?'eye':'users-three')+'<span><b>'+(ENGINE.mirror?'You can view this':'You can edit this')+'</b><div class="note">'+(ENGINE.mirror?'This device can see everything here and change nothing.':'You see everything here, and so does everyone else with access. What you change reaches all of them.')+'</div></span></div></div>';}
  else{let mine=new Set(),L=[];try{mine=new Set(ENGINE.members().filter(m=>m.mine).map(m=>m.pub));}catch(e){}try{L=ENGINE.devices();}catch(e){}
@@ -1586,7 +1591,7 @@ function side(){
    h+='<div class="it ni db'+(shut?' shut':'')+'" data-menu="data" data-key="ws:'+w.id+'" onclick="goWs(\''+w.id+'\')"><span class="car" role="button" aria-label="'+(shut?'Show':'Hide')+' tables" aria-expanded="'+!shut+'" onclick="event.stopPropagation();toggleDb(\''+w.id+'\')">'+ic('caret-down')+'</span>'+ic('database')+'<span class="lb" ondblclick="event.stopPropagation();dataMenu(\'ws\',\''+w.id+'\')">'+esc(w.name)+'</span>'+(T.length?'<span class="n">'+T.length+'</span>':'')+moreBtn('ws',w.id,w.name)+'</div>';
    if(!shut)h+='<div class="dbkids">'+(T.map(t=>'<div class="it ni sub'+(U.sel===t.id?' on':'')+'" data-menu="data" data-key="tb:'+t.id+'" onclick="goTbIn(\''+w.id+'\',\''+t.id+'\')">'+ic('table')+'<span class="lb" ondblclick="event.stopPropagation();dataMenu(\'tb\',\''+t.id+'\')">'+esc(t.name)+'</span>'+(t.r.length?'<span class="n">'+t.r.length+'</span>':'')+moreBtn('tb',t.id,t.name)+'</div>').join('')||(ENGINE.mirror?'':'<div class="it ni sub add" onclick="U.ws=\''+w.id+'\';openNewDialog(\'table\')">'+ic('plus')+'<span class="lb">New table</span></div>'))+'</div>';}}
  h+='</div><div class="side-foot">'+(ENGINE.branch.open==='main'?'':nav(U.sel==='branches',"goSection('branches')",'git-branch','Branches','','<span class="stat warn">On a branch</span>'))
-  +meRow()+nav(false,"toggleSide()",'arrow-left','Hide sidebar','','<kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318\\':'Ctrl \\')+'</kbd>','sidehide-row')+'</div>';
+  +meRow()+(UNSAVED?'':nav(false,"seeSealed()",'lock-simple','See it encrypted'))+nav(false,"toggleSide()",'arrow-left','Hide sidebar','','<kbd>'+(navigator.platform.indexOf('Mac')>=0?'\u2318\\':'Ctrl \\')+'</kbd>','sidehide-row')+'</div>';
  {const a=document.getElementById('side');a.className='nav';a.innerHTML=h;}}
 function focusId(i){setTimeout(()=>{const e=document.getElementById(i);if(e)e.focus();},0);}
 function goWs(id){U.ws=id;U.sel='ws';U.adding=null;render();}
@@ -2791,6 +2796,7 @@ async function boot(){
   if(B.findPhone){if(!await findPhone(gaveUp=>B.findPhone(sp||prev,gaveUp)))return;bootAnim('join');}
   const slow=setTimeout(()=>{const c=document.querySelector('.bootcard');if(c&&!c.querySelector('#joinslow')){const b=document.createElement('button');b.className='b g';b.id='joinslow';b.style.marginTop='12px';b.textContent='Cancel';b.onclick=leaveOpening;c.appendChild(b);}},15000);   // typed gap: how long a join is waited for before a way out is offered
   ENGINE=await B.open(sp?{space:sp}:{});clearTimeout(slow);if(!ENGINE)failOpen();if(await staleWayIn(sp,known))return new Promise(()=>{});if(sp)rememberSpace(sp,hadPrev?prev:null);}
+ else if(isFolderFrame(FRAMED)){const o=accountsHost().folderOpts(FRAMED);if(!o)failOpen();ENGINE=await B.open(o);if(!ENGINE)failOpen();}   // its key is with the Foldbase it was opened from
  else{
   const keymode=await B.keymodeFor();
   if(keymode==='passphrase'){
@@ -3478,15 +3484,16 @@ const body={profile:P.you+P.access+P.passkey+P.name+spacesCard(),conn:vLogins()+
 function spacesCard(){const l=listSpaces(),cur=currentSpace(),row=(icon,label,run,cls)=>'<button class="srow'+(cls||'')+'" onclick="'+run+'">'+ic(icon)+'<span>'+label+'</span></button>';
  if(ONE_SPACE)return oneSpaceCard(row);
  return '<div class="gt">'+(l.length>1?'YOUR FOLDBASES':'ANOTHER FOLDBASE')+'</div><div class="card stlinks">'+(l.length>1?l.map((x,i)=>'<button class="srow'+(x===cur?' cur':'')+'" onclick="'+(x===cur?'void 0':'switchSpace(listSpaces()['+i+'])')+'">'+ic(x===cur?'check':'archive')+'<span>'+esc(spaceLabel(x))+'</span></button>').join(''):'')
-  +row('plus','New Foldbase, kept apart from this one','openNewSpace()')+row('key','Open one you already have','openFromAccount(null,true)')+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove this one from this device','removeSpace()',' danger')+'</div>';}
+  +row('plus','New Foldbase, kept apart from this one','openNewSpace()')+row('key','Open one you already have','openFromAccount(null,true)')+(UNSAVED?'':row('lock-simple','See it encrypted','seeSealed()'))+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove this one from this device','removeSpace()',' danger')+'</div>';}
 /* with ONE_SPACE: no making another. What someone else shared with this device, and anything from before not yet brought in, can still be opened (google-ui.js bringPending says which is which) */
-function oneSpaceCard(row){const cur=currentSpace(),list=k=>{try{return JSON.parse(localStorage.getItem(k)||'[]');}catch(e){return [];}},theirs=list('eodb-theirs'),brought=list('eodb-brought'),l=listSpaces();
+function oneSpaceCard(row){if(isFolderFrame(FRAMED))return '<div class="card stlinks">'+row('arrow-left','Back to my Foldbase','folderBack()')+row('lock-simple','See it encrypted','seeSealed()')+'</div>';
+ const cur=currentSpace(),list=k=>{try{return JSON.parse(localStorage.getItem(k)||'[]');}catch(e){return [];}},theirs=list('eodb-theirs'),brought=list('eodb-brought'),l=listSpaces();
  const open=n=>row(n===cur?'check':theirs.includes(n)?'users-three':'archive',esc(spaceLabel(n)),n===cur?'void 0':'switchSpace(listSpaces()['+l.indexOf(n)+'])',n===cur?' cur':''),others=l.filter(n=>n!==cur&&!brought.includes(n));
  const shared=others.filter(n=>theirs.includes(n)),before=others.filter(n=>!theirs.includes(n));
  const signed=!!(window.ENGINE&&ENGINE.google&&ENGINE.google()),own=!!window.ENGINE&&!ENGINE.mirror&&!!window.EODB_GOOGLE_ONE&&EODB_GOOGLE_ONE.whose(ENGINE,[])!=='theirs';   // a device added by code is a guest, and still the person's own
  const bring=n=>{const how=signed?(typeof googleCanBring==='function'&&googleCanBring(n)?'googleBringOne':''):own&&typeof bringOne==='function'?'bringOne':'';return how?row('download-simple','Bring into this one',how+'(listSpaces()['+l.indexOf(n)+'])'):'';};
  return (shared.length?'<div class="gt">SHARED WITH YOU</div><div class="card stlinks">'+shared.map(open).join('')+'</div>':'')+(before.length?'<div class="gt">ALSO ON THIS DEVICE</div><div class="card stlinks">'+before.map(n=>open(n)+bring(n)).join('')+'</div>':'')
-  +'<div class="card stlinks u-mt10">'+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove from this device','removeSpace()',' danger')+'</div>';}
+  +'<div class="card stlinks u-mt10">'+(UNSAVED?'':row('lock-simple','See it encrypted','seeSealed()'))+(canLock()?row('lock-simple','Lock','lockHere()'):'')+row('trash','Remove from this device','removeSpace()',' danger')+'</div>';}
 /* ---- who can see what (exposure.mjs): the one screen that says, in plain words, what this space exposes and to whom ---- */
 /* Top strip: in/out traffic that touches Foldbase data (sealed bytes only) + the pipe it travels on (firewall/VPN/proxy). Desktop app only: elsewhere there is no host to ask. */
 function netStripHtml(){
@@ -3784,6 +3791,8 @@ if(window.addEventListener)hear(window);
 setInterval(()=>{for(const f of document.querySelectorAll('iframe:not(.account)'))hearIn(f);lockIfAway();},15000);
 /** lock, once what was just written is on the disk */
 async function lockSoon(then){try{await Promise.race([Promise.all([ENGINE.settle(),EODB_VAULT.settled()]),new Promise(r=>setTimeout(r,3000))]);}catch(e){/* locked all the same */}if(then)then();lockNow();}
+/** the same app with the person's data as ciphertext; its own button ends it */
+async function seeSealed(){document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on'));closeM();await ENGINE.settle();await window.EODB_SEALED(openingSpace(),()=>[ENGINE.view().map(e=>e.body),listSpaces().map(spaceLabel),ownName()],()=>ENGINE.report().entries);}
 function lockHere(){if(window.EODB_CANT_SAVE&&!confirm('This browser cannot save, so locking erases what is here. Lock?'))return;lockSoon();}
 /** from the unlock screen to another Foldbase on this device */
 async function openOther(){const l=listSpaces().filter(n=>n!==openingSpace()),k=await askPick('Which Foldbase?',l.map((n,i)=>[String(i),spaceLabel(n)]),'database');if(k===null)return;const n=l[+k];
@@ -4134,7 +4143,7 @@ function setDefaultRule(r,v){const E=acctOf();if(!E)return;try{RS.setDefault(E,r
 /* the person's own account space and a private conversation are not pockets to share with others: a "founder only" rule would make their link read only, and the second device (or the other person) could not write. The opener says so
    before the space boots (privateFrame), and what the space is says so afterwards (a conversation has its own state, an account space holds the account). They get no starting rule, and no rules list. */
 function privateFrame(h,name){(h.PRIVATE_FRAMES||(h.PRIVATE_FRAMES=new Set())).add(name);}
-function privatePocket(){try{const h=accountsHost();return !!((h.PRIVATE_FRAMES&&h.PRIVATE_FRAMES.has(window.__SPACE))||ENGINE.report().dm||EODB_ACCOUNT.accountOf(ENGINE));}catch(e){return false;}}
+function privatePocket(){try{const h=accountsHost();return !!(isFolderFrame(FRAMED)||(h.PRIVATE_FRAMES&&h.PRIVATE_FRAMES.has(window.__SPACE))||ENGINE.report().dm||EODB_ACCOUNT.accountOf(ENGINE));}catch(e){return false;}}
 async function rulesStart(){try{if(privatePocket())return;RS=RS||await import('./rules-space.mjs');await RS.copyDefaults(acctOf(),ENGINE);}catch(e){console.warn('rules:',e&&e.message||e);}}   // a new space gets the person's starting rules, written before it is first shared
 /* the recovery phrase: shown once, in a sheet, and held only while that sheet is open (never in storage, the log, a note or the console) */
 const recoveryBox=seed=>{const at=relayOfPage()||keepRelay();if(!at)throw new Error(NO_RELAY);return EODB_HTTP(at,{spaceKey:seed});};   // the box a phrase opens is on the page's relay; in the app, which has none of its own, on a relay the person added
