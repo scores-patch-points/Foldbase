@@ -366,7 +366,8 @@ export function admission(inner, h, keptFn, roots = {}, addrOf = null, isItem = 
   };
   const admit = async (...a) => inner(...a); admit.filter = filter; return admit;
 }
-export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, push = true, quick = true, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null, shelf = {}, google = null, adopt = null, as = null, pieces = true, trails = deviceTrails, copies = 0 } = {}) {   // `copies`: a file's pieces are spread so that each is at this many places that fail apart, not at all of them (0: all of them)
+export async function openSpace({ name = 'eodb', backend, blobBackend, cells, tab, passphrase, iterations, join, file, rtc, autosync = true, syncMs = 2500, bulk = {}, idlePace = false, push = true, quick = true, retryMs, adapters = {}, live, names = [], cache = null, holdEverything = false, dm = null, beside = null, reach, commons = false, pace = false, repair = false, hiding = false, veil = false, eras = {}, rotation = {}, retellMs = 3_600_000, kinds = null, extend = kinds ? [] : [withApp], vaccineMakers = [], software = [], myDevices = [], redundancy = false, placeCare = false, peersFirst = true, myStore = '', carry = null, shelf = {}, google = null, adopt = null, as = null, pieces = true, trails = deviceTrails, copies = 0, soon: soonJoin = false } = {}) {   // `soon`: a join opens as soon as one place has brought what it needs, and does not wait for the others
+  // `copies`: a file's pieces are spread so that each is at this many places that fail apart, not at all of them (0: all of them)
   // this space's table of entry kinds: Hyphae's, and the app's (Foldbase's unless the caller gives its own)
   const K = kinds ? kindTable(HYPHAE_KINDS, kinds) : DEFAULT_KINDS, OPS = K.ops, KIND_OP = K.kindOp, BK = bulkOf(K);   // BK: which entries hold bytes outside the log, and where they are kept: asked of the table (hyphae/bulk.mjs)
   // a kind's `scope` hook (kinds.mjs): whether an entry is a database, and which address prefixes it puts in a link made for chosen databases
@@ -2055,7 +2056,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       tries = beside.tries || 60;   // the other device sends what it holds when it sees the link: that can take longer than a relay's first answer
     }
     for (let attempt = 0; attempt < tries && !frame; attempt++) {
-      const r = await syncOnce();
+      const pass = syncOnce(), framed = () => core.entries(h).some((e) => e.kind === 'frame');
+      const r = await (soonJoin ? Promise.race([pass, takeNow(framed).then((ok) => (ok ? null : pass))]) : pass);
       routeErr = r && r.error ? r.error : null; quarantinedSeen += (r && r.quarantined) || 0;
       frame = core.entries(h).some((e) => e.kind === 'frame');
       if (!frame && attempt < tries - 1) await new Promise((res) => setTimeout(res, 500));
@@ -2073,7 +2075,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     signNow(); recompute();
     if (file) { ensureBox(); await store.flush(); if (autosync) setTimeout(() => { syncOnce(); }, 0); }   // opened from a file: no server is waited for
     else if (beside) { await store.flush(); setTimeout(() => { if (!shut) syncOnce(); }, 0); }   // a scanned code: everything needed to open is here, so this device's own grant goes out behind the open
-    else await syncOnce();
+    else await sooner(soonJoin, syncOnce());
   }
   } catch (e) { abandon(); throw e; }
 
@@ -2434,15 +2436,15 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** a link for the person's OWN other devices (the account's own log keeps it under their passphrase): it reads and writes whatever the rules give a link for other people, and lets nobody else in. Founder only, as share is. */
     /** `refreshable`: the caller remembers where it saves this link (rememberKept) and writes it again after a change of key. Any other use holds the automatic change (auto-rotate.mjs). */
-    async ownLink({ routes: rs = [], refreshable = false } = {}) {
+    async ownLink({ routes: rs = [], refreshable = false, soon = false } = {}) {
       pinHold();
       if (guest) {   // a device that came in by the person's own way in passes on that same way in: no new grant, no new key (two devices that could each make one would part the Foldbase in two)
         if (!ownWay()) throw new core.PharosError('NOT_FOUNDER', 'only the device that made this Foldbase can make another way in');
         if (!refreshable) { share.copyMade = true; delete share.copyOld; await saveShare(); }   // a copy it cannot write again: a change of key makes it old (followRekey)
         return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.invite, pin: share.pin, keys: share.oldKeys || [], eras: era.forLink() });
       }
-      await setUp(rs);
-      if (!share.own) { const inv = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*' }); share.own = { invite: inv.link, entry: inv.entryId, loose: !refreshable }; ownDoor(A.parseInvite(inv.link).pub); await saveShare(); signNow(); await syncOnce(); }
+      await setUp(rs, soon);
+      if (!share.own) { const inv = A.createInvite(h, root, { scope: '*', rights: [...Rules.LET_IN], writer: 'guest.*' }); share.own = { invite: inv.link, entry: inv.entryId, loose: !refreshable }; ownDoor(A.parseInvite(inv.link).pub); await saveShare(); signNow(); await sooner(soon, syncOnce()); }
       else if (!refreshable && share.own.loose === false) { share.own.loose = true; await saveShare(); }
       if (!refreshable) await copySaved();   // the new copy is this one
       return joinLink({ space: logName, routes: linkRoutes(), key: share.key, root: share.root, invite: share.own.invite, pin: share.own.entry, keys: share.oldKeys || [], eras: era.forLink() });
@@ -2450,11 +2452,11 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** a link for ONE device, named before it is shown: never cached, good for ten minutes, and its name travels with it so the
      *  device that scans it is already called that (not self-named). This is the "add a device" QR, kept separate from `ownLink`'s
      *  standing recovery link and from `share`/`mirrorLink`'s links for other people. */
-    async deviceLink({ routes: rs = [], name, mirror = false } = {}) {
+    async deviceLink({ routes: rs = [], name, mirror = false, soon = false } = {}) {
       pinHold();
       const nm = String(name == null ? '' : name).trim().slice(0, 60);
       if (!nm) throw new core.PharosError('NEEDS_NAME', 'name this device before sharing its link');
-      await setUp(rs);
+      await setUp(rs, soon);
       const inv = A.createInvite(h, root, { scope: '*', rights: mirror ? ['read'] : [...Rules.LET_IN], writer: 'guest.*', until: soonFromNow() });
       // what this link was called when it was made, so that the device that comes in by it is called that here (kept with this device's secrets)
       await rememberCode(inv, nm, !mirror);
@@ -3693,48 +3695,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     keptAt: (hash) => placements()(hash),
     /** how many places have this file now, by asking each what it has: what was sent is only sent when some place says so (one that takes no files says nothing of it) */
     /** what another end has put at the places, asked of all of them side by side, until `done()`: the first that has it answers for them all */
-    async takeNow(done) {
-      if (!share || share.removed || shut) return false;
-      const keyHex = await spaceKeyHexOf(), known = syncState.known;
-      if (!syncState.policy) syncState.policy = admission(gate(h, { roots }), h, function () { return kept; }, roots, addressed, isItem);
-      const rs = trails.order(memory.order(await routes())).filter((r) => !r.direct && !r.live && !isHand(r.uri) && !r.uri.startsWith('lora:'));
-      const from = async (r) => {
-        const names = await r.carrier.list();
-        const got = await C.fetch(h, readAhead(names.filter((n) => { const p = C.parseName(n); return p && p.writer !== h.writer && !known.has(n); }), { list: () => names, get: r.carrier.get }), { policy: syncState.policy, known });
-        if (got.segments) laneTook++;
-        if (got.entries) { recompute(); await openOwn(); await openOwnerFields(); changed(); }
-        if (!done()) await inTurn(`files ${r.uri}`, async () => { const listed = await r.raw.list(); await getBlobs(r, keyHex, objectNames(listed), placements(), new Set(listed)); });
-        if (!done()) throw new Error('not there');
-      };
-      try { await Promise.any(rs.map(from)); return true; } catch (e) { return false; }
-    },
+    takeNow: (done) => takeNow(done),
     /** what has been written here, and this file if one is named, put at the places side by side: resolves true as soon as ONE has all of it, so that the other end can find it there, while the
      *  rest go on by themselves (independent copies). False when none took it. */
-    async sendNow(hash = null) {
-      if (!share || share.removed || shut) return false;
-      await followWindow();
-      const keyHex = await spaceKeyHexOf(); ensureBox(); await ownBusy; signNow(); await store.flush();
-      const rs = trails.order(memory.order(await routes())).filter((r) => !r.direct && !r.live && !isHand(r.uri) && !r.uri.startsWith('lora:'));
-      const units = hash ? blobApi.units(hash) : [], placed = placements();
-      // whole: one place has every piece. Spread: every piece is at some place, and the places go on until each is at `copies`
-      const landed = () => units.every((u) => [...holdersOf(u).values()].some((c) => c.done));
-      const to = async (r) => {
-        await deliver(witness.tap(r, keyId(share.key)));
-        if (units.length) await inTurn(`files ${r.uri}`, async () => {
-          for (let round = 0; round < (copies ? 2 : 1); round++) {   // again: what a refusing or late place let go of
-            const listed = await r.raw.list();
-            if (!await sendBlobs(r, keyHex, objectNames(listed), placed, new Set(listed), Infinity, new Set(units)) && round) break;
-          }
-          if (copies) return;
-          const there = new Set(await r.raw.list());
-          for (const u of units) if (!there.has(await blobName(u))) throw new Error('not taken there');
-        });
-      };
-      if (!copies || !units.length) { try { await Promise.any(rs.map(to)); return true; } catch (e) { return false; } }
-      let over = false; const all = Promise.allSettled(rs.map(to)).then(() => { over = true; });
-      while (!over && !landed()) await Promise.race([all, new Promise((ok) => setTimeout(ok, 100))]);
-      return landed();
-    },
+    sendNow: (hash = null) => sendNow(hash),
     /** say which nodes a file is stored on (null: all of them). Say it BEFORE putting the bytes, so that no sync sends them anywhere else first.
      *  Taking a node off does not delete the copy it already has. */
     keepAt(hash, nodes) {
@@ -4320,8 +4284,51 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       await saveShare();
     }
   }
+  // the two quick steps, as functions: a join uses them before the space object is there (what they do is said at `space.takeNow` and `space.sendNow`)
+  async function takeNow(done) {
+    if (!share || share.removed || shut) return false;
+    const keyHex = await spaceKeyHexOf(), known = syncState.known;
+    if (!syncState.policy) syncState.policy = admission(gate(h, { roots }), h, function () { return kept; }, roots, addressed, isItem);
+    const rs = trails.order(memory.order(await routes())).filter((r) => !r.direct && !r.live && !isHand(r.uri) && !r.uri.startsWith('lora:'));
+    const from = async (r) => {
+      const names = await r.carrier.list();
+      const got = await C.fetch(h, readAhead(names.filter((n) => { const p = C.parseName(n); return p && p.writer !== h.writer && !known.has(n); }), { list: () => names, get: r.carrier.get }), { policy: syncState.policy, known });
+      if (got.segments) laneTook++;
+      if (got.entries) { recompute(); await openOwn(); await openOwnerFields(); changed(); }
+      if (!done()) await inTurn(`files ${r.uri}`, async () => { const listed = await r.raw.list(); await getBlobs(r, keyHex, objectNames(listed), placements(), new Set(listed)); });
+      if (!done()) throw new Error('not there');
+    };
+    try { await Promise.any(rs.map(from)); return true; } catch (e) { return false; }
+  }
+  async function sendNow(hash = null) {
+    if (!share || share.removed || shut) return false;
+    await followWindow();
+    const keyHex = await spaceKeyHexOf(); ensureBox(); await ownBusy; signNow(); await store.flush();
+    const rs = trails.order(memory.order(await routes())).filter((r) => !r.direct && !r.live && !isHand(r.uri) && !r.uri.startsWith('lora:'));
+    const units = hash ? blobApi.units(hash) : [], placed = hash ? placements() : null;
+    // whole: one place has every piece. Spread: every piece is at some place, and the places go on until each is at `copies`
+    const landed = () => units.every((u) => [...holdersOf(u).values()].some((c) => c.done));
+    const to = async (r) => {
+      await deliver(witness.tap(r, keyId(share.key)));
+      if (units.length) await inTurn(`files ${r.uri}`, async () => {
+        for (let round = 0; round < (copies ? 2 : 1); round++) {   // again: what a refusing or late place let go of
+          const listed = await r.raw.list();
+          if (!await sendBlobs(r, keyHex, objectNames(listed), placed, new Set(listed), Infinity, new Set(units)) && round) break;
+        }
+        if (copies) return;
+        const there = new Set(await r.raw.list());
+        for (const u of units) if (!there.has(await blobName(u))) throw new Error('not taken there');
+      });
+    };
+    if (!copies || !units.length) { try { await Promise.any(rs.map(to)); return true; } catch (e) { return false; } }
+    let over = false; const all = Promise.allSettled(rs.map(to)).then(() => { over = true; });
+    while (!over && !landed()) await Promise.race([all, new Promise((ok) => setTimeout(ok, 100))]);
+    return landed();
+  }
+  /** a pass, or with `soon` no more of it than until ONE place has all that was written here: the pass goes on behind */
+  function sooner(soon, pass) { return soon ? Promise.race([pass, sendNow().then((ok) => ok || pass)]) : pass; }
   /** the space, set up and in step, without a link being made for anyone */
-  async function setUp(rs, soon = false) { await makeShare(rs); const pass = syncOnce(); await (soon ? Promise.race([pass, space.sendNow().then((ok) => ok || pass)]) : pass); startSync(syncMs); if (!share.inviteEntry) await makeShare([]); }   // made again if the pass just ended every link
+  async function setUp(rs, soon = false) { await makeShare(rs); const pass = syncOnce(); await sooner(soon, pass); startSync(syncMs); if (!share.inviteEntry) await makeShare([]); }   // made again if the pass just ended every link
   /** the founder's rules as this device holds them now (hyphae/rules.mjs): a rule counts only if the founder wrote it and the log vouches for it or this device wrote it itself */
   function rulesNow() { return Rules.effectiveRules(Rules.readRules(core.trail(h), { counted: (e) => okSet.has(e.id) || mineIds.has(e.id) })); }
   /** the space's invite and key, made the first time (or after the old link was revoked), with any new routes. Nothing is sent. */
