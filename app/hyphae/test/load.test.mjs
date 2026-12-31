@@ -1,0 +1,51 @@
+// load.mjs: what would show it wrong: everything starting at once; a line that never moves; someone let in before their turn; more started when the person already feels it; a dead program holding a place; a command's words kept.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { makeLoad, noticed, gapOf, whatOf, LEARNED } from '../load.mjs';
+
+const ends = []; test.after(() => { for (const d of ends) fs.rmSync(d, { recursive: true, force: true }); });
+const temp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'load-')); ends.push(d); return d; }, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), wait = () => sleep(5);
+const usual = (dir, l) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'calm.json'), JSON.stringify(l.map((x) => [0, x]))); }, calm = Array.from({ length: 40 }, (_, i) => 30 + i / 10);
+test('a difference is what is slower than this device is by itself, and not known before it was timed', () => { assert.equal(noticed(99, calm.slice(0, LEARNED - 1)), null); assert.equal(noticed(33, calm), false); assert.equal(noticed(45, calm), true); });
+test('it looks seldom when turns are long, often when they are short, and at little cost', () => { assert.ok(gapOf({ cost: 1, usual: 600_000 }) > gapOf({ cost: 1, usual: 10_000 })); assert.equal(gapOf({ cost: 50, usual: 1 }), 5000); });
+const slow = (dir) => fs.writeFileSync(path.join(dir, 'times.json'), JSON.stringify({ all: Array(20).fill(60_000), by: {} }));   // everything is thought to take a minute
+test('more start while nobody would notice, none when they would, one always; and of what is alike, the first first', async () => {
+  const dir = temp(); usual(dir, calm); slow(dir); let feel = 31, on = 0, most = 0; const began = [];
+  const one = async (i) => { const l = makeLoad({ dir, sense: async () => feel, cores: 8, wait, busy: () => 0 }), done = await l.turn(`job${i}`); began.push(i); on++; most = Math.max(most, on); if (on >= 3) feel = 60; await sleep(120); on--; if (on < 3) feel = 31; done(); };
+  const all = []; for (let i = 0; i < 9; i++) { all.push(one(i)); await sleep(3); } await Promise.all(all); assert.equal(most, 3); assert.deepEqual(began, [...Array(9).keys()]);
+  feel = 99; const l = makeLoad({ dir, sense: async () => feel, cores: 8, wait }); (await l.turn('x'))(); assert.deepEqual(l.show(), { running: [], line: [] });
+});
+test('before the device is known: a quarter of its processors, and one while it is crowded; it learns on a crowded day too, and quieter hours replace that', async () => {
+  const fresh = (load) => makeLoad({ dir: temp(), sense: async () => 30, cores: 8, busy: () => load }); assert.deepEqual([await fresh(0).room(1), await fresh(0).room(2), await fresh(30).room(0), await fresh(30).room(1)], [true, false, true, false]);
+  const dir = temp(); let load = 30, ms = 90; const l = makeLoad({ dir, cores: 8, sense: async () => ms, busy: () => load }); for (let i = 0; i < 30; i++) await l.room(1); assert.equal(await l.room(1), true, 'known by now, though never calm'); load = 1; ms = 30; for (let i = 0; i < 200; i++) await l.room(1); load = 30; ms = 90; assert.equal(await l.room(1), false, 'what a crowded hour was like is no longer usual');
+});
+test('THE POINT: nothing is stalled and nothing piles up: on a crowded device with a long one running, a short one starts soon, a long one in the end, and each that starts makes the next wait twice as long', async () => {
+  const dir = temp(), o = { dir, sense: async () => 99, cores: 2, wait, busy: () => 30 }; makeLoad(o); fs.writeFileSync(path.join(dir, 'times.json'), JSON.stringify({ all: Array(20).fill(100), by: { short: [40], long: [60_000] } }));
+  const long = await makeLoad(o).turn('long'), t = performance.now(), ms = {}, ask = async (n) => { const d = await makeLoad(o).turn(n); ms[n] = performance.now() - t; return d; }, all = await Promise.all(['long 2', 'long 3', 'short'].map(ask));
+  assert.ok(ms.short >= 75 && ms.short < 300, `short: ${ms.short} ms`); const [a, b] = [ms['long 2'], ms['long 3']].sort((x, y) => x - y); assert.ok(a >= 380 && a < 800, `${a} ms`); assert.ok(b >= 780 && b < 1600, `${b} ms`); for (const d of [long, ...all]) d();
+});
+test('many that begin in one minute are counted before the device shows it, and a job is told its share', async () => {
+  const dir = temp(); usual(dir, calm); slow(dir); const l = makeLoad({ dir, sense: async () => 31, cores: 8, wait, busy: () => 0 }), ends2 = []; for (let i = 0; i < 4; i++) ends2.push(await l.turn(`j${i}`)); assert.equal(await l.room(4), false, 'four of two processors each fill eight'); ends2.pop()(); assert.equal(await l.room(3), true); for (const d of ends2) d();
+  const out = path.join(dir, 'share'), env = { ...process.env, HYPHAE_LOAD_DIR: dir, HYPHAE_TURN: '' }; delete env.HYPHAE_SHARE; await new Promise((r) => spawn(process.execPath, [fileURLToPath(new URL('../load.mjs', import.meta.url)), '--', `echo $HYPHAE_SHARE > ${out}`], { env, stdio: 'ignore' }).on('close', r)); assert.equal(Number(fs.readFileSync(out, 'utf8')), Math.max(1, Math.floor(os.cpus().length / 4)));
+});
+test('a look that died does not jam the line, and one from an older copy of this file still gets its turn', async () => {
+  const dir = temp(), o = { dir, sense: async () => 30, cores: 4, wait, live: (p) => p !== 7 }; makeLoad(o); fs.writeFileSync(path.join(dir, 'gate'), '7'); (await makeLoad(o).turn('a'))(); fs.writeFileSync(path.join(dir, 'gate'), ''); fs.utimesSync(path.join(dir, 'gate'), 1, 1); (await makeLoad(o).turn('a'))(); fs.writeFileSync(path.join(dir, 'gate'), `${process.pid}`); fs.writeFileSync(path.join(dir, 'times.json'), JSON.stringify({ all: [100], by: {} })); const t = performance.now(); (await makeLoad(o).turn('a'))(); assert.ok(performance.now() - t < 1500, 'nor one that hangs'); fs.rmSync(path.join(dir, 'gate')); slow(dir);
+  const mine = `${String(Date.now() - 1000).padStart(14, '0')}-${process.pid}-older`; fs.writeFileSync(path.join(dir, 'line', mine), JSON.stringify({ what: 'x', since: Date.now() })); let got = false; const p = makeLoad(o).turn('b').then((d) => { got = true; d(); }); await sleep(60); assert.equal(got, false); fs.rmSync(path.join(dir, 'line', mine)); await p;
+});
+test('a program that is gone holds no place, and only the program and its file are kept of a command', async () => {
+  const dir = temp(), dead = new Set([7]), l = (pid) => makeLoad({ dir, pid, sense: async () => 30, cores: 1, wait, live: (p) => !dead.has(p) }); dead.clear(); await l(7).turn('node a.mjs --password hunter2'); const files = fs.readdirSync(path.join(dir, 'running')); assert.equal(fs.readFileSync(path.join(dir, 'running', files[0]), 'utf8').includes('hunter2'), false);
+  let got = false; const p = l(8).turn('y').then((d) => { got = true; return d; }); await sleep(60); assert.equal(got, false); dead.add(7); (await p)();
+});
+test('real programs: four at once on a quarter of this device, each ends as its command did, and one inside another does not wait for itself', async () => {
+  const dir = temp(), log = path.join(dir, 'log'), me = fileURLToPath(new URL('../load.mjs', import.meta.url)), run = (cmd) => new Promise((r) => { const c = spawn(process.execPath, [me, '--', cmd], { env: { ...process.env, HYPHAE_LOAD_DIR: dir, HYPHAE_TURN: '' }, stdio: 'ignore' }); c.on('close', r); });
+  const codes = await Promise.all([0, 3, 0, 5].map((c) => run(`echo + >> ${log}; sleep 0.5; echo - >> ${log}; exit ${c}`))); assert.deepEqual(codes, [0, 3, 0, 5]); let n = 0, most = 0; for (const x of fs.readFileSync(log, 'utf8').trim().split('\n')) { n += x === '+' ? 1 : -1; most = Math.max(most, n); } assert.ok(most <= Math.max(1, Math.floor(os.cpus().length / 4)), `${most}`);
+  assert.equal(await run(`${process.execPath} ${me} -- 'exit 4'`), 4);
+});
+test('no word of a command that could be a password is kept', () => {
+  for (const [c, w] of [['mysql -psecret db', 'mysql'], ['KEY=secret node --test a/b.test.mjs secret', 'node b.test.mjs'], ['cd /secret && npm test', 'npm'], ['nice -n 19 timeout 300 node a.mjs', 'node a.mjs'], ['"/my secret/x" y', 'a command'], ["sh -c 'secret.sh'", 'sh'], ['/usr/bin/python3 -m pytest secret', 'python3']]) assert.equal(whatOf(c), w);
+});
