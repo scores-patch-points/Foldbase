@@ -182,3 +182,30 @@ test('C11. those that never answer do not keep an honest one from being tried, a
   const s = await shelfOf({ limits: { backs: 5, probeDay: 3 * MB } }), good = await honest(), id = secretOf(), box = (x) => boxOf(sha(x)); for (const x of 'abcdef') await s.put(box(x), 'n', rand(16 * KB), sha('k')); for (const x of 'abcde') s.claim(box(x), secretOf());
   const m = flat(new Map([[id, good]])), mine = secretOf(); await good.shelf.vouch(id, box('f')); s.claim(box('f'), id); for (let i = 0; i < 20; i++) await s.tryBacks(m.call, mine); s.claim(box('f'), id); for (let i = 0; i < 12; i++) await s.tryBacks(m.call, mine); assert.ok(good.shelf.held() >= MB); assert.ok(good.shelf.held() <= 3 * MB);
 });
+
+// The third look at it (31 Dec 2026, on f70ddb2)
+test('D1. in ordinary use, everybody honest, a person can always have their pieces back, and a new device too', async () => {
+  for (const [n, devices, step, size] of [[1, 1, 30, MB - 80], [3, 3, 30, MB - 80], [300, 1, 10, 100]]) {
+    let t = Math.floor(Date.now() / DAY) * DAY + 1000; const now = () => t, hs = new Map(); for (let i = 0; i < 3; i++) hs.set(secretOf(), await honest({ now, room: () => 1024 * MB })); let no = 0; for (const h of hs.values()) { const sp = h.shelf.spend; h.shelf.spend = (...a) => { const r = sp(...a); if (!r) no++; return r; }; }
+    const secret = secretOf(), ps = Array.from({ length: devices }, () => placed(secret, flat(hs), { now })), ks = []; for (let i = 0; i < n; i++) { const k = name(); ks.push(k); await ps[0].putNew(k, rand(size)); }
+    for (let m = 0; m < 22 * 60; m += step) { for (const p of ps) await p.look(); t += step * 60_000; }
+    assert.equal(no, 0, `${no} refusals with ${n} pieces and ${devices} devices`); assert.equal((await ps[0].state()).safe, n); const fresh = placed(secret, flat(hs), { now }); assert.equal((await fresh.list()).length, n); for (const k of ks.slice(0, 5)) assert.equal((await fresh.get(k)).length, size);
+  }
+});
+
+test('D2. one who has the key, and left nothing, cannot make the other devices hide a piece or let it end', async () => {
+  let t = Date.now(); const now = () => t, hs = new Map(); for (let i = 0; i < 3; i++) hs.set(secretOf(), await honest({ now })); const s = secretOf(), f = flat(hs), o = { now, restMs: 1e8 }, a = placed(s, f, o), c = placed(s, f, o), x = placed(s, f, o), k = name(), v = rand(100); await a.putNew(k, v); for (let i = 0; i < 2; i++) { await a.look(); await c.look(); } await x.look();
+  await x.del(k); await x.look(); x.close(); a.close(); for (let d = 0; d < 35; d++) { t += DAY; for (const h of hs.values()) await h.shelf.sweep(); await c.look(); } assert.deepEqual(await c.list(), [k]); const n = placed(s, f, o); assert.deepEqual(await n.list(), [k]); assert.deepEqual(await n.get(k), v);
+});
+
+test('D3. a piece taken away between another device\'s list and its reading is not held against the holder', async () => {
+  let t = Date.now(), hook = null; const now = () => t, hs = new Map(); for (let i = 0; i < 3; i++) { const h = await honest({ now }), g = h.shelf.get; h.shelf.get = async (...x) => { if (hook) { const f = hook; hook = null; await f(); } return g(...x); }; hs.set(secretOf(), h); }
+  const s = secretOf(), f = flat(hs), a = placed(s, f, { now }), b = placed(s, f, { now, auditMs: 0 }); await a.putNew(name(), rand(100)); await a.look(); await a.look(); await b.look();
+  for (let r = 0; r < 4; r++) { const ks = [...Array(4)].map(() => name()); for (const k of ks) await a.putNew(k, rand(100)); await a.look(); await a.look(); hook = async () => { for (const k of ks) await a.del(k); await a.look(); }; await b.look(); hook = null; t += DAY / 4; await a.look(); } await b.look(); assert.equal((await b.state()).holders, 3);
+});
+
+test('D4. what one device took back, with its proof, the others take away too where they had placed it again', async () => {
+  let t = Date.now(); const now = () => t, hs = new Map(); for (let i = 0; i < 4; i++) hs.set(secretOf(), await honest({ now })); const s = secretOf(), f = flat(hs), a = placed(s, f, { now }), b = placed(s, f, { now }), k = name(); await a.putNew(k, rand(100)); await a.look(); await a.look();
+  const [id] = [...hs].find(([x, h]) => h.shelf.list(boxOf(sealsFor(s, x).pass, x)).length > 1); hs.get(id).shelf.clear && await hs.get(id).shelf.clear(); await b.look(); t += 2 * DAY; await b.look(); await a.del(k); await a.look(); await b.look(); await b.look();
+  assert.equal((await b.list()).includes(k), false); for (const [x, h] of hs) for (const [n] of h.shelf.list(boxOf(sealsFor(s, x).pass, x))) assert.notEqual(await sealsFor(s, x).plain(n), k);
+});

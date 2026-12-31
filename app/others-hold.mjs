@@ -14,7 +14,7 @@ import { hex, b64, unb64 } from './others-meet.mjs';
 const KB = 1024, MB = KB * KB, DAY = 86_400_000, te = new TextEncoder();
 /** the only sizes a piece has */
 export const SIZES = [16 * KB, 64 * KB, 256 * KB, MB];
-export const LIMITS = Object.freeze({ sizes: SIZES, box: 50 * MB, gives: 16, probes: 12, boxObjects: 5000, objects: 50_000, days: 30, dayBytes: 2048 * MB, boxDay: 16 * MB, probeDay: 256 * MB, asks: 1000, lines: 24, waiting: 64, waitingBytes: 8 * MB, page: 2000, idleMs: 180_000, hiMs: 40_000, stallMs: 60_000, startBits: 16, backs: 200 });
+export const LIMITS = Object.freeze({ sizes: SIZES, box: 50 * MB, gives: 16, probes: 12, boxObjects: 5000, objects: 50_000, days: 30, dayBytes: 2048 * MB, boxDay: 32 * MB, lists: 200, probeDay: 256 * MB, asks: 1000, lines: 24, waiting: 64, waitingBytes: 8 * MB, page: 2000, idleMs: 180_000, hiMs: 40_000, stallMs: 60_000, startBits: 16, backs: 200 });
 export const sha = (t) => hex(sha256(typeof t === 'string' ? te.encode(t) : t));
 /** the box a pass opens at the holder called by the key `at` */
 export const boxOf = (pass, at = '') => sha(`foldbase-others-box/2|${at}|${pass}`);
@@ -42,11 +42,11 @@ export async function makeShelf({ backend, room, limits = {}, now = Date.now } =
   const shelf = {
     limits: L, held: () => held, count: () => count, boxes: () => boxes.size, isNew: (box) => !boxes.has(box), dump: () => [...boxes].flatMap(([box, u]) => [...u.at].map(([n, x]) => ({ box, n, size: x.s }))),
     async free() { return count >= L.objects ? 0 : Math.max(0, await room() - held); },
-    /** may `n` more bytes be moved today for this box? Those who have been here less than a day have half of the day between them, so that newcomers cannot use up what the others need; and no box has more than its share, three times what it holds. The count is of this run and this day */
-    spend(n, box) {
-      const d = Math.floor(now() / DAY), u = boxes.get(box), young = !u || now() - u.since < DAY; newDay(d); const own = (today.get(box) || 0) + n;
-      if (n && own > Math.max(L.boxDay, 3 * (u?.bytes || 0))) return false;
-      if (moved + n > L.dayBytes || (young && movedNew + n > L.dayBytes / 2)) return false; moved += n; if (young) movedNew += n; if (n) today.set(box, own); return true;
+    /** may `n` more bytes be moved today for this box? Those who have been here less than a day have half of the day between them, so that newcomers cannot use up what the others need; and no box has more than its share: three times what it holds, for what comes and for what goes apart, and `lists` readings of its names. The count is of this run and this day */
+    spend(n, box, kind = 'get') {
+      const d = Math.floor(now() / DAY), u = boxes.get(box), young = !u || now() - u.since < DAY; newDay(d); const of = `${kind}|${box}`, own = (today.get(of) || 0) + n;
+      if (n && own > (kind === 'list' ? Math.max(MB, L.lists * 200 * (u?.at.size || 0)) : Math.max(L.boxDay, 3 * (u?.bytes || 0)))) return false;
+      if (moved + n > L.dayBytes || (young && movedNew + n > L.dayBytes / 2)) return false; moved += n; if (young) movedNew += n; if (n) today.set(of, own); return true;
     },
     /** names in order, from the one after `after`, and the days each has left */
     list(box, after = '', many = Infinity) {
@@ -108,14 +108,14 @@ export function serveStranger(channel, shelf, { at = '', now = Date.now } = {}) 
   const close = () => { over = true; clearTimeout(idle); channel.close(); }, holds = () => !!box && !shelf.isNew(box);
   const until = (ms) => { clearTimeout(idle); idle = setTimeout(close, ms); idle.unref?.(); }; until(L.hiMs);
   const stay = () => { last = now(); if (paid || holds()) until(L.idleMs); };   // one that has nothing here and has paid nothing has only its first time
-  const moves = (n) => { if (!shelf.spend(n, box)) throw err('LATER', 'this device has moved all it may today'); };
+  const moves = (n, kind) => { if (!shelf.spend(n, box, kind)) throw err('LATER', 'this device has moved all it may today'); };
   async function answer(m) {
     if (m.t === 'hi') {
       if (box || !isHex(m.pass)) throw err('BAD', 'say it once'); box = boxOf(m.pass, at); if (isHex(m.back)) back = m.back; stay(); if (back && holds()) shelf.claim(box, back);
       return { days: L.days, ...(shelf.isNew(box) ? { work: ask(L.startBits, now()) } : {}) };
     }
     if (!box) throw err('BAD', 'say hi first'); stay();
-    if (m.t === 'list') { const got = shelf.list(box, typeof m.after === 'string' ? m.after : '', L.page + 1), v = got.slice(0, L.page); moves(v.length * 200); return { v, more: got.length > v.length }; }   // in parts: a whole box's names are longer than one message may be
+    if (m.t === 'list') { const got = shelf.list(box, typeof m.after === 'string' ? m.after : '', L.page + 1), v = got.slice(0, L.page); moves(v.length * 200, 'list'); return { v, more: got.length > v.length }; }   // in parts: a whole box's names are longer than one message may be
     if (m.t === 'vouch') return { v: typeof m.box === 'string' && shelf.vouches(at, m.box) };
     if (m.t === 'pay') { paid ||= paysFor(m.w, { box, name: 'start', size: 0, bits: L.startBits, now: now() }); stay(); return { v: paid }; }
     if (typeof m.n !== 'string' || !NAME.test(m.n)) throw err('BAD', 'that is no name');
@@ -124,7 +124,7 @@ export function serveStranger(channel, shelf, { at = '', now = Date.now } = {}) 
     if (m.t === 'stay') return { v: await shelf.stay(box, m.n) };
     if (m.t === 'put') {
       if (shelf.isNew(box) && !paid) throw err('WORK', 'a new box costs some work'); if (!isHex(m.k) || typeof m.b !== 'string') throw err('BAD', 'that is no piece'); let b; try { b = unb64(m.b); } catch { throw err('BAD', 'that is no piece'); }
-      moves(b.length); await shelf.put(box, m.n, b, m.k); if (back) shelf.claim(box, back); return {};
+      moves(b.length, 'put'); await shelf.put(box, m.n, b, m.k); if (back) shelf.claim(box, back); return {};
     }
     throw err('BAD', 'not understood');
   }
