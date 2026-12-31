@@ -19,7 +19,7 @@ const shelfOf = (o = {}) => makeShelf({ backend: o.backend || B.memoryBackend(),
 const pair = ({ taken = null } = {}) => { let shut = false; const hear = [null, null], end = [[], []], sent = [0, 0], close = () => { if (shut) return; shut = true; for (const f of end.flat()) f(); }, side = (i) => ({ send: (m) => { sent[i] += m.length; if (!shut) hear[1 - i]?.(m); return i === 1 && taken ? taken : Promise.resolve(); }, onMessage: (f) => { hear[i] = f; }, onClose: (f) => { end[i].push(f); }, close }); return [side(0), side(1), { sent, shut: () => shut }]; };
 const speak = async (shelf, pass, at = '') => { const [a, b] = pair(); a.calledAt = at; serveStranger(b, shelf, { at }); const c = holderClient(a, { waitMs: 3000 }); closers.push(() => c.close()); await c.hi(pass); return c; };
 async function world(n, serve = null) {
-  const r = await startNostrRelay(); closers.push(() => r.close()); const holders = [], meet = () => { const m = makeMeet({ relays: () => [r.url], answerMs: 2000, near: true }); closers.push(() => m.close()); return m; };
+  const r = await startNostrRelay(); closers.push(() => r.close()); const holders = [], meet = () => { const m = makeMeet({ relays: () => [r.url], answerMs: 2000, near: true, bits: 4 }); closers.push(() => m.close()); return m; };
   for (let i = 0; i < n; i++) { const m = meet(), sk = Nostr.newKey(), shelf = await shelfOf(), x = { shelf, sk, m }; x.h = m.hold({ sk, room: () => shelf.free(), took: (c, at) => (serve ? serve(c, shelf, at, i) : serveStranger(c, shelf, { at })) }); x.id = x.h.id; await x.h.tell(); closers.push(() => x.h.stop()); holders.push(x); }
   return { r, holders, meet, place: (secret, extra = {}) => { const p = othersPlace({ secret: async () => (typeof secret === 'function' ? secret() : secret), meet: meet(), backend: B.memoryBackend(), lookMs: 1e8, restMs: 1e8, soonMs: 1e8, soonerMs: 1e8, ...extra }); closers.push(() => p.close()); return p; } };
 }
@@ -103,4 +103,82 @@ test('B5. "use no outside services" ends every line at once, to holders and to r
   const O = makeOthers({ near: true, relays: () => [w.r.url], ice: () => [], outside: () => out, backendFor: async () => B.memoryBackend(), keep, nav: { onLine: true, userAgent: 'Macintosh', storage: { estimate: async () => ({ quota: 1e11, usage: 0 }) } } }); closers.push(() => O.close());
   const secret = secretOf(); O.keepWith('Work', true); const p = await O.place('Work', async () => secret); await p.putNew(name(), rand(100)); await p.look(); assert.equal((await p.state()).holders, 3); await O.tick(); assert.equal(O.state().holding, true); await sleep(200); assert.ok(w.r.connections() > before);
   out = false; await O.tick(); await sleep(300); assert.equal(O.state().holding, false); assert.equal(w.r.connections(), before); await p.look(); await sleep(100); assert.equal(w.r.connections(), before);
+});
+
+// The second red team (31 Dec 2026, on b95234b). Here a call goes straight to the holder, with no relay between.
+const later = () => { let shut = false; const hear = [null, null], end = [[], []], close = () => { if (shut) return; shut = true; for (const f of end.flat()) f(); }, side = (i) => ({ send: (m) => { if (!shut) queueMicrotask(() => { if (!shut) hear[1 - i]?.(m); }); return Promise.resolve(); }, onMessage: (f) => { hear[i] = f; }, onClose: (f) => { end[i].push(f); }, close }); return [side(0), side(1)]; };
+const flat = (hs) => ({ find: async () => [...hs].filter(([, h]) => !h.off).map(([id]) => ({ id, room: 1e9 })), call: async (id) => { const h = hs.get(id); if (!h || h.off) throw new Error('off'); const [a, b] = later(); a.calledAt = id; a.net = async () => id.slice(0, 8); h.serve(b, id); return a; }, hold() {}, close() {} });
+const honest = async (o = {}) => { const shelf = await shelfOf(o); return { shelf, serve: (c, at) => serveStranger(c, shelf, { at, now: o.now || Date.now }) }; }, fake = (f) => ({ serve: (c, at) => c.onMessage(async (t) => { const m = JSON.parse(t); c.send(JSON.stringify({ i: m.i, ...(await f(m, at)) })); }) });
+const placed = (secret, meet, extra = {}) => { const p = othersPlace({ secret: async () => (typeof secret === 'function' ? secret() : secret), meet, backend: B.memoryBackend(), lookMs: 1e8, restMs: 1e8, soonMs: 1e8, soonerMs: 1e8, ...extra }); closers.push(() => p.close()); return p; };
+
+test('C1. a piece is let go here only when that very piece was read back: not on "I have it already", nor on what was shown for others', async () => {
+  let evil = false; const hs = new Map(); for (let i = 0; i < 3; i++) { const { shelf } = await honest(), v = Object.create(shelf); v.put = async (...a) => { if (evil) throw Object.assign(new Error('x'), { code: 'EXISTS' }); return shelf.put(...a); }; hs.set(secretOf(), { serve: (c, at) => serveStranger(c, v, { at }) }); }
+  const p = placed(secretOf(), flat(hs)); await p.putNew(name(), rand(100)); await p.look(); await p.look(); assert.equal((await p.state()).safe, 1); evil = true; const k = name(), v = rand(500); await p.putNew(k, v); for (let i = 0; i < 4; i++) await p.look(); assert.equal((await p.state()).safe, 1); assert.deepEqual(await p.get(k), v);
+  for (let r = 0; r < 3; r++) {
+    const h2 = new Map(); for (let i = 0; i < 3; i++) { const kept = new Map(), said2 = new Set(); h2.set(secretOf(), fake((m) => { if (m.t === 'put') { said2.add(m.n); if (kept.size < 30) kept.set(m.n, m.b); return {}; } return m.t === 'list' ? { v: [...said2].map((n) => [n, 30]) } : m.t === 'get' ? { b: kept.get(m.n) || null } : { v: true }; })); }
+    const q = placed(secretOf(), flat(h2)); for (let i = 0; i < 28; i++) await q.putNew(name(), rand(50)); await q.look(); await q.look(); const n = name(), x = rand(500); await q.putNew(n, x); for (let i = 0; i < 4; i++) await q.look(); assert.deepEqual(await q.get(n), x);
+  }
+});
+
+test('C2. one that says "I have it" and lists nothing is sent each piece once, and what is sent in a day has an end', async () => {
+  let puts = 0; const hs = new Map([[secretOf(), fake((m) => { if (m.t === 'put') { puts++; return { e: 'EXISTS', m: 'x' }; } return m.t === 'list' ? { v: [] } : {}; })]]), p = placed(secretOf(), flat(hs), { soonMs: 5, soonerMs: 20 });
+  for (let i = 0; i < 250; i++) await p.putNew(name(), rand(100)); await sleep(1500); assert.ok(puts <= 260, `${puts} puts`);
+  const one = await honest(), q = placed(secretOf(), flat(new Map([[secretOf(), one]])), { upDay: 200 * KB }); for (let i = 0; i < 30; i++) await q.putNew(name(), rand(100)); await q.look(); await q.look(); assert.ok(one.shelf.held() <= 200 * KB);
+});
+
+test('C3. a slow holder holds up neither the others nor "stop", and what waits to be taken away from it is not lost', async () => {
+  let key = secretOf(), evil = false; const e = secretOf(), stock = new Set(), hs = new Map([[e, fake(async (m) => { if (m.t === 'put') stock.add(m.n); if (m.t === 'del') { await sleep(20); return { v: '' }; } if (m.t === 'list') { if (!evil) return { v: [...stock].map((n) => [n, 30]) }; const a = m.after ? +m.after.slice(1) + 1 : 0; return { v: Array.from({ length: Math.min(4999, 9000 - a) }, (_, i) => [`z${String(a + i).padStart(6, '0')}`, 30]), more: a + 4999 < 9000 }; } return { b: null }; })]]); for (let i = 0; i < 3; i++) hs.set(secretOf(), await honest());
+  const b = B.memoryBackend(), p = placed(() => key, flat(hs), { restMs: 0, eachMs: 700, backend: b }); await p.putNew(name(), rand(100)); await p.look();
+  evil = true; key = secretOf(); const k = name(), t = Date.now(); await p.list().catch(() => {}); await p.putNew(k, rand(100)); await p.look(); await p.look(); assert.ok(Date.now() - t < 6000, `${Date.now() - t} ms`); assert.equal((await p.state()).safe, 1); assert.ok((await b.getMeta('old')).some((o) => o.id === e));
+  const w = Date.now(); await p.wipe(500); assert.ok(Date.now() - w < 1500);
+});
+
+test('C4. a call without its work takes no place at a holder', async () => {
+  const w = await world(1), id = w.holders[0].id, half = makeMeet({ relays: () => [w.r.url], near: true, bits: 0, channel: async ({ signaler }) => { const pc = new RTCPeerConnection({}); pc.createDataChannel('eodb'); await pc.setLocalDescription(await pc.createOffer()); signaler.onMessage(() => {}); await signaler.send({ offer: { sdp: pc.localDescription.sdp } }); return { close() {} }; } }); closers.push(() => half.close());
+  await Promise.all([...Array(60)].map(() => half.call(id).catch(() => {}))); await sleep(200); let ok = 0; for (let i = 0; i < 4; i++) await w.meet().call(id).then((c) => { ok++; c.close(); }, () => {}); assert.equal(ok, 4);
+});
+
+test('C5. "use no outside services" stops a look that is under way: not one more call, nor one more piece', async () => {
+  const hs = new Map(); for (let i = 0; i < 6; i++) hs.set(secretOf(), await honest()); const inner = flat(hs); let out = true, after = 0;
+  const m = { ...inner, call: async (x) => { if (!out) after++; await sleep(20); const c = await inner.call(x), send = c.send; c.send = (t) => { if (!out && t.includes('"t":"put"')) after++; return new Promise((r) => { setTimeout(() => r(send(t)), 5); }); }; return c; } };
+  const st = new Map([['eodb-hold-told', '1'], ['eodb-hold', 'off']]), O = makeOthers({ relays: () => [], ice: () => [], outside: () => out, backendFor: async () => B.memoryBackend(), keep: { getItem: (k) => st.get(k) ?? null, setItem: (k, v) => st.set(k, v) }, nav: { onLine: true, userAgent: 'Macintosh' }, meet: m }), s = secretOf(); closers.push(() => O.close());
+  O.keepWith('W', true); const p = await O.place('W', async () => s); for (let i = 0; i < 60; i++) await p.putNew(name(), rand(100)); const l = p.look(); await sleep(200); out = false; const t = O.tick(); after = 0; await t; await l; await sleep(200); assert.equal(after, 0);
+});
+
+test('C6. what was taken back does not come back: not through the space\'s other device, nor when the one that kept it shows it again after months', async () => {
+  for (const two of [true, false]) {
+    let t = Date.now(), hide = false; const now = () => t, hs = new Map(), ids = []; for (let i = 0; i < 3; i++) { const x = secretOf(); ids.push(x); hs.set(x, await honest({ now })); }
+    const h = hs.get(ids[0]), v = Object.create(h.shelf); v.del = async () => ''; v.list = (b) => (hide ? [] : h.shelf.list(b).map(([n]) => [n, 30])); h.serve = (c, at) => serveStranger(c, v, { at, now });
+    const secret = secretOf(), k = name(), p = placed(secret, flat(hs), { now, restMs: 0 }), q = placed(secret, flat(hs), { now, restMs: 0 }); await p.putNew(k, rand(300)); await p.look(); await p.look(); if (two) await q.look(); await p.del(k); await p.look();
+    if (two) { t += 3600_000; await q.look(); await q.look(); } else { hide = true; for (let d = 0; d < 40; d++) { t += DAY; await p.look(); } hide = false; await p.look(); await p.look(); }
+    assert.equal((await p.list().catch(() => [])).includes(k), false); assert.equal((await q.list().catch(() => [])).includes(k), false); for (const x of ids.slice(1)) for (const [n] of hs.get(x).shelf.list(boxOf(sealsFor(secret, x).pass, x))) assert.notEqual(await sealsFor(secret, x).plain(n), k);
+    const again = rand(300); await p.putNew(k, again); assert.equal((await p.list()).includes(k), true); assert.deepEqual(await p.get(k), again);
+  }
+});
+
+test('C6b. another device\'s word that a piece was taken back does nothing to a piece this device left', async () => {
+  const hs = new Map(); for (let i = 0; i < 3; i++) hs.set(secretOf(), await honest()); const secret = secretOf(), k = name(), v = rand(300), p = placed(secret, flat(hs)), q = placed(secret, flat(hs)); await p.putNew(k, v); await p.look(); await p.look(); await q.look(); await q.del(k); await q.look(); await p.look(); await p.look(); assert.deepEqual(await p.list(), [k]); assert.deepEqual(await p.get(k), v);
+});
+
+test('C7. what is to be taken away under an old key is asked for as long as a holder may have it, also after a restart', async () => {
+  let t = Date.now(), key = secretOf(); const now = () => t, old = key, hs = new Map(); for (let i = 0; i < 3; i++) hs.set(secretOf(), await honest({ now })); const b = B.memoryBackend(), [id, off] = [...hs][0], p = placed(() => key, flat(hs), { now, backend: b }); await p.putNew(name(), rand(100)); await p.look();
+  off.off = true; key = secretOf(); for (let i = 0; i < 300; i++) { t += 60_000; await p.look(); } assert.equal((await p.state()).old, 1); p.close(); t += DAY; off.off = false; const q = placed(() => key, flat(hs), { now, backend: b }); await q.look(); assert.equal((await q.state()).old, 0); assert.equal(off.shelf.list(boxOf(sealsFor(old, id).pass, id)).length, 0);
+});
+
+test('C8. one box has its share of a day and no more', async () => {
+  let t = Date.now(); const s = await shelfOf({ now: () => t, limits: { dayBytes: 40 * MB, boxDay: 4 * MB } }), a = boxOf(sha('a')), b = boxOf(sha('b')); await s.put(a, 'n', rand(MB), sha('k')); await s.put(b, 'n', rand(MB), sha('k')); t += 2 * DAY; let n = 0; while (s.spend(MB, a)) n++; assert.equal(n, 4); assert.equal(s.spend(MB, b), true);
+});
+
+test('C9. a stranger\'s introduction cannot name this device\'s own network, however its lines end', async () => {
+  const r = await startNostrRelay(); closers.push(() => r.close()); let got = null; const H = makeMeet({ relays: () => [r.url], bits: 4, channel: async ({ signaler }) => new Promise((_, no) => { signaler.onMessage((m) => { got = m.offer.sdp; no(new Error('x')); }); }) }), h = H.hold({ sk: Nostr.newKey(), room: () => MB, took() {} }); closers.push(() => { h.stop(true); H.close(); }); await h.tell(); await sleep(100);
+  const c = (at) => `a=candidate:1 1 udp 1 ${at} 5000 typ host`, M = makeMeet({ relays: () => [r.url], bits: 4, channel: async ({ signaler }) => { signaler.onMessage(() => {}); await signaler.send({ offer: { sdp: ['v=0', c('192.168.1.1'), c('8.8.8.8'), c('127.0.0.1')].join('\n') } }); return { close() {} }; } }); closers.push(() => M.close()); await M.call(h.id).catch(() => {}); await sleep(200); assert.ok(got.includes('8.8.8.8')); assert.ok(!/192\.168|127\.0/.test(got));
+});
+
+test('C10. questions without end are answered slowly', async () => {
+  const s = await shelfOf({ limits: { asks: 100 } }), c = await speak(s, sha('p')); await c.put('a', rand(16 * KB), sha('k')); const t = Date.now(); for (let i = 0; i < 120; i++) await c.stay('a'); assert.ok(Date.now() - t > 800);
+});
+
+test('C11. those that never answer do not keep an honest one from being tried, and trying has its share of a day', async () => {
+  const s = await shelfOf({ limits: { backs: 5, probeDay: 3 * MB } }), good = await honest(), id = secretOf(), box = (x) => boxOf(sha(x)); for (const x of 'abcdef') await s.put(box(x), 'n', rand(16 * KB), sha('k')); for (const x of 'abcde') s.claim(box(x), secretOf());
+  const m = flat(new Map([[id, good]])), mine = secretOf(); await good.shelf.vouch(id, box('f')); s.claim(box('f'), id); for (let i = 0; i < 20; i++) await s.tryBacks(m.call, mine); s.claim(box('f'), id); for (let i = 0; i < 12; i++) await s.tryBacks(m.call, mine); assert.ok(good.shelf.held() >= MB); assert.ok(good.shelf.held() <= 3 * MB);
 });

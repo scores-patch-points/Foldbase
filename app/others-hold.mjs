@@ -14,7 +14,7 @@ import { hex, b64, unb64 } from './others-meet.mjs';
 const KB = 1024, MB = KB * KB, DAY = 86_400_000, te = new TextEncoder();
 /** the only sizes a piece has */
 export const SIZES = [16 * KB, 64 * KB, 256 * KB, MB];
-export const LIMITS = Object.freeze({ sizes: SIZES, box: 50 * MB, gives: 16, probes: 12, boxObjects: 5000, objects: 50_000, days: 30, dayBytes: 2048 * MB, lines: 24, waiting: 64, waitingBytes: 8 * MB, page: 2000, idleMs: 180_000, hiMs: 40_000, stallMs: 60_000, startBits: 16, backs: 200 });
+export const LIMITS = Object.freeze({ sizes: SIZES, box: 50 * MB, gives: 16, probes: 12, boxObjects: 5000, objects: 50_000, days: 30, dayBytes: 2048 * MB, boxDay: 16 * MB, probeDay: 256 * MB, asks: 1000, lines: 24, waiting: 64, waitingBytes: 8 * MB, page: 2000, idleMs: 180_000, hiMs: 40_000, stallMs: 60_000, startBits: 16, backs: 200 });
 export const sha = (t) => hex(sha256(typeof t === 'string' ? te.encode(t) : t));
 /** the box a pass opens at the holder called by the key `at` */
 export const boxOf = (pass, at = '') => sha(`foldbase-others-box/2|${at}|${pass}`);
@@ -25,10 +25,10 @@ const err = (code, message) => Object.assign(new Error(message), { code });
 
 /** the store. `backend`: as browser-store.mjs gives one, for this alone. `room()`: the most it may hold now, in bytes */
 export async function makeShelf({ backend, room, limits = {}, now = Date.now } = {}) {
-  const L = { ...LIMITS, ...limits }, boxes = new Map(), busy = new Map(); let held = 0, count = 0, day = 0, moved = 0, movedNew = 0;   // boxes: box -> { bytes, since, at: name -> { s, at, k } }
+  const L = { ...LIMITS, ...limits }, boxes = new Map(), busy = new Map(); let held = 0, count = 0, day = 0, moved = 0, movedNew = 0, probed = 0; const today = new Map();   // boxes: box -> { bytes, since, at: name -> { s, at, k } }
   const key = (box, n) => `${box}.${n}`, stream = (k) => sha(k).slice(0, 40);
-  const add = (box, n, x) => { const u = boxes.get(box) || { bytes: 0, since: x.at, at: new Map() }; u.at.set(n, x); u.bytes += x.s; u.since = Math.min(u.since, x.at); boxes.set(box, u); held += x.s; count++; };
-  const lose = (box, n) => { const u = boxes.get(box), x = u && u.at.get(n); if (!x) return false; u.at.delete(n); u.bytes -= x.s; held -= x.s; count--; if (!u.at.size) boxes.delete(box); return true; };
+  const add = (box, n, x) => { const u = boxes.get(box) || { bytes: 0, since: x.at, at: new Map() }; u.at.set(n, x); u.bytes += x.s; u.since = Math.min(u.since, x.at); u.names = null; boxes.set(box, u); held += x.s; count++; };
+  const lose = (box, n) => { const u = boxes.get(box), x = u && u.at.get(n); if (!x) return false; u.at.delete(n); u.names = null; u.bytes -= x.s; held -= x.s; count--; if (!u.at.size) boxes.delete(box); return true; };
   /** one thing at a time for one piece: a removal waits for the write it would otherwise overtake */
   const alone = (k, f) => { const p = (busy.get(k) || Promise.resolve()).then(f, f), done = p.then(() => {}, () => {}); busy.set(k, done); done.then(() => { if (busy.get(k) === done) busy.delete(k); }); return p; };
   const known = new Set();
@@ -38,15 +38,21 @@ export async function makeShelf({ backend, room, limits = {}, now = Date.now } =
   const saveBacks = () => backend.putMeta('backs', Object.fromEntries(backs));
   const drop = (box, n) => alone(key(box, n), async () => { const was = lose(box, n), k = key(box, n); await backend.deleteStream(stream(k)); await backend.deleteMeta(`o|${k}`); return was; });
   const most = (box) => L.box + L.gives * (backs.get(box)?.kept || []).reduce((a, x) => a + x.s, 0);
+  const newDay = (d = Math.floor(now() / DAY)) => { if (d !== day) { day = d; moved = 0; movedNew = 0; probed = 0; today.clear(); } }, probe = (n) => { newDay(); if (probed + n > L.probeDay) return false; probed += n; return true; };
   const shelf = {
     limits: L, held: () => held, count: () => count, boxes: () => boxes.size, isNew: (box) => !boxes.has(box), dump: () => [...boxes].flatMap(([box, u]) => [...u.at].map(([n, x]) => ({ box, n, size: x.s }))),
     async free() { return count >= L.objects ? 0 : Math.max(0, await room() - held); },
-    /** may `n` more bytes be moved today for this box? Those who have been here less than a day have half of the day between them, so that newcomers cannot use up what the others need. The count is of this run and this day */
+    /** may `n` more bytes be moved today for this box? Those who have been here less than a day have half of the day between them, so that newcomers cannot use up what the others need; and no box has more than its share, three times what it holds. The count is of this run and this day */
     spend(n, box) {
-      const d = Math.floor(now() / DAY), u = boxes.get(box), young = !u || now() - u.since < DAY; if (d !== day) { day = d; moved = 0; movedNew = 0; }
-      if (moved + n > L.dayBytes || (young && movedNew + n > L.dayBytes / 2)) return false; moved += n; if (young) movedNew += n; return true;
+      const d = Math.floor(now() / DAY), u = boxes.get(box), young = !u || now() - u.since < DAY; newDay(d); const own = (today.get(box) || 0) + n;
+      if (n && own > Math.max(L.boxDay, 3 * (u?.bytes || 0))) return false;
+      if (moved + n > L.dayBytes || (young && movedNew + n > L.dayBytes / 2)) return false; moved += n; if (young) movedNew += n; if (n) today.set(box, own); return true;
     },
-    list: (box) => [...(boxes.get(box)?.at || [])].map(([n, x]) => [n, Math.max(0, Math.ceil((x.at + L.days * DAY - now()) / DAY))]),
+    /** names in order, from the one after `after`, and the days each has left */
+    list(box, after = '', many = Infinity) {
+      const u = boxes.get(box); if (!u) return []; const all = (u.names ||= [...u.at.keys()].sort()); let a = 0, b = all.length; while (a < b) { const m = (a + b) >> 1; if (all[m] > after) b = m; else a = m + 1; }
+      return all.slice(a, a + many).map((n) => [n, Math.max(0, Math.ceil((u.at.get(n).at + L.days * DAY - now()) / DAY))]);
+    },
     async get(box, n) { if (!boxes.get(box)?.at.has(n)) return null; const [c] = await backend.chunks(stream(key(box, n))); if (!c) return null; const out = new Uint8Array(c.record.iv.length + c.record.ct.length); out.set(c.record.iv); out.set(c.record.ct, c.record.iv.length); return out; },
     put: (box, n, bytes, mark = '') => alone(key(box, n), async () => {
       if (L.sizes ? !L.sizes.includes(bytes.length) : bytes.length < 32 || bytes.length > MB) throw err('SIZE', 'that is not a size a piece has');
@@ -69,22 +75,25 @@ export async function makeShelf({ backend, room, limits = {}, now = Date.now } =
     async clear() { for (const x of shelf.dump()) await drop(x.box, x.n); await Promise.all(busy.values()); backs.clear(); await saveBacks(); },
     /** the key `at` was made for this box alone: under it, and under no other, this device says the box is its own */
     vouch: async (at, box) => { if (vouched.get(at) === box) return; vouched.delete(at); vouched.set(at, box); while (vouched.size > 200) vouched.delete(vouched.keys().next().value); await backend.putMeta('vouched', Object.fromEntries(vouched)); }, vouches: (at, box) => vouched.get(at) === box, vouchedFor: () => [...vouched.values()],
-    claim(box, id) { const c = backs.get(box); if (!isHex(id) || !boxes.has(box) || (c && c.id === id) || (!c && backs.size >= L.backs) || [...backs.values()].some((x) => x.id === id)) return; backs.set(box, { id, kept: [] }); saveBacks().catch(() => {}); },
-    /** one round of trying those who say they hold too: one piece is read back, and then one more left. `call(id)` as makeMeet's; `mine`: this holder's own id */
-    async tryBacks(call, mine, many = 8) {
+    claim(box, id) { const c = backs.get(box); if (!isHex(id) || !boxes.has(box) || (c && c.id === id) || [...backs.values()].some((x) => x.id === id)) return;
+      if (!c && backs.size >= L.backs) { const [worst] = [...backs].sort((a, b) => (b[1].fails || 0) - (a[1].fails || 0)); if (!((worst[1].fails || 0) >= 3)) return; backs.delete(worst[0]); }   // one that never answers makes way
+      backs.set(box, { id, kept: [] }); saveBacks().catch(() => {}); },
+    /** one round of trying those who say they hold too: one piece is read back, and then one more left. `call(id)` as makeMeet's; `mine`: this holder's own id; `ok()`: may it go on */
+    async tryBacks(call, mine, many = 8, ok = () => true) {
       const list = [...backs].filter(([b, c]) => c.id !== mine && boxes.has(b) && !(c.skip > 0 && c.skip--)).sort((a, b) => (a[1].tried || 0) - (b[1].tried || 0)).slice(0, many);
       const off = (c) => { c.fails = Math.min(8, (c.fails || 0) + 1); c.skip = 2 ** c.fails - 1; };
       for (const [box, c] of list) {
-        c.tried = now(); let line = null; c.kept ||= [];
+        if (!ok()) break; c.tried = now(); let line = null; c.kept ||= [];
         try {
           line = holderClient(await call(c.id)); await line.hi(sha(`foldbase-others-back/1|${box}|${c.id}|${mine}`));
           if (!(await line.vouches(box))) { c.kept = []; off(c); continue; }
           const x = c.kept[Math.floor(Math.random() * c.kept.length)];
-          if (x) { const got = await line.get(x.n).catch((e) => { if (e.code === 'GONE') throw e; return null; }); if (!got || sha(got) !== x.h) { c.kept = []; off(c); continue; } }
-          if (c.kept.length < L.probes) { const bytes = new Uint8Array(MB); for (let i = 0; i < MB; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536)); const h = sha(bytes), n = `p${h.slice(0, 40)}`; await line.put(n, bytes, h); c.next = { n, h, s: MB }; }
+          if (x && !probe(x.s)) break;
+          if (x) { const got = await line.get(x.n).catch((e) => { if (e.code === 'GONE' || e.code === 'LATER') throw e; return null; }); if (!got || sha(got) !== x.h) { c.kept = []; off(c); continue; } }
+          if (c.kept.length < L.probes && ok() && probe(MB)) { const bytes = new Uint8Array(MB); for (let i = 0; i < MB; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536)); const h = sha(bytes), n = `p${h.slice(0, 40)}`; await line.put(n, bytes, h); c.next = { n, h, s: MB }; }
           if (c.was) c.kept.push(c.was); c.was = c.next; delete c.next;   // counted from the round after, when it has been kept for a while
           c.fails = 0; c.up = now();
-        } catch (e) { off(c); if (now() - (c.up || 0) > 7 * DAY) c.kept = []; }   // off for a while is not refusing: it counts for a week more
+        } catch (e) { if (!ok()) break; if (e.code === 'LATER') c.skip = 6; else off(c); if (now() - (c.up || 0) > 7 * DAY) c.kept = []; }   // off for a while is not refusing: it counts for a week more
         finally { line?.close(); }
       }
       await saveBacks();
@@ -95,7 +104,7 @@ export async function makeShelf({ backend, room, limits = {}, now = Date.now } =
 
 /** answer one stranger over one line, until it goes, is quiet for too long, or asks for too much. `at`: the key it called. -> { last(), holds() }: when it last asked, and whether it has anything here */
 export function serveStranger(channel, shelf, { at = '', now = Date.now } = {}) {
-  const L = shelf.limits; let box = null, back = null, paid = false, waiting = 0, bytes = 0, work = Promise.resolve(), over = false, last = now(), idle = null;
+  const L = shelf.limits; let box = null, back = null, paid = false, waiting = 0, bytes = 0, work = Promise.resolve(), over = false, last = now(), idle = null, minute = 0, asked = 0;
   const close = () => { over = true; clearTimeout(idle); channel.close(); }, holds = () => !!box && !shelf.isNew(box);
   const until = (ms) => { clearTimeout(idle); idle = setTimeout(close, ms); idle.unref?.(); }; until(L.hiMs);
   const stay = () => { last = now(); if (paid || holds()) until(L.idleMs); };   // one that has nothing here and has paid nothing has only its first time
@@ -106,7 +115,7 @@ export function serveStranger(channel, shelf, { at = '', now = Date.now } = {}) 
       return { days: L.days, ...(shelf.isNew(box) ? { work: ask(L.startBits, now()) } : {}) };
     }
     if (!box) throw err('BAD', 'say hi first'); stay();
-    if (m.t === 'list') { const all = shelf.list(box).sort((a, b) => (a[0] < b[0] ? -1 : 1)), from = typeof m.after === 'string' ? all.filter(([n]) => n > m.after) : all, v = from.slice(0, L.page); moves(v.length * 200); return { v, more: from.length > v.length }; }   // in parts: a whole box's names are longer than one message may be
+    if (m.t === 'list') { const got = shelf.list(box, typeof m.after === 'string' ? m.after : '', L.page + 1), v = got.slice(0, L.page); moves(v.length * 200); return { v, more: got.length > v.length }; }   // in parts: a whole box's names are longer than one message may be
     if (m.t === 'vouch') return { v: typeof m.box === 'string' && shelf.vouches(at, m.box) };
     if (m.t === 'pay') { paid ||= paysFor(m.w, { box, name: 'start', size: 0, bits: L.startBits, now: now() }); stay(); return { v: paid }; }
     if (typeof m.n !== 'string' || !NAME.test(m.n)) throw err('BAD', 'that is no name');
@@ -123,6 +132,7 @@ export function serveStranger(channel, shelf, { at = '', now = Date.now } = {}) 
     if (over) return; let m; try { m = JSON.parse(text); } catch { return close(); }
     if (!m || typeof m !== 'object' || !Number.isSafeInteger(m.i) || ++waiting > L.waiting || (bytes += text.length) > L.waitingBytes) return close();
     work = work.then(async () => {
+      const at = Math.floor(Date.now() / 60_000); if (at !== minute) { minute = at; asked = 0; } if (++asked > L.asks) await new Promise((r) => setTimeout(r, 50));   // many questions in one minute: answered, and slowly
       if (over) return; let r; try { r = await answer(m); } catch (e) { r = { e: e.code || 'FAIL', m: e.code ? e.message : 'it did not work here' }; } if (over) return;
       // the next is begun only when this one has been taken; a line on which nothing moves is closed
       let t; const stalled = new Promise((ok) => { t = setTimeout(() => ok(true), L.stallMs); t.unref?.(); }); const stuck = await Promise.race([Promise.resolve(channel.send(JSON.stringify({ i: m.i, ...r }))).then(() => false), stalled]); clearTimeout(t); if (stuck) close();

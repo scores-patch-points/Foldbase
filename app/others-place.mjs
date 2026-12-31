@@ -4,9 +4,11 @@
 // holder alone, so nothing two holders have is alike. WHAT TWO HOLDERS TOGETHER COULD STILL DO: put side by side the addresses and the times, and so guess that two boxes are one person's. Never what is in them.
 // FINDING THEM AGAIN needs the space's key and nothing else: it gives the box and the names at each holder. Which holders there are is told in a sealed piece at every one of them (BOOK), and any device of the space
 // that finds one finds all. A holder chosen by one device is likely chosen by the next, too: they are ranked by the secret.
-// NOTHING A HOLDER SAYS IS BELIEVED: a copy counts when a piece has been read back since it was left there; one that refuses, or has lost what it took, is left.
+// NOTHING A HOLDER SAYS IS BELIEVED: a copy counts when that very piece has been read back from that holder, and the holder has given back something it was asked for within PROOF_MS. What waits here is let go only then,
+// at WANT of them. One that refuses, or has lost what it took, is left. A holder that gives a piece back once and throws it away later is found out by chance, a piece at each look.
 // TAKING BACK. The device that left a piece can take it away; the space's others only stop asking it to stay, and it ends by itself within 30 days. When the key changes, what this device left under the old one is taken
 // away in the same manner, and is asked again until the holder answers or the days are over. A holder that is not honest keeps what it likes: locked, and of no use without the key.
+// What was taken back is told to the space's other devices in the same sealed piece, so that they do not place it again from a holder that kept it. It touches nothing that a device left itself: that one's own person decides.
 // WHAT IT CANNOT PROMISE: holders are strangers' devices and go, and one person can pretend to be many. Copies go to different networks first, which makes that dearer and no more.
 // The engine never waits for a stranger: what is put is kept here until it is placed, and what is listed is what was last seen.
 // Typed gaps, hand-set: the numbers below.
@@ -17,7 +19,7 @@ import { nameSealer } from './net.mjs';
 const KB = 1024, DAY = 86_400_000, te = new TextEncoder(), td = new TextDecoder();
 export { SIZES };
 export const OVER = 32, MOST = SIZES.at(-1) - OVER;   // OVER: iv 12, tag 16, length 4
-const WANT = 3, HOLDERS = 6, LOOK_MS = 60_000, REST_MS = 10 * 60_000, SOON_MS = 1500, GONE_MS = 3 * DAY, RENEW_DAYS = 10, SOONER_MS = 8000, PROOF_MS = 3 * DAY, NAMES = 20_000, OUTBOX = 256 * KB * KB, GET_MS = 15_000, FIRST_MS = 40_000, AT_ONCE = 4, A_LOOK = 200;
+const WANT = 3, HOLDERS = 6, LOOK_MS = 60_000, REST_MS = 10 * 60_000, SOON_MS = 1500, GONE_MS = 3 * DAY, RENEW_DAYS = 10, SOONER_MS = 8000, PROOF_MS = 3 * DAY, NAMES = 20_000, OUTBOX = 256 * KB * KB, GET_MS = 15_000, FIRST_MS = 40_000, AT_ONCE = 4, A_LOOK = 200, EACH_MS = 120_000, WIPE_MS = 60_000, UP_DAY = 1024 * KB * KB, GONE_TOLD = 4000;
 const BOOK = '~holders-', PAD = 128;
 const err = (status, message) => Object.assign(new Error(message), { status });
 const isId = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);   // regex-ok: a key's hex format
@@ -39,47 +41,55 @@ export function sealsFor(secret, id) {
   };
 }
 
-/** `secret()`: the space's, 64 hex characters, or null while there is none. `meet`: others-meet.mjs. `backend`: a store of this place's own. `own()`: this device's own holding, { id, back(box) }, or null; `back` gives the key it answers under for that box alone */
-export function othersPlace({ secret, meet, backend, own = () => null, want = WANT, most = HOLDERS, lookMs = LOOK_MS, restMs = REST_MS, soonMs = SOON_MS, soonerMs = SOONER_MS, goneMs = GONE_MS, now = Date.now, log = () => {} } = {}) {
-  let S = null, loading = null, saving = Promise.resolve(), looking = null, timer = null, over = false, foundAt = -Infinity, boxed = 0, said = '';
+/** `secret()`: the space's, 64 hex characters, or null while there is none. `meet`: others-meet.mjs. `backend`: a store of this place's own. `own()`: this device's own holding, { id, back(box) }, or null; `back` gives the key it answers under for that box alone. `allowed()`: may a stranger be called now */
+export function othersPlace({ secret, meet, backend, own = () => null, want = WANT, most = HOLDERS, lookMs = LOOK_MS, restMs = REST_MS, soonMs = SOON_MS, soonerMs = SOONER_MS, goneMs = GONE_MS, eachMs = EACH_MS, upDay = UP_DAY, allowed = () => true, now = Date.now, log = () => {} } = {}) {
+  let S = null, loading = null, saving = Promise.resolve(), looking = null, timer = null, over = false, foundAt = -Infinity, boxed = 0, said = '', paused = false, wiping = false, olding = null;
+  const loose = new Set(), spent = new Map();   // lines that are not kept in `lines`; and holder -> how long this look has waited for it
   const calling = new Map(), lines = new Map();   // holder -> { line, seals } being held open
   const hash = (n) => sha(`foldbase-others-outbox/1|${n}`).slice(0, 40);
-  // a holder: { has: name -> days left, by its word; put: name -> when this device left it there; seen, proved, since, tries, lost, bad, full, dropped, net }
-  const save = () => { const v = { mark: S.mark, read: S.read, holders: Object.fromEntries([...S.holders].map(([id, h]) => [id, { ...h, has: Object.fromEntries(h.has), put: Object.fromEntries(h.put), stay: undefined }])) }; return (saving = saving.catch(() => {}).then(() => backend.putMeta('state', v))); };
+  // a holder: { has: name -> days left, by its word; put: name -> when this device left it there; ok: name -> when that piece was read back; seen, proved, since, tries, lost, bad, full, dropped, net }
+  const save = () => { const v = { mark: S.mark, read: S.read, sent: S.sent, holders: Object.fromEntries([...S.holders].map(([id, h]) => [id, { ...h, has: Object.fromEntries(h.has), put: Object.fromEntries(h.put), ok: Object.fromEntries(h.ok), stay: undefined }])) }; return (saving = saving.catch(() => {}).then(() => backend.putMeta('state', v))); };
   const bye = (from) => [...from].filter(([, h]) => h.put.size || h.has.size).map(([id]) => id);
   /** the state under the secret there is now. A new secret (a device was removed) begins again, and what this device left under the old one is taken away */
   async function ready() {
-    const s = await secret(); if (!isId(s)) throw err(503, 'not ready yet'); if (S && S.secret === s) return S;
+    const s = await secret(); if (!isId(s)) throw err(503, 'not ready yet'); if (!allowed()) throw err(503, 'stopped'); paused = false; if (S && S.secret === s) return S;
     return (loading ||= (async () => {
       const mark = sha(`foldbase-others-mark/1|${s}`), had = await backend.getMeta('state'), same = !!had && had.mark === mark; let word = await backend.getMeta('word'); if (!isId(word)) await backend.putMeta('word', word = sha(crypto.getRandomValues(new Uint8Array(32))));
-      const holders = new Map(had ? Object.entries(had.holders).map(([id, h]) => [id, { ...h, has: new Map(Object.entries(h.has)), put: new Map(Object.entries(h.put || {})) }]) : []), old = (await backend.getMeta('old')) || [], was = await backend.getMeta('passes') || {};
+      const holders = new Map(had ? Object.entries(had.holders).map(([id, h]) => [id, { ...h, has: new Map(Object.entries(h.has)), put: new Map(Object.entries(h.put || {})), ok: new Map(Object.entries(h.ok || {})) }]) : []), old = (await backend.getMeta('old')) || [], was = await backend.getMeta('passes') || {};
       if (had && !same) { for (const id of bye(holders)) if (isId(was[id])) old.push({ id, pass: was[id], until: now() + 31 * DAY }); await backend.putMeta('old', old.slice(-200)); await backend.putMeta('passes', {}); }
       const out = new Map(), gone = new Map();
       for (const k of await backend.metaKeys()) if (k.startsWith('out|') || k.startsWith('gone|')) { if (!same) await backend.deleteMeta(k); else if (k[0] === 'o') out.set(k.slice(4), await backend.getMeta(k)); else gone.set(k.slice(5), await backend.getMeta(k)); }
       if (had && !same) for (const x of await backend.streams()) await backend.deleteStream(x);
       for (const l of lines.values()) l.line.close(); lines.clear(); calling.clear();
-      S = { secret: s, mark, word, old, passes: same ? was : {}, holders: same ? holders : new Map(), out, gone, read: same ? had.read || [] : [] };
+      S = { secret: s, mark, word, old, passes: same ? was : {}, holders: same ? holders : new Map(), out, gone, read: same ? had.read || [] : [], sent: (had && had.sent) || { day: 0, n: 0 } };
       boxed = [...S.out.values()].reduce((a, b) => a + b, 0); if (!same) { foundAt = -Infinity; await save(); } return S;
     })().finally(() => { loading = null; }));
   }
   /** the word that takes a piece away again: this device's alone */
   const wordFor = (id, w) => sha(`foldbase-others-word/1|${S.word}|${id}|${w}`);
   const alive = () => [...S.holders].filter(([, h]) => !h.dropped), having = (n) => alive().filter(([, h]) => h.has.has(n)).map(([id]) => id);
-  /** where it is seen to be kept: this holder gave back what it was asked for, since this was left there, and not long ago */
-  const kept = (n) => alive().filter(([, h]) => h.has.has(n) && h.proved > (h.put.get(n) || 0) && now() - h.proved < PROOF_MS).map(([id]) => id);
+  /** where it is seen to be kept: this holder gave back this piece, and something it was asked for not long ago */
+  const kept = (n) => alive().filter(([, h]) => h.has.has(n) && h.ok.has(n) && now() - h.proved < PROOF_MS).map(([id]) => id);
   const outGet = async (n) => { if (!S.out.has(n)) return null; const [c] = await backend.chunks(hash(n)); if (!c) return null; return new Uint8Array(c.record.ct); };
   const outDrop = async (n) => { if (!S.out.has(n)) return; boxed -= S.out.get(n); S.out.delete(n); await backend.deleteMeta(`out|${n}`); await backend.deleteStream(hash(n)); };
   const outPut = async (n, bytes) => { const u = new Uint8Array(12 + bytes.length); u.set(bytes, 12); await backend.putChunk(hash(n), 1, { iv: u.slice(0, 12), ct: u.slice(12) }, { replace: true }); await backend.putMeta(`out|${n}`, bytes.length); S.out.set(n, bytes.length); boxed += bytes.length; };   // a record there has an iv; these are sealed already, so it is zeros
-  const goneSet = (n, g) => { S.gone.set(n, g); return backend.putMeta(`gone|${n}`, g); }, goneDrop = (n) => { S.gone.delete(n); return backend.deleteMeta(`gone|${n}`); }, waiting = () => S.out.size + [...S.gone.values()].filter((g) => g.ids.length).length;   // { ids: who may still have it, no: who will not let this device take it away, at }
+  const goneSet = (n, g) => { S.gone.set(n, g); return backend.putMeta(`gone|${n}`, g); }, waiting = () => S.out.size + [...S.gone.values()].filter((g) => !g.off && g.ids.length).length;   // { ids: who may still have it, no: who will not let this device take it away, at; off: left again since; theirs: taken back by another device }
+  const mine = (n) => S.out.has(n) || alive().some(([, h]) => h.put.has(n)), isGone = (n) => { const g = S.gone.get(n); return !!g && !g.off && !(g.theirs && mine(n)); };
+  /** nobody holds a look up: what one holder may take of it is so long and no more, and then its line is closed */
+  const slow = (id, part = 1) => (spent.get(id) || 0) >= eachMs * part, timed = async (id, f) => {
+    if (slow(id)) throw err(503, 'too slow'); const t0 = Date.now(), t = setTimeout(() => { lines.get(id)?.line.close(); }, eachMs - (spent.get(id) || 0)); t.unref?.();
+    try { return await f(); } finally { clearTimeout(t); spent.set(id, (spent.get(id) || 0) + Date.now() - t0); }
+  };
+  const halt = () => over || paused || !allowed();
 
-  const lineTo = (id) => { const had = lines.get(id); if (had && had.line.open) return Promise.resolve(had); lines.delete(id); if (!calling.has(id)) calling.set(id, reach(id).finally(() => calling.delete(id))); return calling.get(id); };   // one line to one holder
+  const lineTo = (id, last = false) => { if (halt() || (wiping && !last)) return Promise.reject(err(503, 'stopped')); const had = lines.get(id); if (had && had.line.open) return Promise.resolve(had); lines.delete(id); if (!calling.has(id)) calling.set(id, reach(id).finally(() => calling.delete(id))); return calling.get(id); };   // one line to one holder
   async function reach(id) {
     const st = S, seals = sealsFor(st.secret, id), mine = own(), back = mine ? await mine.back(boxOf(seals.pass, id)) : undefined;
     if (st.passes[id] !== seals.pass) { st.passes[id] = seals.pass; await backend.putMeta('passes', st.passes); }   // what a change of key needs to take away what is there
-    const line = holderClient(await meet.call(id)); try { await line.hi(seals.pass, back); } catch (e) { line.close(); throw e; }
-    if (over || S !== st) { line.close(); throw err(503, 'closed'); } const x = { line, seals }; lines.set(id, x); const h = S.holders.get(id); if (h) h.net = await line.net().catch(() => '') || h.net || ''; return x;
+    const line = holderClient(await meet.call(id)); if (halt()) { line.close(); throw err(503, 'stopped'); } loose.add(line); try { await line.hi(seals.pass, back); } catch (e) { line.close(); throw e; } finally { loose.delete(line); }
+    if (halt() || S !== st) { line.close(); throw err(503, 'closed'); } const x = { line, seals }; lines.set(id, x); const h = S.holders.get(id); if (h) h.net = await line.net().catch(() => '') || h.net || ''; return x;
   }
-  const bad = (h) => { h.bad = (h.bad || 0) + 1; h.proved = 0; if (h.bad >= 2) { h.dropped = now(); h.has.clear(); } };
+  const bad = (h) => { h.bad = (h.bad || 0) + 1; h.badAt = now(); h.proved = 0; if (h.bad >= 2) { h.dropped = now(); h.has.clear(); } };
   /** what one holder has now, in the space's own names; and whether it gives back what it says it has */
   async function ask(id) {
     const h = S.holders.get(id), { line, seals } = await lineTo(id), has = new Map(); let left = NAMES;
@@ -88,29 +98,37 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
     if ((h.lostOne || 0) > 20) { h.lostOne = 0; bad(h); }
     for (const n of [...h.put.keys()]) if (!has.has(n) && T - h.put.get(n) >= DAY) h.put.delete(n);
     h.has = has; h.seen = T; h.tries = 0;
-    const names = [...has.keys()], n = names[Math.floor(Math.random() * names.length)]; if (!n) return;
-    const w = await seals.name(n); let u = null; try { u = await line.get(w); } catch (e) { if (e.code === 'GONE') throw e; if (e.code === 'LATER') return; }   // one that has done its day's work is not bad, and proves nothing today
-    if (u && await seals.open(w, u)) { h.proved = now(); h.bad = 0; } else { h.has.delete(n); bad(h); }
+    for (const n of [...h.ok.keys()]) if (!has.has(n)) h.ok.delete(n);
+    // read back: each piece that waits here for it; a few that this device has never seen; and one at random of all, whatever was seen before
+    const any = (l, k) => l.map((n) => [Math.random(), n]).sort((a, b) => a[0] - b[0]).slice(0, k).map((x) => x[1]), names = [...has.keys()], fresh = names.filter((n) => !h.ok.has(n) && !n.startsWith(BOOK));
+    for (const n of new Set([...any(names, 1), ...fresh.filter((x) => S.out.has(x)).slice(0, A_LOOK), ...any(fresh, 4)])) { if (slow(id, 0.5) || !await proves(id, h, n, line, seals)) break; }
   }
+  async function proves(id, h, n, line, seals) {
+    const w = await seals.name(n); let u = null; try { u = await line.get(w); } catch (e) { if (e.code === 'GONE') throw e; if (e.code === 'LATER') return false; }   // one that has done its day's work is not bad, and proves nothing today
+    const b = u && await seals.open(w, u); if (!b) { h.has.delete(n); h.ok.delete(n); bad(h); return false; }
+    h.proved = now(); if (now() - (h.badAt || 0) > 7 * DAY) h.bad = 0; const here = await outGet(n); if (!here || (here.length === b.length && here.every((x, i) => x === b[i]))) h.ok.set(n, now()); return true;
+  }
+  const maySend = (n) => { const d = Math.floor(now() / DAY), s = S.sent; if (s.day !== d) { s.day = d; s.n = 0; } if (s.n + n > upDay) return false; s.n += n; return true; };
+  /** true when it says it took it; false when it says it had it: that is looked at the next time, and does not count before */
   async function putAt(id, n, bytes) {
-    const { line, seals } = await lineTo(id), w = await seals.name(n), h = S.holders.get(id);
-    try { await line.put(w, await seals.seal(w, bytes), markOf(wordFor(id, w))); } catch (e) { if (e.code === 'EXISTS') { h.has.set(n, h.has.get(n) ?? RENEW_DAYS); return; } if (['FULL', 'LATER', 'WORK'].includes(e.code)) h.full = now(); throw e; }
-    h.has.set(n, 99); h.put.set(n, now());
+    const { line, seals } = await lineTo(id), w = await seals.name(n), h = S.holders.get(id), sealed = await seals.seal(w, bytes); if (!maySend(sealed.length)) throw err(503, 'as much was sent as may be in a day'); if (halt() || wiping) throw err(503, 'stopped');
+    try { await line.put(w, sealed, markOf(wordFor(id, w))); } catch (e) { if (e.code === 'EXISTS') { h.put.set(n, now()); return false; } if (['FULL', 'LATER', 'WORK'].includes(e.code)) h.full = now(); throw e; }
+    h.has.set(n, 99); h.ok.delete(n); h.put.set(n, now()); return true;
   }
   /** '' when this device could take it away, or it was not there */
-  const takeBack = async (id, n) => { const { line, seals } = await lineTo(id), w = await seals.name(n), r = await line.del(w, wordFor(id, w)), h = S.holders.get(id); if (h && !r) { h.has.delete(n); h.put.delete(n); } return r; };
+  const takeBack = async (id, n) => { const { line, seals } = await lineTo(id), w = await seals.name(n), r = await line.del(w, wordFor(id, w)), h = S.holders.get(id); if (h && !r) { h.has.delete(n); h.put.delete(n); h.ok.delete(n); } return r; };
   const readAt = async (id, n) => { const { line, seals } = await lineTo(id), w = await seals.name(n), u = await line.get(w); return u && seals.open(w, u); };
-  const bytesOf = async (n) => { const here = await outGet(n); if (here) return here; for (const id of having(n)) { try { const b = await readAt(id, n); if (b) return b; bad(S.holders.get(id)); } catch (e) { log(e.message); } } return null; };
+  const bytesOf = async (n) => { const here = await outGet(n); if (here) return here; for (const id of having(n)) { try { const b = await timed(id, () => readAt(id, n)); if (b) return b; bad(S.holders.get(id)); } catch (e) { log(e.message); } } return null; };
   const add = (id) => {
     const h = S.holders.get(id); if (h && h.dropped && h.seen && !(h.bad >= 2)) { h.dropped = 0; h.lost = 0; return; }   // one that was away and is back
-    if (isId(id) && id !== own()?.id && !S.holders.has(id)) S.holders.set(id, { has: new Map(), put: new Map(), seen: 0, tries: 0, since: now() });
+    if (isId(id) && id !== own()?.id && !S.holders.has(id)) S.holders.set(id, { has: new Map(), put: new Map(), ok: new Map(), seen: 0, tries: 0, since: now() });
   };
   const each = async (list, f) => { const q = [...list]; await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (q.length && !over) await f(q.shift()); })); };
   const quiet = (p) => p.catch((e) => { said = e.message; log(e.message); });
-  const askAll = (ids) => each(ids, (id) => quiet(ask(id).catch((e) => { const h = S.holders.get(id); if (h) h.tries++; throw e; })));
+  const askAll = (ids) => each(ids, (id) => quiet(timed(id, () => ask(id)).catch((e) => { const h = S.holders.get(id); if (h) h.tries++; throw e; })));
 
   async function look() {
-    await ready(); const st = S, T = now(), same = () => { if (S !== st || over) throw err(503, 'the key changed meanwhile'); };
+    if (wiping) return null; await ready(); spent.clear(); const st = S, T = now(), same = () => { if (S !== st || halt() || wiping) throw err(503, 'the key changed meanwhile'); };
     let heard = false; for (const [id, h] of S.holders) if (h.dropped && T - h.dropped > 30 * DAY) S.holders.delete(id);
     if (alive().length < most && T - foundAt >= Math.min(restMs, lookMs * 5)) {
       foundAt = T; const got = await meet.find().catch((e) => { said = e.message; return []; }); same(); heard = got.length > 0;
@@ -120,39 +138,64 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
     // one that does not answer while others do is counted from then; after days of it, it is gone. Never when nobody answers: then it is this device that is cut off, or was off itself
     if (heard || alive().some(([, h]) => h.seen >= T)) for (const [, h] of alive()) if (h.seen >= T) h.lost = 0; else { h.lost ||= T; if (T - h.lost > goneMs || (!h.seen && h.tries >= 3)) { h.dropped = T; h.has.clear(); } }
     // the books of the space's other devices: holders this one did not know. No more than twice as many as are wanted, whatever a book says
-    for (const [id, h] of alive()) if (h.seen >= T) for (const n of [...h.has.keys()].filter((x) => x.startsWith(BOOK) && !S.read.includes(x)).slice(0, 5)) { try { const l = JSON.parse(td.decode(await readAt(id, n) || te.encode('[]'))); for (const x of Array.isArray(l) ? l.slice(0, 2 * most) : []) if (alive().length < 2 * most) add(x); S.read = [...S.read, n].slice(-50); } catch (e) { log(e.message); } }
+    for (const [id, h] of alive()) if (h.seen >= T) for (const n of [...h.has.keys()].filter((x) => x.startsWith(BOOK) && !S.read.includes(x)).slice(0, 5)) { try { const o = JSON.parse(td.decode(await timed(id, () => readAt(id, n)) || te.encode('{}'))), l = o && o.h, g = o && o.g; await hearGone(Array.isArray(g) ? g.slice(0, GONE_TOLD) : []); for (const x of Array.isArray(l) ? l.slice(0, 2 * most) : []) if (alive().length < 2 * most) add(x); S.read = [...S.read, n].slice(-50); } catch (e) { log(e.message); } }
     await askAll(alive().filter(([, h]) => !h.seen && !h.tries).map(([id]) => id)); same();
     // what was left under an earlier key: every piece there that is this device's
-    if (S.old.length) { const left = []; await each(S.old.splice(0), async (o) => { if (o.until <= now()) return; let line = null, all = true; try { line = holderClient(await meet.call(o.id)); await line.hi(o.pass); for (const w of (await line.list()).keys()) if (await line.del(w, wordFor(o.id, w))) all = false; } catch { all = false; } finally { line?.close(); } if (!all && (o.tries = (o.tries || 0) + 1) < 200) left.push(o); }); S.old.push(...left); await backend.putMeta('old', S.old); }
-    // taken back. It is remembered for longer than any holder keeps a piece: one that was off, and comes back with it, is asked then, and it is not placed again from there
-    for (const [n, g] of [...S.gone]) {
-      const no = g.no || [], ids = [...new Set([...g.ids, ...having(n)])].filter((id) => !no.includes(id)), left = []; if (!ids.length) { if (now() - g.at > 35 * DAY) await goneDrop(n); continue; }
-      await each(ids, async (id) => { const h = S.holders.get(id); if (!h || h.dropped) return; try { if (await takeBack(id, n)) no.push(id); } catch { left.push(id); } }); await goneSet(n, { ids: left, no, at: g.at });
+    if (S.old.length) oldRun();
+    const up = () => alive().filter(([id, h]) => !slow(id) && h.seen >= T && !(h.full && now() - h.full < 3600_000)).map(([id]) => id), net = (id) => S.holders.get(id)?.net || id;
+    // this device's book, where it is not yet: who holds, and what was taken back. The same words make the same book on every device.
+    // It comes before anything is taken away: a device that looked in between would see copies gone, not know why, and place them again
+    const ids = alive().filter(([, h]) => h.seen).map(([id]) => id).sort(), told = [...S.gone].sort((a, b) => b[1].at - a[1].at).slice(0, GONE_TOLD).map(([n, g]) => [n, g.at, g.off ? 1 : 0]).sort((a, b) => (a[0] < b[0] ? -1 : 1)), text = JSON.stringify({ h: ids, g: told }), book = `${BOOK}${sha(text).slice(0, 16)}`;
+    if (ids.length) for (const id of up()) {
+      const h = S.holders.get(id); if (!h.has.has(book) && !(now() - (h.put.get(book) ?? -Infinity) < DAY)) await quiet(timed(id, () => putAt(id, book, te.encode(text))));
+      if (h.has.has(book)) for (const n of [...h.has.keys()]) if (n.startsWith(BOOK) && n !== book && h.put.has(n)) await quiet(timed(id, () => takeBack(id, n)));   // its own earlier ones: the new one says all they said
     }
+    same();
+    // taken back. It is remembered for good: a holder that was off, or hid it, and comes back with it is asked then, and it is not placed again from there
+    for (const [n, g] of [...S.gone]) {
+      if (g.off || g.theirs) continue; const no = g.no || [], ids = [...new Set([...g.ids, ...having(n)])].filter((id) => !no.includes(id)), left = []; if (!ids.length) continue;
+      await each(ids, async (id) => { const h = S.holders.get(id); if (!h || h.dropped) return; try { if (await timed(id, () => takeBack(id, n))) no.push(id); } catch { left.push(id); } }); if (S.gone.get(n) === g) await goneSet(n, { ids: left, no, at: g.at });
+    } same();
     // placed, and placed again where a copy has gone; a network that has none of it yet first
-    const up = () => alive().filter(([, h]) => h.seen >= T && !(h.full && now() - h.full < 3600_000)).map(([id]) => id), net = (id) => S.holders.get(id)?.net || id;
     const names = new Set([...S.out.keys(), ...alive().flatMap(([, h]) => [...h.has.keys()])]); let left = A_LOOK, more = false, placed = 0;
-    await each([...names].filter((n) => !n.startsWith(BOOK) && !S.gone.has(n)), async (n) => {
+    await each([...names].filter((n) => !n.startsWith(BOOK) && !isGone(n)), async (n) => {
       const has = having(n); if (has.length < want) {
         const to = up().filter((id) => !has.includes(id) && !(now() - (S.holders.get(id).put.get(n) ?? -Infinity) < DAY)).map((id) => ({ id, r: sha(`${id}|${n}`) })).sort((a, b) => (a.r < b.r ? -1 : 1));
         if (to.length) {
           if (left-- <= 0) { more = true; return; } const b = await bytesOf(n);
-          while (b && to.length && having(n).length < want && !S.gone.has(n) && S === st) { const used = having(n).map(net), i = Math.max(0, to.findIndex((x) => !used.includes(net(x.id)))), [{ id }] = to.splice(i, 1); if (up().includes(id)) await quiet(putAt(id, n, b).then(() => { placed++; })); }
+          while (b && to.length && having(n).length < want && !isGone(n) && S === st && !halt() && !wiping) { const used = having(n).map(net), i = Math.max(0, to.findIndex((x) => !used.includes(net(x.id)))), [{ id }] = to.splice(i, 1); if (up().includes(id)) await quiet(timed(id, () => putAt(id, n, b)).then((took) => { if (took) placed++; })); }
         }
       }
       if (kept(n).length >= want) await outDrop(n);   // only when they have been seen to keep it is what waits here let go
       // near its end: asked to stay, once a day. No piece moves for it, so a holder that always says "today" costs nothing
-      for (const id of having(n)) { const h = S.holders.get(id); if (h.seen >= T && h.has.get(n) <= RENEW_DAYS && left > 0) { const k = `${id}|${n}`, last = (S.stay ||= new Map()).get(k); if (last && now() - last < DAY) continue; left--; S.stay.set(k, now()); await quiet(lineTo(id).then(async ({ line, seals }) => { if (await line.stay(await seals.name(n))) h.has.set(n, 30); })); } }
+      for (const id of having(n)) { const h = S.holders.get(id); if (h.seen >= T && h.has.get(n) <= RENEW_DAYS && left > 0) { const k = `${id}|${n}`, last = (S.stay ||= new Map()).get(k); if (last && now() - last < DAY) continue; left--; S.stay.set(k, now()); await quiet(timed(id, async () => { const { line, seals } = await lineTo(id); if (await line.stay(await seals.name(n))) h.has.set(n, 30); })); } }
     }); same();
-    // this device's book, where it is not yet
-    const ids = alive().filter(([, h]) => h.seen).map(([id]) => id).sort(), book = `${BOOK}${sha(ids.join()).slice(0, 16)}`;
-    if (ids.length) for (const id of up()) { const h = S.holders.get(id); if (!h.has.has(book) && !(now() - (h.put.get(book) ?? -Infinity) < DAY)) await quiet(putAt(id, book, te.encode(JSON.stringify(ids)))); for (const n of [...h.has.keys()]) if (n.startsWith(BOOK) && n !== book && S.read.includes(n) && h.has.get(n) < 25 && h.put.has(n)) await quiet(takeBack(id, n)); }
     same(); await save(); if (!waiting()) said = ''; return { more: more && placed > 0, placed };
   }
-  const run = () => (looking ||= look().catch((e) => { said = e.message; log(e.message); }).then((r) => { looking = null; next(r?.more ? 0 : r?.placed ? soonerMs : S && (waiting() || S.old.length) ? lookMs : restMs); }));
+  /** what the space's other devices took back, or left again. The later word counts */
+  async function hearGone(g) {
+    for (const x of g) {
+      if (!Array.isArray(x) || typeof x[0] !== 'string' || x[0].length > PAD || !Number.isFinite(x[1]) || x[1] > now() + DAY || x[0].startsWith(BOOK)) continue;
+      const had = S.gone.get(x[0]); if (!had || x[1] > had.at) await goneSet(x[0], { ids: [], no: [], at: x[1], theirs: true, ...(x[2] ? { off: true } : {}) });
+    }
+  }
+  /** what this device left under an earlier key is taken away, beside the looks and never in their way. What is not done is asked again, less and less often, until the holder answers or its days are over */
+  const oldRun = () => (olding ||= (async () => {
+    const st = S;
+    await each([...st.old], async (o) => {
+      if (halt() || S !== st) return; let all = o.until <= now(), line = null; if (!all && o.next > now()) return;
+      if (!all) {
+        const end = Date.now() + eachMs; let t = null; all = true;
+        try { line = holderClient(await meet.call(o.id)); if (halt()) throw err(503, 'stopped'); loose.add(line); t = setTimeout(() => line.close(), eachMs); t.unref?.(); await line.hi(o.pass); for (const w of (await line.list()).keys()) { if (Date.now() > end) throw err(503, 'too slow'); if (await line.del(w, wordFor(o.id, w))) all = false; } } catch { all = false; } finally { clearTimeout(t); loose.delete(line); line?.close(); }
+      }
+      if (S !== st) return; if (all) st.old.splice(st.old.indexOf(o), 1); else if (!halt()) { o.tries = (o.tries || 0) + 1; o.next = o.tries < 4 ? 0 : now() + Math.min(3600_000, 60_000 * 2 ** o.tries); }
+      await backend.putMeta('old', st.old);
+    });
+  })().catch((e) => log(e.message)).finally(() => { olding = null; }));
+  const run = () => (looking ||= look().catch((e) => { said = e.message; log(e.message); }).then((r) => { looking = null; next(r?.more || r?.placed ? soonerMs : S && waiting() ? lookMs : restMs); }));
   function next(ms) { if (over) return; clearTimeout(timer); timer = setTimeout(run, ms); timer.unref?.(); }
   const soon = () => { if (!looking) next(soonMs); else looking.then(() => next(soonMs)); };
-  const listed = () => [...new Set([...S.out.keys(), ...alive().flatMap(([, h]) => [...h.has.keys()])])].filter((n) => !n.startsWith(BOOK) && !S.gone.has(n));
+  const listed = () => [...new Set([...S.out.keys(), ...alive().flatMap(([, h]) => [...h.has.keys()])])].filter((n) => !n.startsWith(BOOK) && !isGone(n));
   next(soonMs);
   return {
     maxFile: 4 * KB * KB,   // a larger file does not go to strangers: it goes by the other places
@@ -163,24 +206,31 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
       return listed();
     },
     async get(name) {
-      await ready(); const here = await outGet(name); if (here || S.gone.has(name)) return here; const ids = having(name); if (!ids.length) return null;
+      await ready(); const here = await outGet(name); if (here || isGone(name)) return here; const ids = having(name); if (!ids.length) return null;
       let t; const late = new Promise((_, no) => { t = setTimeout(() => no(err(503, 'the devices that hold it do not answer')), GET_MS); });
       try { return await Promise.race([Promise.any(ids.map(async (id) => { const b = await readAt(id, name); if (!b) throw new Error('not there'); return b; })), late]); } catch (e) { throw err(503, e.errors ? 'the devices that hold it do not answer' : e.message); } finally { clearTimeout(t); }
     },
     async putNew(name, bytes) {
       await ready(); if (bytes.length > MOST) throw err(413, 'too large for one piece'); if (name.length > PAD) throw err(400, 'that name is too long');
-      const had = await outGet(name); if (had) { if (had.length === bytes.length && had.every((x, i) => x === bytes[i])) return; throw err(409, 'exists'); } if (having(name).length) throw err(409, 'exists');
-      if (boxed + bytes.length > OUTBOX) throw err(507, 'what waits to be placed with others is as much as this device keeps'); if (S.gone.has(name)) await goneDrop(name); await outPut(name, bytes); soon();
+      const had = await outGet(name); if (had) { if (had.length === bytes.length && had.every((x, i) => x === bytes[i])) return; throw err(409, 'exists'); } if (having(name).length && !isGone(name)) throw err(409, 'exists');
+      if (boxed + bytes.length > OUTBOX) throw err(507, 'what waits to be placed with others is as much as this device keeps'); const g = S.gone.get(name); if (g && !g.off) await goneSet(name, { ids: [], no: [], at: Math.max(now(), g.at + 1), off: true }); await outPut(name, bytes); soon();
     },
-    async del(name) { await ready(); const ids = having(name), was = S.out.has(name); await outDrop(name); if (ids.length || was) { await goneSet(name, { ids, at: now() }); soon(); } },
+    async del(name) { await ready(); const ids = having(name), was = S.out.has(name); await outDrop(name); if (ids.length || was) { await goneSet(name, { ids, at: Math.max(now(), (S.gone.get(name)?.at || 0) + 1) }); soon(); } },
     /** for the person to see: holders found and answering, pieces, and those seen to be kept in all their copies */
     async state() { await ready(); const names = listed(); return { holders: alive().filter(([, h]) => h.seen).length, pieces: names.length, safe: names.filter((n) => kept(n).length >= want).length, once: names.filter((n) => kept(n).length).length, want, old: S.old.length, said }; },
     /** look now, and wait for it (tests) */
-    look: async () => { if (looking) await looking; return run(); },
-    /** everything this device left is asked back from every holder */
-    async wipe() { await ready(); for (const [n] of S.out) await outDrop(n); await each(alive().map(([id]) => id), (id) => quiet((async () => { const { line } = await lineTo(id), h = S.holders.get(id); for (const w of (await line.list()).keys()) await line.del(w, wordFor(id, w)); h.has.clear(); h.put.clear(); })())); await save(); },
+    look: async () => { if (looking) await looking; const r = await run(); await olding; return r; },
+    /** everything this device left is asked back from every holder, for so long and no longer: what is not taken away by then ends by itself */
+    async wipe(ms = WIPE_MS) {
+      await ready(); wiping = true; const end = Date.now() + ms, t = setTimeout(() => { for (const l of [...loose, ...[...lines.values()].map((x) => x.line)]) l.close(); }, ms); t.unref?.();
+      try {
+        for (const [n] of [...S.out]) await outDrop(n);
+        await each(alive().map(([id]) => id), (id) => (Date.now() > end ? null : quiet((async () => { const { line } = await lineTo(id, true), h = S.holders.get(id); for (const w of (await line.list()).keys()) { if (Date.now() > end) return; await line.del(w, wordFor(id, w)); } h.has.clear(); h.put.clear(); h.ok.clear(); })())));
+        await save();
+      } finally { clearTimeout(t); wiping = false; }
+    },
     /** every line is let go; the next look opens its own */
-    rest() { for (const l of lines.values()) l.line.close(); lines.clear(); },
-    close() { over = true; clearTimeout(timer); for (const l of lines.values()) l.line.close(); lines.clear(); },
+    rest() { paused = true; for (const l of [...loose]) l.close(); for (const l of lines.values()) l.line.close(); lines.clear(); },
+    close() { over = true; clearTimeout(timer); for (const l of [...loose]) l.close(); for (const l of lines.values()) l.line.close(); lines.clear(); },
   };
 }

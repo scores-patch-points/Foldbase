@@ -27,7 +27,7 @@ const code = (c) => (e) => e.code === c;
 /** a world of strangers: `n` devices that hold, one Nostr relay between them */
 async function world(n, o = {}) {
   const r = await startNostrRelay(); closers.push(() => r.close()); const holders = [];
-  const meet = () => { const m = makeMeet({ relays: () => [r.url], answerMs: 3000, near: true }); closers.push(() => m.close()); return m; };
+  const meet = () => { const m = makeMeet({ relays: () => [r.url], answerMs: 3000, near: true, bits: 4 }); closers.push(() => m.close()); return m; };
   const add = async () => { const m = meet(), sk = Nostr.newKey(), shelf = await shelfOf(o), lines = new Set(); const h = m.hold({ sk, room: () => shelf.free(), took: (c, at) => { lines.add(c); serveStranger(c, shelf, { at }); } }); await h.tell(); const x = { id: h.id, shelf, off() { h.stop(); for (const c of lines) c.close(); m.close(); } }; closers.push(() => x.off()); holders.push(x); return x; };
   for (let i = 0; i < n; i++) await add();
   const place = (secret, extra = {}) => { const p = othersPlace({ secret: async () => secret, meet: meet(), backend: B.memoryBackend(), lookMs: 1e8, restMs: 1e8, soonMs: 1e8, ...extra }); closers.push(() => p.close()); return p; };

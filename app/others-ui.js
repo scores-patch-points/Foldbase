@@ -21,7 +21,7 @@ async function othersKeep(on) {
   try {
     const O = othersOn(), first = ENGINE.role !== 'guest';
     if (on) { O.keepWith(ENGINE.name, true); if (first && !othersRoute()) await ENGINE.addRoute('others:devices', DEFAULT_ROUTES); else ENGINE.syncOnce().catch(() => {}); }
-    else { const p = othersOn().placeOf(ENGINE.name); if (p) await p.wipe().catch(() => {}); if (first) await ENGINE.removeRoute('others:devices'); O.keepWith(ENGINE.name, false); othersOn().forget(ENGINE.name); OTHERS.place = null; }
+    else { O.leave(ENGINE.name); OTHERS.place = null; if (first) await ENGINE.removeRoute('others:devices'); }
   } catch (e) { alert('Not changed: ' + ((e && e.message) || e)); }
   OTHERS.busy = false; refreshLog(); D = fold(); render();
 }
