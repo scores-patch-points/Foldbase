@@ -8,12 +8,8 @@
 3. Point the domain at the server: an `A` record with its address.
 4. Press **Connect**, then **Publish**.
 
-## Cloudflare in front (best against floods)
-A flood that fills your line can only be stopped before it reaches you. Cloudflare's free plan does that and hides the server's address. Cloudflare can then read and change what passes, as any host can.
-1. Use the line that ends in `cloudflare`.
-2. In Cloudflare: Networks, Tunnels, make one, and run the command it gives you on the server.
-3. Give the tunnel your domain, with the service `http://localhost:8795`.
-4. Let nothing in from outside: close ports 80 and 443.
+## Floods
+A flood that fills your line can only be stopped before it reaches you, by the server's host. What is below is for the smaller kind.
 
 ## What it does by itself
 | Trouble | What it does |

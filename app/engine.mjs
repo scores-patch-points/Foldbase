@@ -218,7 +218,7 @@ const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name', 'rekey', 'ice-set'
 // a file passed by hand (space-file.mjs) is a route only while someone is holding it: a sync pass never dials it
 const BY_HAND = 'file:by-hand';
 const isHand = (uri) => uri.startsWith('file:');
-const DROP_MAX = 4096;   // the most a relay takes in a one-time drop (relay.mjs, cloudflare, inbox-worker): more than that is not an introduction
+const DROP_MAX = 4096;   // the most a relay takes in a one-time drop (relay.mjs): more than that is not an introduction
 // browser to browser (peers.mjs). One address stands for whichever devices of the space are connected right now.
 const DIRECT = 'webrtc:peers';
 const LANE_FILE = 1024 * 1024;   // typed gap: hand-set. A file up to this goes to each place beside the pass (lane.mjs)
@@ -666,7 +666,6 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // SUSPECT PLACES (suspect.mjs): a place that served an invalid object is suspect, one that only lags is lagging and is repaired, not blamed. ADVICE ONLY, and it rides with the trace (`commons`) because telling a lagging place from
   // a refusing one needs its `sticks`. It weaves nothing and drops nothing; a failure inside it is swallowed. Private to this device, in memory. Surfaced in `routeList()` and `networkSummary()`.
   const suspects = shadow ? makeSuspect({ self: new Set([writer]), witness: () => witness.state(), label: (uri) => placeName(uri), sticks: (uri) => { const row = (shadow.report() || []).find((x) => x.route === labelOf(uri)); return row && row.sticks ? row.sticks.verdict || null : null; } }) : null;
-  const runsOn = new Map(); // relay uri -> 'cloudflare' | 'other', once it has said
   const relayBase = (uri) => (uri.startsWith('relay:') ? uri.slice(6) : uri.startsWith('http:') ? uri.slice(5) : '');
   // The connection type is invisible: a route is just a URI whose scheme names a transport that can store opaque blobs.
   // Every raw transport is sealed above (AES-GCM), so a relay, a generic HTTP store, a WebDAV share, or a tiny-frame
@@ -3204,26 +3203,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!space.devices().some((d) => d.pub === pub && d.mirror)) throw new core.PharosError('NOT_A_MIRROR', 'that device is not a linked mirror');
       return putMark('alwaysOn', pub, on);
     },
-    /** the relays this space syncs through: address, how the last try went and when, and whether it is a Cloudflare Worker */
+    /** the relays this space syncs through: address, how the last try went and when */
     relays() {
       return space.routeList().filter((r) => relayBase(r.uri) && !String(r.error || '').startsWith('refused:')).flatMap((r) => {
         let u; try { u = new URL(relayBase(r.uri)); } catch (e) { return []; }
         const last = routeHealth.get(r.uri);
-        return [{ uri: r.uri, host: u.host, ok: r.ok, at: (last && last.at) || null, cloudflare: runsOn.get(r.uri) === 'cloudflare' || u.hostname.endsWith('.workers.dev') }];
+        return [{ uri: r.uri, host: u.host, ok: r.ok, at: (last && last.at) || null }];
       });
-    },
-    /** ask each relay not yet known what it runs on (GET /about). True if something new was learned; one that does not answer is asked again next time. */
-    async identifyRelays() {
-      let learnt = false;
-      await Promise.all(space.relays().filter((r) => !runsOn.has(r.uri)).map(async ({ uri }) => {
-        try {
-          const base = relayBase(uri), res = await fetch(`${base.endsWith('/') ? base.slice(0, -1) : base}/about`, { signal: AbortSignal.timeout(5000), cache: 'no-store' });
-          if (!res.ok && res.status !== 404) return;
-          const about = res.ok ? await res.json().catch(() => null) : null;
-          runsOn.set(uri, about && about.runs === 'cloudflare-worker' ? 'cloudflare' : 'other'); learnt = true;
-        } catch (e) { /* not reachable */ }
-      }));
-      return learnt;
     },
     /** the devices that hold a grant here, other than this one: { id, pub, mirror, ready (can receive a new key), name, device, alwaysOn } */
     /** every device that has published a key to be written to with, and is part of this network (any member may ask): { pub, id, box, name, admin, self }. Whoever made the network is in it too. */

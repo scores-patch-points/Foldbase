@@ -4,61 +4,27 @@
 // WHAT IS PUBLIC is that relay and nothing else, and it is a program of its own in a sandbox (reach-door.mjs, reach-box.mjs): it holds sealed bytes in memory and can reach nothing of this computer. It takes only the
 // boxes this app has named to it (`allow`). It is NOT app/serve.mjs, which holds the bridges to mail and passwords. Nothing is opened on the router. Where it cannot be shut in, there is no server.
 // WHO CARRIES IT: a tunnel company ends the https, so it sees what any relay's host sees: sealed bytes, sizes, times, each caller's address and the pass of a box. It is never shown a secret that starts a box.
-// WHAT IT IS NOT: a promise. Both tunnels are free, need no account and may stop; the address is a new one each time; and it answers only while this computer is on, awake and online with the app open.
+// WHAT IT IS NOT: a promise. The tunnel is free, needs no account and may stop; the address is a new one each time; and it answers only while this computer is on, awake and online with the app open.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import http from 'node:http';
-import { spawn as nodeSpawn, execFile } from 'node:child_process';
+import { spawn as nodeSpawn } from 'node:child_process';
 import { canSeal, openDoor, sealTunnel } from './reach-box.mjs';
 
 const MOST_BOXES = 20;   // typed gap: hand-set, as the door's own
 const START_MS = 45_000, CHECK_MS = 60_000, MISSES = 3, WAITS = [5_000, 15_000, 60_000, 300_000];
 
-/** cloudflared, pinned: this version, these files, nothing newer by itself. sha256 as GitHub's release page gave them on 2026-12-24. */
-export const CLOUDFLARED = {
-  version: '2026.12.2',
-  files: {
-    'darwin-arm64': { name: 'cloudflared-darwin-arm64.tgz', sha256: '9a01239dc2fbdb1af4b7ea7230db612069ae2e6a2ca4466ee70e18b04b7156e3' },
-    'darwin-x64': { name: 'cloudflared-darwin-amd64.tgz', sha256: 'f64432dc7b116f78f70853900cc2bb2fd8bc2d9b38acd704b23dcdce2cacfa97' },
-    'linux-x64': { name: 'cloudflared-linux-amd64', sha256: '758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2' },
-    'linux-arm64': { name: 'cloudflared-linux-arm64', sha256: '4dcab96c353485a9b7f3919c2762f2875560553469460c821a696b6f16e2d947' },
-    'win32-x64': { name: 'cloudflared-windows-amd64.exe', sha256: '6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264' },
-  },
-};
-/** the pinned cloudflared, from this folder or fetched into it once. A file that is not exactly the pinned one is never run. */
-export async function getCloudflared(dir, { fetcher = fetch, at = `${process.platform}-${process.arch}`, pinned = CLOUDFLARED } = {}) {
-  const f = pinned.files[at]; if (!f) throw new Error(`no tunnel program is known for this computer (${at})`);
-  const home = path.join(dir, `cloudflared-${pinned.version}`), bin = path.join(home, at.startsWith('win32') ? 'cloudflared.exe' : 'cloudflared'), sum = `${bin}.sha256`;
-  const hash = (b) => crypto.createHash('sha256').update(b).digest('hex');
-  try { if (fs.readFileSync(sum, 'utf8') === hash(fs.readFileSync(bin))) return bin; } catch { /* not here yet */ }
-  const r = await fetcher(`https://github.com/cloudflare/cloudflared/releases/download/${pinned.version}/${f.name}`, { signal: AbortSignal.timeout(180_000) }); if (!r.ok) throw new Error(`the tunnel program could not be fetched (${r.status})`);
-  const bytes = Buffer.from(await r.arrayBuffer()); if (hash(bytes) !== f.sha256) throw new Error('the tunnel program that arrived is not the one expected: it was not kept');
-  fs.rmSync(home, { recursive: true, force: true }); fs.mkdirSync(home, { recursive: true, mode: 0o700 });
-  if (f.name.endsWith('.tgz')) {
-    const tgz = path.join(home, 'get.tgz'); fs.writeFileSync(tgz, bytes);
-    await new Promise((ok, no) => execFile('tar', ['-xzf', tgz, '-C', home, 'cloudflared'], (e) => (e ? no(e) : ok()))); fs.rmSync(tgz);
-  } else fs.writeFileSync(bin, bytes);
-  fs.chmodSync(bin, 0o700); fs.writeFileSync(sum, hash(fs.readFileSync(bin)), { mode: 0o600 }); return bin;
-}
-
 /** a name made a moment ago is asked of public resolvers until it is there, and only then of the computer: one that looks too early is told there is none, and remembers that for minutes. Where those cannot be asked, it waits. */
 async function named(host, ms) {
-  const r = new dns.Resolver({ timeout: 2000, tries: 1 }); r.setServers(['1.1.1.1', '8.8.8.8']);
+  const r = new dns.Resolver({ timeout: 2000, tries: 1 }); r.setServers(['9.9.9.9', '8.8.8.8']);
   for (const until = Date.now() + ms; Date.now() < until;) { try { if ((await r.resolve4(host)).length) { await new Promise((x) => setTimeout(x, 2000)); return; } } catch { /* not yet, or not to be asked */ } await new Promise((x) => setTimeout(x, 1000)); }
 }
 const NOWHERE = process.platform === 'win32' ? 'NUL' : '/dev/null';
 /** the ways to a public address, in the order they are tried. Each: name, operator, and command(target, dir) -> { cmd, args, env }, and the address it prints. `target` is the door's socket. */
 export const TUNNELS = [
-  // the quick one first. A program fetched once, exactly the pinned one, and run where it can touch nothing but the door
-  {
-    name: 'Cloudflare', operator: 'cloudflare', fresh: true, needs: { ports: [443, 7844], serves: true }, address: /https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com\b/,   // regex-ok: address format
-    // its settings are a file of our own (the person's are neither read nor used), which names the door's socket: the command line can only name a port, so the one there is never used
-    command: async (target, dir, kept = dir) => { const cmd = await getCloudflared(kept), file = path.join(dir, 'cloudflared.json'); fs.writeFileSync(file, JSON.stringify({ ingress: [{ service: `unix:${target}` }] }), { mode: 0o600 });
-      return { cmd, args: ['tunnel', '--config', file, '--no-autoupdate', '--protocol', 'http2', '--url', 'http://127.0.0.1:1'], env: { HOME: dir } }; },
-  },
-  // needs nothing fetched, and is slow (measured 2026-12-24: 60 KB sent in 15 s): for when the first is down
+  // needs nothing fetched, and is slow (measured 2026-12-24: 60 KB sent in 15 s)
   {
     name: 'localhost.run', operator: 'localhost.run', slow: true, needs: { ports: [22] }, address: /https:\/\/(?:[a-z0-9-]+\.)+lhr\.(?:life|rocks|pro)\b/,   // regex-ok: address format
     // the computer's own ssh. None of the person's settings, keys or name go with it: no config file, no agent, no identity, a user name that says nothing

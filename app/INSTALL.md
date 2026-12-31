@@ -234,7 +234,7 @@ EODB_RELAY_KEY=<long random value> node app/serve.mjs 8852   # new spaces only f
 
 A durable relay: token-guarded, encrypted again at rest under a server key, quota-bounded, with real deletion.
 
-- **Needs:** a Linux server with systemd and Node 18+; a hostname behind HTTPS (e.g. Cloudflare Tunnel)
+- **Needs:** a Linux server with systemd and Node 18+; a hostname behind HTTPS
 - **Joins a shared space:** n/a
 - **Writes:** nothing: ciphertext only
 - **Files:** `app/mailbox/mailbox.mjs`, `app/deploy/mailbox/install.sh`, `app/deploy/mailbox/README.md`; **tests:** `app/test/mailbox.test.mjs`

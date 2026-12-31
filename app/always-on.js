@@ -12,7 +12,5 @@
     return u.protocol === 'https:';
   }
   const registered = (account, here) => !!account && account.alwaysOn !== false && reachable(account.server, here);
-  // said wherever Cloudflare is offered (cloud-setup.html and setup/wizard.mjs carry the same words)
-  const CLOUDFLARE_NOTE = '<b>Cloudflare is a third party.</b> It is a large, well-regarded company, but using it means someone other than you could potentially see your data. The most private way to run automations is on a computer of your own that you leave on.';
-  root.EODB_ALWAYS_ON = { reachable, registered, CLOUDFLARE_NOTE };
+  root.EODB_ALWAYS_ON = { reachable, registered };
 })(typeof window === 'object' ? window : globalThis);

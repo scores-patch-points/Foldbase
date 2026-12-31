@@ -24,6 +24,8 @@ import { pushHub } from './relay-push.mjs';
 import { isMain, helped, failed } from './cli-start.mjs';
 
 const PAIR_MAX = 4096, PAIR_MS = 10 * 60 * 1000;
+// each NEW_STEP boxes one source started in a day add a bit to the price of its next one: a household never notices, a flood soon cannot pay (typed gap: hand-set)
+const NEW_STEP = 10;
 
 /**
  * the relay calls over memory, shared with serve.mjs. handle(req, res, url, send) is false when the address is not one of them.
@@ -123,8 +125,8 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
       if (size > maxBytes) return refuse(413, 'too large');
       if (!boxes.get(box)?.has(name)) {
         const isNew = !boxes.has(box); if (isNew) sweep(true);
-        const source = clientAddress(req, { trustProxy }), wanted = warranted(W, { box, lately: starts.lately(source), fill: Work.fillOf(L, { total, boxes: boxes.size }) });
-        const bits = wanted ? Work.askFor(Work.price(W, L, { size, isNew, used: use.get(box)?.bytes || 0, total, boxes: boxes.size })) : 0;
+        const known = sourceOf(req, { trustProxy }), source = known || clientAddress(req, { trustProxy }), lately = starts.lately(source), wanted = warranted(W, { box, lately, fill: Work.fillOf(L, { total, boxes: boxes.size }) });
+        const bits = wanted ? Work.askFor(Work.price(W, L, { size, isNew, used: use.get(box)?.bytes || 0, total, boxes: boxes.size }) + (isNew && known ? Math.floor(lately / NEW_STEP) : 0)) : 0;
         if (bits && !Work.paysFor(req.headers[Work.WORK_HEADER], { box, name, size, bits, now: now() })) return refuse(428, Work.ask(bits, now()));
         const full = Work.room(W, L, { size, total, paid: bits > 0 }); if (full) return refuse(full.status, full.why);
         if (isNew) starts.started(source);

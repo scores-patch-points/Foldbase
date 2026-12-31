@@ -1,5 +1,4 @@
-// limits.mjs: how much a blind relay will hold, so that nobody can fill one by starting boxes and putting junk in them. Shared by relay.mjs (and serve.mjs, which uses it) and the
-// Cloudflare Worker, so both refuse the same things in the same way.
+// limits.mjs: how much a blind relay will hold, so that nobody can fill one by starting boxes and putting junk in them. Used by relay.mjs (and serve.mjs, which uses it).
 //
 // A relay holds sealed bytes and cannot tell a real space from junk. So it limits what any ONE box can take (bytes and objects), how many boxes there can be, how much the whole relay
 // holds, and how many pairing drops wait at once. It can also let a box that nobody has touched for a long time go: a device that still has the space puts it back on its next sync (the

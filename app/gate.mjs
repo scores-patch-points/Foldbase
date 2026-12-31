@@ -1,7 +1,7 @@
 // gate.mjs: answer only the addresses you name. For a relay, a mailbox or a cloud that should be reachable ONLY through your own VPN: list that VPN's range (a Tailscale
 // network, a WireGuard subnet, your company's), and a request from anywhere else is refused before it is looked at.
 //
-//   EODB_ALLOW_FROM="100.64.0.0/10, fd7a:115c:a1e0::/48"      (the same list works for the relay, the mailbox and a Cloudflare Worker)
+//   EODB_ALLOW_FROM="100.64.0.0/10, fd7a:115c:a1e0::/48"      (the same list works for the relay and the mailbox)
 //
 // What this is, and is not. It checks the address a request ARRIVES from. The strongest form needs none of it: run the service on the VPN's own address (EODB_HOST=100.x.y.z), and
 // there is nothing public to refuse. Behind a proxy that you run, the address is the proxy's, so say `trustProxy` and it reads the one the proxy saw; never turn that on where anyone
@@ -48,7 +48,7 @@ export function allows(list, address) {
 /** the address a request came from. With `trustProxy`, the one the single proxy in front added last. */
 export function clientAddress(req, { trustProxy = false, header = null } = {}) {
   const h = (k) => (req.headers && (typeof req.headers.get === 'function' ? req.headers.get(k) : req.headers[k])) || '';
-  if (header) return String(h(header)).trim();   // a header the platform itself sets (Cloudflare's cf-connecting-ip)
+  if (header) return String(h(header)).trim();   // a header the platform itself sets
   if (trustProxy) { const x = String(h('x-forwarded-for')).split(',').map((p) => p.trim()).filter(Boolean); if (x.length) return x.at(-1); }
   return (req.socket && req.socket.remoteAddress) || '';
 }

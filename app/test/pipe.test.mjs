@@ -14,7 +14,7 @@ const closers = [];
 test.after(async () => { for (const c of closers) await c(); });
 const echo = async () => { const got = [], s = net.createServer((c) => c.on('data', (d) => { got.push(d); c.write(Buffer.concat([Buffer.from('<'), d])); })); await new Promise((r) => s.listen(0, '127.0.0.1', r)); closers.push(() => new Promise((r) => s.close(r))); return { got, dial: () => net.connect(s.address().port, '127.0.0.1') }; };
 const start = async (o) => { const p = await serve(o); closers.push(p.close); return `ws://127.0.0.1:${p.port}/`; };
-const connect = (url, path = 'api.cloudflare.com:443') => new Promise((resolve, reject) => {
+const connect = (url, path = 'imap.gmail.com:993') => new Promise((resolve, reject) => {
   const ws = new WebSocket(url + path); ws.binaryType = 'arraybuffer';
   const replies = []; ws.onmessage = (e) => replies.push(Buffer.from(e.data));
   ws.onopen = () => resolve({ ws, replies, closed: new Promise((r) => { ws.onclose = r; }) });
@@ -33,9 +33,9 @@ test('bytes go there and back unchanged, large ones too', { skip }, async () => 
   c.ws.close(); await c.closed;
 });
 
-test('it goes to Cloudflare’s API and Gmail’s mailbox and nowhere else, and only for the allowed app', { skip }, async () => {
+test('it goes to Gmail’s mailbox and nowhere else, and only for the allowed app', { skip }, async () => {
   const e = await echo(), url = await start({ dial: e.dial });
-  for (const where of ['example.com:443', 'api.cloudflare.com:80', '127.0.0.1:22', 'api.cloudflare.com:443/../x', '']) await assert.rejects(connect(url, where), /refused/);
+  for (const where of ['example.com:443', 'imap.gmail.com:80', '127.0.0.1:22', 'imap.gmail.com:993/../x', '']) await assert.rejects(connect(url, where), /refused/);
   const only = await start({ dial: e.dial, origins: ['https://app.example'] });
   await assert.rejects(connect(only), /refused/);
 });
@@ -89,7 +89,7 @@ test('a relay in both parts: people go through it to a listed relay, listed rela
   const from = (address) => (url, where) => new Promise((resolve, reject) => { const [, port] = url.match(/:(\d+)/); const r = http.request({ host: '127.0.0.1', port, path: `/${where}`, headers: { connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-key': 'x', 'x-real-ip': address } }); r.on('upgrade', (_, s) => resolve(s)); r.on('response', (q) => { q.resume(); reject(new Error(`${q.statusCode}`)); }); r.on('error', reject); r.end(); });
   const person = from('203.0.114.9'), relay = from('198.51.0.2'), url = await by();
   (await person(url, 'b.example:443')).destroy(); (await relay(url, 'site.example:443')).destroy(); assert.deepEqual(went, [['b.example:443', '198.51.0.2'], ['site.example:443', '93.184.216.34']]);
-  for (const w of ['site.example:443', 'a.example:443', 'imap.gmail.com:993', 'api.cloudflare.com:443', 'b.example:80']) await assert.rejects(person(url, w), /403/, w);
+  for (const w of ['site.example:443', 'a.example:443', 'imap.gmail.com:993', 'imap.gmail.com:993', 'b.example:80']) await assert.rejects(person(url, w), /403/, w);
   for (const w of ['b.example:443', 'C.example:443', 'imap.gmail.com:993']) await assert.rejects(relay(url, w), /403/, `never three in a row: ${w}`);
   const gmail = await by({ to: ['imap.gmail.com:993'] }); (await person(gmail, 'imap.gmail.com:993')).destroy(); await assert.rejects(relay(gmail, 'imap.gmail.com:993'), /403/);
   const few = await by({ others: [{ host: 'b.example' }], limits: { open: 4, openPerAddress: 2, perAddress: 2 } }), lines = [];

@@ -81,20 +81,6 @@ const system = () => invoke('foldbase:system');
 /** what is running on this computer, and stopping it (app/running.mjs) */
 const running = (q) => invoke('foldbase:running', q);
 const update = () => invoke('foldbase:update');   // the page met something from a newer Foldbase: look now. Takes nothing from the page
-/** setting up the person's own Cloudflare server and claiming it, done by the app itself (claim-run.cjs). One channel; what it answers is listed there. */
-const ask = (what, arg) => invoke('foldbase:cloud', what, arg);
-const cloud = {
-  start: (options) => ask('start', options),
-  state: () => ask('state'),
-  place: (box) => ask('place', box),
-  show: (view) => ask('show', view),
-  go: (address) => ask('go', address),
-  answer: (yes) => ask('answer', yes),
-  claimed: () => ask('claimed'),
-  ownMail: () => ask('ownMail'),
-  stop: () => ask('stop'),
-  subscribe(listener) { const f = (_event, now) => listener(now); ipcRenderer.on('foldbase:cloud:event', f); return () => ipcRenderer.removeListener('foldbase:cloud:event', f); },
-};
 /** the person's own Google (gmail-signin.cjs): reading their Gmail, and keeping a space in their Drive. The sign-in happens in their own browser and the tokens stay in the main process. The page gets mail, or a file's locked bytes, never a token. */
 const gask = (what, arg) => invoke('foldbase:gmail', what, arg);
 const drive = { status: () => gask('drivestatus'), signIn: () => gask('drivesignin'), forget: () => gask('driveforget'), call: (ask) => gask('drive', ask) };
@@ -120,4 +106,4 @@ if (kept) contextBridge.exposeInMainWorld('foldbaseKeep', { set: (k, v) => ipcRe
 const drv = process.argv.find((a) => a.startsWith('--foldbase-drive=')), sealed = drv ? JSON.parse(decodeURIComponent(drv.slice(17))) : null;
 /** a passkey, used in the person's own browser (passkey-door.cjs): what comes back is sealed to the page */
 const passkey = { ask: (asked) => invoke('foldbase:passkey', 'ask', asked), cancel: () => invoke('foldbase:passkey', 'cancel') };
-contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, running, cloud, gmail, passkey, reach, places, update, radio, disk, sealed });
+contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, running, gmail, passkey, reach, places, update, radio, disk, sealed });

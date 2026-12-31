@@ -1,5 +1,5 @@
 // reach-live.mjs: the real tunnels, tried by hand (app/reach.mjs). It opens a public address to an EMPTY relay, in its sandbox, for a few seconds, checks it from outside, and closes it.
-//   node tools/reach-live.mjs [localhost.run|Cloudflare] [--dir folder]
+//   node tools/reach-live.mjs [localhost.run] [--dir folder]
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';

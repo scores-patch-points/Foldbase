@@ -6,7 +6,7 @@
 //               H  the fingerprint of the signing key: only what the owner signed is ever shown
 //   on a relay  blob/<name> = public key (65) | signature (64) | iv (12) | AES-GCM(page)
 //   off switch  the copy is the only thing in a box of its own on the relay, opened by a pass made from the OWNER's secret, which is not in the link.
-//               Erasing that box removes the copy. relay.mjs and the Cloudflare Worker already do this, so a relay needs no change.
+//               Erasing that box removes the copy. relay.mjs already does this, so a relay needs no change.
 //   who holds   the signing key and the owner's secret are never written in the open: every member of a space reads its whole log, one who may only look
 //               included. The mark in the log carries them sealed to the device that made the link and to the owner's devices (engine.mjs sealForOwners).
 //               So any member can turn a link off in the log, and the copy comes off the relay when a device that can open them is next open.

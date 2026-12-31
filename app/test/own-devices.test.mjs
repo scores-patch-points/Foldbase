@@ -98,14 +98,14 @@ test('the relay sees neither device\u2019s key, nor how long the site\u2019s nam
 test('our relay: an address is forgotten when its window ends, also when nobody else comes', { skip }, async () => {
   const echo = net.createServer((c) => c.on('data', (d) => c.write(d))); await new Promise((r) => echo.listen(0, '127.0.0.1', r)); closers.push(() => new Promise((r) => echo.close(r)));
   const R = await serve({ dial: () => net.connect(echo.address().port, '127.0.0.1'), limits: { windowMs: 150 } }); closers.push(R.close);
-  const ws = new WebSocket(`ws://127.0.0.1:${R.port}/api.cloudflare.com:443`); await new Promise((r) => { ws.onopen = r; }); ws.close();
+  const ws = new WebSocket(`ws://127.0.0.1:${R.port}/imap.gmail.com:993`); await new Promise((r) => { ws.onopen = r; }); ws.close();
   assert.equal(R.remembered(), 1); await wait(500); assert.equal(R.remembered(), 0);
 });
 
 test('our relay: an address is gone within seconds of its window ending, at a window of minutes', { skip, timeout: 30000 }, async () => {
   const echo = net.createServer((c) => c.on('data', (d) => c.write(d))); await new Promise((r) => echo.listen(0, '127.0.0.1', r)); closers.push(() => new Promise((r) => echo.close(r)));
   let now = 1e12; const R = await serve({ dial: () => net.connect(echo.address().port, '127.0.0.1'), clock: () => now, limits: { windowMs: 10 * 60_000 } }); closers.push(R.close);
-  const ws = new WebSocket(`ws://127.0.0.1:${R.port}/api.cloudflare.com:443`); await new Promise((r) => { ws.onopen = r; }); ws.close();
+  const ws = new WebSocket(`ws://127.0.0.1:${R.port}/imap.gmail.com:993`); await new Promise((r) => { ws.onopen = r; }); ws.close();
   assert.equal(R.remembered(), 1); now += 10 * 60_000; await wait(6000); assert.equal(R.remembered(), 0, 'kept past its window for more than a few seconds');
 });
 

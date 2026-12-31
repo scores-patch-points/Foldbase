@@ -1,5 +1,5 @@
 // What a put into a box nobody owns costs the sender (relay-work.mjs): one flooder cannot fill a relay for everyone, and an ordinary device does not notice. The same questions go to relay.mjs and to the
-// real Cloudflare Worker (its D1 database played by SQLite); the ordinary device is the real engine with its real client, and the flooder does real work against a fixed budget of hashes.
+// real relay; the ordinary device is the real engine with its real client, and the flooder does real work against a fixed budget of hashes.
 // What would show it wrong: a flooder filling the pool, or storing anything without paying; an ordinary space asked for work to sync its changes, or turned away; a proof that buys a second put, another box,
 // another size or another day; a relay with an owner key asking anybody for work. Every bound has a control: the same flooder against the same relay without the price.
 import { test, after } from 'node:test';
@@ -8,7 +8,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import * as L from '../limits.mjs';
 import * as W from '../relay-work.mjs';
@@ -18,7 +17,6 @@ import { startRelay } from '../relay.mjs';
 import { serve as startMailbox } from '../mailbox/mailbox.mjs';
 import { openSpace } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
-import worker from '../../cloudflare/src/index.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const cells = JSON.parse(fs.readFileSync(path.join(root, 'app', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -33,33 +31,11 @@ const KB = 1024, MB = 1024 * KB;
 const POOL = 3 * MB;
 const PRICE = { freeBytes: 256 * KB, boxBits: 13, unitBytes: 16 * KB, unitBits: 11, pressureBits: 10, reserve: 0.25, warnFill: 0 };
 
-function d1() {
-  const db = new DatabaseSync(':memory:'), dir = path.join(root, 'cloudflare', 'migrations');
-  for (const f of fs.readdirSync(dir).sort()) db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
-  const prepare = (sql, args = []) => ({
-    bind: (...a) => prepare(sql, a.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v))),
-    first: async () => db.prepare(sql).get(...args) || null, all: async () => ({ results: db.prepare(sql).all(...args) }),
-    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
-  });
-  return { db, prepare, batch: async (list) => { for (const s of list) await s.run(); } };
-}
 /** each kind of relay, with the price on or off, what it holds in all, and every put it answered */
 const KINDS = {
   'relay.mjs': async (priced) => {
     const r = await startRelay({ limits: { totalBytes: POOL, boxBytes: POOL, idleMs: 0 }, ...(priced ? { work: PRICE } : {}) }); closers.push(() => r.close());
     return { url: r.url, server: r.server, held: () => [...r.boxes.values()].reduce((n, m) => n + [...m.values()].reduce((k, b) => k + b.length, 0), 0) };
-  },
-  'Cloudflare Worker': async (priced) => {
-    const DB = d1(), vars = { RELAY_MB: String(POOL / MB), BOX_MB: String(POOL / MB), ...(priced ? { WORK: '1', WORK_WARN_FILL: '0', WORK_FREE_KB: String(PRICE.freeBytes / KB), WORK_BOX_BITS: String(PRICE.boxBits), WORK_UNIT_BITS: String(PRICE.unitBits), WORK_PRESSURE_BITS: String(PRICE.pressureBits) } : {}) };
-    const server = http.createServer(async (req, res) => {
-      const chunks = []; for await (const c of req) chunks.push(c);
-      const headers = Object.entries(req.headers).filter(([k]) => !['host', 'connection', 'content-length', 'transfer-encoding'].includes(k));
-      const a = await worker.fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers, body: req.method === 'PUT' ? Buffer.concat(chunks) : undefined }), { DB, ...vars });
-      res.writeHead(a.status, Object.fromEntries(a.headers)); res.end(Buffer.from(await a.arrayBuffer()));
-    });
-    const url = await new Promise((res) => server.listen(0, '127.0.0.1', () => res(`http://127.0.0.1:${server.address().port}`)));
-    closers.push(() => new Promise((res) => { server.closeAllConnections(); server.close(res); }));
-    return { url, server, held: () => Number(DB.db.prepare('SELECT COALESCE(SUM(LENGTH(value)), 0) AS n FROM boxed').get().n) };
   },
 };
 /** every put a relay answers: with which pass, and with what status */
@@ -175,11 +151,8 @@ test('no relay ever asks more work than a device will compute (askFor caps at MO
   assert.equal(W.askFor(19), 19); assert.equal(W.askFor(W.MOST_BITS), W.MOST_BITS); assert.equal(W.askFor(99), W.MOST_BITS); assert.equal(W.askFor(-1), 0); assert.equal(W.askFor('x'), 0);
 });
 
-test('the dearest a new box can be is what a device will pay: the defaults and the shipped Worker agree with MOST_BITS', () => {
+test('the dearest a new box can be is what a device will pay: the defaults agree with MOST_BITS', () => {
   assert.ok(W.DEFAULTS.boxBits + W.DEFAULTS.pressureBits <= W.MOST_BITS, `defaults ask ${W.DEFAULTS.boxBits} + ${W.DEFAULTS.pressureBits} bits, more than MOST_BITS ${W.MOST_BITS}`);
-  const toml = fs.readFileSync(path.join(root, 'cloudflare', 'wrangler.toml'), 'utf8'), vars = Object.fromEntries([...toml.split('[vars]')[1].matchAll(/^(\w+) = "([^"]*)"$/gm)].map((m) => [m[1], m[2]]));
-  const S = W.settings(W.fromVars(vars, ''));
-  assert.ok(S.boxBits + S.pressureBits <= W.MOST_BITS, `the shipped Worker asks ${S.boxBits} + ${S.pressureBits} bits, more than MOST_BITS ${W.MOST_BITS}`);
 });
 
 test('a relay with an owner key asks nobody for work', async () => {

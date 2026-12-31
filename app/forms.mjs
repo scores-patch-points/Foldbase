@@ -269,18 +269,17 @@ export function replyToRow(table, conf, reply, at) {
   return { id: `rsub_${sid}`, v, files };
 }
 
-/* ---- automations on answers: your own machine first, Cloudflare only when it is off ---- */
+/* ---- automations on answers: your own machine ---- */
 /** where an answer's automation listens in the space (headless.mjs --collect --worker acts on it) */
 export const answerPath = (formId) => `form:${formId}`;
-/** each question's title by its name: what an automation sees the answers under, here and in the Worker */
+/** each question's title by its name: what an automation sees the answers under */
 export const titlesOf = (def) => Object.fromEntries(questions(def).map((q) => [q.name, typeof q.title === 'string' && q.title ? q.title : q.name]));
 /**
  * The event to add to the space for an answer your own devices should act on, or null.
- * conf.automation 'mine': your own machine only, so every answer raises it. 'cloud': your machine first and your Cloudflare when it is off, so only
- * what the Worker left for you (item.yours) raises it, and nothing runs twice.
+ * conf.automation 'mine': your own machine. 'cloud' is how a form from before said "also on my server": your machine runs it.
  */
 export function answerEvent(formId, conf, item, reply) {
-  if (!(conf.automation === 'mine' || (conf.automation === 'cloud' && item.yours))) return null;
+  if (!conf.automation) return null;
   const titles = titlesOf(conf.def);
   return { path: answerPath(formId), body: Object.fromEntries(Object.entries(reply.answers).map(([k, v]) => [titles[k] || k, v])), headers: {}, ts: item.at };
 }

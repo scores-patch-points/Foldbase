@@ -1,5 +1,5 @@
 // push-watch.mjs: a device's side of relay-push.mjs: hold a WebSocket to a relay and be told "something new" in this space's box. Told nothing else.
-// A relay that does not offer it (older code, the Cloudflare Worker) just never goes live, is tried again ever less often, and is polled as before.
+// A relay that does not offer it (older code) just never goes live, is tried again ever less often, and is polled as before.
 import { passFor } from './keys/def-ground/box.mjs';
 
 const FIRST_MS = 2000, MOST_MS = 10 * 60 * 1000, SILENT_MS = 60_000;   // typed gaps: hand-set. The relay says "hb" every 25 s

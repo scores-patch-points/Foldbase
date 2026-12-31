@@ -1,12 +1,12 @@
 // What a blind relay will hold (limits.mjs): one box cannot take everything, boxes cannot be started without end, idle boxes go, and a relay that is full does not stop the space from
-// syncing through another route. The same questions go to relay.mjs and to the real Cloudflare Worker (its D1 database played by SQLite), because both must refuse the same things the same way.
+// syncing through another route. 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import * as Work from '../relay-work.mjs';
 import * as L from '../limits.mjs';
 import * as BX from '../keys/def-ground/box.mjs';
 import * as N from '../net.mjs';
@@ -14,7 +14,6 @@ import { startRelay } from '../relay.mjs';
 import { openSpace } from '../engine.mjs';
 import { paying, MOST_BITS } from '../relay-work.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
-import worker from '../../cloudflare/src/index.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const cells = JSON.parse(fs.readFileSync(path.join(root, 'app', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -26,33 +25,12 @@ const PASS = (c) => c.repeat(64), put = (url, pass, name, n, extra = {}) => fetc
 const listed = async (url, pass) => (await fetch(`${url}/o`, { headers: { [BX.PASS_HEADER]: pass } })).json();
 const seg = (i) => `w/${String(i).padStart(6, '0')}-1-aaaaaaaa.seg`;
 
-// D1 over SQLite, with every migration the Worker ships
-function d1() {
-  const db = new DatabaseSync(':memory:'), dir = path.join(root, 'cloudflare', 'migrations');
-  for (const f of fs.readdirSync(dir).sort()) db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
-  const prepare = (sql, args = []) => ({
-    bind: (...a) => prepare(sql, a.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v))),
-    first: async () => db.prepare(sql).get(...args) || null, all: async () => ({ results: db.prepare(sql).all(...args) }),
-    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
-  });
-  return { db, prepare, batch: async (list) => { for (const s of list) await s.run(); } };
-}
 // each relay is made from the same variables (BOX_MB and the rest, limits.mjs) and can be aged: its clock moved on, or its boxes' last-touched times moved back
 async function memory(vars = {}) {
   let t = Date.now(); const r = await startRelay({ limits: L.fromVars(vars), now: () => t }); closers.push(() => r.close());
   return { url: r.url, age: (ms) => { t += ms; }, relay: r };
 }
-async function cloudflare(vars = {}) {
-  const DB = d1(), server = http.createServer(async (req, res) => {
-    const chunks = []; for await (const c of req) chunks.push(c);
-    const headers = Object.entries(req.headers).filter(([k]) => !['host', 'connection', 'content-length', 'transfer-encoding'].includes(k));
-    const a = await worker.fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers, body: req.method === 'PUT' ? Buffer.concat(chunks) : undefined }), { DB, ...vars });
-    res.writeHead(a.status, Object.fromEntries(a.headers)); res.end(Buffer.from(await a.arrayBuffer()));
-  });
-  const url = await listen(server); closers.push(stop(server));
-  return { url, age: (ms) => { DB.db.prepare('UPDATE box_use SET last = last - ?').run(ms); } };
-}
-const KINDS = { 'relay.mjs': memory, 'Cloudflare Worker': cloudflare };
+const KINDS = { 'relay.mjs': memory };
 
 test('limits.mjs: what is given wins, nonsense is ignored, 0 turns a limit off, and the variables are named plainly', () => {
   assert.equal(L.limits({ boxBytes: 5 }).boxBytes, 5);
@@ -145,24 +123,6 @@ for (const [kind, start] of Object.entries(KINDS)) {
   });
 }
 
-test('Cloudflare Worker: a box from before box_use is counted when next put into, and a refusal then holds', async () => {
-  const DB = d1(), server = http.createServer(async (req, res) => {
-    const chunks = []; for await (const c of req) chunks.push(c);
-    const a = await worker.fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: Object.entries(req.headers).filter(([k]) => !['host', 'connection', 'content-length', 'transfer-encoding'].includes(k)), body: req.method === 'PUT' ? Buffer.concat(chunks) : undefined }), { DB, BOX_MB: String(500 / L.MB) });
-    res.writeHead(a.status, Object.fromEntries(a.headers)); res.end(Buffer.from(await a.arrayBuffer()));
-  });
-  const url = await listen(server); closers.push(stop(server)); const A = PASS('a'), box = await BX.boxOf(A);
-  DB.db.prepare('INSERT INTO boxed (box, name, value) VALUES (?, ?, ?)').run(box, seg(1), new Uint8Array(400));   // put by the Worker before box_use existed
-  assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM box_use').get().n, 0);
-  assert.equal((await put(url, A, seg(2), 200)).status, 507, '400 already there and 200 more is over 500');
-  assert.equal((await put(url, A, seg(2), 50)).status, 201);
-  assert.deepEqual({ ...DB.db.prepare('SELECT bytes, objects FROM box_use WHERE box = ?').get(box) }, { bytes: 450, objects: 2 }, 'counted once, then kept');
-  await fetch(`${url}/o/${encodeURIComponent('key/' + 'f'.repeat(64))}`, { method: 'PUT', body: new Uint8Array(40), headers: { [BX.PASS_HEADER]: A } });
-  assert.deepEqual({ ...DB.db.prepare('SELECT bytes, objects FROM box_use WHERE box = ?').get(box) }, { bytes: 490, objects: 3 });
-  await fetch(`${url}/o/${encodeURIComponent('key/' + 'f'.repeat(64))}`, { method: 'DELETE', headers: { [BX.PASS_HEADER]: A } });
-  assert.deepEqual({ ...DB.db.prepare('SELECT bytes, objects FROM box_use WHERE box = ?').get(box) }, { bytes: 450, objects: 2 }, 'a key removed gives its room back');
-});
-
 test('relay.mjs: unset, it lets go of a box nobody touched for 90 days and holds at most a quarter of the machine\'s memory', async () => {
   const { url, age, relay } = await memory(), A = PASS('a');
   assert.equal(relay.limits.idleMs, 90 * L.DAY); assert.ok(relay.limits.totalBytes > 0 && relay.limits.totalBytes <= (await import('node:os')).totalmem() / 4);
@@ -193,20 +153,18 @@ test('a space whose first relay is full still syncs through the second: no loop,
 });
 
 test('no relay asks more work for a box than a device will pay: a price of 30 bits is asked at MOST_BITS (22)', async () => {
-  const cf = await cloudflare({ WORK: '1', WORK_BOX_BITS: '30', WORK_PRESSURE_BITS: '0', WORK_WARN_FILL: '0' });
-  const r = await put(cf.url, PASS('a'), seg(1), 1, { 'cf-connecting-ip': '192.0.2.9' });
-  assert.equal(r.status, 428); assert.equal(JSON.parse(await r.text()).work.bits, MOST_BITS);
   const m = await startRelay({ work: { boxBits: 30, unitBits: 30, pressureBits: 0, freeBytes: 0, unitBytes: 1, warnFill: 0 } }); closers.push(() => m.close());
   const r2 = await put(m.url, PASS('b'), seg(1), 1);
   assert.equal(r2.status, 428); assert.equal(JSON.parse(await r2.text()).work.bits, MOST_BITS);
 });
 
-// the public relay exactly as wrangler.toml ships it
-const shipped = () => Object.fromEntries([...fs.readFileSync(path.join(root, 'cloudflare', 'wrangler.toml'), 'utf8').split('[vars]')[1].matchAll(/^(\w+) = "([^"]*)"$/gm)].map((m) => [m[1], m[2]]));   // regex-ok: a settings file
-test('the public relay as shipped: one address that starts boxes without end is priced out, a new space from elsewhere still comes in, and nothing is ever let go for being old', async () => {
-  const vars = shipped(); assert.equal(vars.WORK, '1'); assert.equal(vars.IDLE_DAYS, undefined);
-  const lim = L.limits(L.fromVars(vars)); assert.ok(lim.totalBytes > 0 && lim.totalBytes < 500 * L.MB && lim.boxBytes < lim.totalBytes / 2 && lim.idleMs === 0);
-  const { url } = await cloudflare({ ...vars, WORK_BOX_BITS: '1', WORK_WARN_FILL: '0' }), from = (ip) => ({ 'cf-connecting-ip': ip });   // a low starting price, so that the test is quick
+// the public relay exactly as its service ships it (deploy/relay/relay.service)
+const shipped = () => Object.fromEntries([...fs.readFileSync(path.join(root, 'app', 'deploy', 'relay', 'relay.service'), 'utf8').matchAll(/^Environment=(.*)$/gm)].flatMap((m) => m[1].split(' ')).map((p) => p.split('=')));   // regex-ok: a settings file
+test('the public relay as shipped: one address that starts boxes without end is priced out, a new space from elsewhere still comes in, and it keeps what it holds', async () => {
+  const vars = shipped(); assert.ok(vars.EODB_DIR && vars.EODB_CLAIMS_FILE && vars.EODB_TRUST_PROXY === '1' && vars.EODB_WORK === undefined, 'on disk, behind one proxy, asking for work');
+  const lim = L.limits(L.fromVars(vars, 'EODB_')); assert.ok(lim.totalBytes > 0 && lim.totalBytes < 500 * L.MB && lim.boxBytes < lim.totalBytes / 2 && lim.idleMs >= 30 * L.DAY);
+  const r = await startRelay({ limits: L.fromVars(vars, 'EODB_'), trustProxy: true, work: Work.fromVars({ ...vars, EODB_WORK_BOX_BITS: '1', EODB_WORK_WARN_FILL: '0' }, 'EODB_') }); closers.push(() => r.close());   // a low starting price, so that the test is quick
+  const { url } = r, from = (ip) => ({ 'x-forwarded-for': ip });
   const pass = (n) => n.toString(16).padStart(64, '0'), asked = async (n, ip) => { const r = await put(url, pass(n), seg(1), 1, from(ip)); return r.status === 428 ? JSON.parse(await r.text()).work.bits : r.status; };
   for (let i = 1; i <= 50; i++) assert.equal(await asked(i, '6.6.6.6'), 1, 'asked for work every time');
   for (let i = 1; i <= 60; i++) {
@@ -229,16 +187,3 @@ for (const [kind, start] of Object.entries(KINDS)) test(`${kind}: whoever has on
   const free = PASS('f'); for (let i = 0; i < 20; i++) assert.equal((await put(url, free, seg(i), 1)).status, 201, 'a box with no keeper is as it was');
 });
 
-test('the public relay: a put does not add up every box there is, and what it keeps count of stays right', async () => {
-  const DB = d1(), sums = [], prepare = DB.prepare, vars = { ...shipped(), WORK_BOX_BITS: '1', WORK_WARN_FILL: '0' };
-  const seen = { ...DB, prepare: (sql) => { if (/^SELECT .*(SUM|COUNT)\(.*FROM box_use$/.test(sql)) sums.push(sql); return prepare(sql); } };   // regex-ok: SQL
-  const ask = (method, pass, at, body, h = {}) => worker.fetch(new Request(`https://relay.test/o${at}`, { method, body, headers: { 'cf-connecting-ip': '192.0.2.1', [BX.PASS_HEADER]: pass, ...h } }), { DB: seen, ...vars });
-  const save = (pass, name, n) => paying((h) => ask('PUT', pass, `/${encodeURIComponent(name)}`, new Uint8Array(n), h), async () => ({ box: await BX.boxOf(pass), name, size: n }));
-  const right = () => { const real = DB.db.prepare('SELECT COALESCE(SUM(bytes), 0) AS bytes, COUNT(*) AS boxes FROM box_use').get(), kept = DB.db.prepare('SELECT bytes, boxes FROM box_total').get(); assert.deepEqual({ ...kept }, { ...real }); return real; };
-  for (const p of ['1', '2', '3']) for (let i = 0; i < 4; i++) assert.equal((await save(PASS(p), i ? seg(i) : `key/${'a'.repeat(64)}`, 100 + i)).status, 201);
-  assert.deepEqual({ ...right() }, { bytes: 1218, boxes: 3 }); assert.ok(sums.length <= 1, `added up ${sums.length} times`);
-  await ask('DELETE', PASS('1'), `/key%2F${'a'.repeat(64)}`); right();
-  await ask('DELETE', PASS('2'), '?files=keep'); right();
-  await ask('DELETE', PASS('3'), ''); assert.equal(right().boxes, 2);
-  await ask('DELETE', PASS('4'), ''); right(); assert.ok(sums.length <= 1);
-});

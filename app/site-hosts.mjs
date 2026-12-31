@@ -55,7 +55,7 @@ export function parseServer(typed) {
   const near = ['localhost', '127.0.0.1'].includes(u.hostname); if (u.protocol !== 'https:' && !(near && u.protocol === 'http:')) return { error: 'The address has to start with https.' };
   if (u.pathname !== '/' || u.search || u.hash || u.username || u.password || !(near || u.hostname.includes('.'))) return bad; return { url: u.href, host: u.hostname };
 }
-/** the line to paste on it. `front`: 'cloudflare', or the domain, for which Caddy is set up. `from`: where this app is published, whose installer it is */
+/** the line to paste on it. `front`: the domain, for which Caddy is set up. `from`: where this app is published, whose installer it is */
 export const serverLine = (pub, front, from) => `curl -fsSL ${from}/deploy/site/install.sh | sudo SITE_FROM=${from} bash -s -- ${pub} ${front}`;
 async function ownCall(conf, path, init, go) {
   try { return await go(`${conf.url}${path}`, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(WAIT), ...init }); } catch { throw new HostError('Your server did not answer.', 'down'); }

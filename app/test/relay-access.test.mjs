@@ -1,6 +1,5 @@
-// Who may touch what on a blind relay (box.mjs). Every relay this repo ships (relay.mjs, serve.mjs, the Cloudflare Worker, My cloud) is asked the same things: someone
+// Who may touch what on a blind relay (box.mjs). Every relay this repo ships (relay.mjs, serve.mjs) is asked the same things: someone
 // with only its address can list, get and put nothing; linked devices, view-only mirrors and file links work; a removed device sees nothing new.
-// The Worker is the real cloudflare/src/index.js behind a small HTTP front, with its D1 database played by SQLite.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +7,6 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { openSpace, parseJoin, sha } from '../engine.mjs';
 import { startRelay, relayCalls } from '../relay.mjs';
@@ -18,8 +16,6 @@ import * as BX from '../keys/def-ground/box.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as core from '../vendor/pharos/core.mjs';
 import * as C from '../vendor/pharos/carrier.mjs';
-import worker from '../../cloudflare/src/index.js';
-import cloud from '../inbox-worker.mjs';
 
 delete process.env.EODB_RELAY_KEY;   // serve.mjs reads it as it loads: these tests set their own
 const { server: appServer } = await import('../serve.mjs');
@@ -47,42 +43,7 @@ async function memoryRelay({ port = 0, ownerKey } = {}) { const r = await startR
 let appUrl = null;   // the app is one server: started once, used by every test of it
 async function appRelay() { if (!appUrl) { appUrl = await listen(appServer); closers.push(stop(appServer)); } return { url: appUrl }; }
 
-// D1 over SQLite. `upTo` stops at a migration, to play a database that has not had the later ones. D1 also refuses a LIKE or GLOB pattern over 50 bytes,
-// which SQLite here does not, so the stand-in refuses it too: a file link on My cloud failed on that while every test passed.
-const likeD1 = (sql, args) => { if (/\b(like|glob)\b/i.test(sql) && args.some((v) => typeof v === 'string' && Buffer.byteLength(v) > 50)) throw new Error('D1: LIKE or GLOB pattern too complex'); };   // regex-ok: SQL keyword
-function d1(upTo = '9999') {
-  const db = new DatabaseSync(':memory:'), dir = path.join(root, 'cloudflare', 'migrations');
-  for (const f of fs.readdirSync(dir).sort()) if (f.slice(0, 4) <= upTo) db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
-  const prepare = (sql, args = []) => ({
-    bind: (...a) => prepare(sql, a.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v))),
-    first: async () => { likeD1(sql, args); return db.prepare(sql).get(...args) || null; },
-    all: async () => { likeD1(sql, args); return { results: db.prepare(sql).all(...args) }; },
-    run: async () => { likeD1(sql, args); return { meta: { changes: Number(db.prepare(sql).run(...args).changes) } }; },
-  });
-  return { db, prepare, batch: async (list) => { for (const s of list) await s.run(); } };
-}
-async function workerRelay({ ownerKey, upTo } = {}) {
-  const DB = d1(upTo);
-  return { url: await front(worker, { DB, ...(ownerKey ? { RELAY_KEY: ownerKey } : {}) }), db: DB.db };
-}
-// a person's own cloud (app/inbox-worker.mjs) makes its own tables, so it gets a database with none of the migrations above
-async function myCloud({ ownerKey } = {}) {
-  const DB = d1('0000');
-  // a person's cloud takes a new space only from its owner, whose device makes this key from the connection code (box.mjs)
-  return { url: await front(cloud, { DB, OPERATOR_TOKEN: 'operator', ...(ownerKey ? { RELAY_KEY: ownerKey } : {}) }), cloudDb: DB.db, ownersKey: await BX.cloudOwnerKey('operator') };
-}
-async function front(worker, env) {
-  const server = http.createServer(async (req, res) => {
-    const chunks = []; for await (const c of req) chunks.push(c);
-    const headers = Object.entries(req.headers).filter(([k]) => !['host', 'connection', 'content-length', 'transfer-encoding'].includes(k));
-    const answer = await worker.fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers, body: req.method === 'PUT' ? Buffer.concat(chunks) : undefined }), env);
-    res.writeHead(answer.status, Object.fromEntries(answer.headers)); res.end(Buffer.from(await answer.arrayBuffer()));
-  });
-  const url = await listen(server); closers.push(stop(server));
-  return url;
-}
-
-for (const [kind, start] of Object.entries({ 'relay.mjs': memoryRelay, 'serve.mjs': appRelay, 'Cloudflare Worker': workerRelay, 'My cloud': myCloud })) {
+for (const [kind, start] of Object.entries({ 'relay.mjs': memoryRelay, 'serve.mjs': appRelay })) {
   test(`${kind}: a content key can be removed, by the space's own devices, and nothing else can`, async () => {
     const { url, ownersKey } = await start(), spaceKey = N.newSpaceKey(), key = `key/${'a'.repeat(64)}`, blob = `blob/${'b'.repeat(64)}`;
     const mine = N.httpCarrier(url, { spaceKey, ownerKey: () => ownersKey }), stranger = N.httpCarrier(url);
@@ -114,7 +75,7 @@ for (const [kind, start] of Object.entries({ 'relay.mjs': memoryRelay, 'serve.mj
     for (const bad of ['x', MADE_UP.toUpperCase()]) assert.equal((await call(url, '/o', { pass: bad })).status, 401, 'not a pass');
     assert.deepEqual(await listed(url, pass), held, 'nothing was added');
 
-    // a made-up pass opens a box of its own, empty, and nothing done there reaches the space. On a person's own cloud it cannot even put anything there.
+    // a made-up pass opens a box of its own, empty, and nothing done there reaches the space.
     assert.deepEqual(await listed(url, MADE_UP), []);
     assert.equal((await call(url, obj(segment), { pass: MADE_UP })).status, 404);
     assert.equal((await call(url, obj(segment), { pass: MADE_UP, method: 'PUT', body: 'junk' })).status, ownersKey ? 403 : 201);
@@ -264,21 +225,7 @@ test('a space shared before boxes carries on: its maker sends all it holds, what
   for (const n of ['start', 'from a device now gone']) assert.ok(names(N2).includes(n), n);
 });
 
-test('Cloudflare Worker: a file link made before boxes still opens, the rest of what was stored then is shut, and a skipped migration does no harm', async () => {
-  const w = await workerRelay({ upTo: '0002' }), routes = [`relay:${w.url}`];
-  const F = await open(); add(F, 'start'); const h = addFile(F, 'an old shared file', 'old.txt');
-  const link = await F.share({ routes }); const fileLink = await F.shareFile(h), pass = await BX.passFor(parseJoin(link).key, w.url);
-  w.db.exec('INSERT INTO objects (name, value) SELECT name, value FROM boxed'); w.db.exec('DELETE FROM boxed');   // where the old Worker kept things
-  assert.equal(textOf(await N.fetchSharedFile(fileLink)), 'an old shared file');
-  const segment = w.db.prepare("SELECT name FROM objects WHERE name LIKE '%.seg' OR name LIKE 's1/%' LIMIT 1").get().name;
-  assert.equal((await call(w.url, obj(segment))).status, 401);
-  assert.equal((await call(w.url, obj(segment), { pass })).status, 404);
-  await sync(F);
-  const G = await open({ join: link }); await sync(G); assert.ok(names(G).includes('start'), 'sent again, into the space\'s box');
-  assert.equal(textOf(G.blobs.get(h)), 'an old shared file');
-});
-
-for (const [kind, start] of Object.entries({ 'relay.mjs': memoryRelay, 'Cloudflare Worker': workerRelay, 'My cloud': myCloud })) {
+for (const [kind, start] of Object.entries({ 'relay.mjs': memoryRelay })) {
   test(`${kind} with an owner key: only its holder starts a space there; what exists carries on`, async () => {
     const OWNER = 'a-test-owner-key-0123456789';
     const { url } = await start({ ownerKey: OWNER }), routes = [`relay:${url}`], fb = mk();
@@ -329,43 +276,6 @@ test('headless.mjs and server.mjs take the owner key from --relay-key or EODB_RE
   assert.equal(await F.setRelayKey('relay:not an address', OWNER), false);
 });
 
-test('My cloud: a file link made before boxes still opens, the rest of what was stored then is shut', async () => {
-  const w = await myCloud(), routes = [`relay:${w.url}`];
-  const F = await open(); await F.setRelayKey(routes[0], w.ownersKey); add(F, 'start'); const h = addFile(F, 'an old shared file', 'old.txt');
-  const link = await F.share({ routes }), fileLink = await F.shareFile(h), pass = await BX.passFor(parseJoin(link).key, w.url);
-  // as the cloud kept things before boxes: under the bare name
-  w.cloudDb.exec("UPDATE objects SET name = substr(name, 66)"); w.cloudDb.exec("UPDATE pieces SET owner = 'o:' || substr(owner, 68) WHERE owner LIKE 'o:%'");
-  assert.equal(textOf(await N.fetchSharedFile(fileLink)), 'an old shared file');
-  const segment = w.cloudDb.prepare("SELECT name FROM objects WHERE name LIKE '%.seg' OR name LIKE 's1/%' LIMIT 1").get().name;
-  assert.equal((await call(w.url, obj(segment))).status, 401);
-  assert.equal((await call(w.url, obj(segment), { pass })).status, 404);
-  assert.deepEqual(await listed(w.url, pass), []);
-  await sync(F);
-  const G = await open({ join: link }); await sync(G); assert.ok(names(G).includes('start'), 'sent again, into the space\'s box');
-  assert.equal(textOf(G.blobs.get(h)), 'an old shared file');
-});
-
-test('My cloud takes a new space, and a pairing drop, only from its owner: with nothing set by hand', async () => {
-  const w = await myCloud(), routes = [`relay:${w.url}`], put = (key) => call(w.url, obj('x/000001-1-aaaaaaaa.seg'), { pass: MADE_UP, key, method: 'PUT', body: 'junk' });
-  for (const key of [undefined, 'operator?', await BX.cloudOwnerKey('another cloud\'s secret')]) assert.equal((await put(key)).status, 403);
-  await assert.rejects(offerCode('eodb-join:2:x', w.url), /only from its owner/);
-  await assert.rejects(offerCode('eodb-join:2:x', w.url, { [BX.PASS_HEADER]: MADE_UP }), /only from its owner/);
-  // what the page does when the cloud is connected: the key made from the code, kept inside that space
-  const F = await open(); add(F, 'start'); assert.equal(await F.setRelayKey(routes[0], w.ownersKey), true);
-  const link = await F.share({ routes });
-  assert.equal(F.routeList()[0].needsKey, undefined);
-  assert.equal(await takeCode(await offerCode(link, w.url, await F.relayHeaders(w.url)), w.url), link);
-  const G = await open({ join: link }); add(G, 'from a linked device'); await sync(G, F);
-  assert.ok(names(F).includes('from a linked device'), 'a shared space works for those it is shared with, who hold no owner key');
-  assert.equal((await put('operator')).status, 201, 'the secret from setup itself also does, for a node started by hand');
-});
-
-test('My cloud lets a browser on another address send the pass', async () => {
-  const w = await myCloud();
-  const allowed = (await fetch(`${w.url}/o`, { method: 'OPTIONS' })).headers.get('access-control-allow-headers').toLowerCase();
-  for (const header of [BX.PASS_HEADER, BX.KEY_HEADER]) assert.ok(allowed.includes(header), header);
-});
-
 test('an older cloud of your own, to which a browser will not send the pass, still syncs', async () => {
   const store = new Map();
   const server = http.createServer(async (req, res) => {
@@ -387,23 +297,9 @@ test('an older cloud of your own, to which a browser will not send the pass, sti
 });
 
 test('every relay a browser may use allows each header the app sends, so none is dropped on the way', async () => {
-  const worker = (await import('../../cloudflare/src/index.js')).default, own = (await import('../inbox-worker.mjs')).default, box = await import('../keys/def-ground/box.mjs');
+  const box = await import('../keys/def-ground/box.mjs');
   const sent = [box.PASS_HEADER, box.KEY_HEADER, box.KEEPER_PUB_HEADER, box.KEEPER_SIG_HEADER];
   const r = await startRelay({}); const answers = { relay: await fetch(`${r.url}/o`, { method: 'OPTIONS' }) }; await r.close();
-  for (const [name, w] of Object.entries({ cloudflare: worker, 'own cloud': own })) answers[name] = await w.fetch(new Request('https://relay.test/o', { method: 'OPTIONS' }), { DB: null, APP_COMMIT: '0'.repeat(40) }, {});
   for (const [name, a] of Object.entries(answers)) { const said = String(a.headers.get('access-control-allow-headers')).toLowerCase().split(/,\s*/); for (const h of sent) assert.ok(said.includes('*') || said.includes(h), `${name} does not allow ${h}`); }   // regex-ok: a header's list
 });
 
-test('a cloud of your own counts an IPv6 line as one visitor, whichever of its addresses it uses', async () => {
-  const own = (await import('../inbox-worker.mjs')).default, env = { DB: d1('0000'), OPERATOR_TOKEN: 'op' }, owner = await BX.cloudOwnerKey('op');
-  const ask = async (i, line) => (await own.fetch(new Request(`https://cloud.test/pair/${i.toString(16).padStart(32, '0')}`, { method: 'PUT', body: 'x', headers: { [BX.KEY_HEADER]: owner, 'cf-connecting-ip': `2001:db8:1:${line}::${i.toString(16)}` } }), env, {})).status;
-  const said = []; for (let i = 1; i <= 32; i++) said.push(await ask(i, 2)); assert.equal(said.at(-1), 429); assert.notEqual(said[0], 429); assert.notEqual(await ask(99, 3), 429);
-});
-
-test('a cloud of your own keeps its last fifth for the device that made the space, not for whoever holds its link', async () => {
-  const { url, cloudDb, ownersKey } = await myCloud(), pass = 'e'.repeat(64), box = await BX.boxOf(pass), key = await (await import('../vendor/pharos/identity-pure.mjs')).provider.generate(), claim = BX.claimFor(key.priv, key.pub, box);
-  const save = async (n, h) => (await fetch(`${url}/o/w${n}`, { method: 'PUT', body: 'x', headers: { [BX.PASS_HEADER]: pass, ...h } })).status, mine = { [BX.KEEPER_PUB_HEADER]: claim.pub, [BX.KEEPER_SIG_HEADER]: claim.sig };
-  assert.equal(await save(1, { ...mine, [BX.KEY_HEADER]: ownersKey }), 201); assert.equal(await save(2), 201);
-  const { LIMITS } = await import('../inbox-worker.mjs'); cloudDb.prepare("UPDATE objects SET size = ? WHERE name LIKE '%w1'").run(Math.floor(LIMITS.relayBytes * 0.85));
-  assert.equal(await save(3), 413); assert.equal(await save(4, mine), 201);
-});

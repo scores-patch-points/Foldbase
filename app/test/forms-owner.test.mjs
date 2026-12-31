@@ -88,12 +88,12 @@ function screenOn(s) {
     fold() { const forms = []; for (const e of s.view()) { if (e.op === 'form+') forms.push({ id: e.body.id, tb: e.body.tb, json: e.body.json, eid: e.id }); else if (e.op === 'form=') { const x = forms.find((f) => f.id === e.body.id); if (x) x.json = e.body.json; } } return { forms }; },
     localStorage: { getItem: () => null, setItem() {} },
     location: { hostname: '127.0.0.1', href: 'http://127.0.0.1/' },
-    EODB_ALWAYS_ON: { registered: () => true, reachable: () => true, CLOUDFLARE_NOTE: '' },
+    EODB_ALWAYS_ON: { registered: () => true, reachable: () => true },
     fetch: async (url, init) => (String(url).startsWith('./vendor/forms/') ? { ok: true, text: async () => lib[String(url).split('/').at(-1)] } : fetch(url, init)),
   });
   ctx.window = ctx;
   const src = fs.readFileSync(path.join(here, '..', 'forms-ui.js'), 'utf8');
-  const stubbed = src.replace("import('./forms.mjs'), import('./forms-matrix.mjs'), import('./inbox/client.mjs'), import('./inbox-storage.mjs')", 'STUB_F, STUB_M, STUB_I, STUB_S').replace("import('./site-publish.mjs')", 'Promise.resolve(STUB_SITE)').replace("import('./live-gate.mjs')", 'Promise.resolve(STUB_GATE)');
+  const stubbed = src.replace("import('./forms.mjs'), import('./forms-matrix.mjs'), import('./inbox/client.mjs')", 'STUB_F, STUB_M, STUB_I, STUB_S').replace("import('./site-publish.mjs')", 'Promise.resolve(STUB_SITE)').replace("import('./live-gate.mjs')", 'Promise.resolve(STUB_GATE)');
   assert.notEqual(stubbed, src, 'forms-ui.js no longer loads its modules the way this test hands them over');
   vm.runInContext(stubbed, ctx);
   const press = async (dataset) => { const b = { dataset, disabled: false, closest: () => null }; await handlers.click({ target: { closest: (sel) => (sel === 'button' ? b : null) } }); };
@@ -270,7 +270,7 @@ test('moving the owner\'s server to their own domain carries the owner\'s form o
     STUB_I: I, STUB_F: F, ENGINE: owner, URL, TextEncoder, atob, btoa, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, fetch,
     U: {}, render() {}, esc: (x) => String(x), ic: () => '', addEventListener() {}, location: { hash: '', hostname: '127.0.0.1', pathname: '/', search: '' }, history: { replaceState() {} }, URLSearchParams,
     localStorage: { getItem: () => null, setItem() {} },
-    EODB_ALWAYS_ON: { registered: () => true, reachable: () => true, CLOUDFLARE_NOTE: '' },
+    EODB_ALWAYS_ON: { registered: () => true, reachable: () => true },
     document: { getElementById: (x) => (x === 'clouddomain' ? { value: next } : null), querySelectorAll: () => [] },
     appendQ: async (op, body) => (owner.holdsOwnerFields(op) ? owner.appendSealed(op, body) : owner.append(op, body)),
     fold() { const forms = []; for (const e of owner.view()) { if (e.op === 'form+') forms.push({ id: e.body.id, tb: e.body.tb, json: e.body.json, eid: e.id }); else if (e.op === 'form=') { const x = forms.find((f) => f.id === e.body.id); if (x) x.json = e.body.json; } } return { forms }; },

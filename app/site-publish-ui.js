@@ -47,16 +47,15 @@
   const appHome = () => new URL(phoneBase() || location.href).origin;
   /** a server of the person's own: its address, and the one line to paste on it, which has the website's public key in it */
   function ownView() {
-    const at = M.parseServer(form.repo), line = form.pub && (form.cloud || !at.error) ? M.serverLine(form.pub, form.cloud ? 'cloudflare' : at.host, appHome()) : '';
+    const at = M.parseServer(form.repo), line = form.pub && !at.error ? M.serverLine(form.pub, at.host, appHome()) : '';
     return '<form class="sp-form" onsubmit="siteConnectSave();return false"><b>' + M.HOSTS.own.name + '</b>' +
       '<label class="su-field"><span>Address</span><input class="txt" id="sp-own" value="' + esc(form.repo) + '" placeholder="garden.example.org" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="sitePublishForm(\'repo\',this.value)" onchange="siteOwnLine()"></label>' +
-      '<label class="note"><input type="checkbox"' + (form.cloud ? ' checked' : '') + ' onchange="siteOwnLine(this.checked)"> Cloudflare in front. Best against floods; needs a free account. ' + out('https://github.com/scores-patch-points/Foldbase/blob/main/app/deploy/site/README.md', 'How') + '</label>' +
-      (line ? '<div class="sp-step">Paste this on the server, once:</div><div class="fu-row"><input class="txt mono" readonly aria-label="Line for the server" value="' + esc(line) + '"><button class="b" type="button" onclick="siteOwnCopy()">Copy</button></div>' + (form.cloud ? '' : '<div class="sp-step">Point ' + esc(at.host) + ' at the server: an A record with its address.</div>') : '') +
+      (line ? '<div class="sp-step">Paste this on the server, once:</div><div class="fu-row"><input class="txt mono" readonly aria-label="Line for the server" value="' + esc(line) + '"><button class="b" type="button" onclick="siteOwnCopy()">Copy</button></div>' + '<div class="sp-step">Point ' + esc(at.host) + ' at the server: an A record with its address.</div>' : '') +
       (form.error ? '<div class="alert">' + esc(form.error) + '</div>' : '') +
       '<div class="su-acts"><button class="b p"' + (form.busy ? ' disabled' : '') + '>Connect</button><button class="b" type="button" onclick="siteConnect(\'\')">Cancel</button></div></form>';
   }
-  window.siteOwnLine = (cloud) => { if (!form) return; if (cloud !== undefined) form.cloud = cloud; render(); };
-  window.siteOwnCopy = async () => { const at = M.parseServer(form.repo); try { await navigator.clipboard.writeText(M.serverLine(form.pub, form.cloud ? 'cloudflare' : at.host, appHome())); snack('Copied'); } catch (e) { snack('Select the line and copy it'); } };
+  window.siteOwnLine = () => { if (form) render(); };
+  window.siteOwnCopy = async () => { const at = M.parseServer(form.repo); try { await navigator.clipboard.writeText(M.serverLine(form.pub, at.host, appHome())); snack('Copied'); } catch (e) { snack('Select the line and copy it'); } };
 
   function connectView(kind) {
     if (kind === 'own') return ownView();

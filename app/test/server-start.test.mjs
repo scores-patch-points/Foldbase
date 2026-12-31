@@ -43,7 +43,7 @@ test('the relay starts from a folder with a space in its name, reached by a link
 });
 
 test('--help helps, and starts nothing', async () => {
-  for (const [file, env] of [['relay.mjs'], ['serve.mjs', { FOLDBASE_CODE: '' }], ['pipe/server.mjs'], ['inbox/server.mjs'], ['mailbox/mailbox.mjs'], ['site-server.mjs'], ['setup/wizard.mjs']]) {
+  for (const [file, env] of [['relay.mjs'], ['serve.mjs', { FOLDBASE_CODE: '' }], ['pipe/server.mjs'], ['inbox/server.mjs'], ['mailbox/mailbox.mjs'], ['site-server.mjs']]) {
     for (const flag of ['--help', '-h']) {
       const r = await run(path.join(APP, file), [flag], env || {}, { ms: 15000 });
       assert.equal(r.code, 0, `${file} ${flag}: ${r.err}`); assert.match(r.out, /usage/, file); assert.ok(!/listening|Setup is open/.test(r.out), `${file} ${flag} started: ${r.out}`);
@@ -82,7 +82,7 @@ test('the website kit installs every file its server loads, and it starts from t
   assert.deepEqual(listed('site'), closure('site-server.mjs')); const prefix = path.join(tmp, 'site'), key = 'A'.repeat(87), sh = (args) => run('', [path.join(APP, 'deploy/site/install.sh'), ...args], { SITE_PREFIX: prefix, SITE_SKIP_SYSTEM: '1' }, { cmd: '/bin/bash' });
   for (const a of [[], ['short', 'a.example.org'], [key], [key, 'a.example.org\nroot'], [key, 'a b.org'], [`${key}\nExecStart=x`, 'a.example.org'], [key, '-x.org']]) { const r = await sh(a); assert.equal(r.code, 1, JSON.stringify(a)); } assert.ok(!fs.existsSync(prefix));
   const r = await sh([key, 'garden.example.org']); assert.equal(r.code, 0, r.err); const caddy = path.join(prefix, 'etc/caddy/Caddyfile'), unit = () => fs.readFileSync(path.join(prefix, 'etc/systemd/system/foldbase-site.service'), 'utf8'); assert.match(fs.readFileSync(caddy, 'utf8'), /garden\.example\.org \{\n\treverse_proxy 127\.0\.0\.1:8795/); assert.match(unit(), new RegExp(`--site ${key} --front proxy\n`)); assert.ok(!unit().includes('@'));
-  fs.writeFileSync(caddy, 'mine.example.org {\n}\n'); assert.match((await sh([key, 'garden.example.org'])).out, /in use here already/); assert.equal(fs.readFileSync(caddy, 'utf8'), 'mine.example.org {\n}\n'); assert.equal((await sh([key, 'cloudflare'])).code, 0); assert.match(unit(), /--front cloudflare/);
+  fs.writeFileSync(caddy, 'mine.example.org {\n}\n'); assert.match((await sh([key, 'garden.example.org'])).out, /in use here already/); assert.equal(fs.readFileSync(caddy, 'utf8'), 'mine.example.org {\n}\n');
   const s = await run(path.join(prefix, 'opt/foldbase-site/site-server.mjs'), ['--site', key, '--datadir', path.join(tmp, 'sd'), '--port', '0'], {}, { ready: /listening/ }); assert.ok(s.started, `exit ${s.code}: ${s.err}`);
 });
 

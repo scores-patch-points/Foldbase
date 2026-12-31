@@ -1,4 +1,4 @@
-// relay-pairs.mjs: the one-time pairing drops a relay holds, and what keeps one stranger from taking them all. Used by relay.mjs (and serve.mjs); the Cloudflare Worker uses the price and `sourceOf`.
+// relay-pairs.mjs: the one-time pairing drops a relay holds, and what keeps one stranger from taking them all. Used by relay.mjs (and serve.mjs).
 //
 // A drop needs no pass (the device collecting it holds nothing yet), so a count alone is not a limit: whoever gets there first takes every place. Three things instead, and a real pairing is never
 // answered "full":

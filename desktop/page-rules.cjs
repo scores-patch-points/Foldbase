@@ -1,6 +1,5 @@
 'use strict';
-// page-rules.cjs: two things every page view of this app needs, said once for the Browser (browser-host.cjs) and for the claim's views
-// (claim-run.cjs, claim-hands.cjs). Kept apart from Electron so it can be read and tested on its own.
+// page-rules.cjs: two things every page view of this app needs, said once for the Browser (browser-host.cjs) and for whatever else shows a page. Kept apart from Electron so it can be read and tested on its own.
 
 /** a page that says it is "Electron" or this app gets the pages built for something that is not a browser; it is Chromium, so it says so */
 const plainUserAgent = (userAgent, appName) => userAgent.split(' ').filter((t) => !t.startsWith('Electron/') && !t.startsWith(`${appName}/`)).join(' ');
