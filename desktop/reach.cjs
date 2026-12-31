@@ -24,7 +24,7 @@ exports.createReachHost = function createReachHost({ dir, app, safeStorage, dial
   const sites = () => { try { return JSON.parse(fs.readFileSync(pubList, 'utf8')); } catch { return []; } };
   const setSites = (l) => { fs.mkdirSync(pubDir, { recursive: true, mode: 0o700 }); fs.writeFileSync(pubList, JSON.stringify(l), { mode: 0o600 }); };
   const markOf = (secret) => require('node:crypto').createHash('sha256').update(`foldbase-public-mark|${secret}`).digest('hex').slice(0, 16);
-  const pubNode = () => (pub ||= Promise.all([load('kubo.mjs'), load('public-ipfs.mjs')]).then(async ([k, p]) => { const n = await k.startKubo(pubDir, await k.getKubo(path.join(dir, 'ipfs')), { log: (t) => console.warn('Foldbase public IPFS:', t) }); return { ...p.publicIpfs({ ...n, log: (t) => console.warn('Foldbase public IPFS:', t) }), stop: n.stop }; }).catch((e) => { pub = null; throw e; }));
+  const pubNode = () => (pub ||= Promise.all([load('kubo.mjs'), load('public-ipfs.mjs')]).then(async ([k, p]) => { const n = await k.startKubo(pubDir, await k.getKubo(path.join(dir, 'ipfs')), { open: true, log: (t) => console.warn('Foldbase public IPFS:', t) }); return { ...p.publicIpfs({ ...n, log: (t) => console.warn('Foldbase public IPFS:', t) }), stop: n.stop }; }).catch((e) => { pub = null; throw e; }));
   const pubEnd = () => { const n = pub; pub = null; if (n) n.then((x) => x.stop(), () => {}); };
   const pubKeep = () => { if (sites().length) pubNode().catch((e) => { console.warn('Foldbase: public pages are not up yet:', e.message); setTimeout(pubKeep, 60_000).unref?.(); }); };
   let judge = null, judgeEnd = null, saver = null, keysOpen = false; const judgeStop = () => { const j = judge; judge = null; if (j) j.close(); };

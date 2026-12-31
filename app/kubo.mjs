@@ -1,5 +1,5 @@
 // kubo.mjs: IPFS inside the desktop app. Kubo (ipfs/kubo, MIT and Apache-2.0) is fetched once, at exactly the version and bytes named here, and run for this app alone: its own folder, its controls on
-// this computer only and behind a word only this run knows, no web gateway, ports picked free so that another IPFS program on this computer is left alone. It joins the public IPFS network while it runs.
+// this computer only, at a file in its own locked folder where no web page and no other login can reach (its debugging pages ask for no word: 31 Dec 2026), and behind a word only this run knows, no web gateway, ports picked free so that another IPFS program on this computer is left alone. It joins the public IPFS network while it runs.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -28,34 +28,49 @@ export async function getKubo(dir, { fetcher = fetch, at = `${process.platform}-
   fs.chmodSync(bin, 0o700); fs.writeFileSync(sum, hash(fs.readFileSync(bin)), { mode: 0o600 }); return bin;
 }
 
-/** the settings that make it this app's own */
-export const settings = (word) => [
-  ['Addresses.API', '/ip4/127.0.0.1/tcp/0'],
+/** the settings that make it this app's own. `sock`: where its controls are. `open`: what it holds is public (public-ipfs.mjs), so companies' directories may be told of it and asked */
+export const settings = (word, { sock = '', open = false } = {}) => [
+  ['Addresses.API', sock ? `/unix/${sock.replace(/^\/+/, '')}` : '/ip4/127.0.0.1/tcp/0'],   // regex-ok: a file path
   ['Addresses.Gateway', []],
   ['Addresses.Swarm', ['/ip4/0.0.0.0/tcp/0', '/ip6/::/tcp/0', '/ip4/0.0.0.0/udp/0/quic-v1', '/ip6/::/udp/0/quic-v1', '/ip4/0.0.0.0/udp/0/quic-v1/webtransport', '/ip4/0.0.0.0/udp/0/webrtc-direct']],
-  ['Routing.Type', 'autoclient'],   // looks things up and says what it holds; keeps no directory for strangers
+  ['Routing.Type', open ? 'autoclient' : 'dhtclient'],   // looks things up and says what it holds; keeps no directory for strangers. 'autoclient' also asks web directories, which would see each name and address asked for
+  ['AutoTLS.Enabled', false],   // it would write this node's identity, for good, in the public record of certificates
+  ['Swarm.ResourceMgr.MaxMemory', '1GB'],   // what strangers' connections may take: by itself it is half of this computer's. typed gap: hand-set
   ['Swarm.RelayService.Enabled', true],   // offers a way through to any node that asks, within libp2p's small limits (the owner, 30 Dec 2026)
   ['Experimental.Libp2pStreamMounting', true],   // a line between the person's own computers (ipfs-line.mjs)
   ['API.Authorizations', { foldbase: { AuthSecret: `bearer:${word}`, AllowedPaths: ['/api/v0'] } }],
 ];
 
-/** start it -> { api, word, stop() }. `bin` as getKubo gives it */
-export async function startKubo(dir, bin, { waitMs = 90_000, log = () => {} } = {}) {
-  const repo = path.join(dir, 'repo'), env = { ...process.env, IPFS_PATH: repo, IPFS_TELEMETRY: 'off' }, apiFile = path.join(repo, 'api'), word = crypto.randomBytes(32).toString('hex');
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+/** written into its file and never given as words on a command line, which every login here can read */
+export function configure(file, list) {
+  const c = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const [k, v] of list) { const way = k.split('.'), last = way.pop(); let at = c; for (const w of way) at = at[w] ??= {}; at[last] = v; }
+  const next = `${file}.next`; fs.rmSync(next, { force: true }); fs.writeFileSync(next, JSON.stringify(c, null, 2), { mode: 0o600 }); fs.renameSync(next, file);
+}
+/** is `pid` the program we left running, and not another that has its number since */
+const ours = (pid, bin) => run('ps', ['-p', String(pid), '-o', 'command=']).then((c) => c.trim().startsWith(`${bin} daemon`), () => false);
+const SOCK_MOST = 100;   // a socket's path is at most 103 bytes on a Mac, 107 on Linux
+const PASSED = ['HOME', 'PATH', 'TMPDIR', 'LANG', 'USER', 'SSL_CERT_FILE', 'SSL_CERT_DIR'];   // of this program's settings, what that one needs: the rest may hold keys
+
+/** start it -> { api, word, stop() }. `bin` as getKubo gives it. `api`: unix:<file>, or an address on this computer where the folder's name is too long for one */
+export async function startKubo(dir, bin, { waitMs = 90_000, log = () => {}, open = false } = {}) {
+  const at = path.join(path.resolve(dir), 'api.sock'), sock = Buffer.byteLength(at) <= SOCK_MOST ? at : '';
+  const repo = path.join(dir, 'repo'), env = { ...Object.fromEntries(PASSED.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]])), IPFS_PATH: repo, IPFS_TELEMETRY: 'off' }, apiFile = path.join(repo, 'api'), word = crypto.randomBytes(32).toString('hex');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fs.chmodSync(dir, 0o700);
   if (!fs.existsSync(path.join(repo, 'config'))) await run(bin, ['init', '--empty-repo'], { env });
   // one left running by a run of the app that ended badly holds the folder: it is asked to stop
   const left = path.join(dir, 'pid');
-  try { const pid = Number(fs.readFileSync(left, 'utf8')); if (fs.existsSync(apiFile) && pid > 1) { process.kill(pid, 'SIGTERM'); await new Promise((r) => setTimeout(r, 3000)); } } catch { /* none running */ }
-  fs.rmSync(apiFile, { force: true });
-  for (const [k, v] of settings(word)) await run(bin, ['config', '--json', k, JSON.stringify(v)], { env });
+  try { const pid = Number(fs.readFileSync(left, 'utf8')); if (pid > 1 && await ours(pid, bin)) { process.kill(pid, 'SIGTERM'); await new Promise((r) => setTimeout(r, 3000)); } } catch { /* none running */ }
+  fs.rmSync(apiFile, { force: true }); fs.rmSync(at, { force: true });
+  configure(path.join(repo, 'config'), settings(word, { sock, open }));
   const child = spawn(bin, ['daemon', '--migrate=true', '--enable-namesys-pubsub'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   let said = '', gone = false; child.stderr.on('data', (d) => { said = (said + d).slice(-500); }); child.on('exit', () => { gone = true; }); child.on('error', (e) => { gone = true; said = e.message; });
   if (child.pid) fs.writeFileSync(left, String(child.pid), { mode: 0o600 });
   const stop = () => { if (!gone) child.kill('SIGTERM'); fs.rmSync(left, { force: true }); };
   for (const end = Date.now() + waitMs; Date.now() < end && !gone; await new Promise((r) => setTimeout(r, 250))) {
-    let at = ''; try { at = fs.readFileSync(apiFile, 'utf8').trim(); } catch { continue; }
-    const port = at.split('/').pop(); if (/^\d+$/.test(port)) return { api: `http://127.0.0.1:${port}`, word, stop };   // regex-ok: a port number
+    let said1 = ''; try { said1 = fs.readFileSync(apiFile, 'utf8').trim(); } catch { continue; }
+    if (sock) { if (fs.existsSync(sock)) return { api: `unix:${sock}`, word, stop }; continue; }
+    const port = said1.split('/').pop(); if (/^\d+$/.test(port)) return { api: `http://127.0.0.1:${port}`, word, stop };   // regex-ok: a port number
   }
   stop(); log(said); throw new Error(`IPFS did not start: ${said.split('\n').filter(Boolean).pop() || 'no answer'}`);
 }

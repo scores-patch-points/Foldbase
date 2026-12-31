@@ -26,6 +26,7 @@ export function mailPage(html, { pictures = false } = {}) {
     }
   }
   const rule = `default-src 'none'; style-src 'unsafe-inline'; img-src data:${pictures ? ' https:' : ''}; form-action 'none'; upgrade-insecure-requests`;
-  doc.head.insertAdjacentHTML('afterbegin', `<meta http-equiv="Content-Security-Policy" content="${rule}"><meta name="referrer" content="no-referrer"><style>${PLAIN}</style>`);
+  // the last of these: a browser looks up the names in links ahead of time, and a name made for one reader tells the sender that the letter was opened
+  doc.head.insertAdjacentHTML('afterbegin', `<meta http-equiv="Content-Security-Policy" content="${rule}"><meta name="referrer" content="no-referrer"><meta http-equiv="x-dns-prefetch-control" content="off"><style>${PLAIN}</style>`);
   return { html: (doc.doctype ? new XMLSerializer().serializeToString(doc.doctype) : '') + doc.documentElement.outerHTML, remote };   // its own doctype: old letters are laid out by old rules
 }

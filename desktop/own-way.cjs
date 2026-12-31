@@ -18,17 +18,17 @@ exports.createOwnWay = function createOwnWay({ load, ipfs, log = () => {} }) {
     now = cfg; const who = `${cfg.acct} ${cfg.me}`, to = cfg.via && cfg.via !== cfg.me && cfg.own.includes(cfg.via) ? cfg.via : '';
     if (serving && (!cfg.serve || serving.who !== who)) await servingEnd();
     if (cfg.serve && cfg.own.includes(cfg.me) && !serving) {
-      const [call, { ipfsHome }, { homeEnd }, { siteDial }] = await Promise.all([speaker(), load('ipfs-line.mjs'), load('home-line.mjs'), load('home-exit.mjs')]);
-      const H = await ipfsHome(call), peer = JSON.parse((await call('id')).toString()).ID;
+      const [call, { ipfsHome }, { homeEnd, homeTag }, { siteDial }] = await Promise.all([speaker(), load('ipfs-line.mjs'), load('home-line.mjs'), load('home-exit.mjs')]);
+      const H = await ipfsHome(call, { tag: await homeTag(cfg.acct, cfg.me) }), peer = JSON.parse((await call('id')).toString()).ID;
       serving = { who, H, peer, end: homeEnd({ relay: '', acct: cfg.acct, me: cfg.me, sign, own, WS: H.WS, dial: siteDial() }) };
     }
     if (away && (!to || away.peer !== cfg.peer)) await awayEnd();
-    const { homeThrough } = await load('home-line.mjs'), { eitherLine } = await load('own-way.mjs');
+    const { homeThrough, homeTag } = await load('home-line.mjs'), { eitherLine } = await load('own-way.mjs');
     relay ||= (await load('relays.mjs')).RELAYS.find((r) => r.only === 'first')?.at || '';
     if (line && line.id !== `${who} ${to}`) line = null;
     if (to && !line) line = { id: `${who} ${to}`, Hop: homeThrough({ relay, acct: cfg.acct, home: to, me: cfg.me, sign, own, ms: 30_000, WS: eitherLine(globalThis.WebSocket, () => (away && away.WS) || null, { took: (by) => { if (line && line.by !== by) { line.by = by; log(`through the other computer by ${by}`); } } }) }) };
     if (to && cfg.peer && !away) {
-      const { ipfsAway } = await load('ipfs-line.mjs'), call = await speaker(), at = [['arg', `/p2p/${cfg.peer}`]]; away = Object.assign(await ipfsAway(call, cfg.peer, { no: () => roundabout(call, cfg.peer) }), { peer: cfg.peer });
+      const { ipfsAway } = await load('ipfs-line.mjs'), call = await speaker(), at = [['arg', `/p2p/${cfg.peer}`]]; away = Object.assign(await ipfsAway(call, cfg.peer, { tag: await homeTag(cfg.acct, to), no: () => roundabout(call, cfg.peer) }), { peer: cfg.peer });
       // finding the other computer can take a while: it is found now and held on to, not when a page is waiting for it
       call('swarm/peering/add', at).catch((e) => log(e.message)); call('swarm/connect', at).catch((e) => log(e.message));
     }
