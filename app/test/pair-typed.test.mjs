@@ -21,7 +21,7 @@ async function meet({ slow = 0, type = (f) => f, join = async () => held, want =
   const real = await startRelay({ port: 0 }), relay = slow ? await slowly(real, slow) : real, secret = newSecret(); const record = await makeRecord('nine patient otters'), typedThere = [...words]; let passed = 0, asked = 0, joined = null, show;
   const shown = new Promise((r) => { show = r; }), o = { lookMs: 30, waitMs: 20_000 };
   try {
-    const phone = arrive(secret, [relay.url], { ...o, show, login: async () => typedThere.shift() || null, join: async (l) => { joined = l; return join(l); } }).then(() => 'in', (e) => e.code);
+    const phone = arrive(secret, [relay.url], { ...o, show, login: async () => typedThere.shift() || null, join: async (l, whole) => { joined = l; return join(l, whole); } }).then(() => 'in', (e) => e.code);
     const mine = await welcome(secret, [relay.url], { ...o, typed: async () => type(await shown), login: { answer: async (m, at, id) => (id && id !== KEY.id ? { unknown: true, left: tries } : tries-- > 0 ? { ...await answer(id ? await makeRecord(KEY.password) : record, m, at), left: tries } : null), passed: async () => { passed++; } }, way: async () => { asked++; return LINK; }, want: await marksOf(want) }).catch((e) => e.code);
     return { mine, phone: await phone, asked, joined, passed };
   } finally { await relay.close(); }
@@ -29,6 +29,13 @@ async function meet({ slow = 0, type = (f) => f, join = async () => held, want =
 test('the right code: the way in arrives, and mine hears that it worked', async () => {
   const r = await meet();
   assert.deepEqual(r.mine, { ok: true, records: 2, missing: 0 }); assert.equal(r.phone, 'in'); assert.equal(r.joined, LINK);
+});
+test('the new device is told what there is to bring: it knows when all of it is here, and when some is not', async () => {
+  const many = Array.from({ length: 6000 }, (_, i) => ({ id: `r${i}` })), said = [];
+  const r = await meet({ want: many, join: async (l, whole) => { said.push(await whole(many.slice(1)), await whole([...many, { id: 'its own' }])); return many; } });
+  assert.deepEqual(said, [false, true]); assert.deepEqual(r.mine, { ok: true, records: 6000, missing: 0 });
+  const short = await meet({ want: many, join: async () => many.slice(7) }); assert.deepEqual(short.mine, { ok: false, records: 6000, missing: 7 });
+  const none = await meet({ want: [], join: async (l, whole) => { said.push(whole); return []; } }); assert.equal(said.at(-1), null); assert.equal(none.mine.ok, true);
 });
 test('a slow line loses no message: the relay gives each one only once', { timeout: 90_000 }, async () => {
   const r = await meet({ slow: 3400 });   // longer than one look is waited for
