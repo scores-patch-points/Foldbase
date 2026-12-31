@@ -273,6 +273,8 @@ export const UNPLACED = {
   'locked-page.mjs': 'a public page whose key can be withdrawn: the page sealed under a key of its own, which the person\'s own server hands out only while they allow it; no cell chosen: reading needed',
   'inbox-storage.mjs': 'the blind inbox on Cloudflare (a carrier): cell uncertain, reading needed',
   'inbox-worker.mjs': 'the blind inbox on Cloudflare (a carrier): cell uncertain, reading needed',
+  'work-net.mjs': 'the messages of the work queue between the person\'s own devices: sealed by net.mjs under a key made from the space\'s, signed by the device; no cipher of its own; no cell chosen',
+  'work-keep.mjs': 'the jobs a device holds, on its own disk while they last: AES-256-GCM from node:crypto under a key made from the device\'s own (engine.jobKey); no cell chosen',
   'infer-seal.mjs': 'a sealed model request and its reply, made from keys/con-figure/pq-wrap.mjs and keys/seg-figure/sealed.mjs, no cipher of its own; no cell chosen',
   'live-publish.mjs': 'the sending side of a sealed stream; the act is stream-seal and its shared code is keys/ins-figure/live-crypto.mjs',
   'live-viewer.js': 'the viewing side of a sealed stream; same act (stream-seal)',

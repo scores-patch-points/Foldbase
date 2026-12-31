@@ -90,8 +90,11 @@ export const runKind = { name: 'run', v: 1, sig: ({ command }) => sigOf(command)
   const no = await holds(); if (no) throw new Error(no); const dir = folder();
   try { if (files.includes('files')) unpack(await data('files'), dir); const t = Date.now(), r = await runClosed(command, dir, { minutes: Math.min(RUN.minutes, Number(minutes) || RUN.minutes), signal }); return { ...r, ms: Date.now() - t }; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 } };
+const runsOf = (parts, each) => parts.map((p, i) => ({ of: (each || [''])[i], state: p.state, error: p.error, ...(p.out || {}) }));
+/** what came of runs asked for by that number, when it is over, a restart in between or not; null: none such */
+export const runsBy = (w, id) => { const a = w.answer(id); return a && a.then((x) => { if (x.error) throw new Error(x.error); return runsOf(x.parts, x.about && x.about.each); }); };
 /** ask for it: `w` from joinWork; `lump` from pack; one run for each name of `each` ({} in the command), or one. -> [{ of, state, code, out, ms, error }] */
-export async function askRun(w, { command, each = null, lump = null, minutes } = {}) {
+export async function askRun(w, { command, each = null, lump = null, minutes, ...how } = {}) {
   const list = each || [''];
-  const got = await w.put(runKind, list.map((of) => ({ command: command.replaceAll('{}', () => q(of)), ...(minutes ? { minutes } : {}) })), lump ? { data: { files: lump } } : {}); return got.map((p, i) => ({ of: list[i], state: p.state, error: p.error, ...(p.out || {}) }));
+  const got = await w.put(runKind, list.map((of) => ({ command: command.replaceAll('{}', () => q(of)), ...(minutes ? { minutes } : {}) })), { ...how, about: { command, each }, ...(lump ? { data: { files: lump } } : {}) }); return runsOf(got, each);
 }

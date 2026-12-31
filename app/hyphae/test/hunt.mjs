@@ -7,4 +7,4 @@ const { makeQueue } = await import('../queue.mjs'), all = []; new Function('test
 const bad = {}; let n = 0;
 for (const [name, f] of all) { if (!name.includes(only) || (!only && /60|300 devices|coming back|files go/.test(name))) continue;
   for (let s = from; s <= to; s++) { let x = s * 2654435761 % 2147483648; Math.random = () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; }; globalThis.SEED = s; n++; try { await f(); } catch (e) { (bad[name] ||= []).push([s, String(e.message).split('\n')[0].slice(0, 90)]); } } }
-console.log(JSON.stringify({ runs: n, bad }, null, 1));
+console.log(JSON.stringify({ runs: n, bad }));

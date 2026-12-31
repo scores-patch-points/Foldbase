@@ -4,23 +4,34 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeQueue } from '../queue.mjs';
 
-function world({ lose = 0, seed = 7, sig = null, past = undefined } = {}) {
+/** what a device's own disk holds: it outlives the device's program (work-keep.mjs is the real one) */
+function memoryDisk() {
+  const books = new Map(), asked = new Map(), data = new Map(), copy = (x) => JSON.parse(JSON.stringify(x)); let full = false; const w = (f) => (...a) => { if (full) throw new Error('the disk is full'); f(...a); };
+  return { books, asked_: asked, data_: data, fill: (on = true) => { full = on; }, book: w((role, b) => books.set(b.id, copy({ ...b, role }))), part: w((id, i, part) => { const b = books.get(id); if (b) b.parts[i] = copy({ input: b.parts[i].input, ...part }); }), drop: (id) => books.delete(id),
+    asked: w((id, a) => asked.set(id, copy({ id, ...a }))), answer: w((id, parts) => { const a = asked.get(id); if (a) a.answer = copy(parts); }), release: (id) => asked.delete(id), data: w((h, b) => data.set(h, b)), undata: (h) => data.delete(h),
+    all: () => ({ books: [...books.values()].map(copy), asked: [...asked.values()].map(copy), data: new Map(data) }) };
+}
+function world({ lose = 0, seed = 7, sig = null, past = undefined, disks = false } = {}) {
   let t = 0, n = seed; const rnd = () => { n = (n * 1103515245 + 12345) % 2147483648; return n / 2147483648; };
   const at = [], devices = new Map(), dead = new Set(), cut = new Set(), notes = [], sent = [], ran = [];
   const later = (ms, f) => at.push([t + ms, f]), wait = (ms, signal) => new Promise((ok, no) => { later(ms, ok); signal?.addEventListener('abort', () => no(new Error('called off'))); });
-  const add = (name, { rooms = 1, slow = 1, fails = false } = {}) => {
+  const kept = new Map(), how = new Map(), life = new Map();
+  const add = (name, { rooms = 1, slow = 1, fails = false, hangs = false, cannot = false } = {}) => {
+    how.set(name, { rooms, slow, fails, hangs, cannot }); if (disks && !kept.has(name)) kept.set(name, memoryDisk()); const born = (life.get(name) || 0) + 1; life.set(name, born); const alive = () => life.get(name) === born && !dead.has(name);
     const kind = { name: 'work', v: 1, ...(sig ? { sig } : {}), async run(x, { saved, save, signal, data }) {
       if (x.file) { const b = await data(x.file); return { n: x.n, by: name, sum: b.reduce((a, c) => (a * 31 + c) % 65521, 7) }; }
-      ran.push([name, x.n, saved?.at || 0, t]); if (fails) throw new Error('broken here');
-      for (let i = saved?.at || 0; i < x.steps; i++) { await wait(1000 * slow, signal); if (dead.has(name)) return new Promise(() => {}); if (!x.nosave) save({ at: i + 1 }); } ran.push([name, x.n, 'end', t]); return { n: x.n, by: name }; } };
-    const q = makeQueue({ me: name, past: past && name === 'a' ? past : new Map(), now: () => t, kinds: [kind], room: () => rooms, note: (x) => notes.push(x), peers: () => [...devices.keys()],
-      send: (to, m) => { sent.push([name, to, m.t]); if (dead.has(name) || rnd() < lose) return; const copy = JSON.parse(JSON.stringify(m)); later(40, () => { if (!dead.has(to) && !dead.has(name) && !cut.has(`${name}>${to}`)) devices.get(to)?.hear(name, copy); }); } });
+      ran.push([name, x.n, saved?.at || 0, t]); if (fails === true || fails-- > 0) throw new Error('broken here'); if (hangs) return new Promise(() => {});
+      for (let i = saved?.at || 0; i < x.steps; i++) { await wait(1000 * slow, signal); if (!alive()) return new Promise(() => {}); if (!x.nosave) save({ at: i + 1 }); } ran.push([name, x.n, 'end', t]); return { n: x.n, by: name }; } };
+    const q = makeQueue({ me: name, past: past && name === 'a' ? past : new Map(), now: () => t, disk: kept.get(name) || null, kinds: cannot ? [] : [kind], room: () => rooms, note: (x) => notes.push(x), peers: () => [...devices.keys()],
+      send: (to, m) => { if (!alive()) return; sent.push([name, to, m.t]); if (rnd() < lose) return; const copy = JSON.parse(JSON.stringify(m)); later(40, () => { if (!dead.has(to) && !dead.has(name) && !cut.has(`${name}>${to}`)) devices.get(to)?.hear(name, copy); }); } });
     devices.set(name, q); return q;
   };
   const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
   async function run(ms) { const end = t + ms; while (t < end) { t += 20; const due = at.filter(([x]) => x <= t); for (const x of due) at.splice(at.indexOf(x), 1); for (const [, f] of due) { f(); await flush(); } if (t % 3000 === 0) for (const [d, q] of devices) if (!dead.has(d)) { q.tick(); await flush(); } } }
+  /** its program ends, as when the power goes, and later is started again with what its disk holds */
+  const crash = (name) => { dead.add(name); life.set(name, life.get(name) + 0.5); }, back = (name) => { dead.delete(name); life.set(name, Math.floor(life.get(name))); return add(name, how.get(name)); };
   const cutOff = (a, on = true) => { for (const b of devices.keys()) if (b !== a) for (const k of [`${a}>${b}`, `${b}>${a}`]) on ? cut.add(k) : cut.delete(k); };
-  return { add, run, dead, cutOff, notes, sent, ran, now: () => t, devices };
+  return { add, run, dead, crash, back, kept, cutOff, notes, sent, ran, now: () => t, devices };
 }
 const parts = (n, steps = 5) => Array.from({ length: n }, (_, i) => ({ n: i, steps })), settled = (p) => { const s = { v: null, at: null }; p.then((v) => { s.v = v; }, (e) => { s.e = e; }); return s; };
 const right = (v, n) => { assert.ok(v, 'it is not finished'); assert.deepEqual(v.map((x) => [x.state, x.out?.n]), Array.from({ length: n }, (_, i) => ['done', i])); };
@@ -91,10 +102,55 @@ test('files go with the job: to those who work on it and the understudy, whole, 
   }
 });
 test('THE POINT: the one that had the files is gone; they are not', async () => {
-  const w = world(), a = w.add('a', { rooms: 0 }); w.add('b'); const big = file(600_000, 7), s = settled(a.put('work@1', [{ n: 0, steps: 14 }, { n: 1, file: 'big' }, { n: 2, file: 'big' }], { data: { big } })); await w.run(9000); w.cutOff('a'); await w.run(1000); w.add('c'); w.add('d'); await w.run(70_000);
+  const w = world(), a = w.add('a', { rooms: 0 }); w.add('b'); const big = file(600_000, 7), s = settled(a.put('work@1', [{ n: 0, steps: 14 }, { n: 1, file: 'big' }, { n: 2, file: 'big' }], { data: { big } })); await w.run(9000); w.cutOff('a'); await w.run(1000); w.add('c'); w.add('d'); w.cutOff('a'); await w.run(70_000);
   const kept = [...w.devices].filter(([d]) => d !== 'a').flatMap(([, q]) => q.state().keeping); assert.ok(kept.some((k) => k.done === 3), JSON.stringify(kept)); w.cutOff('a', false); await w.run(20_000); right(s.v, 3); assert.equal(s.v[2].out.sum, sum(big));
 });
 test('no flood: with 300 devices idle, a job of 10 parts speaks to few of them, and says little', async () => {
   const w = world(), a = w.add('a'); for (let i = 0; i < 300; i++) w.add(`d${i}`); const s = settled(a.put('work@1', parts(10))); await w.run(20_000); right(s.v, 10);
   assert.ok(new Set(w.sent.map((x) => x[1])).size < 40, `${new Set(w.sent.map((x) => x[1])).size} devices`); assert.ok(w.sent.length < 400, `${w.sent.length} messages`); const n = w.sent.length; await w.run(60_000); assert.equal(w.sent.length, n, 'and nothing once it is over');
+});
+
+const ID = 'ab'.repeat(12), HELD = { id: ID, hold: true };
+const empty = (w) => { for (const [d, k] of w.kept) assert.deepEqual([k.books.size, k.asked_.size, k.data_.size], [0, 0, 0], `${d}: nothing is left on its disk`); for (const q of w.devices.values()) assert.deepEqual(q.state(), { keeping: [], under: [], doing: [], data: 0 }); };
+test('NO JOB IS LOST: every device switched off at the same moment, and started again: it goes on from where it was, and the answer is there for who asked', async () => {
+  const w = world({ disks: true }), names = ['a', 'b', 'c']; for (const d of names) w.add(d); const big = file(300_000), list = [{ n: 0, steps: 5 }, { n: 1, steps: 40 }, { n: 2, steps: 5 }, { n: 3, file: 'big' }, { n: 4, steps: 5 }, { n: 5, file: 'big' }, { n: 6, steps: 5 }];
+  w.devices.get('a').put('work@1', list, { ...HELD, data: { big } }).catch(() => {}); await w.run(16_000); for (const d of names) w.crash(d); await w.run(120_000); for (const d of names) w.back(d);
+  const s = settled(w.devices.get('a').answer(ID)); await w.run(90_000); assert.ok(s.v, 'it is over'); right(s.v.parts, 7); const again = w.ran.filter((r) => r[1] === 1 && r[2] !== 'end').at(-1); assert.ok(again[2] > 5, `it went on from ${again[2]}`); assert.equal(s.v.parts[5].out.sum, sum(big));
+  w.crash('a'); w.back('a'); assert.equal((await w.devices.get('a').answer(ID)).parts.length, 7, 'the answer outlives a restart too'); w.devices.get('a').release(ID); await w.run(30_000); empty(w);
+});
+test('NO JOB IS LOST: one device alone, switched off in the middle, again and again', async () => {
+  const w = world({ disks: true }); w.add('a').put('work@1', parts(6), HELD).catch(() => {}); for (let k = 0; k < 8; k++) { await w.run(4000 + k * 900); w.crash('a'); await w.run(1000); w.back('a'); }
+  const s = settled(w.devices.get('a').answer(ID)); await w.run(60_000); right(s.v?.parts, 6); w.devices.get('a').release(ID); await w.run(10_000); empty(w);
+});
+test('NO JOB IS LOST: the asker is started again while others end the job; they hold the answer until it has it', async () => {
+  const w = world({ disks: true }), a = w.add('a', { rooms: 0 }); w.add('b'); w.add('c'); await w.run(4000); a.put('work@1', parts(8), HELD).catch(() => {}); await w.run(5000); w.crash('a'); await w.run(80_000); w.back('a'); const s = settled(w.devices.get('a').answer(ID)); await w.run(30_000); right(s.v?.parts, 8); w.devices.get('a').release(ID); await w.run(20_000); empty(w);
+});
+test('NO JOB IS LOST: those who took it over are gone for good, disks and all; who asked does it over', async () => {
+  const w = world(), a = w.add('a'); w.add('b'); w.add('c'); await w.run(4000); const s = settled(a.put('work@1', parts(12, 8))); await w.run(4000); w.cutOff('a'); await w.run(14_000); w.cutOff('a', false); await w.run(4000);
+  const k = [...w.devices].filter(([d, q]) => d !== 'a' && q.state().keeping.length); assert.ok(k.length, 'another keeps it now'); w.dead.add('b'); w.dead.add('c'); await w.run(200_000); right(s.v, 12);
+});
+test('a job that cannot be written down is refused at once, not taken and lost; a disk that fails later on does not stop it', async () => {
+  const w = world({ disks: true }), a = w.add('a'); w.kept.get('a').fill(); assert.throws(() => a.put('work@1', parts(2), HELD), /full/); assert.deepEqual(a.jobs(), []); w.kept.get('a').fill(false); const s = settled(a.put('work@1', parts(2), HELD)); w.kept.get('a').fill(); await w.run(30_000); right(s.v, 2);
+});
+test('asked twice under one number is asked once', async () => { const w = world({ disks: true }), a = w.add('a'); const [x, y] = [settled(a.put('work@1', parts(3), HELD)), settled(a.put('work@1', parts(3), HELD))]; await w.run(30_000); right(x.v, 3); right(y.v, 3); assert.equal(w.ran.filter((r) => r[2] === 'end').length, 3); });
+test('NO JOB IS HELD UP by one that says it is at work and never ends, timed before or not', async () => {
+  for (const past of [undefined, new Map([['work@1|5|bad', 5000], ['work@1|5|b', 5000]])]) for (const n of [1, 4]) { const w = world({ sig: past && ((x) => String(x.steps)), past }), a = w.add('a', { rooms: 0 }); w.add('bad', { hangs: true }); await w.run(4000); const s = settled(a.put('work@1', parts(n))); await w.run(4000); w.add('b'); await w.run(120_000); right(s.v, n); }
+  const w = world(), a = w.add('a', { rooms: 0 }); for (const d of ['x', 'y', 'z']) w.add(d, { hangs: true }); await w.run(4000); const s = settled(a.put('work@1', parts(1))); await w.run(1000); await w.run(200_000); w.add('b'); await w.run(400_000); right(s.v, 1);
+});
+test('NO JOB IS HELD UP: what failed on the only one that can do it is tried there again, though others stand about; and what always fails is said', async () => {
+  for (const [fails, state] of [[1, 'done'], [true, 'failed']]) { const w = world(), a = w.add('a', { cannot: true }); w.add('b', { fails }); w.add('phone', { cannot: true }); const s = settled(a.put('work@1', parts(1))); await w.run(150_000); assert.equal(s.v?.[0].state, state); }
+});
+test('ONCE and switched off: whatever is started again when, never begun twice, and the job ends', async () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const w = world({ lose: 0.1, seed, disks: true }), names = ['a', 'b', 'c', 'd']; for (const d of names) w.add(d); w.devices.get('a').put('work@1', parts(10, 3), { ...HELD, once: true }).catch(() => {}); let n = seed; const next = (k) => (n = (n * 7919 + 13) % 104729) % k;
+    for (let k = 0; k < 5; k++) { await w.run(1000 + next(7) * 1100); const gone = names.filter(() => next(3) === 0); for (const d of gone) w.crash(d); await w.run(500 + next(6) * 5000); for (const d of gone) w.back(d); }
+    const s = settled(w.devices.get('a').answer(ID)); await w.run(150_000); assert.ok(s.v, `${seed}: it ends`); const begun = w.ran.filter((r) => r[2] !== 'end').map((r) => r[1]); assert.equal(new Set(begun).size, begun.length, `${seed}: ${begun}`); for (const p of s.v.parts) assert.ok(['done', 'not-known', 'failed'].includes(p.state)); w.devices.get('a').release(ID); await w.run(40_000); empty(w);
+  }
+});
+test('switched off here and there, a tenth of what is said lost: every part is done, and nothing is left behind', async () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const w = world({ lose: 0.1, seed, disks: true }), names = ['a', 'b', 'c', 'd']; for (const d of names) w.add(d); w.devices.get('a').put('work@1', parts(10), HELD).catch(() => {}); let n = seed; const next = (k) => (n = (n * 7919 + 13) % 104729) % k;
+    for (let k = 0; k < 5; k++) { await w.run(1000 + next(7) * 1100); const gone = names.filter(() => next(3) === 0); for (const d of gone) w.crash(d); await w.run(500 + next(6) * 5000); for (const d of gone) w.back(d); }
+    const s = settled(w.devices.get('a').answer(ID)); await w.run(150_000); right(s.v?.parts, 10); w.devices.get('a').release(ID); await w.run(40_000); empty(w);
+  }
 });

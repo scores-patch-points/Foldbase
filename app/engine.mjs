@@ -3058,6 +3058,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     get boxPublic() { return boxPub; },
     /** this device's word that model requests to it may be sealed to `box` (infer.mjs): what a serving node publishes */
     inferCard(box) { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); const c = { pub: dev.pub, box }; return { ...c, sig: I.signBytes(dev.priv, inferMsg(h.name, c)) }; },
+    /** what this device seals the jobs it holds with, on its own disk (work-keep.mjs): made from its own key, so it stays the same when the space's is changed */
+    jobKey() { if (dead) throw new core.PharosError('DEAD', 'this device destroyed its keys'); return hex(core.sha256(te.encode(`eodb-work-disk/1|${dev.priv}`))); },
     /**
      * what the person's devices pass work to each other with (work-net.mjs): a box of its own on each relay this space uses, under a key made from the space's key, so its messages never meet the log and are removed once read;
      * and this device's signature on one. null with no relay. Asked for again now and then, since the key may have been changed.

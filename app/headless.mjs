@@ -282,13 +282,13 @@ if (flags['work-run']) {
   if (no) process.stderr.write(`--work-run: commands are not run here: ${no}. They can still be sent from here.\n`); else queued.push(runKind);
 }
 if (queued.length || flags['work-run']) {
-  const { joinWork } = await import('./work-net.mjs'), { makeLoad } = await import('./hyphae/load.mjs'), load = makeLoad();
+  const { joinWork } = await import('./work-net.mjs'), { makeLoad } = await import('./hyphae/load.mjs'), load = makeLoad(), { keepWork } = await import('./work-keep.mjs');
   const onError = (e) => process.stderr.write(`work: ${(e && e.message) || e}\n`), note = (n) => process.stdout.write(JSON.stringify({ job: n }) + '\n');
   // how long each sort of work took each device, so that the next goes where it is done first (hyphae/queue.mjs): numbers and marks only, the last 2000 (typed gap), in this node's own folder
   const book = path.join(dir, 'work-times.json'); let held = []; try { held = JSON.parse(fs.readFileSync(book, 'utf8')); } catch { /* none yet */ }
   const past = new Map(Array.isArray(held) ? held : []), set = past.set.bind(past); let later = null;
   past.set = (k, v) => { past.delete(k); set(k, v); later ||= setTimeout(() => { later = null; try { fs.writeFileSync(`${book}.new`, JSON.stringify([...past].slice(-2000)), { mode: 0o600 }); fs.renameSync(`${book}.new`, book); } catch (e) { onError(e); } }, 2000); return past; };
-  const work = await joinWork(space, { past, kinds: queued.map((k) => load.placed(k)), room: () => (flags['work-at-once'] ? Number(flags['work-at-once']) || 0 : load.spare()), onError, note });
+  const work = await joinWork(space, { past, disk: keepWork(path.join(dir, 'jobs'), space.jobKey(), { onError }), kinds: queued.map((k) => load.placed(k)), room: (wanting) => (flags['work-at-once'] ? Number(flags['work-at-once']) || 0 : load.spare(wanting)), onError, note });
   if (flags['work-run']) { const { listenPut } = await import('./work-put.mjs'); await listenPut(work, dir).then((at) => process.stdout.write(JSON.stringify({ workRun: { here: queued.some((k) => k.name === 'run'), at } }) + '\n'), onError); }
 }
 

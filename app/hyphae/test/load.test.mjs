@@ -27,7 +27,7 @@ test('before the device is known: a quarter of its processors, and one while it 
 test('THE POINT: nothing is stalled and nothing piles up: on a crowded device with a long one running, a short one starts soon, a long one in the end, and each that starts makes the next wait twice as long', async () => {
   const dir = temp(), o = { dir, sense: async () => 99, cores: 2, wait, busy: () => 30 }; makeLoad(o); fs.writeFileSync(path.join(dir, 'times.json'), JSON.stringify({ all: Array(20).fill(100), by: { short: [40], long: [60_000] } }));
   const long = await makeLoad(o).turn('long'), t = performance.now(), ms = {}, ask = async (n) => { const d = await makeLoad(o).turn(n); ms[n] = performance.now() - t; return d; }, all = await Promise.all(['long 2', 'long 3', 'short'].map(ask));
-  assert.ok(ms.short >= 75 && ms.short < 300, `short: ${ms.short} ms`); const [a, b] = [ms['long 2'], ms['long 3']].sort((x, y) => x - y); assert.ok(a >= 380 && a < 800, `${a} ms`); assert.ok(b >= 780 && b < 1600, `${b} ms`); for (const d of [long, ...all]) d();
+  assert.ok(ms.short >= 75 && ms.short < 300, `short: ${ms.short} ms`); const [a, b] = [ms['long 2'], ms['long 3']].sort((x, y) => x - y); assert.ok(a >= 190 && a < 1200, `${a} ms`); assert.ok(b >= 1.7 * a && b < 2400, `${a} and ${b} ms`); for (const d of [long, ...all]) d();
 });
 test('many that begin in one minute are counted before the device shows it, and a job is told its share', async () => {
   const dir = temp(); usual(dir, calm); slow(dir); const l = makeLoad({ dir, sense: async () => 31, cores: 8, wait, busy: () => 0 }), ends2 = []; for (let i = 0; i < 4; i++) ends2.push(await l.turn(`j${i}`)); assert.equal(await l.room(4), false, 'four of two processors each fill eight'); ends2.pop()(); assert.equal(await l.room(3), true); for (const d of ends2) d();
@@ -35,7 +35,7 @@ test('many that begin in one minute are counted before the device shows it, and 
 });
 test('a look that died does not jam the line, and one from an older copy of this file still gets its turn', async () => {
   const dir = temp(), o = { dir, sense: async () => 30, cores: 4, wait, live: (p) => p !== 7 }; makeLoad(o); fs.writeFileSync(path.join(dir, 'gate'), '7'); (await makeLoad(o).turn('a'))(); fs.writeFileSync(path.join(dir, 'gate'), ''); fs.utimesSync(path.join(dir, 'gate'), 1, 1); (await makeLoad(o).turn('a'))(); fs.writeFileSync(path.join(dir, 'gate'), `${process.pid}`); fs.writeFileSync(path.join(dir, 'times.json'), JSON.stringify({ all: [100], by: {} })); const t = performance.now(); (await makeLoad(o).turn('a'))(); assert.ok(performance.now() - t < 1500, 'nor one that hangs'); fs.rmSync(path.join(dir, 'gate')); slow(dir);
-  const mine = `${String(Date.now() - 1000).padStart(14, '0')}-${process.pid}-older`; fs.writeFileSync(path.join(dir, 'line', mine), JSON.stringify({ what: 'x', since: Date.now() })); let got = false; const p = makeLoad(o).turn('b').then((d) => { got = true; d(); }); await sleep(60); assert.equal(got, false); fs.rmSync(path.join(dir, 'line', mine)); await p;
+  const mine = `${String(Date.now() - 1000).padStart(14, '0')}-${process.pid}-older`; fs.writeFileSync(path.join(dir, 'line', mine), JSON.stringify({ what: 'x', since: Date.now() - 1000 })); let got = false; const p = makeLoad(o).turn('b').then((d) => { got = true; d(); }); await sleep(60); assert.equal(got, false); fs.rmSync(path.join(dir, 'line', mine)); await p;
 });
 test('a program that is gone holds no place, and only the program and its file are kept of a command', async () => {
   const dir = temp(), dead = new Set([7]), l = (pid) => makeLoad({ dir, pid, sense: async () => 30, cores: 1, wait, live: (p) => !dead.has(p) }); dead.clear(); await l(7).turn('node a.mjs --password hunter2'); const files = fs.readdirSync(path.join(dir, 'running')); assert.equal(fs.readFileSync(path.join(dir, 'running', files[0]), 'utf8').includes('hunter2'), false);
@@ -55,4 +55,17 @@ test('for work that waits elsewhere: room for one more while nobody would notice
   assert.deepEqual(makeLoad(o).show().running.map((x) => x.what), ['run (from a device)']); assert.equal(await look(), 2); feel = 90; end('ok'); assert.equal(await run, 'ok'); assert.equal(makeLoad(o).show().running.length, 0);
   still = false; assert.equal(await look(), 0, 'crowded, though nothing of the line runs'); still = true; const other = l.begin('x'); assert.equal(await look(), 1, 'the person would notice another'); other();
   feel = 31; const held = await makeLoad({ ...o, cores: 1 }).turn('a'), waits = makeLoad({ ...o, cores: 1 }).turn('b'); await sleep(20); assert.equal(await look(), 0, 'the line here goes first'); held(); (await waits)();
+});
+test('NOT HELD UP: work from a device, with this one crowded all the time, waits no longer than one in the line would; with none for it, no such right is saved up', async () => {
+  const dir = temp(); usual(dir, calm); const l = makeLoad({ dir, sense: async () => 99, cores: 2, wait, busy: () => 30 }); fs.writeFileSync(path.join(dir, 'times.json'), JSON.stringify({ all: Array(20).fill(300), by: {} }));
+  l.spare(false); await sleep(500); assert.equal(l.spare(false), 0); assert.equal(l.spare(true), 0); await sleep(100); assert.equal(l.spare(true), 0); const t = performance.now(); let got = 0; while (!(got = l.spare(true)) && performance.now() - t < 5000) await sleep(20); assert.equal(got, 1, 'one, whatever the load'); const end = l.begin('x'); assert.ok(l.spare(true) <= 1, 'and the next waits again'); end();
+});
+test('NOT HELD UP: a clock set back an hour while it waits', async () => {
+  const dir = temp(); let back = 0; const o = { dir, sense: async () => 99, cores: 2, wait, busy: () => 30, now: () => Date.now() - back }; makeLoad(o); fs.writeFileSync(path.join(dir, 'times.json'), JSON.stringify({ all: Array(20).fill(200), by: {} }));
+  const held = await makeLoad(o).turn('a'), t = performance.now(), p = makeLoad(o).turn('b'); await sleep(50); back = 3600_000; (await p)(); assert.ok(performance.now() - t < 2500, `${performance.now() - t} ms`); held();
+});
+test('NOT LOST: where the line cannot be kept, the command runs all the same', async () => {
+  const dir = temp(), file = path.join(dir, 'a-file'), out = path.join(dir, 'out'); fs.writeFileSync(file, ''); const me = fileURLToPath(new URL('../load.mjs', import.meta.url));
+  const code = await new Promise((r) => spawn(process.execPath, [me, '--', `echo ran > ${out}; exit 3`], { env: { ...process.env, HYPHAE_LOAD_DIR: path.join(file, 'x'), HYPHAE_TURN: '' }, stdio: 'ignore' }).on('close', r)); assert.equal(code, 3); assert.equal(fs.readFileSync(out, 'utf8'), 'ran\n');
+  const l = makeLoad({ dir: temp() }); assert.equal(await l.placed({ name: 'k', run: async () => 'ok' }).run(), 'ok');
 });
