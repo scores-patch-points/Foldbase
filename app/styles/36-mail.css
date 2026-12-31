@@ -265,3 +265,10 @@ div.fsopen { cursor: default; }
 .ewhen { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .ewhen>input { flex: 1 1 0; min-width: 0; }
 @media (max-width:800px),(max-height:500px) and (pointer:coarse) { .ewhen>#eday { flex-basis: 100%; } }
+
+/* ---- a Gmail message as its sender laid it out ---- */
+#main .vfile.mail.paged { display: flex; height: calc(100dvh - var(--nlgd-h,0px) - var(--podH)); overflow: hidden; }
+#main .vfile.mail.paged>.msg { flex: none; }
+#gmhost { flex: 1; min-height: 0; display: flex; }
+#gmhost iframe { flex: 1; min-width: 0; border: 0; background: #fff; color-scheme: light; }
+.gmpics { padding: 8px 16px; }

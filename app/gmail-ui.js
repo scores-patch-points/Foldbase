@@ -1,5 +1,5 @@
-// gmail-ui.js: the Gmail part of Mail. Sign in, the inbox, one message. Read-only, and nothing it reads is written into the space: it is held in this page's memory
-// and gone on reload or sign-out. How it signs in and what it may ask are gmail-read.mjs (window.EODB_GMAIL) and, in the desktop app, desktop/gmail-signin.cjs.
+// gmail-ui.js: the Gmail part of Mail. Sign in, the inbox, one message. Read-only, and nothing it reads is written into the space: a copy is kept sealed on this device,
+// so that Mail opens at once, and signing out removes it (gmail-keep.mjs). How it signs in and what it may ask are gmail-read.mjs (window.EODB_GMAIL) and, in the desktop app, desktop/gmail-signin.cjs.
 // The desktop app has a second way, with no setup: the newest unread, read with the Google sign-in its own Browser keeps. And an opt-in from the app password, Full
 // access: the person's own Google app made in a few presses (gcloud where they have it, the client file taken in by itself) and one sign-in for all of it.
 //
@@ -54,7 +54,7 @@ const gmailUnreadCan = () => !!(gmailDesk() && gmailDesk().unread);
 const gmailUnreadChosen = () => gmailUnreadCan() && localStorage.getItem('eodb-gmail-unread') === '1';
 /** is Mail showing Gmail messages (vMail leaves its empty state out then) */
 const gmailOn = () => gmailSigned() || (gmailUnreadChosen() && !!(GMAIL_UNREAD.feed && GMAIL_UNREAD.feed.items.length));
-const gmailDraw = () => { if (U.sel === 'mail') render(); gmailDialogDraw(); };
+const gmailDraw = () => { const at = U.sel === 'mail' && gmailOpenId(), got = at && GMAIL.open.get(at); if (U.sel === 'mail' && !(got && got.m && GMAIL_FRAME.id === at)) render(); gmailDialogDraw(); };   // a message being read is left as it is: drawing it again would lose the place
 /** the Android app's window cannot show Google's sign-in, and a shared view of someone's space is not the place for this device's mail */
 const gmailHere = () => !!window.EODB_GMAIL && !ENGINE.mirror;   // the Android app has the app password only
 
@@ -66,8 +66,36 @@ async function gmailAsk(what, arg) {   // the desktop app's main process
 }
 const gmailReading = () => gmailApp() ? (GMAIL_LINE ||= gmailLine(gmailApp())) : window.EODB_GMAIL.gmailReader(gmailDesk() ? (path) => gmailAsk('get', path) : window.EODB_GMAIL.webGet(GMAIL.token, gmailAt()));
 
+/* what is kept on this device (gmail-keep.mjs). Only in a Foldbase that is saved: its key belongs in settings that are sealed, and those of an unsaved one are not */
+const GMAIL_KEPT = { mail: null, key: '', ahead: false };
+const AHEAD = 25, AHEAD_MOST = 1.5e6;   // typed gaps: how many of the newest are fetched before they are asked for, and the largest of them
+async function gmailKept() {
+  const K = window.EODB_GMAIL_KEEP; if (!K || !window.EODB_VAULT || UNSAVED || typeof indexedDB === 'undefined') return null;
+  let key = localStorage.getItem('eodb-gmail-key'); if (!key) { key = K.newMailKey(); localStorage.setItem('eodb-gmail-key', key); }
+  if (GMAIL_KEPT.key !== key) { GMAIL_KEPT.key = key; GMAIL_KEPT.mail = K.browserStore().then((store) => K.keptMail({ key, store })).catch(() => null); }
+  return GMAIL_KEPT.mail;
+}
+function gmailKeptClear() {
+  const had = GMAIL_KEPT.mail; GMAIL_KEPT.mail = null; GMAIL_KEPT.key = ''; localStorage.removeItem('eodb-gmail-key');   // without its key what was kept is noise, whatever becomes of the rest
+  const K = window.EODB_GMAIL_KEEP; if (!K) return;
+  (had || Promise.resolve(null)).then((m) => (m ? m.clear() : K.browserStore().then((s) => s.clear()))).catch(() => {});
+}
+/** the newest messages, fetched one at a time while Mail is open, so that they open at once and with no network */
+async function gmailAhead() {
+  if (GMAIL_KEPT.ahead || (navigator.connection && navigator.connection.saveData)) return;
+  const kept = await gmailKept(); if (!kept || GMAIL_KEPT.ahead) return;
+  const mine = GMAIL.id; GMAIL_KEPT.ahead = true;
+  try {
+    for (const m of (GMAIL.items || []).slice(0, AHEAD)) {
+      if (mine !== GMAIL.id || U.sel !== 'mail' || !gmailSigned()) return;
+      if (m.size > AHEAD_MOST || GMAIL.open.has(m.id) || await kept.has(m.id)) continue;
+      const got = await gmailReading().message(m.id); if (mine !== GMAIL.id) return; if (got) await kept.keep(m.id, got);
+    }
+  } catch (e) { /* asked again when it is opened */ } finally { GMAIL_KEPT.ahead = false; }
+}
+
 function gmailForget(say = '') {
-  GMAIL.id++; GMAIL.token = null; GMAIL.until = 0; GMAIL.address = ''; GMAIL.items = null; GMAIL.next = ''; GMAIL.busy = false; GMAIL.error = say; GMAIL.refused = false; GMAIL.open.clear();
+  GMAIL.id++; GMAIL.token = null; GMAIL.until = 0; GMAIL.address = ''; GMAIL.items = null; GMAIL.next = ''; GMAIL.busy = false; GMAIL.error = say; GMAIL.refused = false; GMAIL.open.clear(); GMAIL.shown = ''; GMAIL.born = '';
   if (GMAIL_LINE) { GMAIL_LINE.close(); GMAIL_LINE = null; }
   if (GMAIL.desk) GMAIL.desk.signedIn = false;
 }
@@ -78,9 +106,17 @@ async function gmailLoad(older = false) {
   if (GMAIL.busy || !gmailSigned()) return;
   const mine = GMAIL.id; GMAIL.busy = true; GMAIL.error = ''; gmailDraw();
   try {
-    const G = gmailReading(), address = GMAIL.address || await G.address(), got = await G.inbox({ page: older ? GMAIL.next : '' });
+    const kept = await gmailKept().catch(() => null);
+    if (kept && GMAIL.items === null) {   // as it last stood, at once; what is new follows
+      const was = await kept.list(), app = gmailApp(); if (mine !== GMAIL.id) return;
+      if (was && (!app || app.address === was.address)) { GMAIL.items = was.items; GMAIL.next = was.next; GMAIL.born = was.born; GMAIL.address = was.address; GMAIL.shown = was.address; gmailDraw(); }
+    }
+    const G = gmailReading(), address = GMAIL.address && GMAIL.address !== GMAIL.shown ? GMAIL.address : await G.address();
+    const got = await G.inbox({ page: older ? GMAIL.next : '', ...(older ? {} : { max: Math.min(100, Math.max(25, (GMAIL.items || []).length)) }) });   // as many as were on the screen, so none of them goes and comes back
     if (mine !== GMAIL.id) return;
-    GMAIL.address = address; GMAIL.items = older ? [...(GMAIL.items || []), ...got.items] : got.items; GMAIL.next = got.next;
+    if (kept && ((GMAIL.shown && GMAIL.shown !== address) || (GMAIL.born && got.born && GMAIL.born !== got.born))) { await kept.setList({ address, items: [], next: '', born: '' }); GMAIL.open.clear(); }   // another mailbox, or its numbers start again: nothing kept is this one's
+    GMAIL.shown = ''; GMAIL.address = address; GMAIL.born = got.born || ''; GMAIL.items = older ? [...(GMAIL.items || []), ...got.items] : got.items; GMAIL.next = got.next;
+    if (kept) kept.setList({ address, items: GMAIL.items, next: GMAIL.next, born: GMAIL.born }).then(gmailAhead).catch(() => {});
   } catch (e) { if (mine !== GMAIL.id) return; gmailFailed(e); if (!GMAIL.items && gmailSigned()) GMAIL.items = []; }
   GMAIL.busy = false; gmailDraw();
 }
@@ -112,7 +148,7 @@ function gmailCancel() { const w = GMAIL.waiting; GMAIL.waiting = null; if (w) w
 async function gmailSignOut() {
   if (ENGINE.google && ENGINE.google()) return googleOut();   // the same sign-in keeps this Foldbase
   const token = GMAIL.token, app = gmailApp(), desk = app ? null : gmailDesk();
-  localStorage.removeItem('eodb-gmail-app'); gmailForget(); U.mid = null; gmailDraw();
+  gmailKeptClear(); localStorage.removeItem('eodb-gmail-app'); gmailForget(); U.mid = null; gmailDraw();
   if (desk) { try { GMAIL.desk = await gmailAsk('signOut'); } catch (e) { GMAIL.error = e.message; } gmailDraw(); }
   else if (token) await window.EODB_GMAIL.revoke(token, gmailAt());
 }
@@ -418,19 +454,37 @@ function gmailSection() {
 
 function openGmail(id) { U.mid = 'gmail:' + id; render(); }
 const gmailOpenId = () => (typeof U.mid === 'string' && U.mid.startsWith('gmail:') ? U.mid.slice(6) : '');
-/** one Gmail message, as words */
+/** a message, from this device where it is kept, and else from Gmail */
+async function gmailFetch(id) {
+  const kept = await gmailKept().catch(() => null), had = kept && await kept.message(id).catch(() => null); if (had) return had;
+  const m = await gmailReading().message(id); if (m && kept && (GMAIL.items || []).some((x) => x.id === id)) kept.keep(id, m).catch(() => {}); return m;
+}
+/* pictures from the web tell the sender that the letter was opened, and where: they are loaded when the person says so, for one letter or always */
+const gmailPictures = (id) => GMAIL_FRAME.pictures === id || localStorage.getItem('eodb-gmail-pictures') === '1';
+function gmailShowPictures(id, always) { if (always) localStorage.setItem('eodb-gmail-pictures', '1'); GMAIL_FRAME.pictures = id; GMAIL_FRAME.id = ''; render(); }
+const GMAIL_FRAME = { id: '', pictures: '' };
+/** the page of the open message, in a frame where nothing runs (gmail-page.mjs). render() leaves an empty place for it and calls this */
+function gmailMount() {
+  const at = document.getElementById('gmhost'); if (!at) { GMAIL_FRAME.id = ''; return; }
+  const id = at.dataset.gmail, got = GMAIL.open.get(id); if (at.firstChild || !got || !got.m) return;
+  const f = document.createElement('iframe'); f.title = got.m.subject || 'Message'; f.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox'); f.referrerPolicy = 'no-referrer';
+  f.srcdoc = gmailPageOf(id, got).html; at.appendChild(f); GMAIL_FRAME.id = id;
+}
+function gmailPageOf(id, got) { const pictures = gmailPictures(id); if (!got.page || got.pictures !== pictures) { got.page = window.EODB_GMAIL_PAGE.mailPage(got.m.html, { pictures }); got.pictures = pictures; } return got.page; }
+/** one Gmail message, as its sender laid it out, or as words where it is only words */
 function gmailMessage(id) {
   const head = (title) => '<div class="vhead"><button class="b g back" onclick="U.mid=null;render()" aria-label="Back">&#8249;</button><span class="nm">' + esc(title) + '</span></div>';
   if (!gmailSigned()) return '<div class="vfile mail">' + head('Gmail') + gmailSection() + '</div>';
   const had = GMAIL.open.get(id);
   if (!had) {
     const mine = GMAIL.id; GMAIL.open.set(id, { busy: true });
-    gmailReading().message(id).then((m) => { if (mine !== GMAIL.id) return; GMAIL.open.set(id, m ? { m } : { gone: 'That message is no longer in your Gmail.' }); gmailDraw(); },
+    gmailFetch(id).then((m) => { if (mine !== GMAIL.id) return; GMAIL.open.set(id, m ? { m } : { gone: 'That message is no longer in your Gmail.' }); gmailDraw(); },
       (e) => { if (mine !== GMAIL.id) return; if (e && e.code === 'signed-out') gmailForget(e.message); else GMAIL.open.set(id, { gone: e.message }); gmailDraw(); });
   }
   const got = GMAIL.open.get(id), m = got.m;
   if (!m) return '<div class="vfile mail">' + head('Gmail') + '<p class="note" style="padding:0 16px">' + esc(got.gone || 'Getting the message…') + '</p>' + (got.gone ? '<button class="b" data-gmail="' + esc(id) + '" onclick="GMAIL.open.delete(this.dataset.gmail);render()">Try again</button>' : '') + '</div>';
-  return '<div class="vfile mail">' + head(m.subject || '(no subject)') + '<div class="msg"><div class="mhead"><b>' + esc(nameOf(m.from)) + '</b>' + (nameOf(m.from) === bare(m.from) ? '' : ' <small>' + esc(bare(m.from)) + '</small>') +
-    '<br><small>To ' + esc(m.to.map(nameOf).join(', ')) + (m.cc.length ? ' · Cc ' + esc(m.cc.map(nameOf).join(', ')) : '') + ' · ' + esc(whenText(m.date)) + '</small></div><pre class="mbody">' + esc(m.text) + '</pre>' +
-    (m.attachments.length ? '<div class="atts">' + m.attachments.map((a) => '<div class="att">' + ic('paperclip') + '<span>' + esc(a.name) + '<small>open it in Gmail</small></span></div>').join('') + '</div>' : '') + '</div></div>';
+  return '<div class="vfile mail' + (m.html ? ' paged' : '') + '">' + head(m.subject || '(no subject)') + '<div class="msg"><div class="mhead"><b>' + esc(nameOf(m.from)) + '</b>' + (nameOf(m.from) === bare(m.from) ? '' : ' <small>' + esc(bare(m.from)) + '</small>') +
+    '<br><small>To ' + esc(m.to.map(nameOf).join(', ')) + (m.cc.length ? ' · Cc ' + esc(m.cc.map(nameOf).join(', ')) : '') + ' · ' + esc(whenText(m.date)) + '</small></div>' + (m.cut ? '<p class="note" style="padding:0 16px">Very large: the end of it is only in Gmail.</p>' : '') + (m.html ? '' : '<pre class="mbody">' + esc(m.text) + '</pre>') +
+    (m.html && gmailPageOf(id, got).remote && !gmailPictures(id) ? '<div class="note gmpics">' + ic('eye') + ' Pictures from the web are off: they tell the sender you opened this. <button class="b" data-gmail="' + esc(id) + '" onclick="gmailShowPictures(this.dataset.gmail)">Show</button> <button class="b g" data-gmail="' + esc(id) + '" onclick="gmailShowPictures(this.dataset.gmail,true)">Always show</button></div>' : '') +
+    (m.attachments.length ? '<div class="atts">' + m.attachments.map((a) => '<div class="att">' + ic('paperclip') + '<span>' + esc(a.name) + '<small>open it in Gmail</small></span></div>').join('') + '</div>' : '') + '</div>' + (m.html ? '<div id="gmhost" data-gmail="' + esc(id) + '"></div>' : '') + '</div>';
 }
