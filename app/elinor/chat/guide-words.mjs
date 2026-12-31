@@ -8,6 +8,7 @@ export function answerWords(x) {
 /** sourcesOf(line) → [{ t, url, title }]: each sentence the answer was built from, as it stands in its source, and where that is. What was imagined has none, and neither has a mere pointer */
 export function sourcesOf(x) { const S = x.short ?? x.found?.short, web = (r) => /^https?:/.test(r?.url ?? "") && r.t; // regex-ok: a web address
   if (S) return [...(S.passages ?? []).filter((p) => !p.invented).flatMap((p) => (p.refs ?? [p]).map((r) => ({ t: r.from ?? p.t, url: r.url, title: r.title }))), ...(S.by ? [{ t: S.by.quote, url: S.by.url, title: S.by.title }] : [])].filter(web);
+  if (x.tongue) return [{ t: x.tongue.what?.t, url: x.tongue.url, title: "Wikipedia" }].filter(web); /* a value alone (`says`) is no sentence of a page */
   if (x.found) return (x.found.groups ?? []).flatMap((g) => g.lines.map((l) => { const r = x.found.refs?.[l.ref - 1]; return { t: String(l.t).replace(/^[“"]|[”"]$/g, ""), url: r?.url, title: r?.title, pointer: r?.author === "Wikidata" }; })).filter((r) => web(r) && !r.pointer).map(({ pointer, ...r }) => r); // regex-ok: quotation marks for show
   return (x.cited ?? []).flatMap((b) => b.sources.map((s) => ({ t: s.quote, url: s.url, title: s.label }))).filter(web); }
 /** gathered() → { add(line), all(), sources() }: one answer out of the lines it came in, and what it rests on */
