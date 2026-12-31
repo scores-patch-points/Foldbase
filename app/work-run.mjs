@@ -6,8 +6,8 @@
 // (local/ai-sandbox.mjs), on Linux by namespaces (unshare). It is tried out first (`holds`): a home file that can be read, or a connection that can be made, and this device takes no such work. There is no way round that.
 // The same command on the same files is taken to give the same answer: a command may be run twice.
 //
-// Typed gaps: the numbers in RUN are hand-set. Memory is not limited (on Linux it is first to go when memory runs out). A program that leaves its group on a Mac may outlive the run, still closed in. What a command writes is not
-// brought back, only what it prints (the last of it). Windows is not done. System folders can be read.
+// Typed gaps: the numbers in RUN are hand-set. Memory is not limited (on Linux it is first to go when memory runs out). A program that leaves its group on a Mac may outlive the run, still closed in. What a command prints is
+// brought back in part (the last of it); the files it made or changed only when asked for (`bring`), without links, keys and settings, and at most RUN.made of them. Windows is not done. System folders can be read.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,19 +15,20 @@ import zlib from 'node:zlib';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { whatOf } from './hyphae/load.mjs';
 import { profile } from './local/ai-sandbox.mjs';
 
-export const RUN = Object.freeze({ minutes: 20, print: 20_000, files: 4000 });
+export const RUN = Object.freeze({ minutes: 20, print: 20_000, files: 4000, made: 256 << 20 });
 const PRIVATE = (n) => n === '.git' || n === 'node_modules' || n.startsWith('.env') || n.startsWith('id_') || ['.pem', '.key', '.p12', '.kdbx'].includes(path.extname(n));
 
 /** files and folders under `root`, as one lump: { bytes, names, left } ; `left`: what looks like a key or a setting, and links, are not taken */
-export function pack(root, wanted) {
-  const names = [], left = [], parts = [], base = path.resolve(root);
+export function pack(root, wanted, { skip = () => false, most = Infinity } = {}) {
+  const names = [], left = [], parts = [], base = path.resolve(root); let size = 0;
   const add = (p) => {
     const at = path.resolve(base, p), rel = path.relative(base, at); if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`${p} is not in this folder`);
-    const s = fs.lstatSync(at); if ((rel && PRIVATE(path.basename(at))) || s.isSymbolicLink()) { left.push(rel); return; }
+    const s = fs.lstatSync(at); if (rel && skip(rel, s, at)) return; if ((rel && PRIVATE(path.basename(at))) || s.isSymbolicLink()) { left.push(rel); return; }
     if (s.isDirectory()) { for (const n of fs.readdirSync(at).sort()) add(path.join(rel, n)); return; }
-    if (!s.isFile() || names.some((n) => n[0] === rel)) return; if (names.length >= RUN.files) throw new Error(`more than ${RUN.files} files`); const b = fs.readFileSync(at); names.push([rel.split(path.sep).join('/'), b.length, s.mode & 0o111 ? 1 : 0]); parts.push(b);
+    if (!s.isFile() || names.some((n) => n[0] === rel)) return; if (names.length >= RUN.files) throw new Error(`more than ${RUN.files} files`); if ((size += s.size) > most) throw new Error('the files are too large'); const b = fs.readFileSync(at); names.push([rel.split(path.sep).join('/'), b.length, s.mode & 0o111 ? 1 : 0]); parts.push(b);
   };
   for (const p of wanted) add(p);
   const head = Buffer.from(JSON.stringify(names)), n = Buffer.alloc(4); n.writeUInt32BE(head.length); return { bytes: new Uint8Array(zlib.deflateRawSync(Buffer.concat([n, head, ...parts]))), names: names.map((x) => x[0]), left };
@@ -37,6 +38,17 @@ export function unpack(bytes, dir) {
   for (const [name, size, runs] of JSON.parse(b.subarray(4, at).toString())) { const to = path.resolve(root, name); if (!to.startsWith(root + path.sep)) throw new Error('a file outside the folder'); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, b.subarray(at, at + size), { mode: runs ? 0o700 : 0o600, flag: 'wx' }); at += size; }
 }
 
+/** put what came back into a folder of the person's: nothing that is there is written over. A file that is there with other bytes gets the run's number after its name. -> the names written */
+export function place(bytes, dir, n = 1) {
+  const from = folder(), put = [], root = path.resolve(dir); fs.mkdirSync(root, { recursive: true });
+  try {
+    unpack(bytes, from); const walk = (rel) => { for (const e of fs.readdirSync(path.join(from, rel), { withFileTypes: true })) { const r = path.join(rel, e.name); if (PRIVATE(e.name)) continue; if (e.isDirectory()) walk(r); else one(r); } };
+    const one = (r) => { const b = fs.readFileSync(path.join(from, r)), { dir: d, name, ext } = path.parse(r), mode = fs.statSync(path.join(from, r)).mode & 0o100 ? 0o755 : 0o644; fs.mkdirSync(path.join(root, d), { recursive: true });
+      if (!fs.realpathSync(path.join(root, d)).startsWith(fs.realpathSync(root))) throw new Error(`${d} leads out of the folder`);
+      for (let k = 0; ; k++) { const to = path.join(d, k ? `${name}.${n}${k > 1 ? `-${k}` : ''}${ext}` : `${name}${ext}`), at = path.join(root, to); if (fs.existsSync(at)) { if (fs.lstatSync(at).isFile() && fs.readFileSync(at).equals(b)) { put.push(to); return; } continue; } const t = `${at}.${process.pid}~`; fs.writeFileSync(t, b, { mode, flush: true }); try { fs.linkSync(t, at); } catch (e) { if (e.code === 'EEXIST') continue; throw e; } finally { fs.rmSync(t, { force: true }); } put.push(to); return; } };
+    walk(''); return put;
+  } finally { fs.rmSync(from, { recursive: true, force: true }); }
+}
 const q = (s) => `'${String(s).replaceAll("'", "'\\''")}'`;
 const SYSTEM = new Set(['usr', 'bin', 'sbin', 'lib', 'lib32', 'lib64', 'libx32', 'etc', 'proc', 'sys', 'dev', 'nix']);
 /** what is started for a command in a folder: null where there is no way to close it in */
@@ -69,11 +81,12 @@ export function runClosed(command, dir, { minutes = RUN.minutes, signal = null }
   return new Promise((ok, no) => {
     const c = spawn(what[0], what[1], { cwd: dir, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: dir, TMPDIR: tmp, LANG: 'C.UTF-8' } }); let out = '', late = false;
     const end = () => { try { process.kill(-c.pid, 'SIGKILL'); } catch { /* gone */ } }, timer = setTimeout(() => { late = true; end(); }, minutes * 60_000); signal?.addEventListener('abort', end); if (signal?.aborted) end();
-    c.on('spawn', () => { try { os.setPriority(c.pid, os.constants.priority.PRIORITY_LOW); } catch { /* gone */ } }); for (const s of [c.stdout, c.stderr]) s.on('data', (x) => { out = (out + x).slice(-2 * RUN.print); });
+    c.on('spawn', () => { try { os.setPriority(c.pid, os.constants.priority.PRIORITY_LOW); } catch { /* gone */ } }); for (const s of [c.stdout, c.stderr]) s.setEncoding('utf8').on('data', (x) => { out = (out + x).slice(-2 * RUN.print); });
     c.on('error', (e) => { clearTimeout(timer); no(e); }); c.on('close', (code) => { clearTimeout(timer); signal?.removeEventListener('abort', end); end(); if (signal?.aborted) no(new Error('called off')); else ok({ code: late ? null : code, out: last(out), ...(late ? { late } : {}) }); });
   });
 }
 const folder = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-run-')));
+const sumOf = (f) => createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 const sigOf = (command) => createHash('sha256').update(command).digest('hex').slice(0, 16);   // the times kept for a command are kept under this, not under its words
 let tried = null;
 /** is a command here truly closed in? Tried once: it may not read a file of the home folder, write beside its folder, or reach a port of this computer; and an ordinary one works. '' or what is wrong */
@@ -86,15 +99,21 @@ export const holds = () => (tried ||= (async () => {
     const bad = JSON.parse(line.slice(7)); if (fs.existsSync(beside)) bad.push('beside'); return bad.length ? `a command here is not closed in (${bad.join(', ')})` : '';
   } catch (e) { return String(e.message || e); } finally { srv.close(); for (const p of [probe, beside]) fs.rmSync(p, { force: true }); fs.rmSync(dir, { recursive: true, force: true }); }
 })());
-export const runKind = { name: 'run', v: 1, sig: ({ command }) => sigOf(command), async run({ command, minutes }, { data, files, signal }) {
+export const runKind = { name: 'run', v: 1, sig: ({ command }) => sigOf(command), what: ({ command }) => whatOf(command), async run({ command, minutes, bring }, { data, files, signal, give }) {
   const no = await holds(); if (no) throw new Error(no); const dir = folder();
-  try { if (files.includes('files')) unpack(await data('files'), dir); const t = Date.now(), r = await runClosed(command, dir, { minutes: Math.min(RUN.minutes, Number(minutes) || RUN.minutes), signal }); return { ...r, ms: Date.now() - t }; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  try {
+    if (files.includes('files')) unpack(await data('files'), dir); const had = new Map(); if (bring) for (const f of fs.readdirSync(dir, { recursive: true })) if (fs.lstatSync(path.join(dir, f)).isFile()) had.set(f, sumOf(path.join(dir, f)));
+    const t = Date.now(), r = await runClosed(command, dir, { minutes: Math.min(RUN.minutes, Number(minutes) || RUN.minutes), signal }), ms = Date.now() - t; if (!bring) return { ...r, ms };
+    try { const p = pack(dir, ['.'], { most: RUN.made, skip: (rel, s, at) => rel === '.tmp' || (s.isFile() && s.size <= RUN.made && had.get(rel) === sumOf(at)) }); if (p.names.length) give('made', p.bytes); return { ...r, ms, made: p.names.length }; } catch (e) { return { ...r, ms, unbrought: String(e.message || e).slice(0, 200) }; }   // the command did its work: that is not done again for this
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 } };
-const runsOf = (parts, each) => parts.map((p, i) => ({ of: (each || [''])[i], state: p.state, error: p.error, ...(p.out || {}) }));
+/** a device that was not yet told of `bring` would leave the files behind without a word: so such work goes under a number of its own, which that one does not take */
+export const bringKind = { ...runKind, v: 2 }, runKinds = [runKind, bringKind];
+const runsOf = (parts, each) => parts.map((p, i) => ({ of: (each || [''])[i], state: p.state, error: p.error, ...(p.out || {}), ...(p.files ? { files: p.files[0].bytes } : {}) }));
 /** what came of runs asked for by that number, when it is over, a restart in between or not; null: none such */
 export const runsBy = (w, id) => { const a = w.answer(id); return a && a.then((x) => { if (x.error) throw new Error(x.error); return runsOf(x.parts, x.about && x.about.each); }); };
-/** ask for it: `w` from joinWork; `lump` from pack; one run for each name of `each` ({} in the command), or one. -> [{ of, state, code, out, ms, error }] */
-export async function askRun(w, { command, each = null, lump = null, minutes, ...how } = {}) {
+/** ask for it: `w` from joinWork; `lump` from pack; one run for each name of `each` ({} in the command), or one. bring: the files it made or changed as well. -> [{ of, state, code, out, ms, error, made: how many, files: them, for `place`, unbrought: why not }] */
+export async function askRun(w, { command, each = null, lump = null, minutes, bring = false, ...how } = {}) {
   const list = each || [''];
-  const got = await w.put(runKind, list.map((of) => ({ command: command.replaceAll('{}', () => q(of)), ...(minutes ? { minutes } : {}) })), { ...how, about: { command, each }, ...(lump ? { data: { files: lump } } : {}) }); return runsOf(got, each);
+  const got = await w.put(bring ? bringKind : runKind, list.map((of) => ({ command: command.replaceAll('{}', () => q(of)), ...(minutes ? { minutes } : {}), ...(bring ? { bring: true } : {}) })), { ...how, about: { command, each, ...(bring ? { bring } : {}) }, ...(lump ? { data: { files: lump } } : {}) }); return runsOf(got, each);
 }
