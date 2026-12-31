@@ -221,7 +221,7 @@ function bridges(req, res, u) {
     res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/tts', '/panini', '/elinor', '/reader', '/search', '/canon', '/prepare', '/scan', '/vlc', '/ai-record', '/term', ...(process.env.EODB_CODE === '1' ? ['/code'] : [])]) });
     return res.end();
   }
-  if (u.pathname === '/ai-record') return aiRecord(req, res);
+  if (u.pathname === '/ai-record' || u.pathname.startsWith('/ai-record/')) return aiRecord(req, res, u.pathname.slice('/ai-record/'.length));
   if (u.pathname.startsWith('/code/')) return process.env.EODB_CODE === '1' ? code().then((c) => c.route(req, res, u, say)).catch((e) => say(res, 503, { error: 'code: ' + e.message })) : say(res, 403, { error: 'coding is off on this server (start it with EODB_CODE=1)' });
   if (u.pathname === '/term' || u.pathname.startsWith('/term/')) return termRoutes().then((t) => t.route(req, res, u, say)).catch((e) => say(res, 503, { error: 'terminal: ' + e.message }));
   if (u.pathname.startsWith('/oc/')) return opencode().then((oc) => proxyOc(req, res, oc, u)).catch((e) => say(res, 503, { error: 'no OpenCode server: ' + e.message }));
@@ -238,12 +238,15 @@ function bridges(req, res, u) {
   return say(res, 404, { error: 'not found' });
 }
 
-/** /ai-record: what was asked of a model in the page, handed to the Foldbase unlocked on this computer, for `foldbase audit`. Rows only go in; nothing comes back but how many. */
-async function aiRecord(req, res) {
+/** /ai-record: what was asked of a model in the page, handed to the Foldbase unlocked on this computer, for `foldbase audit`. Rows only go in; nothing comes back but how many.
+ *  /ai-record/watch, /look and /end: Heimdall's screen. The words are handed on to that Foldbase, which checks them, and are kept nowhere here. */
+const HEIMDALL = { watch: ({ words }) => ({ words: String(words) }), look: ({ view, since }) => ({ view: String(view), since }), end: ({ view, which }) => ({ view: String(view), which: String(which) }) };
+async function aiRecord(req, res, what = '') {
+  if (what && !Object.hasOwn(HEIMDALL, what)) return say(res, 404, { error: 'not found' });
   if (req.method !== 'POST') return say(res, 405, { error: 'method' });
-  let rows; try { let all = ''; for await (const c of req) { all += c; if (all.length > 512 * 1024) return say(res, 413, { error: 'too many at once' }); } rows = JSON.parse(all).rows; } catch { return say(res, 400, { error: 'need rows as JSON' }); }   // typed gap: 512 KB
-  try { const [{ askKeeper, doorOf }, { Session }] = await Promise.all([import('./connect/keeper.mjs'), import('./connect/session.mjs')]); return say(res, 200, await askKeeper(doorOf(new Session({ dir: process.env.FOLDBASE_DIR }).dir), { op: 'app', rows })); }
-  catch (e) { return say(res, 503, { error: e.name === 'Refused' ? e.message : 'the record could not be reached' }); }
+  let body; try { let all = ''; for await (const c of req) { all += c; if (all.length > 512 * 1024) return say(res, 413, { error: 'too many at once' }); } const j = JSON.parse(all); body = what ? { op: what, ...HEIMDALL[what](j) } : { op: 'app', rows: j.rows }; } catch { return say(res, 400, { error: 'need rows as JSON' }); }   // typed gap: 512 KB
+  try { const [{ askKeeper, doorOf }, { Session }] = await Promise.all([import('./connect/keeper.mjs'), import('./connect/session.mjs')]); return say(res, 200, await askKeeper(doorOf(new Session({ dir: process.env.FOLDBASE_DIR }).dir), body)); }
+  catch (e) { return say(res, e.status === 410 ? 410 : 503, { error: e.name === 'Refused' ? e.message : 'the record could not be reached' }); }
 }
 
 /** proxy /oc/* to the OpenCode server (found or bundled), injecting Basic auth and streaming (SSE) responses through unchanged. */
@@ -318,7 +321,7 @@ export const signInBack = { take: null };
 const server = http.createServer((req, res) => {
   if (!allows(GATE, clientAddress(req, { trustProxy: TRUST_PROXY }))) return send(res, 403, 'This copy answers only on its own network.');
   let u; try { u = new URL(req.url, 'http://x'); decodeURIComponent(u.pathname); } catch { return send(res, 400, 'bad address'); }
-  if (u.pathname === '/pair/bridge' || u.pathname === '/ai-record' || u.pathname === '/term' || u.pathname.startsWith('/term/') || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/tts/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/elinor/') || u.pathname.startsWith('/reader/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/') || u.pathname.startsWith('/code/')) return bridges(req, res, u);
+  if (u.pathname === '/pair/bridge' || u.pathname === '/ai-record' || u.pathname.startsWith('/ai-record/') || u.pathname === '/term' || u.pathname.startsWith('/term/') || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/tts/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/elinor/') || u.pathname.startsWith('/reader/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/') || u.pathname.startsWith('/code/')) return bridges(req, res, u);
   if (u.pathname.startsWith('/view/') && process.env.EODB_CODE === '1') return code().then((c) => c.view(req, res, u)).catch(() => send(res, 404, 'not found'));
   if (u.pathname.startsWith('/w/')) return watchPublic().then((handle) => handle(req, res, u)).then((done) => { if (!done) send(res, 404, 'not found'); }, () => send(res, 404, 'not found'));
   if (req.method === 'OPTIONS') return send(res, 204, '');

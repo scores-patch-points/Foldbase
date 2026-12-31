@@ -22,7 +22,7 @@ import { startJudge } from '../hyphae/ai-judge.mjs';
 import { readerPython } from '../local/ai-reader.mjs';
 
 const digest = (s) => createHash('sha256').update(String(s)).digest('hex');
-const LINE_MAX = 1024 * 1024, IDLE_MS = 15 * 60_000, GUESS_MS = 1000, APP_ROWS = 500;   // typed gaps: one question's size; how long unasked before it locks; the wait after wrong words; the app's rows taken at once
+const LINE_MAX = 1024 * 1024, IDLE_MS = 15 * 60_000, GUESS_MS = 1000, APP_ROWS = 500, VIEWS = 20, LOOK_ROWS = 5000;   // typed gaps: one question's size; how long unasked before it locks; the wait after wrong words; the app's rows taken at once; screens looking at once; rows given to one
 const HOW = 'at a terminal run `foldbase unlock`, then `foldbase lease --agent NAME --for 2h`, and put what it prints in this AI\'s settings as FOLDBASE_LEASE_TOKEN';
 export const NO_LEASE = `Foldbase shows an AI nothing without a lease: ${HOW}.`;
 /** for an assistant connected before leases: its settings hold what opens everything */
@@ -50,6 +50,7 @@ export async function makeKeeper(session, { judge = null, log = () => {}, now = 
   const first = await journal.check(); if (first.problem) log(`the AI record is damaged: ${first.problem}. Until it is set aside (foldbase audit --set-aside) every AI is refused`);
   let leases = JSON.parse((await space.aiRecord('ai-leases')) || '[]'), asked = now(), busy = Promise.resolve();
   const keep = () => space.keepAiRecord('ai-leases', JSON.stringify(leases));
+  const views = new Set();   // hashes of the keys to look (`watch`), for as long as this process holds the space open
   const sessions = new Map();   // one gate for each lease, and a wall of its own: a stand-in is the same within a lease and another in the next, so what two assistants were shown cannot be laid side by side
   const wallFor = (lease) => makeWall({ key: new Uint8Array(createHmac('sha256', secret).update(`stand-ins of lease ${lease.id}`).digest()), judge, log });
   const forget = () => { for (const s of sessions.values()) s.o.wall.forget(); sessions.clear(); };
@@ -71,6 +72,9 @@ export async function makeKeeper(session, { judge = null, log = () => {}, now = 
       for (const l of mine) l.ended = revoke(l.lease, { now: now(), why: 'ended by the person' });
       await keep(); return mine.map((l) => l.lease.id);
     },
+    /** Heimdall's screen (heimdall-ui.js): the person's words, proved once, give a key that can read the record and end a pass, and nothing else */
+    watch() { const view = `fbv_${randomBytes(32).toString('base64url')}`; views.add(digest(view)); if (views.size > VIEWS) views.delete(views.values().next().value); return { view }; },
+    async look({ since = 0 } = {}) { const { rows, problem } = await journal.check(); return { problem, rows: rows.filter((r) => r.at >= Number(since)).slice(-LOOK_ROWS), leases: keeper.list() }; },
     /** the one way in for an AI: a lease, a tool, and what it asks. Throws Said. */
     async ask(token, tool, args, door) {
       const known = TOOLS.some((t) => t.name === tool && !t.shell) ? tool : 'unknown', held = find(token);
@@ -106,10 +110,17 @@ export async function makeKeeper(session, { judge = null, log = () => {}, now = 
       if (!own) throw new Refused('not from here', 403);
       if (m.op === 'app') return keeper.fromApp(m.rows);
       if (m.op === 'lock') return { locked: true };   // anyone on this login may lock; only words unlock
+      if (m.view !== undefined) {
+        if (!views.has(digest(m.view))) throw new Refused('say your words again: this Foldbase was locked since', 410);
+        if (m.op === 'look') return keeper.look(m);
+        if (m.op === 'end') return keeper.end(m.which);
+        throw new Refused('unknown request');
+      }
       if (!session.provedBy(m.words)) { await new Promise((r) => setTimeout(r, GUESS_MS)); throw new Refused('those are not the words', 401); }
       if (m.op === 'lease') return keeper.lease(m);
       if (m.op === 'end') return keeper.end(m.which);
       if (m.op === 'leases') return keeper.list();
+      if (m.op === 'watch') return keeper.watch();
       throw new Refused('unknown request');
     };
     const servers = [];

@@ -414,3 +414,40 @@ button.hopen:hover { background: var(--sel); }
 .sharewarn { font-size: 15px; line-height: 1.5; }
 .sharewarn+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .setpane .card>.mrow:first-child,.rowcard>.mrow:first-child,.stlinks>.srow:first-child { border-top: 0; }
+
+/* ---- hm: Heimdall, what passed through today (heimdall-ui.js) ---- */
+.hmhead { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.hmhead h1 { margin-right: auto; }
+.hmtiles { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.hmtile { flex: 1 1 170px; min-width: 0; padding: 14px 16px; border-radius: var(--r-lg); background: var(--s2); }
+.hmtile.look { flex: 2 1 320px; background: var(--bluebg); }
+.hmtile.stop { background: var(--warnbg); }
+.hmtile b { display: block; font-size: 18px; }
+.hmtile span { color: var(--ink2); overflow-wrap: anywhere; }
+.hmwords { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 14px; }
+.hmwords input { flex: 1 1 180px; min-width: 0; }
+.hmgrid { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 12px; }
+.hmlist { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+.hmrow { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; width: 100%; min-height: 56px; padding: 8px 14px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.hmrow:first-child { border-top: 0; }
+.hmrow:hover,.hmrow.on { background: var(--sel); }
+.hmt { width: 66px; color: var(--mut); }
+.hmd { width: 28px; font-weight: 600; }
+.hmw { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.hmw b,.hmw small { display: block; }
+.hmw small,.hmo { color: var(--mut); font-size: 13px; }
+.hmo { width: 64px; }
+.hms { width: 84px; padding: 3px 0; border-radius: var(--r-sm); background: var(--s2); color: var(--ink2); font-size: 13px; text-align: center; }
+.hms.sealed { background: var(--accbg); color: var(--ok); }
+.hms.plain { background: var(--warnbg); color: var(--warn); }
+.hms.refused { background: var(--badbg); color: var(--bad); }
+.hmside { flex: 0 0 290px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); }
+.hmin { display: none; padding: 12px 14px 16px; border-top: 1px solid var(--line); }
+.hmside h2,.hmin h2 { margin: 0; overflow-wrap: anywhere; }
+.hmfact { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.hmfact b { text-align: right; overflow-wrap: anywhere; }
+.hmend { width: 100%; min-height: 44px; margin-top: 14px; border-color: var(--bad); color: var(--bad); }
+@media (max-width:1000px),(max-height:500px) and (pointer:coarse) {
+  .hmside { display: none; }
+  .hmin { display: block; }
+}

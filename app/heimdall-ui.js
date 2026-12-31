@@ -1,0 +1,61 @@
+// heimdall-ui.js: the Heimdall screen: which AIs and devices reached into this Foldbase today, and ending an AI's pass (heimdall.mjs makes the rows). A classic script: it uses the page's helpers.
+// What AIs on a pass did is in the record of the Foldbase unlocked on this computer (connect/keeper.mjs), which opens to the person's words. The words go to this computer's own server and are not kept;
+// what comes back is a key to look, held only in this page's memory, that ends when that Foldbase locks.
+'use strict';
+let HM = null; import('./heimdall.mjs').then((m) => { HM = m; if (U.sel === 'heimdall') render(); }).catch(() => {});
+const HEIM = { f: 'All', pick: null, key: null, far: null, say: '', busy: false };
+const heimHere = () => !FRAMED && !window.EODB_SHELL && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+const heimTime = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+async function heimAsk(what, body) {
+  const r = await fetch('./ai-record/' + what, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(r.status === 401 ? 'This browser is not paired with this computer\u2019s server.' : j.error || 'No answer.'), { status: r.status }); return j;
+}
+function heimToday() {
+  const own = [], E = acctEngine(); if (E) own.push(...EODB_AI_LOG(E.view())); try { own.push(...JSON.parse(localStorage.getItem(AI_ROWS) || '[]')); } catch (e) { /* none */ }
+  const names = new Map(ENGINE.people().map((p) => [p.id, personName(p)])), me = HM.deviceOf(ENGINE.writer);
+  return HM.today({ ai: own, kept: HEIM.far && HEIM.far.rows, log: LOG, me, nameOf: (d) => names.get(d) });
+}
+function vHeimdall() {
+  if (!HM) return '<h1>Heimdall</h1>';
+  const T = heimToday(), far = HEIM.far, passes = HM.openPasses(far && far.leases), rows = HM.shown(T.rows, HEIM.f), sel = rows.find((r) => r.key === HEIM.pick) || rows[0];
+  const tile = (cls, head, sub, more = '') => '<div class="hmtile ' + cls + '"><b>' + esc(head) + '</b><span>' + esc(sub) + '</span>' + more + '</div>';
+  const idle = passes.filter((p) => !T.rows.some((r) => r.lease === p.id));   // a pass not used today has no row to end it from
+  const mark = !far ? '' : far.problem ? '<span class="chip c-w">Record changed: ' + esc(far.problem) + '</span>' : '<span class="note">Record intact</span>';
+  let h = '<div class="hmhead"><h1>Heimdall</h1><span class="note">Today</span>' + mark + '</div><div class="hmtiles">'
+    + tile('look', T.looks ? 'Yes, AI looked in here ' + (T.looks === 1 ? 'once' : T.looks + ' times') : far ? 'No AI looked in here' : 'No AI asked in this app', T.by.map(([w, c]) => w + ' ' + c).join(' \u00b7 '))
+    + (far ? tile('', passes.length + ' open pass' + (passes.length === 1 ? '' : 'es'), passes.map((p) => p.agent + ', ends ' + heimEnds(p.until)).join(' \u00b7 '), idle.map(heimEndButton).join('')) : '')
+    + (far || T.stopped ? tile('stop', T.stopped + ' stopped', T.reasons.map(([w, c]) => c + ' ' + w).join(' \u00b7 ')) : '') + '</div>';
+  if (!far) h += heimHere() ? '<form class="card hmwords" onsubmit="heimOpen(event)"><label for="hmwords">See AIs that use a pass</label><input id="hmwords" type="password" autocomplete="off" placeholder="Your words"><button class="b p"' + (HEIM.busy ? ' disabled' : '') + '>Show</button>' + (HEIM.say ? '<span class="note" role="alert">' + esc(HEIM.say) + '</span>' : '') + '</form>'
+    : '<p class="note">AIs that use a pass are shown on the computer where Foldbase is unlocked for them.</p>';
+  h += '<nav class="kindbar" aria-label="What to show">' + HM.FILTERS.map((f) => '<button aria-pressed="' + (f === HEIM.f) + '"' + (f === HEIM.f ? ' class="on"' : '') + ' onclick="heimFilter(\'' + f + '\')">' + f + '</button>').join('') + '</nav>';
+  if (!rows.length) h += '<p class="note">Nothing today.</p>';
+  else h += '<div class="hmgrid"><div class="hmlist">' + rows.map((r, i) => '<button class="hmrow' + (r === sel ? ' on' : '') + '" aria-expanded="' + (r === sel) + '" onclick="heimPick(' + i + ')"><span class="hmt">' + heimTime(r.at) + '</span><span class="hmd">' + r.dir + '</span><span class="hmw"><b>' + esc(r.who) + '</b><small>' + esc(heimWhat(r)) + '</small></span><span class="hmo">' + r.door + '</span><span class="hms ' + r.status.toLowerCase() + '">' + r.status + '</span></button>'
+    + (r === sel ? '<div class="hmin">' + heimDetail(r, passes) + '</div>' : '')).join('') + '</div><aside class="hmside">' + heimDetail(sel, passes) + '</aside></div>';
+  return h + '<p class="note">Heimdall sees what passes through Foldbase. It cannot see an AI that reads your screen or your disk.</p>';
+}
+const heimWhat = (r) => r.what + (r.count > 1 ? ', ' + r.count + ' times' : '');
+const heimEnds = (at) => (at - Date.now() < 864e5 ? heimTime(at) : new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' }));
+function heimDetail(r, passes) {
+  const all = HEIM.far ? HEIM.far.leases : [], pass = r.lease ? all.find((l) => l.id === r.lease) : null, open = pass && passes.includes(pass);
+  const facts = r.facts.concat(pass ? [['Pass', open ? 'until ' + heimEnds(pass.until) : 'ended']] : []);
+  return '<h2>' + esc(r.who) + '</h2><div class="note">' + heimTime(r.at) + ' \u00b7 ' + r.door + ' \u00b7 ' + esc(heimWhat(r)) + '</div>' + facts.map(([k, v]) => '<div class="hmfact"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>').join('')
+    + (open ? heimEndButton(pass) : '');
+}
+const heimEndButton = (p) => '<button class="b hmend" data-lease="' + esc(p.id) + '" onclick="heimEnd(this.dataset.lease)">End ' + esc(p.agent) + '\u2019s access</button>';
+function heimFilter(f) { HEIM.f = f; HEIM.pick = null; render(); }
+function heimPick(i) { const r = HM.shown(heimToday().rows, HEIM.f)[i]; HEIM.pick = r ? r.key : null; render(); }
+async function heimOpen(ev) {
+  ev.preventDefault(); const box = document.getElementById('hmwords'), words = box.value; if (!words || HEIM.busy) return; box.value = ''; HEIM.busy = true; HEIM.say = '';
+  try { HEIM.key = (await heimAsk('watch', { words })).view; await heimLook(); } catch (e) { HEIM.key = null; HEIM.say = String(e.message || e); }
+  HEIM.busy = false; render();
+}
+async function heimLook() { HEIM.far = await heimAsk('look', { view: HEIM.key, since: HM.startOfDay(Date.now()) }); }
+async function heimEnd(which) {
+  try { await heimAsk('end', { view: HEIM.key, which }); await heimLook(); snack('Pass ended'); } catch (e) { alert('Not ended: ' + ((e && e.message) || e)); }
+  render();
+}
+if (typeof setInterval === 'function') setInterval(async () => {
+  if (U.sel !== 'heimdall' || !HEIM.key || HEIM.busy || document.visibilityState !== 'visible') return; const was = JSON.stringify(HEIM.far);
+  try { await heimLook(); } catch (e) { HEIM.key = HEIM.far = null; HEIM.say = String(e.message || e); }   // locked, or gone: what was shown is no longer known to be current
+  if (was !== JSON.stringify(HEIM.far) && U.sel === 'heimdall') render();
+}, 10_000);
