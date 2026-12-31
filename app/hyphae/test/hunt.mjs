@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const from = Number(process.argv[2] || 1), to = Number(process.argv[3] || 50), only = process.argv[4] || '';
-let src = fs.readFileSync(new URL('./queue.test.mjs', import.meta.url), 'utf8').split('\n').filter((l) => !l.startsWith('import ')).join('\n').replaceAll('seed = 7', 'seed = globalThis.SEED');
+let src = fs.readFileSync(new URL('./queue.test.mjs', import.meta.url), 'utf8').split('\n').filter((l) => !l.startsWith('import ')).join('\n').replaceAll('seed = 7', 'seed = globalThis.SEED').replace('[7, 104, 204, 208]', '[globalThis.SEED]');
 const { makeQueue } = await import('../queue.mjs'), all = []; new Function('test', 'assert', 'makeQueue', src)((name, f) => all.push([name, f]), assert, makeQueue);
 const bad = {}; let n = 0;
 for (const [name, f] of all) { if (!name.includes(only) || (!only && /60|300 devices|coming back|files go/.test(name))) continue;
