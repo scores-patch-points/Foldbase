@@ -11,6 +11,7 @@ import { run, LIMIT } from './work.mjs';
 import { compose, newView } from './fold.mjs';
 import { makeSender, since } from './send.mjs';
 import { predict } from './predict.mjs';
+import { shadows, delta, bearing, audreySay, isTest, audreyCommand, FIRST } from './shadow.mjs';
 import { SYSTEM, NEXT, door } from './gary.mjs';
 import { MODEL } from './engine.mjs';
 
@@ -51,7 +52,7 @@ export function makeSession({ work, project, engine, onEvent = () => {}, roots =
   const egress = makeEgress({ key: new Uint8Array(randomBytes(32)), roots, names });
   const asks = [], steps = [], turns = [], view = newView(), seenWhole = new Set(), sender = makeSender();   // held only while this server runs, so stand-ins never need keeping on disk
   const waiting = new Map(), always = new Set();
-  let busy = false, stopper = null, sentN = 0;
+  let busy = false, stopper = null, sentN = 0, settled = Promise.resolve();   // local answers finish after the turn; one turn's wait for the last's
   const sentDir = path.join(work.kept, 'sent-' + id);
 
   /** what left this computer, kept sealed at rest so the person can read it back */
@@ -136,12 +137,33 @@ export function makeSession({ work, project, engine, onEvent = () => {}, roots =
     const now = { ask: text, reply: '' };
     let mark = new Map(), at = 0, guess = null, shown = null, finished = false;
     const read = new Set();
+    let beside = null, bear = '', were = new Map();   // for the local arms: the code that bears, and each file as it was
     try {
       refuseOffDevice('https://api.anthropic.com', { sealed: true });
       await work.record(project, { by: 'before turn' });
       mark = lastVersions(); at = work.versions(project).length;
       asks.push(now);
       for (const s of steps) s.fresh = false;
+      // Audrey goes first: where the project has tests she runs them on a copy, and a change that makes every one of them pass,
+      // and that she does not call a guess, is written. Claude is then told what she did and takes the ask from there.
+      const hands = audreyCommand(), held = hands ? await work.files(project) : [];
+      if (held.some(isTest)) try {
+        const had = new Map(held.map((p) => [p, textOf(p)]));
+        onEvent({ type: 'tool', call: `audrey${asks.length}`, name: 'audrey', about: 'the tests' });
+        const a = await audreySay(hands, had, new Map(), { signal, wait: FIRST });
+        const sure = a.passes && !a.guess;
+        onEvent({ type: 'result', call: `audrey${asks.length}`, name: 'audrey', about: 'the tests', ok: a.passes });
+        // a file the person changed while she worked is theirs: nothing of hers is written then
+        if (!signal.aborted && sure && a.files.size && [...a.files.keys()].every((p) => textOf(p) === had.get(p))) {
+          for (const [p, text] of a.files) {   // recorded as an edit of its own: else the coder's next "before" would pass for the start, and Undo would stop short of hers
+            await work.record(project, { also: [p], by: 'before' }); work.write(project, p, text);
+            for (const v of await work.record(project, { also: [p], by: 'edit' })) onEvent({ type: 'version', path: v.path, n: v.n });
+          }
+          steps.push({ name: 'audrey', args: { path: [...a.files.keys()].join(' ') }, result: `Audrey changed ${[...a.files.keys()].join(', ')}, and every test passes with it.`, ok: true, fresh: true, turn: asks.length });
+          onEvent({ type: 'text', text: `Audrey changed ${[...a.files.keys()].join(', ')}: every test passes with it.\n` });
+        }
+      } catch { onEvent({ type: 'result', call: `audrey${asks.length}`, name: 'audrey', about: 'did not finish', ok: false }); }   // the ask goes to Claude as it is
+      if (signal.aborted) throw new Error('stopped');
       try {   // on the log before Claude is asked; a failure here never stops the work
         const files = await work.files(project);
         guess = await predict({ work, project, ask: text, files, text: textOf });
@@ -162,6 +184,12 @@ export function makeSession({ work, project, engine, onEvent = () => {}, roots =
         if (mode === 'grow') blocks = [...blocks, add]; else { blocks = [...parts, tail]; marked = folded.stable; }
         const marks = [marked - 1, sender.caches ? blocks.length - 1 : -1].filter((i) => i >= 0);
         const prompt = blocks.join('\n');
+        if (!n && (process.env.EODB_CODE_ELINOR || process.env.EODB_CODE_LOCAL || audreyCommand())) {   // the same ask, answered here too (shadow.mjs)
+          const names = await work.files(project);
+          were = new Map(names.map((p) => [p, textOf(p)]));
+          bear = bearing(text, names, (p) => were.get(p));
+          beside = settled.then(() => shadows({ ask: text, system, prompt, bear, tools: TOOLS, restore: (x) => egress.restoreValue(x) }));
+        }
         await sent({ system: n ? undefined : system, prompt: mode === 'grow' ? add : prompt });
         onEvent({ type: 'context', chars: prompt.length, repo: folded.repo, files: folded.full, mode });
         let held = '';   // a stand-in may arrive in pieces: text is shown a line at a time
@@ -199,10 +227,26 @@ export function makeSession({ work, project, engine, onEvent = () => {}, roots =
     } finally {
       await work.record(project, { by: 'turn' }).catch(() => []);
       const changes = changesSince(mark, at);
+      let added = [];
       if (changes.length) { turns.push(changes); onEvent({ type: 'changes', turn: turns.length - 1, files: await Promise.all(changes.map(counted)) }); }
+      const addedBy = new Map();
+      if (beside) for (const c of changes) addedBy.set(c.path, (await diffOf(turns.length - 1, c.path).catch(() => [])).flat().filter((l) => l[0] === '+').map((l) => l.slice(1)));
+      added = [...addedBy.values()].flat();
       if (guess) {
         const known = (list) => [...list].filter((p) => guess.had.has(p));
-        await work.enter(project, 'prediction', JSON.stringify({ kind: 'outcome', of: guess.n, ok: finished, ask: guess.ask, files: guess.files, by: guess.by, shown: shown || [], read: known(read), changed: known(changes.map((c) => c.path)) })).catch(() => {});
+        await work.enter(project, 'prediction', JSON.stringify({ kind: 'outcome', of: guess.n, ok: finished, ask: guess.ask, head: guess.head, files: guess.files, by: guess.by, shown: shown || [], read: known(read), changed: known(changes.map((c) => c.path)) })).catch(() => {});
+        if (beside && finished) {   // not waited for: the person's turn is over
+          const frontier = { read: known(read), changed: known(changes.map((c) => c.path)), added, reply: now.reply }, files = [...guess.had];
+          // Audrey goes last: the tests she is given are the ones this turn wrote, and she is compared on the rest
+          const audrey = audreyCommand(), tests = new Map(audrey ? frontier.changed.concat([...addedBy.keys()].filter((p) => !guess.had.has(p))).filter(isTest).map((p) => [p, textOf(p)]) : []);
+          const rest = { read: frontier.read.filter((p) => !tests.has(p)), changed: frontier.changed.filter((p) => !tests.has(p)), added: [...addedBy].filter(([p]) => !tests.has(p)).flatMap(([, l]) => l) };
+          settled = beside.then(async (arms) => {
+            if (tests.size) { const t = Date.now(); try { arms.audrey = { ...(await audreySay(audrey, were, tests)), given: [...tests.keys()], ms: Date.now() - t }; } catch (e) { arms.audrey = { failed: String(e.message || e), given: [...tests.keys()], ms: Date.now() - t }; } }
+            if (!Object.keys(arms).length) return;
+            const compared = Object.entries(arms).map(([who, a]) => [who, delta(who === 'audrey' ? rest : frontier, a, files, (p) => were.get(p))]);
+            await work.enter(project, 'shadow', JSON.stringify({ of: guess.n, ask: text, bearing: bear, frontier, arms, delta: Object.fromEntries(compared) }));
+          }).catch(() => {});
+        }
       }
       busy = false;
       onEvent({ type: 'done', sealed: egress.stats().sealed });
@@ -231,6 +275,7 @@ export function makeSession({ work, project, engine, onEvent = () => {}, roots =
   return {
     id, project, ask, readSent, diffOf, undo,
     get busy() { return busy; },
+    get settled() { return settled; },
     answer: (askId, yes, keep) => { const f = waiting.get(askId); if (f) f(yes === true, keep === true); return !!f; },
     stop: () => stopper?.abort(),
   };

@@ -1,0 +1,7 @@
+{
+ "budget": 500000,
+ "edits": 2000,
+ "margin": 8,
+ "lastGeneration": 5,
+ "seconds": { "task": 3600, "learn": 7200, "check": 7200 }
+}

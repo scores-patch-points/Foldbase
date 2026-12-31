@@ -49,3 +49,6 @@ android/debug.keystore
 sync-status.json
 # Reticulum fetched by --radio (app/reticulum/radio.mjs): fetched on a yes, never shipped or committed
 .foldbase-rns/
+
+# Audrey's own session logs
+app/audrey/sessions/

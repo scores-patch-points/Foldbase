@@ -149,3 +149,14 @@ test('steps are told apart by the shape of their arguments, so another agent\'s 
   assert.equal(unnumber('     1\ta\n     2\tb').body, 'a\nb');
   assert.equal(unnumber('no numbers: here').body, 'no numbers: here');
 });
+
+test('what the person said long ago is still there, word for word; past the room, the loss is counted', () => {
+  const messages = [{ role: 'user', content: 'Morning.' }, { role: 'assistant', content: 'Noted.' }, { role: 'user', content: 'Wren has the canoe.' }];
+  for (let i = 0; i < 400; i++) messages.push({ role: 'assistant', content: 'Noted.' }, { role: 'user', content: `Filler sentence number ${i}.` });
+  messages.push({ role: 'assistant', content: 'Noted.' }, { role: 'user', content: 'Who has the canoe?' });
+  const all = (r) => r.messages.map((m) => m.content).join('\n');
+  assert.ok(all(foldTurn({ messages, window: 32768 })).includes('Wren has the canoe.'));
+  const tight = foldTurn({ messages, window: 4096 });
+  assert.ok(!all(tight).includes('Wren has the canoe.'));
+  assert.match(tight.report.left.join(), /earlier messages/);
+});
