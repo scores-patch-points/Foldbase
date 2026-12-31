@@ -84,9 +84,11 @@ test('every kind of thing is a filter on Home, each opening the page it always h
 /* ---- everything is still reachable ---- */
 test('every page that had a row in the old menu can be reached from the new one', () => {
   const s = shell(), tools = s.run('toolsHtml()');
-  for (const [what, go] of [['Calendar', "goSection('calendar')"], ['Contacts', "goSection('contacts')"], ['Mail', "goSection('mail')"], ['Automations', "goSection('auto')"], ['SQL', "goSection('sql')"], ['Portals', "goSection('portals')"], ['Storage', "goSection('storage')"], ['My cloud', "goSection('cloud')"], ['Recycle bin', "goSection('bin')"], ['Actions', "goSection('actions')"], ['Branches', "goSection('branches')"], ['Activity log', "goSection('log')"]]) {
+  for (const [what, go] of [['Apps', "goSection('apps')"], ['Storage', "goSection('storage')"], ['My cloud', "goSection('cloud')"], ['Recycle bin', "goSection('bin')"], ['Actions', "goSection('actions')"], ['Branches', "goSection('branches')"], ['Activity log', "goSection('log')"]]) {
     assert.ok(text(tools).includes(what), what); assert.ok(tools.includes(go), go);
   }
+  const apps = vm.runInNewContext(fs.readFileSync(new URL('../apps.js', import.meta.url), 'utf8') + ';vApps()', { SECTIONS: vm.runInNewContext(cut('const SECTIONS=', '\nfunction menuPrefs(') + '\n;SECTIONS', { window: {} }), shows: () => true, ic: () => '' });
+  for (const [what, id] of [['Calendar', 'calendar'], ['Contacts', 'contacts'], ['Mail', 'mail'], ['Automations', 'auto'], ['SQL', 'sql'], ['Portals', 'portals'], ['Notes', 'notes'], ['Design', 'design']]) { assert.ok(text(apps).includes(what), what); assert.ok(apps.includes(`openApp('${id}')`), id); }
   const vp = cut('function vProfile(){', '/* ---- who can see what');
   assert.ok(vp.includes('toolsHtml()'), 'and the list is in Settings');
   assert.ok(vp.includes("goSection(\\'net\\')"), 'the devices map is one tap from Settings, Devices');

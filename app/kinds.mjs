@@ -146,6 +146,14 @@ export const APP_KINDS = [
   { op: 'pim-acct=', kind: 'pim-acct', cell: 'DEF·Figure', addr: (b) => `pim-acct:${b.id}` },
   { op: 'pim-helper=', kind: 'pim-helper', cell: 'DEF·Figure', addr: (b) => `pim-helper:${b.dev}` },
   { op: 'pim-ok=', kind: 'pim-approve', cell: 'DEF·Figure', addr: (b) => `pim-ok:${b.dev}` },
+  // a design (design.mjs): itself, its elements, one entry for each property of each, and the letters of its texts, so that people changing one together change different entries
+  { op: 'dsg+', item: true, kind: 'dsg', cell: 'INS·Figure', addr: (b) => `dsg:${b.id}`, scope: { within: (b, dbs) => (b && b.id && dbs.includes(b.ws) ? [`dsg:${b.id}`, `elm:${b.id}:`] : []) } },
+  { op: 'dsg=', kind: 'dsg-set', cell: 'DEF·Figure', addr: (b) => `dsg:${b.id}:${b.k}` },
+  { op: 'elm+', kind: 'elm', cell: 'INS·Figure', addr: (b) => `elm:${b.d}:${b.id}` },
+  { op: 'elm=', kind: 'elm-set', cell: 'DEF·Figure', addr: (b) => `elm:${b.d}:${b.id}:${b.k}` },
+  { op: 'elt+', kind: 'elm-text', cell: 'INS·Figure', addr: (b) => `elm:${b.d}:${b.id}:text:${b.o}` },
+  // what a device has open and has in hand (presence.js): one line for each device, each entry an update of its own one before it (`of`), so that who worked on what, and when, can be read back
+  { op: 'at=', kind: 'at', cell: 'SIG·Figure', addr: (b) => `at:${b.by}` },
   // the browser (browser-core.mjs): a bookmark, a reading-list item or a page sent to a device; and a setting, what a site may do, or a device's open tabs
   { op: 'browse+', item: true, kind: 'browse', cell: 'INS·Figure', addr: (b) => `browse:${b.k}:${b.id}` },
   { op: 'browse=', kind: 'browse-set', cell: 'DEF·Figure', addr: (b) => `browse:${b.key}` },

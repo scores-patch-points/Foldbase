@@ -8,8 +8,8 @@ calendar-blank calendar-check calendar-plus caret-circle-down caret-down caret-r
 cloud code cpu currency-dollar database device-mobile dots download-simple envelope eraser eye eye-slash file file-audio file-code file-csv file-image file-pdf file-text file-video file-zip
 film-slate fingerprint folder folder-open folder-plus folder-simple function game-controller git-branch grid-nine hard-drives hash hourglass house infinity key link link-simple list list-bullets list-checks list-numbers lock-simple
 magic-wand magnifying-glass map-pin microphone note-pencil paperclip pause percent phone play plus plus-circle prohibit question rss scales scroll seal-check seal-warning shield-check
-sigma signature sliders-horizontal sparkle square star stop-circle table tag text-aa text-align-left text-b text-italic text-strikethrough text-underline timer trash
-upload-simple user users-three video warning x`.split(/\s+/);
+sigma signature sliders-horizontal sparkle square squares-four star stop-circle table tag text-aa text-align-left text-b text-italic text-strikethrough text-underline timer trash
+upload-simple arrow-u-up-right copy image layout shapes stack-plus stack-minus text-align-center text-align-right text-t frame-corners user users-three video warning x`.split(/\s+/);
 const out = {};
 for (const n of NAMES) {
   const r = await fetch(`${BASE}/assets/regular/${ALIAS[n] || n}.svg`); if (!r.ok) throw new Error(`${n}: ${r.status}`);
