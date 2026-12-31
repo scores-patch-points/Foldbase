@@ -45,7 +45,7 @@ export function tree(version, extra = {}) {
 /** the archive GitHub would send for `sha`: everything under one folder named <repo>-<sha>, plus files outside app/ and extension/ that must not be unpacked */
 export function archiveOf(repoName, sha, files, { outside = true } = {}) {
   const top = `${repoName}-${sha}`, entries = [{ name: `${top}/`, type: '5' }];
-  const all = { ...files, ...(outside ? { 'README.md': 'not part of the app\n', 'cloudflare/x.txt': 'nor this\n' } : {}) };
+  const all = { ...files, ...(outside ? { 'README.md': 'not part of the app\n', 'desktop-notes/x.txt': 'nor this\n' } : {}) };
   for (const [name, data] of Object.entries(all)) entries.push({ name: `${top}/${name}`, data });
   return tarGz(entries);
 }

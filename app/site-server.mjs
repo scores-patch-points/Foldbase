@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // site-server.mjs: a website on a computer of the person's own. One program that holds public pages and nothing else: no key, no password, no private data, no other file (SEG·Ground: apart from everything that is private).
-//   node app/site-server.mjs --site <the website's public key> [--datadir ./site-data] [--port 8795] [--front cloudflare|proxy]
+//   node app/site-server.mjs --site <the website's public key> [--datadir ./site-data] [--port 8795] [--front proxy]
 //   GET  /  /page.html ...    anyone         PUT /signed-site    a new version of the website. There is no password: it is taken only when it is signed by the website's own key and newer than what is here (site-bundle.mjs)
-// It answers on this computer only. What strangers reach is in front of it: a Cloudflare tunnel (hides this computer's address and takes a flood before it gets here) or a web server such as Caddy (deploy/site/README.md).
+// It answers on this computer only. What strangers reach is in front of it: a web server such as Caddy (deploy/site/README.md).
 // A flood that fills the line can only be stopped in front. What is here is for the smaller kind, and none of it ever judges a person: it slows a connection, for minutes, and lets go by itself.
 //   DEF·Ground    only GET and HEAD of a page that exists, and the one PUT; short headers, short waits
 //   CON·Figure    so many asks from one connection in ten seconds
@@ -31,7 +31,7 @@ const lineOf = (a) => { const s = String(a || '').toLowerCase().replace(/^::ffff
 
 export async function serveSite({ site, datadir = './site-data', port = 0, host = '127.0.0.1', front = '', limits = {}, now = Date.now } = {}) {
   if (!/^[A-Za-z0-9_-]{80,100}$/.test(site || '')) throw new Error('--site is the website\u2019s public key. Foldbase shows it when you connect a server.');   // regex-ok: key format
-  if (!['', 'cloudflare', 'proxy'].includes(front)) throw new Error('--front is cloudflare or proxy');
+  if (!['', 'proxy'].includes(front)) throw new Error('--front is proxy, or left out');
   const L = { ...LIMITS, ...limits }, R = reader(crypto.webcrypto.subtle, site), dir = path.resolve(datadir), file = path.join(dir, 'site.json'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   let pages = new Map(), seq = 0;   // in memory: a visit reads no disk
   /** the whole bundle, checked: signed by this site's key, every file exactly as signed, and nothing besides */
@@ -44,7 +44,7 @@ export async function serveSite({ site, datadir = './site-data', port = 0, host 
   if (fs.existsSync(file)) { const had = await checked(fs.readFileSync(file, 'utf8')); if (had) ({ pages, seq } = had); }
 
   const salt = crypto.randomBytes(16); let since = now(), seen = new Map(), all = 0, usual = 0, tight = false, flight = 0, open = 0, putting = false; const count = { served: 0, slowed: 0, turned: 0, refused: 0 };
-  const from = (q) => { const a = q.socket.remoteAddress || '', here = /^(?:::1|127\.|::ffff:127\.)/.test(a), h = front === 'cloudflare' ? q.headers['cf-connecting-ip'] : front === 'proxy' ? String(q.headers['x-forwarded-for'] || '').split(',').pop().trim() : ''; return crypto.createHash('sha256').update(salt).update(lineOf(here && net.isIP(h || '') ? h : a)).digest('base64').slice(0, 16); };   // regex-ok: a loopback address. What a visitor writes in a header counts only when what is in front sets it
+  const from = (q) => { const a = q.socket.remoteAddress || '', here = /^(?:::1|127\.|::ffff:127\.)/.test(a), h = front === 'proxy' ? String(q.headers['x-forwarded-for'] || '').split(',').pop().trim() : ''; return crypto.createHash('sha256').update(salt).update(lineOf(here && net.isIP(h || '') ? h : a)).digest('base64').slice(0, 16); };   // regex-ok: a loopback address. What a visitor writes in a header counts only when what is in front sets it
   /** the window that has just passed teaches what is usual, unless it was an attack: an attack must not become usual */
   function turn() { const t = now(); if (t - since < L.windowMs) return; if (!tight) usual = usual ? usual * 0.9 + all * 0.1 : all; if (t - since >= 2 * L.windowMs) usual *= 0.9; since = t; seen = new Map(); all = 0; tight = false; }
   function asks(who, weight = 1) {
@@ -80,7 +80,7 @@ export async function serveSite({ site, datadir = './site-data', port = 0, host 
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
-  const argv = process.argv.slice(2), f = {}; helped('usage: node site-server.mjs --site KEY [--datadir DIR] [--port 8795] [--front cloudflare|proxy]', argv);
+  const argv = process.argv.slice(2), f = {}; helped('usage: node site-server.mjs --site KEY [--datadir DIR] [--port 8795] [--front proxy]', argv);
   for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) f[argv[i].slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true;
   const s = await serveSite({ site: f.site, datadir: f.datadir, port: f.port === undefined ? 8795 : Number(f.port), front: f.front }).catch(failed('website')); process.stdout.write(`${JSON.stringify({ listening: `127.0.0.1:${s.port}` })}\n`);
   const stop = async () => { await s.close(); process.exit(0); }; process.on('SIGINT', stop); process.on('SIGTERM', stop);

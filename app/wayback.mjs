@@ -1,5 +1,5 @@
 // wayback.mjs: put one page in the Wayback Machine without an account, from this computer. Desktop app only (desktop/reach.cjs). The page is shown at a public address that exists only while it is being saved.
-// This computer -> a free tunnel, Cloudflare's or localhost.run's (reach.mjs's, in their sandbox) -> archive.org. The tunnel's company and archive.org can read the page, and once saved everybody can, for good.
+// This computer -> a free tunnel, localhost.run's (reach.mjs's, in its sandbox) -> archive.org. The tunnel's company and archive.org can read the page, and once saved everybody can, for good.
 // THE PERSON PRESSES SAVE, on archive.org's own form. Asked by a program it answered "suspected abusive bot traffic" (2026-12-30), and that is its say: nothing here asks it to save, and a refusal is not taken elsewhere.
 // All that is asked is its public index, seldom, whether the copy is there. An early miss is cached, so with a new number each time (archiveo's gateway, 2026-11-24).
 // WHAT IS SHOWN is one fixed page in memory at one address. The server answers nothing else and reads no file.
@@ -17,7 +17,6 @@ import { canSeal, sealTunnel } from './reach-box.mjs';
 const WEB = 'https://web.archive.org', API = 'https://archive.org';
 export const MOST = 2 * 1024 * 1024;   // typed gap: hand-set
 const NAME = /^[a-z0-9][a-z0-9-]{0,80}$/;   // regex-ok: a file name we made
-/** the slow one first: a page is small, it needs nothing fetched, and its address was there in 3 s, where Cloudflare's new names did not come alive within a minute (both measured 2026-12-30) */
 const ORDER = [...TUNNELS].sort((a, b) => !!b.slow - !!a.slow);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -43,7 +42,7 @@ export async function capture(address, expected, { fetcher = fetch, forMs = 1_20
 }
 
 /** the page as the outside sees it. The name was made a moment ago, and a resolver asked too early says for minutes that there is none; some networks answer every look-up from such a memory (measured 2026-12-30).
- *  So a fresh name is not looked up at all: Cloudflare answers for all of these names at the same addresses, those of the domain itself, and tells them apart by the name asked for in the connection, whose certificate is checked as ever */
+ *  So a fresh name is not looked up at all: a tunnel's company answers for all of these names at the same addresses, those of the domain itself, and tells them apart by the name asked for in the connection, whose certificate is checked as ever */
 export const see = (url, { fresh = false } = {}) => new Promise((ok, no) => {
   const lookup = (host, o, cb) => dns.lookup(fresh ? host.split('.').slice(-2).join('.') : host, o, cb);
   const q = https.get(url, { lookup, agent: false, timeout: 10_000 }, (a) => { const p = []; let n = 0; a.on('data', (b) => { if ((n += b.length) > MOST + 1024) return q.destroy(new Error('too much')); p.push(b); }); a.on('end', () => ok({ ok: a.statusCode === 200, bytes: Buffer.concat(p) })); a.on('error', no); }); q.on('timeout', () => q.destroy(new Error('no answer'))); q.on('error', no);

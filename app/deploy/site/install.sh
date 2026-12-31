@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Puts a website on a server of your own. The app shows this whole line, with your website's public key in it (it is not a secret):
 #   curl -fsSL https://foldbase.org/deploy/site/install.sh | sudo bash -s -- KEY your.domain       Caddy in front: it gets the certificate by itself
-#   curl -fsSL https://foldbase.org/deploy/site/install.sh | sudo bash -s -- KEY cloudflare        a Cloudflare tunnel in front, which you add with Cloudflare's own command (README.md)
 # It installs three files in /opt/foldbase-site and a service that runs as a user of its own. Run again to update it or change the key. It leaves a Caddyfile that is already in use alone and says what to add.
 # To remove:   systemctl disable --now foldbase-site; rm -r /opt/foldbase-site /etc/systemd/system/foldbase-site.service /var/lib/private/foldbase-site
 # Testing without root:   SITE_PREFIX=/tmp/x SITE_SKIP_SYSTEM=1 ./install.sh KEY your.domain
@@ -10,7 +9,7 @@ main() {
   local P="${SITE_PREFIX:-}" SKIP="${SITE_SKIP_SYSTEM:-0}" FROM="${SITE_FROM:-https://foldbase.org}" SITE="${1:-}" WHERE="${2:-}" HERE="" FRONT=proxy NODE f NEW
   # both are written into files that root reads: nothing but a key and a name gets that far
   [[ "$SITE" =~ ^[A-Za-z0-9_-]{80,100}$ ]] || { echo "The first word is the website's public key. Copy the whole line from the app." >&2; exit 1; }
-  if [ "$WHERE" = cloudflare ]; then FRONT=cloudflare; else [[ "$WHERE" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$ ]] || { echo "The second word is your domain, like garden.example.org, or the word cloudflare." >&2; exit 1; }; fi
+  [[ "$WHERE" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$ ]] || { echo "The second word is your domain, like garden.example.org." >&2; exit 1; }
   if [ "$SKIP" != 1 ]; then
     [ "$(id -u)" = 0 ] || { echo "Run it with sudo." >&2; exit 1; }
     command -v systemctl >/dev/null || { echo "This needs a Linux server with systemd." >&2; exit 1; }
@@ -27,7 +26,6 @@ main() {
     systemctl daemon-reload; systemctl enable -q foldbase-site; systemctl restart foldbase-site; sleep 1
     systemctl is-active --quiet foldbase-site || { echo "It did not start. See: journalctl -u foldbase-site -n 50" >&2; exit 1; }
   fi
-  if [ "$FRONT" = cloudflare ]; then echo "The website is ready on this server. Now point your Cloudflare tunnel at http://localhost:8795"; return; fi
   local C="$P/etc/caddy/Caddyfile" BLOCK; BLOCK="$(printf '%s {\n\treverse_proxy 127.0.0.1:8795\n}' "$WHERE")"
   if [ "$SKIP" != 1 ] && ! command -v caddy >/dev/null && command -v apt-get >/dev/null; then
     if command -v ss >/dev/null && ss -Hltn '( sport = :80 or sport = :443 )' | grep -q .; then echo "Another web server is running here. Have it pass $WHERE on to http://127.0.0.1:8795"; return; fi

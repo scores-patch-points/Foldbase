@@ -157,7 +157,7 @@ export const APPS = [
   {
     id: 'mailbox', label: 'Mailbox server', role: 'carrier', runtime: 'node', status: 'kit',
     what: 'A durable relay: token-guarded, encrypted again at rest under a server key, quota-bounded, with real deletion.',
-    needs: ['a Linux server with systemd and Node 18+', 'a hostname behind HTTPS (e.g. Cloudflare Tunnel)'],
+    needs: ['a Linux server with systemd and Node 18+', 'a hostname behind HTTPS'],
     install: ['copy app/mailbox/mailbox.mjs and app/deploy/mailbox/ to the server, then sudo ./install.sh'],
     run: ['systemctl status mailbox; put the route in app/config.js: mailbox:https://host#<token>'],
     speaks: [], serves: ['mailbox'],

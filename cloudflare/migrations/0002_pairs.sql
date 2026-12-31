@@ -1,1 +1,0 @@
-CREATE TABLE IF NOT EXISTS pairs (id TEXT PRIMARY KEY, value BLOB, expires INTEGER);

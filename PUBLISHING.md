@@ -114,7 +114,7 @@ It cannot today: there is no way to ask one from inside Foldbase. It should neve
 
 - Open a document and press the link button: the link is made and copied. The button stays tinted while the document is shared.
 - Anyone with the link reads that document on a plain page, with no account. The relay holds only sealed, signed bytes.
-- **Turn off** is on the message that appears, and later in the document's **⋯** menu. The copy is removed, on the relay your space uses and on the Cloudflare one, both unchanged. Deleting the document does the same.
+- **Turn off** is on the message that appears, and later in the document's **⋯** menu. The copy is removed, on the relay your space uses, unchanged. Deleting the document does the same.
 - Later writing is not sent until you press the button again. The link stays the same.
 - **Limit:** whoever opened it may have kept a copy, and someone who sets out to can put that same old copy back under the link. They cannot change it.
 - Anyone who can read your space can turn its links off or change what they show.

@@ -4771,7 +4771,7 @@ async function addRelay(){let v=document.getElementById('rurl').value.trim().rep
  try{const r=await fetch(base+'/health',{signal:AbortSignal.timeout(6000)});if(!r.ok)throw new Error(r.status);}catch(e){return alert('No relay answered there.');}
  await ENGINE.addRoute('relay:'+base,DEFAULT_ROUTES);refreshLog();D=fold();render();}
 async function relayKey(i){const r=ENGINE.routeList()[i];if(!r)return;const k=await askFor('Paste the owner key of '+routeName(r.uri)+', or the connection code of your cloud. It stays on this device.');if(!k)return;
- try{await ENGINE.setRelayKey(r.uri,await cloudKeyFromCode(k.trim(),r.uri)||k.trim());}catch(e){alert(e&&e.message||e);}render();}
+ try{await ENGINE.setRelayKey(r.uri,k.trim());}catch(e){alert(e&&e.message||e);}render();}
 async function dropRoute(i){const r=ENGINE.routeList()[i];if(!r||!confirm('Stop using '+routeName(r.uri)+' from this device?'))return;
  /* a relay can be asked to forget the space too, so that you, not it, decide how long it keeps it: it is a request (it cannot prove it did), and what it held was locked anyway */
  const canErase=r.uri.startsWith('relay:')||r.uri.startsWith('http:'),erase=canErase&&confirm('Also ask '+routeName(r.uri)+' to delete what it holds of this Foldbase?\n\nIt can only be asked: it cannot prove it did. What it holds is locked, and nobody there can read it.');

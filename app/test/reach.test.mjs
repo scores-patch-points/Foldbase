@@ -7,7 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { createReach, getCloudflared, TUNNELS } from '../reach.mjs';
+import { createReach, TUNNELS } from '../reach.mjs';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
 import { canSeal, openDoor, doorProfile, sealTunnel } from '../reach-box.mjs';
@@ -52,18 +52,11 @@ test('the app\u2019s own way to it does not go through the tunnel, and is of no 
   assert.match(near, /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{48}$/); assert.equal((await fetch(`${near}/o/x`, { method: 'PUT', headers: h, body: 'sealed' })).status, 201); assert.equal(await (await fetcher(`${url}/o/x`, { headers: h })).text(), 'sealed', 'the same relay');
   assert.equal((await fetch(`${new URL(near).origin}/health`)).status, 404); assert.equal((await fetch(`${new URL(near).origin}/${'0'.repeat(48)}/health`)).status, 404); await r.stop(); await assert.rejects(fetch(`${near}/health`));
 });
-test('nothing of the person goes with the tunnel programs, and neither points at the app\u2019s own server', async () => {
-  assert.deepEqual(TUNNELS.map((t) => t.name), ['Cloudflare', 'localhost.run']); assert.ok(TUNNELS.every((t) => t.needs && t.needs.ports.length));
-  const ssh = await TUNNELS[1].command('/tmp/x/s', dir), a = ssh.args.join(' ');
+test('nothing of the person goes with the tunnel programs, and it does not point at the app\u2019s own server', async () => {
+  assert.deepEqual(TUNNELS.map((t) => t.name), ['localhost.run']); assert.ok(TUNNELS.every((t) => t.needs && t.needs.ports.length));
+  const ssh = await TUNNELS[0].command('/tmp/x/s', dir), a = ssh.args.join(' ');
   for (const w of ['-F', 'IdentityAgent=none', 'IdentityFile=none', 'nokey@localhost.run', '80:/tmp/x/s']) assert.ok(a.includes(w), w);
-  assert.ok(!a.includes(os.userInfo().username + '@')); assert.equal(TUNNELS[0].address.test('https://api.trycloudflare.com'), false);
-});
-test('a tunnel program that is not exactly the pinned one is never kept or run', async () => {
-  const body = Buffer.from('#!/bin/sh\necho hi\n'), sum = crypto.createHash('sha256').update(body).digest('hex'), pin = (s) => ({ version: 't' + s.slice(0, 4), files: { here: { name: 'tool', sha256: s } } }); let asked = 0;
-  const get = async () => { asked++; return new Response(body); };
-  await assert.rejects(getCloudflared(dir, { fetcher: get, at: 'here', pinned: pin('0'.repeat(64)) }), /not the one expected/); assert.equal(fs.existsSync(path.join(dir, 'cloudflared-t0000')), false);
-  const bin = await getCloudflared(dir, { fetcher: get, at: 'here', pinned: pin(sum) }); assert.equal(asked, 2); await getCloudflared(dir, { fetcher: get, at: 'here', pinned: pin(sum) }); assert.equal(asked, 2, 'kept');
-  fs.writeFileSync(bin, 'changed'); await getCloudflared(dir, { fetcher: get, at: 'here', pinned: pin(sum) }); assert.equal(asked, 3, 'one that was changed on disk is fetched again');
+  assert.ok(!a.includes(os.userInfo().username + '@'));
 });
 test('the other devices learn the address from the log, use it when the first place is gone, and drop it when it changes', async () => {
   const open = async (x = {}) => { const s = await openSpace({ name: 'reach', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, syncMs: 3_600_000, holdEverything: true, ...x }); bye.push(() => s.close()); return s; };

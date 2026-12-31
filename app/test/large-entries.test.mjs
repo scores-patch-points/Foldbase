@@ -41,7 +41,7 @@ test('1. an entry larger than the relay takes arrives, and so does what was writ
   await rounds(J, A); assert.ok(hasRows(A, 'theirs', 700 * 1024) && has(A, 'theirs-after'));
 });
 
-// the Cloudflare relay accepts up to 5 MB and D1 behind it fails above 2,000,000: a 500 to a headless node, a bare network failure to a browser
+// a relay that takes up to 5 MB, with a store behind it that fails above 2,000,000: a 500 to a headless node, a bare network failure to a browser
 for (const [who, failure] of [['a headless node', () => Object.assign(new Error('relay put failed: 500'), { status: 500 })], ['a browser', () => new TypeError('Failed to fetch')]]) {
   test(`2. a relay that fails above 2,000,000 bytes without saying why (${who}) still gets large entries of any kind`, async () => {
     const r = await relay();

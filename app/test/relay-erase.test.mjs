@@ -1,12 +1,11 @@
 // Whoever made a space can have a relay forget it: with that box's claim they erase that box and nobody else's. A pass is what everybody who can READ the space holds, so a pass alone erases nothing,
 // and neither does a claim signed by any other key, however validly signed it is: a key that never made the space can sign all day and it proves nothing but that it signed it. Asked of relay.mjs and
-// the real Cloudflare Worker alike (its D1 database played by SQLite), and then through the engine: leaving a relay can ask it to forget the space, and the space carries on everywhere else.
+// relay.mjs, and then through the engine: leaving a relay can ask it to forget the space, and the space carries on everywhere else.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import * as L from '../limits.mjs';
 import * as BX from '../keys/def-ground/box.mjs';
@@ -15,8 +14,6 @@ import * as N from '../net.mjs';
 import { startRelay } from '../relay.mjs';
 import { openSpace } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
-import worker from '../../cloudflare/src/index.js';
-import cloud from '../inbox-worker.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const cells = JSON.parse(fs.readFileSync(path.join(root, 'app', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -35,49 +32,10 @@ const unkey = (url, pass, name, headers = {}) => fetch(`${url}/o/${encodeURIComp
 const unkeyAs = async (url, pass, name, key = founder) => unkey(url, pass, name, await claiming(pass, key));
 const listed = async (url, pass) => (await fetch(`${url}/o`, { headers: { [BX.PASS_HEADER]: pass } })).json();
 
-function d1() {
-  const db = new DatabaseSync(':memory:'), dir = path.join(root, 'cloudflare', 'migrations');
-  for (const f of fs.readdirSync(dir).sort()) db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
-  const prepare = (sql, args = []) => ({
-    bind: (...a) => prepare(sql, a.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v))),
-    first: async () => db.prepare(sql).get(...args) || null, all: async () => ({ results: db.prepare(sql).all(...args) }),
-    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
-  });
-  return { db, prepare, batch: async (list) => { for (const s of list) await s.run(); } };
-}
 async function memory(vars = {}) { const r = await startRelay({ limits: L.fromVars(vars) }); closers.push(() => r.close()); return { url: r.url, held: () => [...r.boxes.values()].reduce((n, m) => n + m.size, 0) }; }   // objects in all boxes (r.store merges names, so two spaces using one name count once)
-async function cloudflare(vars = {}) {
-  const DB = d1(), server = http.createServer(async (req, res) => {
-    const chunks = []; for await (const c of req) chunks.push(c);
-    const headers = Object.entries(req.headers).filter(([k]) => !['host', 'connection', 'content-length', 'transfer-encoding'].includes(k));
-    const a = await worker.fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers, body: req.method === 'PUT' ? Buffer.concat(chunks) : undefined }), { DB, ...vars });
-    res.writeHead(a.status, Object.fromEntries(a.headers)); res.end(Buffer.from(await a.arrayBuffer()));
-  });
-  const url = await listen(server); closers.push(stop(server));
-  return { url, held: () => DB.db.prepare('SELECT COUNT(*) AS n FROM boxed').get().n };
-}
-// a person's own cloud (inbox-worker.mjs): its own tables, nothing from cloudflare/migrations, and a new box only from its owner (box.mjs cloudOwnerKey) — so every put here
-// also carries that key, same as the engine does. It never removes a whole box (no DELETE route for bare /o at all): only a file's key, so that is all the battery below asks of it.
-async function myCloud() {
-  const db = new DatabaseSync(':memory:');
-  const prepare = (sql, args = []) => ({
-    bind: (...a) => prepare(sql, a.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v))),
-    first: async () => db.prepare(sql).get(...args) || null, all: async () => ({ results: db.prepare(sql).all(...args) }),
-    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
-  });
-  const DB = { db, prepare, batch: async (list) => { for (const s of list) await s.run(); } };
-  const server = http.createServer(async (req, res) => {
-    const chunks = []; for await (const c of req) chunks.push(c);
-    const headers = Object.entries(req.headers).filter(([k]) => !['host', 'connection', 'content-length', 'transfer-encoding'].includes(k));
-    const a = await cloud.fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers, body: req.method === 'PUT' ? Buffer.concat(chunks) : undefined }), { DB, OPERATOR_TOKEN: 'operator' });
-    res.writeHead(a.status, Object.fromEntries(a.headers)); res.end(Buffer.from(await a.arrayBuffer()));
-  });
-  const url = await listen(server); closers.push(stop(server));
-  return { url, ownersKey: await BX.cloudOwnerKey('operator'), held: () => DB.db.prepare('SELECT COUNT(*) AS n FROM objects').get().n };
-}
 const putMine = async (url, ownersKey, pass, name, n, headers) => fetch(`${url}/o/${encodeURIComponent(name)}`, { method: 'PUT', body: new Uint8Array(n).fill(7), headers: { [BX.PASS_HEADER]: pass, [BX.KEY_HEADER]: ownersKey, ...(headers ?? await claiming(pass)) } });
 
-for (const [kind, start] of Object.entries({ 'relay.mjs': memory, 'Cloudflare Worker': cloudflare })) {
+for (const [kind, start] of Object.entries({ 'relay.mjs': memory })) {
   test(`${kind}: everybody who can read a space holds its pass, and a pass removes nothing`, async () => {
     const { url, held } = await start(), A = PASS('a'), key = `key/${'d'.repeat(64)}`;
     assert.equal((await put(url, A, seg(1), 20)).status, 201); assert.equal((await put(url, A, key, 20)).status, 201);
@@ -140,31 +98,6 @@ for (const [kind, start] of Object.entries({ 'relay.mjs': memory, 'Cloudflare Wo
     assert.equal((await put(url, B, seg(1), 10)).status, 201, 'room for another space'); assert.equal((await put(url, A, seg(1), 90)).status, 507, 'only one box allowed here: the first to ask has it');
   });
 }
-
-test('My cloud: everybody who can read a space holds its pass, and a pass removes no file key', async () => {
-  const { url, ownersKey, held } = await myCloud(), A = PASS('a'), key = `key/${'d'.repeat(64)}`;
-  assert.equal((await putMine(url, ownersKey, A, key, 20)).status, 201);
-  assert.equal((await unkey(url, A, key, {})).status, 403, 'the pass alone does not remove it');
-  assert.equal((await unkeyAs(url, A, key, stranger)).status, 403, "nor a stranger's own, validly signed, claim");
-  assert.equal((await unkey(url, A, key, { [BX.KEEPER_PUB_HEADER]: founder.pub, [BX.KEEPER_SIG_HEADER]: 'aa'.repeat(64) })).status, 403, 'nor the right key with a signature that does not match it');
-  assert.equal(held(), 1);
-  assert.equal((await unkeyAs(url, A, key)).status, 200, 'the founder\'s real claim removes it'); assert.equal(held(), 0);
-});
-test('My cloud: once a key\'s claim lands first, no other key, however many it tries, ever takes it over', async () => {
-  const { url, ownersKey, held } = await myCloud(), A = PASS('a'), key = `key/${'d'.repeat(64)}`;
-  assert.equal((await putMine(url, ownersKey, A, key, 20, await claiming(A, founder))).status, 201);
-  for (let i = 0; i < 3; i++) assert.equal((await unkeyAs(url, A, key, I.provider.generate())).status, 403, `a fresh forged key, attempt ${i + 1}`);
-  assert.equal(held(), 1);
-  assert.equal((await unkeyAs(url, A, key)).status, 200, 'only the founder\'s own key ever opens it');
-});
-test('My cloud: a key that was there before claims existed is kept from the first put that names one', async () => {
-  const { url, ownersKey, held } = await myCloud(), A = PASS('a'), key = `key/${'d'.repeat(64)}`, other = `key/${'c'.repeat(64)}`;
-  assert.equal((await putMine(url, ownersKey, A, key, 20, {})).status, 201, 'the first put in this box names no claim');
-  assert.equal((await putMine(url, ownersKey, A, other, 20)).status, 201, 'a second put to the same box names one');
-  assert.equal((await unkey(url, A, key, {})).status, 403, 'and the pass alone no longer removes the first key either');
-  assert.equal(held(), 2);
-  assert.equal((await unkeyAs(url, A, key)).status, 200);
-});
 
 // ---- through the engine ----
 test('a view-only link and an edit link both leave the relay copy where it is; the device that made the space can remove it', async () => {

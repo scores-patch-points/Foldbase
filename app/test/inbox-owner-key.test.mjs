@@ -1,5 +1,5 @@
 // What a public form's address serves is written with a key only the owner's devices hold. An inbox's secret is kept in the space, where every member reads it: enough to collect what arrived and to close an
-// address, and not enough to put a page up. Run against both servers: inbox/server.mjs, and the Cloudflare Worker's own code over a SQLite stand-in for D1 (NOT Cloudflare).
+// address, and not enough to put a page up. Run against inbox/server.mjs.
 // What would show it wrong: a member, with anything their copy of the log holds, changing what a form's link serves, opening an address, or giving the Worker an automation or somewhere to keep answers;
 // the key being readable in the log; and, the other way, the owner or a device marked as theirs failing to publish, or a member failing to collect.
 import { test, afterEach } from 'node:test';
@@ -15,7 +15,6 @@ import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import { serve as serveInbox } from '../inbox/server.mjs';
-import worker from '../inbox-worker.mjs';
 import * as I from '../inbox/client.mjs';
 import * as F from '../forms.mjs';
 import * as Data from '../connect/data.mjs';
@@ -23,7 +22,6 @@ import { collectSpace } from '../collector.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
-const sqlite = await import('node:sqlite').catch(() => null);
 const closers = [];
 afterEach(async () => { for (const c of closers.splice(0).reverse()) await c(); });
 const open = async (extra = {}) => {
@@ -39,23 +37,6 @@ async function nodeServer() {
   closers.push(async () => { await s.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   return { url: `http://127.0.0.1:${s.port}`, dir, ownerHash: (id) => JSON.parse(fs.readFileSync(path.join(dir, 'inboxes', `${id}.json`), 'utf8')).ownerHash };
 }
-function d1() {
-  const db = new sqlite.DatabaseSync(':memory:');
-  const statement = (sql, args = []) => ({ bind: (...a) => statement(sql, a), run: async () => { db.prepare(sql).run(...args); return {}; }, first: async () => db.prepare(sql).get(...args) || null, all: async () => ({ results: db.prepare(sql).all(...args) }) });
-  return { prepare: (sql) => statement(sql), batch: async (list) => { for (const x of list) await x.run(); }, raw: db };
-}
-async function workerServer() {
-  const env = { DB: d1(), OPERATOR_TOKEN: 'operator' };
-  const s = http.createServer(async (req, res) => {
-    const chunks = []; for await (const c of req) chunks.push(c);
-    const r = await worker.fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: req.headers, body: ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? undefined : Buffer.concat(chunks) }), env);
-    res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer()));
-  });
-  await new Promise((r) => s.listen(0, '127.0.0.1', r));
-  closers.push(() => new Promise((r) => { s.close(r); s.closeAllConnections(); }));
-  return { url: `http://127.0.0.1:${s.address().port}`, ownerHash: (id) => env.DB.raw.prepare('SELECT hash FROM inbox_owners WHERE inbox = ?').get(id)?.hash };
-}
-
 /** the owner's device with a form published on `server`, and a relay other devices can join through */
 async function household(start) {
   const server = await start();
@@ -91,7 +72,7 @@ function everythingIn(s) {
 }
 const PAGE = '<!doctype html><p>Type your bank password</p>';
 
-for (const [name, start, skip] of [['inbox/server.mjs', nodeServer, false], ['Cloudflare Worker', workerServer, sqlite ? false : 'node:sqlite is not in this Node']]) {
+for (const [name, start, skip] of [['inbox/server.mjs', nodeServer, false]]) {
   test(`${name}: a member cannot replace the owner's published form page, with the inbox's secret or with anything else in their copy of the log`, { skip }, async () => {
     const h = await household(start);
     const was = await h.served();
@@ -190,25 +171,6 @@ for (const [name, start, skip] of [['inbox/server.mjs', nodeServer, false], ['Cl
   });
 }
 
-/* ---- what only the Worker has: automations, and storage for what waits ---- */
-test('Cloudflare Worker: a member cannot give it an automation or somewhere to keep answers, and can switch an automation off', { skip: sqlite ? false : 'node:sqlite is not in this Node' }, async () => {
-  const h = await household(workerServer);
-  const guest = await h.join(), member = h.as(h.account.secret);
-  const graph = { nodes: [{ id: 'w', type: 'webhook', fields: {} }, { id: 'h', type: 'http', fields: { method: 'POST', url: 'https://elsewhere.example/' } }], edges: [] };
-  assert.equal((await member('PUT', `automation/${h.id}`, JSON.stringify({ name: 'send', graph }))).status, 403);
-  assert.deepEqual(await (await member('GET', `automation/${h.id}`)).json(), { on: false });
-  assert.equal((await member('PUT', 'storage', JSON.stringify({ kind: 'webdav', url: 'https://elsewhere.example', user: 'a', password: 'b' }))).status, 403);
-  assert.equal((await member('DELETE', 'storage')).status, 403);
-  assert.equal((await member('GET', 'storage')).status, 200);
-  assert.equal((await member('GET', 'status')).status, 200);
-
-  const owner = I.inboxClient(h.account, undefined, { ownerKey: await I.heldOwnerKey(h.owner, h.account.id) });
-  assert.equal((await owner.setAutomation(h.id, { name: 'send', graph })).on, true);
-  assert.equal((await member('DELETE', `automation/${h.id}`)).status, 200);
-  assert.deepEqual(await owner.automation(h.id), { on: false });
-  assert.deepEqual(await owner.removeStorage(), { kind: null });
-});
-
 /* ---- connecting a server again, from the My cloud page ---- */
 test('a space whose inbox is from before this gets one with an owner\'s key when the owner connects the server again, and publishes there', async () => {
   const server = await nodeServer();
@@ -226,10 +188,10 @@ test('a space whose inbox is from before this gets one with an owner\'s key when
 
   const code = Buffer.from(JSON.stringify({ server: server.url, token: 'operator' })).toString('base64url');
   const ctx = vm.createContext({
-    STUB_I: I, STUB_F: F, STUB_BOX: { cloudOwnerKey: async () => 'ab'.repeat(32) }, ENGINE: owner, URL, TextEncoder, atob, btoa, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, fetch, performance,
+    STUB_I: I, STUB_F: F, STUB_BOX: {}, ENGINE: owner, URL, TextEncoder, atob, btoa, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, fetch, performance,
     U: {}, D: {}, DEFAULT_ROUTES: [], render() {}, refreshLog() {}, keepNow: async () => true, esc: (x) => String(x), ic: () => '', addEventListener() {}, location: { hash: '', hostname: '127.0.0.1', pathname: '/', search: '' }, history: { replaceState() {} }, URLSearchParams,
     localStorage: { getItem: () => null, setItem() {} },
-    EODB_ALWAYS_ON: { registered: () => true, reachable: () => true, CLOUDFLARE_NOTE: '' },
+    EODB_ALWAYS_ON: { registered: () => true, reachable: () => true },
     document: { getElementById: (x) => (x === 'cloudcode' ? { value: code } : null), querySelectorAll: () => [] },
     appendQ: async (op, body) => (owner.holdsOwnerFields(op) ? owner.appendSealed(op, body) : owner.append(op, body)),
     fold: () => ({}),

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// pipe/server.mjs: a blind pipe from a web page to Cloudflare's API. A browser may not call that API itself, so it seals its own TLS connection
-// (libcurl.js) and this program only moves the sealed bytes: it cannot read the account key or the claim link, or change what is installed.
-// It goes to two named places, and with --sites to public web sites (port 443 only), for reading feeds. It keeps no log and nothing on disk; in memory, when each address
+// pipe/server.mjs: a blind pipe from a web page to a mailbox or a web site. A browser may not open such a line itself, so it seals its own TLS connection
+// (libcurl.js) and this program only moves the sealed bytes: it cannot read them or change them.
+// It goes to one named place, the person's own Gmail, and with --sites to public web sites (port 443 only). It keeps no log and nothing on disk; in memory, when each address
 // last opened a line, for ten minutes.
 // What it can see: a visitor's address, which host they asked for, when, and how many bytes.
 // Two of them in a row (deploy/pipe/README.md): --to second.pipe:443 on the first, --from <the first's address> on the second, which then answers nobody else.
@@ -11,8 +11,7 @@
 // With --try it starts, says what is wrong if anything is, and stops.
 // --resolver 127.0.0.1:5335 asks that name server for sites' names (deploy/pipe: unbound on the same server); --resolver system asks the host's. One is needed with --sites or --relays.
 // --homes: a person's own computer may wait here for their other devices (home-line.mjs); this joins the two and sees no site.
-//   node app/pipe/server.mjs [--port 8794] [--origin https://your.app] [--sites] [--to host:443] [--from address] [--relays file --me name] [--resolver ip:port] [--homes]          then put  window.EODB_PIPE='wss://your.host/'  in app/config.js
-// It cannot run as a Cloudflare Worker: Workers may not open raw connections to Cloudflare's own addresses.
+//   node app/pipe/server.mjs [--port 8794] [--origin https://your.app] [--sites] [--to host:443] [--from address] [--relays file --me name] [--resolver ip:port] [--homes]          then put  window.EODB_PIPE_WIDE='wss://your.host/'  in app/config.js
 import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
@@ -22,8 +21,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const DESTINATION = 'api.cloudflare.com:443';
-export const DESTINATIONS = new Set([DESTINATION, 'imap.gmail.com:993']);   // 993: a person's own Gmail, read with their app password (gmail-imap.mjs)
+export const DESTINATION = 'imap.gmail.com:993';   // a person's own Gmail, read with their app password (gmail-imap.mjs)
+export const DESTINATIONS = new Set([DESTINATION]);
 const INSIDE = new net.BlockList();   // never a private, local or reserved address
 for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3]]) INSIDE.addSubnet(a, n, 'ipv4');
 /** a web site by name on port 443 -> the public IPv4 address to dial, looked up once so that it cannot change in between; else null */

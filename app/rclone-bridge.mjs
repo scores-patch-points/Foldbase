@@ -9,7 +9,7 @@
 // and a space synced to it ends up as sealed files in the folder you named. The app seals everything before it arrives: the cloud sees file names, sizes and times, never contents.
 //
 //   node app/rclone-bridge.mjs --remote remote:foldbase                   a folder `foldbase` on the remote `remote`
-//   node app/rclone-bridge.mjs --remote b2:my-bucket/foldbase --port 8853 --cors https://eodb.prometheoid.workers.dev
+//   node app/rclone-bridge.mjs --remote b2:my-bucket/foldbase --port 8853 --cors https://foldbase.org
 //   RCLONE_BRIDGE_TOKEN=<secret> node app/rclone-bridge.mjs --remote ...   (else a token is made and printed once)
 //   options: --host 127.0.0.1  --rclone /path/to/rclone  --max-object 67108864  --cors <origin>[,<origin>]
 //

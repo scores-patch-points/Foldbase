@@ -13,7 +13,6 @@
 //   ... --infer-proxy [11435]     answer as an Ollama on this computer only, with the models the space's devices serve (infer-proxy.mjs; what the Ask chat can be pointed at)
 //   ... --infer-agents            with --infer-proxy: let agent tools (OpenCode, any OpenAI-style client) work through it; what they read goes to the device that runs the model
 //   ... --collect [--collect-ms 15000]      empty the space's inboxes into the space (collector.mjs); add --worker to run automations on arrivals
-//                                           (with --worker, a Cloudflare inbox leaves its automations to this node while it keeps visiting)
 //   ... --inbox-server https://inbox.example.org --inbox-address <label>      make a webhook address (EODB_INBOX_TOKEN opens the first inbox)
 //   ... --no-update  stay on this version: without it, a node started from a download or an unchanged main keeps itself at the newest one (local/stay.mjs)
 //   ... --tor        this node can also reach .onion addresses, through the Tor SOCKS port on this machine (--tor-socks, default 127.0.0.1:9050)
@@ -332,7 +331,7 @@ if (flags.collect) {
   let busy = false;
   const pass = async () => {
     if (busy || await torAway()) return; busy = true;
-    try { const r = await collectSpace(space, { runsEvery: flags.worker ? Math.ceil(ms / 1000) : 0 }); if (r.added || r.errors.length) { process.stdout.write(JSON.stringify({ collected: r }) + '\n'); await space.syncOnce(); } }
+    try { const r = await collectSpace(space); if (r.added || r.errors.length) { process.stdout.write(JSON.stringify({ collected: r }) + '\n'); await space.syncOnce(); } }
     catch (e) { process.stderr.write('collect: ' + (e && e.message || e) + '\n'); }
     finally { busy = false; }
   };

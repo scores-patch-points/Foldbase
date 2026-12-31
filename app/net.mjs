@@ -154,7 +154,7 @@ export async function openBytes(key, aad, name, sealed, ring = null) {
 // ---- a file or a log segment on a route, whole or in pieces -----------------------------------------------------------------
 // Each is one sealed object at its name when the route takes it. Otherwise it is cut into pieces, each sealed and bound to its own name, and
 // the object at the name is the list of them. The list is put last, so what is there is there whole. A piece's name has the same form as a
-// file's, so a route cannot tell them apart. Behind the Cloudflare relay is D1, which holds 2,000,000 bytes in a row.
+// file's, so a route cannot tell them apart.
 export const WHOLE_MAX = 1_500_000;   // typed gap: the largest file sent as one object
 export const PIECE_SIZES = [900 * 1024, 256 * 1024, 64 * 1024, 16 * 1024];   // typed gap: a route that refuses one size is offered the next
 const FILE = { whole: 'eodb-file/1', list: 'eodb-file-list/1', piece: 'eodb-file-piece/1', padded: { whole: 'eodb-file/1+pad', list: 'eodb-file-list/1+pad', piece: 'eodb-file-piece/1+pad' } };
