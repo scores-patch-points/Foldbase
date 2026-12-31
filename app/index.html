@@ -27,6 +27,7 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 <script src="./google-ui.js"></script>
 <script src="./connect-ui.js"></script>
 <script src="./folders-ui.js"></script>
+<script src="./load-mark.js"></script>
 <script src="./feeds-ui.js"></script>
 <script src="./hyphae-place.js"></script>
 <script src="./podcast-ui.js"></script>
@@ -263,6 +264,7 @@ window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own,
 <link rel="stylesheet" href="./styles/90-utilities.css">
 </head><body>
 <noscript><style>.app{display:none}</style><p style="padding:24px;font:16px/1.5 system-ui">Foldbase needs JavaScript: your data is opened and encrypted in your browser. In Tor Browser, choose Standard or Safer under the shield icon, then reload.</p></noscript><div class="app"><aside id="side"></aside><section class="main" id="main"><div class="bootwrap"><div class="bootcard"><span class="spin"></span><h2>Preparing…</h2></div></div></section><nav id="tabbar"></nav></div>
+<script>{const sp=document.querySelector(".bootcard .spin"),mk=typeof loadMark==="function"?loadMark():"";if(sp&&mk){sp.className="bmark";sp.innerHTML=mk;}}</script>
 <script>{const h2=document.querySelector(".bootcard h2");if(h2&&/[#&](p|join|beside)=/.test(location.hash)){h2.textContent="Connecting to your other device…";const p=document.createElement("p");p.className="sub";p.textContent="Keep Foldbase open on both devices.";h2.after(p);}}</script>
 <script>/* boot watchdog: no imports, no app code. If the module below never boots (a half-updated deploy, a cached mix of files), the spinner would spin forever with nothing said. After 30 seconds of no boot screen, say so and offer a clean reload. A slow-but-healthy boot overwrites this when it proceeds. */
 setTimeout(function(){if(window.__EODB_BOOTED)return;var m=document.querySelector('.bootcard');if(!m)return;m.innerHTML='<h2>Still preparing…</h2><p style="font:14px/1.5 system-ui;color:var(--mut)">The page may have loaded a mix of old and new files while an update was publishing. Reloading fetches one clean set.</p><button class="b p u-mt8" onclick="location.reload()">Reload</button>';},30000);</script>
@@ -1468,10 +1470,12 @@ function statusNow(){try{const k=LOG.length+':'+Math.floor(Date.now()/30000),r=S
 function statusTick(){const s=statusNow();for(const e of document.querySelectorAll('.mestat')){if(e.textContent!==s.say)e.textContent=s.say;e.className='mestat '+s.tone;}cloudsTick();}
 /* the cloud accounts this Foldbase is kept in, under the name: each one's colour is how it stands (clouds.mjs). A tap signs in again where that is what it needs, else opens the places */
 function cloudOut(u){try{if(u.startsWith('gdrive:'))return !gdriveDesk()&&!gdriveSignedIn(gdriveIdOf(u));if(isMail(u))return !!mailNeed(u);if(u.startsWith('matrix:'))return !!matrixNeed(u);}catch(e){}return false;}
-function cloudsNow(){try{if(!window.EODB_CLOUDS||UNSAVED||!window.ENGINE)return '';const s=(ST_REP||{}).share;return s?EODB_CLOUDS.cloudsHtml(EODB_CLOUDS.cloudsOf(ENGINE.routeList(),{pending:s.pending,isOut:cloudOut}),esc):'';}catch(e){return '';}}
+function cloudMail(){return typeof gmailSigned==='function'&&gmailSigned()?{out:!!GMAIL.refused}:null;}
+function cloudOffer(){return typeof googleSet==='function'&&!!window.EODB_GOOGLE&&!!window.EODB_PIPE_WIDE&&!window.EODB_PORTABLE&&!ENGINE.mirror;}
+function cloudsNow(){try{if(!window.EODB_CLOUDS||UNSAVED||!window.ENGINE)return '';const s=(ST_REP||{}).share||{};return EODB_CLOUDS.cloudsHtml(EODB_CLOUDS.cloudsOf(ENGINE.routeList(),{pending:s.pending,isOut:cloudOut,mail:cloudMail(),offer:cloudOffer()}),esc);}catch(e){return '';}}
 let CLOUDS_AT='';
 function cloudsTick(){const e=document.querySelector('.clouds');if(!e)return;const h=cloudsNow();if(h===CLOUDS_AT)return;CLOUDS_AT=h;const had=document.activeElement&&e.contains(document.activeElement)?document.activeElement.dataset.uri:null;e.innerHTML=h;if(had)[...e.children].find(b=>b.dataset.uri===had)?.focus();}
-function cloudTap(u){if(ENGINE.routeList().some(r=>r.uri===u&&(r.signedOut||cloudOut(u)))){if(u.startsWith('gmail:'))return googleAgain();if(u.startsWith('gdrive:'))return gdriveConnect();const i=ENGINE.routeList().findIndex(r=>r.uri===u);if(isMail(u)||u.startsWith('matrix:'))return driveSignIn(i);}
+function cloudTap(u){if(u==='connect')return googleSet();if(u==='mail')return GMAIL.refused?gmailConnect():goSection('mail');if(ENGINE.routeList().some(r=>r.uri===u&&(r.signedOut||cloudOut(u)))){if(u.startsWith('gmail:'))return googleAgain();if(u.startsWith('gdrive:'))return gdriveConnect();const i=ENGINE.routeList().findIndex(r=>r.uri===u);if(isMail(u)||u.startsWith('matrix:'))return driveSignIn(i);}
  U.setsec='backup';goSection('profile');}
 /** the person at the foot of the sidebar: their picture, their name, and the one status line. A tap opens Settings, or the way in while nothing is saved. */
 function meRow(){let p={};try{p=ENGINE.profile()||{};}catch(e){}const name=String(p.username||'').trim(),s=statusNow(),pic=photoSrc(p.photo);
@@ -2575,7 +2579,7 @@ window.EODB_QUIET=()=>{const a=document.activeElement;
   &&![...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea')].some(e=>e.value!==e.defaultValue)
   &&![...document.querySelectorAll('audio,video')].some(e=>!e.paused);};
 function bootAnim(variant){const steps=BOOT_STEPS[variant]||[];
- bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+MARK+'</div><h2>'+BOOT_TITLE[variant]+'</h2><div class="bsteps">'+steps.map((s,i)=>'<div class="bstep"><span class="bdot" id="bd'+i+'"></span>'+s+'</div>').join('')+'</div><div class="bstatus" id="bst">&#8230;</div></div></div>');}
+ bootScreen('<div class="bootwrap"><div class="bootcard"><div class="bmark">'+(typeof loadMark==='function'?loadMark():MARK)+'</div><h2>'+BOOT_TITLE[variant]+'</h2><div class="bsteps">'+steps.map((s,i)=>'<div class="bstep"><span class="bdot" id="bd'+i+'"></span>'+s+'</div>').join('')+'</div><div class="bstatus" id="bst">&#8230;</div></div></div>');}
 function bootDone(msg){document.querySelectorAll('.bstep .bdot').forEach(x=>x.classList.add('done'));const st=document.getElementById('bst');if(st)st.textContent=msg||'';}
 const openingSpace=()=>window.__SPACE||FRAMED||currentSpace();   // a frame is for the one in its address, whatever the tab says: read before anything is open
 function askPassphrase(kind,premsg,spare,leave,mine){return new Promise(done=>{
@@ -4398,7 +4402,7 @@ async function choosePhoneWays(){
  const rnd=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>b.toString(16).padStart(2,'0')).join('');
  const pass=rnd(32),tag=rnd(6),max=window.EODB_WORK_MOST||22;
  const probe=async uri=>{try{const base=String(uri).replace(/^(relay|http):/,'').replace(/\/+$/,'');const r=await fetch(base+'/o/s1%2F'+tag,{method:'PUT',headers:{'x-relay-pass':pass},body:new Uint8Array([0])});if(r.ok)return{uri,bits:0};if(r.status===428){let b=null;try{b=(JSON.parse(await r.text()).work||{}).bits}catch(e){}return{uri,bits:Number.isInteger(b)?b:99}}return{uri,bits:99}}catch(e){return{uri,bits:99}}};
- const got=await Promise.all(cands.map(probe)),ok=got.filter(x=>x.bits<=max).sort((a,b)=>a.bits-b.bits).map(x=>x.uri);
+ const got=await Promise.all(cands.map(probe)),fit=got.filter(x=>x.bits<=max).sort((a,b)=>a.bits-b.bits),ok=fit.filter(x=>x.bits<=Math.max(18,fit[0].bits+1)).map(x=>x.uri);   // a much dearer one is left for later (forageRoutes): each bit doubles the wait, and the person is waiting
  PHONE_WAYS=(ok.length?ok:cands).slice(0,3);return PHONE_WAYS;   // several, cheapest first: a device that cannot reach one meets at another (each is a box it pays to start)
 }
 function phoneWays(){if(PHONE_WAYS&&PHONE_WAYS.length)return PHONE_WAYS;return relayWaysForPhone();}
