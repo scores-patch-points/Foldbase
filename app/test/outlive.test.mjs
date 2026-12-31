@@ -5,7 +5,7 @@ import { outlive, isOurs, PUBLIC_ROUTES } from '../outlive.mjs';
 import { vetRoute } from '../route-policy.mjs';
 import { placeKind } from '../network-plan.mjs';
 import { operatorOf } from '../repack.mjs';
-const up = (...u) => u.map((uri) => ({ uri, ok: true })), CF = 'relay:https://foldbase.prometheoid.workers.dev', CF2 = 'relay:https://eodb.prometheoid.workers.dev', G = 'relay:https://hyphae.social/relay', HOME = 'relay:https://abc.lhr.life';
+const up = (...u) => u.map((uri) => ({ uri, ok: true })), CF = 'relay:https://matrix.foldbase.org/relay', CF2 = 'mailbox:https://matrix.foldbase.org', G = 'relay:https://hyphae.social/relay', HOME = 'relay:https://abc.lhr.life';
 const levels = (o) => { const r = outlive(o); return [r.ours.level, r.company.level]; };
 test('the default places are all Foldbase\u2019s: a company may go, Foldbase may not', () => {
   assert.deepEqual(levels({ places: up(CF, CF2, G, 'nostr:wss://nos.lol') }), ['no', 'yes'], 'an introducer keeps nothing and does not count');

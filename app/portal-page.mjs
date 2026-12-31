@@ -8,8 +8,8 @@ import { newRecoveryKey } from './keys/ins-figure/recovery.mjs';
 
 const KEPT = 'foldbase-node';
 const main = document.getElementById('portal');
-// foldbase.org serves files and nothing else, so what a relay does goes to the Cloudflare one (as index.html's FILES_ONLY)
-const here = { 'https://foldbase.org': 'https://foldbase.prometheoid.workers.dev', 'https://www.foldbase.org': 'https://foldbase.prometheoid.workers.dev' }[location.origin] || location.origin;
+// foldbase.org serves files and nothing else, so what a relay does goes to our own server (as index.html's FILES_ONLY)
+const here = { 'https://foldbase.org': 'https://matrix.foldbase.org/relay', 'https://www.foldbase.org': 'https://matrix.foldbase.org/relay' }[location.origin] || location.origin;
 const hex = P.hex, bytes = P.unhex;
 const kept = () => { try { return JSON.parse(localStorage.getItem(KEPT) || 'null'); } catch { return null; } };
 const keep = (v) => localStorage.setItem(KEPT, JSON.stringify(v));

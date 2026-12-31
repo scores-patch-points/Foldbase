@@ -6,7 +6,7 @@
 // could frame another site and try to draw clicks from the person. Browsers keep most sign-in cookies out of frames, which limits what that reaches.
 
 /** where Foldbase is published. A copy served from somewhere else is trusted only by the extension downloaded from it (build.json). */
-export const HOSTED = ['https://foldbase.org', 'https://www.foldbase.org', 'https://foldbase.prometheoid.workers.dev', 'https://eodb.prometheoid.workers.dev'];
+export const HOSTED = ['https://foldbase.org', 'https://www.foldbase.org'];
 export const HEADERS = ['x-frame-options', 'content-security-policy', 'content-security-policy-report-only'];
 const KEPT = 'foldbaseTabs', OWN = 'foldbase-own';
 

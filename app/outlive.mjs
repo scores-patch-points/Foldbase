@@ -5,7 +5,7 @@
 import { placeKind, roleOf } from './network-plan.mjs';
 import { operatorOf, hostOf } from './repack.mjs';
 
-export const OURS = ['foldbase.org', 'prometheoid.workers.dev', 'hyphae.social'];
+export const OURS = ['foldbase.org', 'hyphae.social'];
 export const isOurs = (uri) => { const h = hostOf(uri).toLowerCase(); return OURS.some((o) => h === o || h.endsWith(`.${o}`)); };
 /** public relays run by unrelated people, that took messages this size when asked on 2026-12-24 */
 export const PUBLIC_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://nostr.mom'];

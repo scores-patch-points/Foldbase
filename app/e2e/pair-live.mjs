@@ -3,9 +3,9 @@
 // web: both ends are foldbase.org. installed: the Mac app's own folder and config.js, given as APP_ROOT.
 process.env.LIVE = '1';
 const { start, waitFor } = await import('./devices.mjs');
-const PW = 'nine patient otters', set = process.argv[2] || 'https://eodb.prometheoid.workers.dev'; let failed = 0; const ok = (name, pass, detail = '') => { if (!pass) failed++; console.log((pass ? 'PASS ' : 'FAIL ') + name + (detail ? ' \u2014 ' + detail : '')); };
+const PW = 'nine patient otters', set = process.argv[2] || 'https://matrix.foldbase.org/relay'; let failed = 0; const ok = (name, pass, detail = '') => { if (!pass) failed++; console.log((pass ? 'PASS ' : 'FAIL ') + name + (detail ? ' \u2014 ' + detail : '')); };
 const S = await start(), t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
-const near = `window.EODB_PHONE_BASE=${JSON.stringify(S.base)};window.EODB_ROUTES=['relay:https://hyphae.social/relay','relay:https://foldbase.prometheoid.workers.dev'];window.EODB_PAIR_RELAYS=['https://foldbase.prometheoid.workers.dev','https://hyphae.social/relay'];`;   // local: these files at both ends, the real relays
+const near = `window.EODB_LIVE=true;window.EODB_PHONE_BASE=${JSON.stringify(S.base)};window.EODB_ROUTES=['relay:https://hyphae.social/relay','relay:https://matrix.foldbase.org/relay'];window.EODB_PAIR_RELAYS=['https://matrix.foldbase.org/relay','https://hyphae.social/relay'];`;   // local: these files at both ends, the real relays
 try {
   const a = await S.device(set === 'web' ? 'https://foldbase.org/' : S.base, { name: 'mac', config: set === 'local' ? near : set === 'web' || set === 'installed' ? '' : `window.EODB_ROUTES=[${JSON.stringify('relay:' + set)}];` }); await S.begin(a); await a.note('alpha note');
   if (process.env.RECORDS) await a.ev(`(async () => { for (let i = 0; i < ${Number(process.env.RECORDS)}; i++) ENGINE.append('ws+', { id: 'many' + i, name: 'n' + i }); await ENGINE.settle(); return 1; })()`);   // RECORDS=300: a larger Foldbase
