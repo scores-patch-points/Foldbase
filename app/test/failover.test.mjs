@@ -71,14 +71,16 @@ test('every relay dies: a file carried by hand brings the other device up to dat
 test('default routes: every path on the hosted copies, its own only elsewhere, none on this computer', () => {
   const page = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
   const from = page.indexOf('const FILES_ONLY='), to = page.indexOf('\n', page.indexOf('const DEFAULT_ROUTES='));
-  const routes = (origin, { local = false, priv = false } = {}) => new Function('window', 'location', 'onThisComputer', 'localStorage', `${page.slice(from, to)}\nreturn DEFAULT_ROUTES;`)({}, { origin }, () => local, { getItem: (k) => (k === 'eodb-private' && priv ? 'on' : null) });
-  const relays = ['relay:https://foldbase.prometheoid.workers.dev', 'relay:https://hyphae.social/relay', 'mailbox:https://matrix.foldbase.org'];
+  const routes = (origin, { local = false, priv = false, driven = false, win = {} } = {}) => new Function('window', 'location', 'globalThis', 'onThisComputer', 'localStorage', `${page.slice(from, to)}\nreturn DEFAULT_ROUTES;`)(win, { origin }, { navigator: { webdriver: driven } }, () => local, { getItem: (k) => (k === 'eodb-private' && priv ? 'on' : null) });
+  const relays = ['relay:https://matrix.foldbase.org/relay', 'relay:https://hyphae.social/relay', 'mailbox:https://matrix.foldbase.org'];
   const all = routes('https://foldbase.org');
   assert.deepEqual(all.slice(0, relays.length), relays);
   assert.equal(all.filter((r) => r.startsWith('nostr:wss://')).length, 5);
   assert.deepEqual(routes('https://foldbase.org', { priv: true }), relays);
-  assert.equal(new Set(routes('https://eodb.prometheoid.workers.dev')).size, routes('https://eodb.prometheoid.workers.dev').length);
-  assert.ok(!all.some((r) => r.includes('eodb.prometheoid')), 'our first Worker is no longer used');
+  assert.equal(new Set(all).size, all.length); assert.ok(!all.some((r) => r.includes('workers.dev')), 'none on Cloudflare');
   assert.deepEqual(routes('https://someone.example'), ['relay:https://someone.example']);
   assert.deepEqual(routes('http://localhost:8000', { local: true }), []);
+  // a browser a program drives leaves nothing on our relays, wherever it opens the app; its own relay it may use, and a trial of the live ones says so
+  assert.deepEqual(routes('https://foldbase.org', { driven: true }), []); assert.deepEqual(routes('http://localhost:8000', { local: true, driven: true, win: { EODB_ROUTES: [relays[1], 'relay:http://127.0.0.1:9'] } }), ['relay:http://127.0.0.1:9']);
+  assert.deepEqual(routes('https://foldbase.org', { driven: true, win: { EODB_LIVE: true } }), all);
 });

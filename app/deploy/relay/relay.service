@@ -1,0 +1,29 @@
+[Unit]
+Description=Foldbase blind relay (sealed bytes, kept on disk, reads none of them)
+After=network.target
+
+[Service]
+# its own throwaway user, one folder it may write, answering on loopback only, and a hard ceiling on memory: other services on this machine come first
+DynamicUser=yes
+StateDirectory=foldbase-relay
+StateDirectoryMode=0700
+ExecStart=/usr/bin/env node /opt/foldbase-relay/relay.mjs 8854 127.0.0.1
+Environment=EODB_DIR=/var/lib/foldbase-relay/boxes EODB_CLAIMS_FILE=/var/lib/foldbase-relay/claims.log
+# a box nobody uses for 30 days goes. EODB_RELAY_MB is held in memory too, so it stays well under MemoryMax
+Environment=EODB_TRUST_PROXY=1 EODB_RELAY_MB=300 EODB_BOX_MB=128 EODB_MAX_BOXES=5000 EODB_IDLE_DAYS=30
+Restart=always
+RestartSec=3
+MemoryMax=640M
+CPUQuota=40%
+TasksMax=48
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

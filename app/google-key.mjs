@@ -17,7 +17,7 @@ import { OPEN } from './google-login.mjs';
 import { inVault, boxKept } from './vault-page.mjs';
 
 export const PREFIX = 'FBK1.';
-export const KEY_RELAY = 'https://foldbase.prometheoid.workers.dev';   // where a code's sealed drop waits: the hosted relay, so that the apps, which have no address of their own, meet there too
+export const KEY_RELAY = 'https://matrix.foldbase.org/relay';   // where a code's sealed drop waits: the hosted relay, so that the apps, which have no address of their own, meet there too
 const KIND = 'foldbase-google-app', ROUNDS = 1000, MINUTES = 10, SKEW = 5 * 60000, MOST = 4096;
 const FILE = /^googlekey-[0-9a-f]{16}\.fbk$/;   // regex-ok: our own object name; recovery.mjs find() does not list it, so it is never taken for a way in
 const te = new TextEncoder();

@@ -44,11 +44,11 @@ test('a page on this computer links at the hosted address of its https relay, ne
 });
 
 test('a copy set to one of our relays sends other devices to foldbase.org, never to a relay, which has no app or an old one', () => {
-  for (const set of ['https://eodb.prometheoid.workers.dev', 'https://foldbase.prometheoid.workers.dev', 'https://hyphae.social/relay']) {
+  for (const set of ['https://eodb.prometheoid.workers.dev', 'https://foldbase.prometheoid.workers.dev', 'https://hyphae.social/relay', 'https://matrix.foldbase.org/relay']) {
     const p = at('http://127.0.0.1:8890/', ['relay:' + set]), all = [...p.DEFAULT_ROUTES];
     assert.equal(p.linkBase(), 'https://foldbase.org/', set); assert.equal(p.joinUrl('eodb-join:1:abc'), 'https://foldbase.org/#join=eodb-join:1:abc');
-    assert.deepEqual(all.slice(0, 2), ['relay:https://hyphae.social/relay', 'mailbox:https://matrix.foldbase.org']); assert.equal(all.filter((r) => r.startsWith('nostr:wss://')).length, 5, 'and the public introducers'); assert.ok(!all.some((r) => r.includes('workers.dev')));
-    assert.deepEqual([...at('http://127.0.0.1:8890/', ['relay:' + set], undefined, true).DEFAULT_ROUTES], all.slice(0, 2), 'none run by others while "Use no outside services" is on');
+    assert.deepEqual(all.slice(0, 3), ['relay:https://matrix.foldbase.org/relay', 'relay:https://hyphae.social/relay', 'mailbox:https://matrix.foldbase.org']); assert.equal(all.filter((r) => r.startsWith('nostr:wss://')).length, 5, 'and the public introducers'); assert.ok(!all.some((r) => r.includes('workers.dev')));
+    assert.deepEqual([...at('http://127.0.0.1:8890/', ['relay:' + set], undefined, true).DEFAULT_ROUTES], all.slice(0, 3), 'none run by others while "Use no outside services" is on');
   }
   assert.deepEqual([...at('http://127.0.0.1:8890/', HOSTED).DEFAULT_ROUTES], HOSTED, 'a copy set to its own relay is sent nowhere else');
 });
