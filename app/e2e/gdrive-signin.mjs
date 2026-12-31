@@ -4,7 +4,8 @@
 //
 // Starts the app's server (no relay: Drive is the space's only place) and headless Chrome, saves a space, and in Settings > Backup adds Google Drive: the walkthrough, Deny, Allow in
 // the window that opens. Then checks that locked files land in the app folder, that a reload and the end of the hour both show Sign in again, that signing in again goes on syncing,
-// and that no token is left in the space or the browser's storage. With no Chrome it says so and exits 0.
+// and that no token is left in the space or the browser's storage. Then the same with the person's own key on the device: a reload and the end of the hour ask for nothing, until
+// Google itself ends it. The icon under the name is read at each step. With no Chrome it says so and exits 0.
 import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises';
@@ -62,6 +63,9 @@ try {
   };
   const backup = () => ev('U.sel="profile";U.setsec="backup";render()');
   const row = () => ev(`[...document.querySelectorAll('#main .mrow')].find((r) => r.innerText.includes('Your Google Drive'))?.innerText || ''`);
+  /** the icon under the name: how Drive stands, in words and in colour */
+  const cloud = () => ev(`(() => { statusTick(); const b = document.querySelector('#side .cloud'); return b ? b.getAttribute('aria-label') + ' ' + b.className + (b.querySelector('i') ? ' marked' : '') : ''; })()`);
+  const cloudSays = (words) => waitFor(`the icon to say "${words}"`, async () => (await cloud()) === words);
   /** write something into the space and see it go up: the app folder has more files than before */
   let n = 0;
   const goesUp = async (name) => {
@@ -78,6 +82,7 @@ try {
   await ev('document.querySelector("#bskip").click()');
   await waitFor('a saved space', () => ev('!UNSAVED && ENGINE.report().keymode === "device"'));
 
+  await cloudSays('Google: Not connected cloud none'); ok('before any cloud account there is a grey Google icon, to connect one', true); await shot('00-none');
   await backup();
   await waitFor('Backup', () => ev('document.getElementById("main").innerText.includes("More places to keep a copy")'));
   ok('Drive is not offered up front', !(await has('Keep encrypted copies in your Google Drive')));
@@ -123,6 +128,7 @@ try {
   ok('once there is one, it is not offered again', !(await ev('document.getElementById("main").textContent.includes("Keep encrypted copies in your Google Drive")')));
   ok('the space is in the app folder', google.state.files.length > 0);
   ok('what is written reaches Drive, locked', await goesUp('Heron count'));
+  await cloudSays('Google Drive: In sync cloud ok'); ok('the icon under the name is green, and says In sync', true);
   await shot('05-working');
 
   const kept = await ev('JSON.stringify(LOG) + JSON.stringify(Object.entries(localStorage)) + JSON.stringify(Object.entries(sessionStorage)) + JSON.stringify(ENGINE.view())');
@@ -138,6 +144,7 @@ try {
   await backup();
   await waitFor('the row', async () => (await row()).includes('Signed out'));
   ok('after a reload the place says Signed out and offers Sign in again', await has('Sign in again'));
+  await cloudSays('Google Drive: Signed out cloud bad marked'); ok('the icon is red and marked, and says Signed out', true);
   await shot('06-signed-out');
 
   google.state.expiresIn = 80;   // the app counts a token out a minute early: this one is good for twenty seconds
@@ -157,6 +164,29 @@ try {
   google.state.access.clear();   // revoked at Google, mid-hour
   await waitFor('the revoked sign-in, on screen', async () => { await ev('ENGINE.syncOnce().then(() => 1, () => 0)'); return (await has('Sign in again')); }, 90000);
   ok('a sign-in Google ended early is offered again too', true);
+
+  // the person's own key on this device: the sign-in lasts
+  await ev("gkeyKeep({ clientId: '4321-web.apps.googleusercontent.com', clientSecret: 'their-own-secret' }).then(() => 1)");
+  await through('Sign in again');
+  await waitFor('the sign-in', async () => !(await has('Sign in again')));
+  await waitFor('it to be kept', () => ev('!!ENGINE.driveHold()'));
+  ok('with their own key the sign-in comes back as a code, and goes on syncing', google.state.seen.some((s) => s.path === '/token' && s.form.grant_type === 'authorization_code') && await goesUp('Plover count'));
+  const kept2 = await ev('JSON.stringify(LOG) + JSON.stringify(Object.entries(localStorage)) + JSON.stringify(Object.entries(sessionStorage)) + JSON.stringify(ENGINE.view())');
+  ok('what makes it last is not in the space or the browser\'s open storage', google.state.refresh.size > 0 && ![...google.state.refresh].some((t) => kept2.includes(t)) && !kept2.includes('their-own-secret'));
+  google.state.expiresIn = 80;   // each new hour is good for twenty seconds
+  const windows = google.state.seen.filter((s) => s.path === '/o/oauth2/v2/auth').length;
+  await ev('window.__before = 1'); await cdp('Page.reload', {}, main); await waitFor('the reload', () => ev('window.__before === undefined')); await ready(); await waitFor('the space', () => ev('!UNSAVED'));
+  ok('after a reload it is still signed in: it goes on syncing', await goesUp('Dunlin count'));
+  await cloudSays('Google Drive: In sync cloud ok'); await backup(); ok('and nothing asks to sign in again', !(await has('Sign in again')) && !(await row()).includes('Signed out'), await row());
+  await shot('07-lasting');
+  await sleep(25000); ok('the hour ran out, and it goes on syncing', await goesUp('Knot count') && !(await has('Sign in again')));
+  ok('Google was never opened again', google.state.seen.filter((s) => s.path === '/o/oauth2/v2/auth').length === windows);
+  google.state.access.clear(); google.state.refresh.clear();   // ended at Google
+  await waitFor('the ended sign-in, on screen', async () => { await ev('ENGINE.syncOnce().then(() => 1, () => 0)'); return has('Sign in again'); }, 90000);
+  await cloudSays('Google Drive: Signed out cloud bad marked'); ok('one Google has ended does ask, on the icon too', true);
+  await ev('U.sel="home";render()'); google.state.expiresIn = 3600;
+  const popped = async () => (await cdp('Target.getTargets')).targetInfos.some((t) => t.type === 'page' && t.url.startsWith(google.url));
+  await ev(`document.querySelector('#side .cloud').click()`); await waitFor('the Google window', popped); ok('a tap on the red icon opens the sign-in', true);
 
   const scopes = new Set(google.state.seen.map((s) => s.query.scope).filter(Boolean));
   ok('the app folder was the only permission ever asked for', scopes.size === 1 && scopes.has('https://www.googleapis.com/auth/drive.appdata'), [...scopes].join(' '));

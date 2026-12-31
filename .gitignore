@@ -21,8 +21,6 @@ app/mailbox/objects/
 # seeded demo log is data, not source
 demo/log/
 
-# wrangler files
-.wrangler
 .dev.vars*
 !.dev.vars.example
 .env*

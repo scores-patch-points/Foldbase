@@ -47,7 +47,7 @@ test('the host object the page is given has every method the Browser screen call
   const sent = new Map([...pre.matchAll(/([px]?)call\('(\w+)'/g)].map((m) => [`${chan[m[1]]}:${m[2]}`, 1]));   // regex-ok: our own source
   const answered = new Set([...main.matchAll(/ipcMain\.handle\(([HPX]) \+ '(\w+)'/g)].map((m) => `${m[1]}:${m[2]}`));   // regex-ok: our own source
   assert.deepEqual([...sent.keys()].filter((n) => !answered.has(n)), [], 'every message the preload sends is answered'); assert.deepEqual([...answered].filter((n) => !sent.has(n)), [], 'and every handler is used');
-  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, cloud, gmail, reach, places, update, radio, disk, sealed })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
+  assert.ok(pre.includes("contextBridge.exposeInMainWorld('foldbaseHost', { browser, passwords, extensions, system, running, gmail, passkey, reach, places, update, radio, disk, sealed })") && read('app/index.html').includes('window.foldbaseHost&&window.foldbaseHost.browser'), 'where the page looks for it');
   for (const f of ['tabs', 'private', 'find', 'zoom', 'downloads', 'print', 'bookmarks', 'clear']) assert.ok(pre.includes(`'${f}'`), `feature ${f}`);
 });
 
@@ -74,30 +74,18 @@ test('the package is its own small project (Electron is installed only here, nev
 test('the renderer surface is exactly the allowlist, and any new channel fails here until it is deliberately added', () => {
   const pre = read('desktop/preload.cjs'), main = read('desktop/main.cjs');
   const m = pre.match(/exposeInMainWorld\('foldbaseHost', \{([^}]*)\}\)/); assert.ok(m, 'one surface object');
-  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['browser', 'cloud', 'disk', 'extensions', 'gmail', 'passwords', 'places', 'radio', 'reach', 'sealed', 'system', 'update'], 'no shell, no fs, no processes: a terminal in the renderer gets exactly this');
+  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['browser', 'disk', 'extensions', 'gmail', 'passkey', 'passwords', 'places', 'radio', 'reach', 'running', 'sealed', 'system', 'update'], 'no shell, no fs: a terminal in the renderer gets exactly this. `running` lists this person\'s programs and asks one to stop (app/running.mjs); it starts nothing');
   assert.deepEqual([...pre.matchAll(/exposeInMainWorld\('(\w+)'/g)].map((x) => x[1]), ['foldbaseKeep', 'foldbaseHost'], 'two surfaces, and no third');   // regex-ok: our own source
   assert.ok(pre.includes("if (kept) contextBridge.exposeInMainWorld('foldbaseKeep', { set: (k, v) => ipcRenderer.send('foldbase:keep:set', k, v), ask: (op, name, body, fresh) => invoke('foldbase:keep', op, name, body, fresh) });"), 'only when Foldbase is kept in the vault: the vault, and nothing else');
   assert.ok(read('desktop/radio.cjs').includes("if (!own(e.senderFrame ? e.senderFrame.url : '')) throw new Error('not for this page')"), 'radio (radio.cjs): status and switches, answered for the app\u2019s own page only');
   assert.ok(main.includes("if (!win || e.sender !== win.webContents || !e.senderFrame.url.startsWith(`${origin}/`)) throw new Error('not for this page'); return disks[what](...a);") && main.includes('await systemPreferences.promptTouchID('), 'project disks: answered for the app\u2019s own window only, and opened only after Touch ID asked by the main process');
-  assert.ok(pre.includes("const places = { add: (kind, secret) => rask('add', kind, secret) };"), 'a place is chosen in the system\u2019s own dialog: the page never names a folder (reach.cjs; its five channels are held in desktop-reach.test.mjs)');
-  assert.deepEqual([...main.matchAll(/ipcMain\.handle\('([^']+)'/g)].map((x) => x[1]), ['foldbase:system', 'foldbase:update'], 'the two channels outside a prefix take nothing from the page: system is read-only (processor, memory and disk); update only asks the updater to look now, and answers the app\u2019s own window only');
+  assert.ok(pre.includes("const places = { add: (kind, secret) => rask('add', kind, secret), find: () => rask('find'), drop: (route) => rask('drop', route), open: (host, kind) => rask('open', host, kind), site: (secret, files) => rask('site', secret, files), siteEnd: (secret) => rask('siteEnd', secret), judge: (texts) => rask('judge', texts), checker: () => rask('checker'), wayback: (name, html) => rask('wayback', name, html), saved: (stop) => rask('saved', stop), carry: (url, o) => rask('carry', url, o), archiveKeys: () => rask('archiveKeys'),"), 'a place is chosen in the system\u2019s own dialog: the page never names a folder (reach.cjs; its channels are held in desktop-reach.test.mjs)');
+  assert.deepEqual([...main.matchAll(/ipcMain\.handle\('([^']+)'/g)].map((x) => x[1]), ['foldbase:system', 'foldbase:update', 'foldbase:running'], 'the three channels outside a prefix: running answers only the top frame of the app\u2019s own page (held below); the other two take nothing from the page: system is read-only (processor, memory and disk); update only asks the updater to look now, and answers the app\u2019s own window only');
+  assert.ok(main.includes("ipcMain.handle('foldbase:running', async (e, q) => { if (!origin || !e.senderFrame || !e.senderFrame.url.startsWith(`${origin}/`) || e.senderFrame !== e.sender.mainFrame) throw new Error('not for this page');"), 'running answers only the app\u2019s own page, never a site in a tab or a frame');
   assert.ok(main.includes("ipcMain.handle('foldbase:update', (e) => { if (!win || e.sender !== win.webContents) throw"), 'update answers only the app\u2019s own window');
   assert.deepEqual([...pre.matchAll(/require\('([^']+)'\)/g)].map((x) => x[1]), ['electron'], 'the preload reaches nothing but the bridge');
   const prefixes = new Set([...main.matchAll(/ipcMain\.handle\((\w) \+/g)].map((x) => x[1]));
   assert.deepEqual([...prefixes].sort(), ['H', 'K', 'P', 'X'], 'a new channel prefix (a future shell channel would be one) fails here until the allowlist above names it');
-});
-
-// "My cloud": one channel, registered by claim-run.cjs, not by a prefix in main.cjs, so it is held here
-test('the cloud surface is one channel that answers only the app\'s own window, and only what it lists', () => {
-  const pre = read('desktop/preload.cjs'), run = read('desktop/claim-run.cjs'), main = read('desktop/main.cjs'), hands = read('desktop/claim-hands.cjs');
-  const asked = [...pre.matchAll(/\bask\('(\w+)'/g)].map((m) => m[1]).sort();   // regex-ok: our own source
-  const answered = [...run.matchAll(/what === '(\w+)'/g)].map((m) => m[1]);   // regex-ok: our own source
-  assert.deepEqual(asked, [...new Set(answered)].sort(), 'every message the preload sends is answered, and every answer is used');
-  assert.deepEqual([...run.matchAll(/ipcMain\.handle\((\w+)/g)].map((m) => m[1]), ['CHANNEL']);   // regex-ok: our own source
-  assert.ok(run.includes('window.webContents !== event.sender') && run.includes('own(event.senderFrame?.url'), 'only the app\'s own page is answered');
-  assert.ok(main.includes('createCloud(') && main.includes('own: (url) => !!origin && url.startsWith(`${origin}/`)'), 'its own address');
-  assert.ok(run.includes('sandbox: true') && run.includes('nodeIntegration: false') && run.includes('contextIsolation: true') && !run.includes('preload'), 'the claim\'s views are sandboxed pages with no bridge');
-  assert.ok(!run.includes('persist:') && !run.includes('.debugger') && !(run + hands).includes('sendInputEvent'), 'in memory only, and nothing that could press a button');
 });
 
 test('private tabs through Tor: no way round the proxy, no icon fetched by the screen, and what a private tab opens stays private', () => {
@@ -106,7 +94,7 @@ test('private tabs through Tor: no way round the proxy, no icon fetched by the s
   assert.equal(rules.torError(-130, 'ERR_PROXY_CONNECTION_FAILED'), rules.TOR_DOWN); assert.match(rules.torError(-120, 'ERR_SOCKS_CONNECTION_FAILED'), /ERR_SOCKS/);   // regex-ok: an error code
   assert.equal(rules.privateIcon(['https://tracker.example/i.png']), null); assert.equal(rules.privateIcon(['https://a.example/i.png', 'data:image/png;base64,AA==']), 'data:image/png;base64,AA==');
   const host = read('desktop/browser-host.cjs'), ui = read('app/browser-ui.mjs');
-  assert.ok(host.includes("jar.ready = part.setProxy(tor ? TOR_PROXY : DIRECT)") && host.includes('tab.ready = jar.ready.then(() => first)') && host.includes('tab.ready.then(') && host.split('.loadURL(').length === 2, 'there is one way to load a page, and it waits for the proxy');
+  assert.ok(host.includes("jar.ready = Promise.resolve(tor === 'home' ? ways().proxy() : tor ? TOR_PROXY : DIRECT).then((p) => part.setProxy(p))") && host.includes('tab.ready = jar.ready.then(() => first)') && host.includes('tab.ready.then(') && host.split('.loadURL(').length === 2, 'there is one way to load a page, and it waits for the proxy');
   assert.equal(host.split("from: tab.id, private: tab.isPrivate }").length, 3, 'a new window and "open in new tab" both say which tab it was and that it was private');
   assert.ok(ui.includes('private: !!ev.private'), 'and the screen opens it so');
 });
@@ -122,11 +110,11 @@ test('what both kinds of page view need is said once: the name the app gives its
   const { plainUserAgent, VISIBLE_IN_PAGE } = require('../../desktop/page-rules.cjs');
   assert.equal(plainUserAgent('Mozilla/5.0 Foldbase/1.0 Chrome/140.0 Electron/45.7.0 Safari/537.36', 'Foldbase'), 'Mozilla/5.0 Chrome/140.0 Safari/537.36');
   assert.ok(VISIBLE_IN_PAGE.startsWith('const vis = (e) =>'));
-  for (const f of ['browser-host.cjs', 'claim-run.cjs', 'claim-hands.cjs']) assert.ok(read(`desktop/${f}`).includes("require('./page-rules.cjs')"), f);
-  for (const f of ['browser-host.cjs', 'claim-run.cjs']) assert.ok(!read(`desktop/${f}`).includes("startsWith('Electron/')"), `${f} has its own copy of the name rule`);
+  for (const f of ['browser-host.cjs']) assert.ok(read(`desktop/${f}`).includes("require('./page-rules.cjs')"), f);
+  for (const f of ['browser-host.cjs']) assert.ok(!read(`desktop/${f}`).includes("startsWith('Electron/')"), `${f} has its own copy of the name rule`);
 });
 
-// Gmail for Mail: one channel, registered by gmail-signin.cjs, held here the way the cloud channel is
+// Gmail for Mail: one channel, registered by gmail-signin.cjs, so it is held here
 test('the Gmail surface is one channel that answers only the app\'s own window, and only what it lists', () => {
   const pre = read('desktop/preload.cjs'), run = read('desktop/gmail-signin.cjs'), main = read('desktop/main.cjs');
   const asked = [...pre.matchAll(/\bgask\('(\w+)'/g)].map((m) => m[1]).sort();   // regex-ok: our own source
@@ -173,13 +161,13 @@ test('-130 — the proxy could not be reached — is the one failure a person ca
 test('Tor is opt-in; with it on, a new jar is on Tor unless it is opened for a kept sign-in', () => {
   const host = read('desktop/browser-host.cjs');
   assert.ok(host.includes("keep: true, tor: false }") && read('app/browser-ui.mjs').includes("read('bz-tor', false) === true"), 'a window starts with Tor off, and so does the switch');
-  assert.ok(host.includes('makeJar(frame, { isPrivate, tor: frame.tor && !wants })'));
+  assert.ok(host.includes('makeJar(frame, { isPrivate, tor: (frame.tor && !wants) || always() })'));
 });
 
 test('continueWithoutTor: refuses a tab that was never on Tor, reaches the host through the same bridge every other tab action does, and the screen only offers it when the host said Tor is what failed', () => {
   const host = read('desktop/browser-host.cjs'), pre = read('desktop/preload.cjs'), main = read('desktop/main.cjs'), ui = read('app/browser-ui.mjs');
-  assert.ok(host.includes('if (!frame || !tab || !tab.tor) return false;'), 'nothing to skip on a tab that was never routed through Tor');
-  assert.ok(host.includes("canSkipTor: tor && torDown(code)"), 'the screen is told only on a Tor tab, only for the one failure code that means Tor itself is the problem');
+  assert.ok(host.includes('if (!frame || !tab || tab.tor !== true) return false;'), 'nothing to skip on a tab that was never routed through Tor');
+  assert.ok(host.includes("canSkipTor: tor === true && torDown(code)"), 'the screen is told only on a Tor tab, only for the one failure code that means Tor itself is the problem');
   assert.ok(pre.includes("continueWithoutTor: (id) => call('continueWithoutTor', id)"), 'exposed through the same bridge as every other tab action');
   assert.ok(main.includes("ipcMain.handle(H + 'continueWithoutTor'"), 'and answered by it');
   assert.ok(ui.includes('t.canSkipTor') && ui.includes('skipTor(t.id)') && ui.includes('host.continueWithoutTor(id)'), 'the button only shows, and only acts, through that same channel');

@@ -134,6 +134,22 @@ export function devices(space) {
   return [...st.nodes.values()].map((n) => ({ pub: n.pub, name: named.get(n.pub)?.name || '', self: n.pub === space.devicePub, status: n.status, sponsor: n.sponsor, recovery: n.label === H.RECOVERY_LABEL }));
 }
 
+/** a device's entries are written under the first eight characters of its key (engine.mjs writer) */
+const byDevice = (writer, pub) => String(writer).split('.').filter((x) => x !== 'guest')[0] === pub.slice(0, 8);
+/** where each of the person's computers that lets the others browse through it is reached over IPFS (ipfs-line.mjs): Map device -> identity. Only what the device wrote of itself, and only while it is active.
+ * A wrong one could only make a line fail: the two ends check each other's keys (home-line.mjs) */
+export function ways(space) {
+  const st = stateOf(space), at = new Map(); if (!st) return new Map();
+  for (const e of space.view()) { const b = e.op === 'acct-way+' && e.body; if (b && typeof b.dev === 'string' && byDevice(e.writer, b.dev) && st.nodes.get(b.dev)?.status === 'active' && b.at > (at.get(b.dev)?.at || 0)) at.set(b.dev, b); }
+  return new Map([...at].filter(([, b]) => b.peer).map(([dev, b]) => [dev, b.peer]));
+}
+/** this device says where it is reached, or with '' that it is not. Said once: null when that is what stands */
+export function sayWay(space, peer, now = Date.now()) {
+  const me = space.devicePub; if ((ways(space).get(me) || '') === peer) return null;
+  const last = Math.max(0, ...space.view().filter((e) => e.op === 'acct-way+' && e.body?.dev === me).map((e) => e.body.at || 0));
+  return space.append('acct-way+', { dev: me, peer, at: Math.max(now, last + 1) });
+}
+
 /**
  * one pass for a device of the account: offer to join, add devices marked as the person's, bind this device to every pocket it is in, pair, and act on revocations (account-pockets
  * `tend`). Idempotent. The app's sync pass is meant to call it; nothing does yet.

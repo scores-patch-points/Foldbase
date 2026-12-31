@@ -1,0 +1,31 @@
+// site-server.mjs under attack: a flood from one place, a crowd, slow connections, false and old versions, headers that lie, and more than it can carry. Each against ordinary visitors who must still be served.
+import { test, afterEach } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import net from 'node:net'; import http from 'node:http';
+import { serveSite } from '../site-server.mjs'; import { makeBundle, newSiteKey } from '../site-bundle.mjs';
+const POLICY = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'none\'"></head>', page = (x) => `<!doctype html><html><head>${POLICY}<body><p>${x}</p></body></html>`;
+const key = await newSiteKey(), bundle = async (seq, x, k = key) => (await makeBundle([{ path: 'index.html', text: x }], { key: k, seq, mirrors: [], at: new Date(0).toISOString() })).files;
+const html = page;
+const left = []; afterEach(async () => { for (const s of left.splice(0)) await s.close().catch(() => {}); });
+const up = async (o = {}) => { const datadir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-')), s = await serveSite({ site: key.pub, datadir, front: 'proxy', ...o }), at = `http://127.0.0.1:${s.port}`; left.push(s); return { s, at, datadir, put: async (files) => (await fetch(`${at}/signed-site`, { method: 'PUT', body: JSON.stringify({ files }) })).status, ask: (ip, p = '/', h = {}) => new Promise((ok) => { const q = http.get(at + p, { agent: false, headers: { 'x-forwarded-for': ip, ...h } }, (a) => { a.resume(); a.on('end', () => ok(a.statusCode)); }); q.on('error', () => ok(0)); }) }; };
+/** `n` asks, a hundred at a time: this system drops connections past 128 waiting, which would test it and not the server */
+const many = async (n, f) => { const out = []; for (let i = 0; i < n; i += 100) out.push(...await Promise.all(Array.from({ length: Math.min(100, n - i) }, (_, j) => f(i + j)))); return out; };
+const tally = (l) => l.reduce((o, x) => ({ ...o, [x]: (o[x] || 0) + 1 }), {});
+
+test('only this website\u2019s own key can publish, only something newer, and only exactly what was signed; it is there after a restart', async () => {
+  const w = await up(); assert.equal(await w.ask('1.1.1.1'), 404); const one = await bundle(1, html('one')), two = await bundle(2, html('two')); assert.equal(await w.put(two), 201); assert.match(await (await fetch(w.at)).text(), /two/);
+  assert.equal(await w.put(one), 409, 'an old version'); assert.equal(await w.put(await bundle(9, html('x'), await newSiteKey())), 403, 'another key'); const three = await bundle(3, html('three'));
+  assert.equal(await w.put(three.map((f) => (f.path === 'index.html' ? { ...f, text: f.text + ' ' } : f))), 403, 'altered'); assert.equal(await w.put([...three, { path: 'extra.html', text: 'x' }]), 403, 'something besides'); assert.equal(await w.put([{ path: '../x', text: '' }]), 403); assert.match(await (await fetch(w.at)).text(), /two/);
+  await w.s.close(); const again = await serveSite({ site: key.pub, datadir: w.datadir }); assert.match(await (await fetch(`http://127.0.0.1:${again.port}/`)).text(), /two/); await again.close();
+});
+test('nothing but its pages can be asked for', async () => { const w = await up(); await w.put(await bundle(1, html('one'))); for (const p of ['/../site.json', '/%2e%2e%2fsite.json', '/site.json', '/%', '/a/b', '/.env']) assert.ok([400, 404].includes(await w.ask('1.1.1.1', p)), p); assert.equal((await fetch(w.at, { method: 'POST', body: 'x' })).status, 405); await w.s.close(); });
+test('a flood from one place is slowed, others are served meanwhile, and it lets go by itself', async () => {
+  let t = 1e6; const w = await up({ now: () => t }); await w.put(await bundle(1, html('one'))); const flood = tally(await many(400, () => w.ask('6.6.6.6'))), good = tally(await Promise.all(Array.from({ length: 40 }, (_, i) => w.ask(`10.0.0.${i}`))));
+  assert.ok(flood[200] <= 100 && flood[429] >= 300, JSON.stringify(flood)); assert.deepEqual(good, { 200: 40 }); assert.equal(w.s.status().tight, true); t += 10_001; assert.equal(await w.ask('6.6.6.6'), 200); assert.equal(w.s.status().tight, false); await w.s.close();
+});
+test('a crowd is not an attack: a thousand visitors with a few asks each are all served', async () => { const w = await up(); await w.put(await bundle(1, html('one'))); const got = await many(1000, (i) => w.ask(`10.${i >> 8}.${i & 255}.1`)); assert.deepEqual(tally(got), { 200: 1000 }); assert.equal(w.s.status().tight, false); await w.s.close(); });
+test('a visitor cannot pass for many by lying in a header, nor by moving about in one IPv6 home', async () => {
+  const plain = await up({ front: '' }); await plain.put(await bundle(1, html('one'))); assert.ok(tally(await many(300, (i) => plain.ask(`9.9.${i >> 8}.${i & 255}`)))[200] <= 100); await plain.s.close();
+  const w = await up(); await w.put(await bundle(1, html('one'))); assert.ok(tally(await many(300, (i) => w.ask(`2001:db8:1:2::${i.toString(16)}`)))[200] <= 100); await w.s.close();
+});
+test('connections that say nothing, and ones that send a word at a time, do not keep visitors out', async () => { const w = await up(); await w.put(await bundle(1, html('one'))); const l = Array.from({ length: 300 }, () => { const c = net.connect(w.s.port, '127.0.0.1'); c.on('error', () => {}); c.write('GET / HTTP/1.1\r\nX: '); return c; }); await new Promise((r) => setTimeout(r, 100)); assert.equal(await w.ask('1.2.3.4'), 200); l.forEach((c) => c.destroy()); await w.s.close(); });
+test('past what it can carry it turns visits away and stays up', async () => { const w = await up({ limits: { flight: 10 } }); await w.put(await bundle(1, html('one'))); assert.equal(await w.ask('1.2.3.4'), 503); assert.equal(w.s.status().turned, 1); await w.s.close(); });
+test('false versions by the hundred change nothing and cost a visitor nothing', async () => { const w = await up(); await w.put(await bundle(1, html('one'))); const bad = JSON.stringify({ files: await bundle(9, html('x'), await newSiteKey()) }); await many(200, () => fetch(`${w.at}/signed-site`, { method: 'PUT', body: bad, headers: { 'cf-connecting-ip': '6.6.6.6' } }).then((r) => assert.notEqual(r.status, 201))); assert.equal(w.s.status().seq, 1); assert.equal(await w.ask('1.2.3.4'), 200); await w.s.close(); });

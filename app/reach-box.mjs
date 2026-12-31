@@ -1,6 +1,6 @@
 // reach-box.mjs: the sandboxes of the two programs that touch the outside for reach.mjs. macOS only (its own `sandbox-exec`): everything is refused but what is named here.
 //   the door (reach-door.mjs): reads the app's code and the program that runs it, and answers on one socket in a private folder. No network, no other file, no program.
-//   the tunnel (the computer's ssh, or the pinned cloudflared): goes out to the ports it needs, asks for names, and passes what comes back to that same socket. No file of the person's, no other port of this computer or of the network it is on.
+//   the tunnel (the computer's ssh): goes out to the ports it needs, asks for names, and passes what comes back to that same socket. No file of the person's, no other port of this computer or of the network it is on.
 // THERE IS NO FALLBACK. On a computer with no such sandbox (`canSeal()` says why) this computer is not made a server at all: a door that cannot be shut in is not opened.
 // The two meet at a socket file and not at a port: a port that is let go can be taken by another program while a tunnel still leads to it, and a file in a folder only this person can enter cannot.
 import fs from 'node:fs';

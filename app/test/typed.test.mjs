@@ -140,7 +140,7 @@ test('the page, the desktop app and the Android app use it', () => {
   assert.ok(page.includes('const TYPING=typedWatch({doc:document,win:window,typed:typedField,save:saveTyped});'));
   assert.ok(page.includes("(!!x.closest('.ned[data-doc]')&&!x.classList.contains('ned-labels'))||!!x.closest('[data-pin]')"), 'an open note and a new record');
   assert.ok(page.includes('if(leaving&&window.ENGINE&&ENGINE.settle)await ENGINE.settle()'), 'leaving writes now');
-  assert.ok(page.includes("if(h.has('join')||h.has('pjoin')||h.has('p')||h.has('file'))reloadKept();"), 'a join link waits for the words to be written');
+  assert.ok(page.includes("if(h.has('add')||h.has('join')||h.has('pjoin')||h.has('p')||h.has('file'))reloadKept();"), 'a join link waits for the words to be written');
   assert.ok(!/hashchange[^\n]*location\.reload\(\)/.test(page), 'no reload on a link without it');   // regex-ok: code
   assert.ok(main.includes("win.on('close', (e) => { if (saved) return; e.preventDefault();") && main.includes("EODB_SAVE_TYPED"), 'the desktop app writes before its window goes');
   assert.ok(main.includes('await savedTyped(); app.relaunch(); app.exit(0);') && main.includes("savedTyped().then(() => { app.relaunch(); app.exit(0); })"), 'and before a restart that skips closing');

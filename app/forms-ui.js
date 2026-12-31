@@ -1,8 +1,9 @@
 // forms-ui.js: the table's Form screen: questions, look, publish, and the raw definition, with a live preview. The logic is in forms.mjs.
 (function () {
-  let F = null, M = null, I = null, S = null, storageForm = { kind: '', verifier: '' }, lib = null, mod = null, FU = null, previewTimer = null, saving = Promise.resolve(), collecting = false;
+  let F = null, M = null, I = null, lib = null, mod = null, FU = null, previewTimer = null, saving = Promise.resolve(), collecting = false;
   const NOT_HERE = 'A form is published from the device that made this Foldbase, or one marked there as yours.';
-  const load = async () => { if (!F) { [F, M, I, S] = await (mod || (mod = Promise.all([import('./forms.mjs'), import('./forms-matrix.mjs'), import('./inbox/client.mjs'), import('./inbox-storage.mjs')]))); } return F; };
+  const load = async () => { if (!F) { [F, M, I] = await (mod || (mod = Promise.all([import('./forms.mjs'), import('./forms-matrix.mjs'), import('./inbox/client.mjs')]))); } return F; };
+  const more = { site: () => import('./site-publish.mjs'), gate: () => import('./live-gate.mjs') };
   const HS = () => window.EODB_MATRIX || 'https://hyphae.social';
   // a person who has connected their own cloud means to use it
   // only an always-on server receives: Matrix stays for forms already published that way, and is not offered for new ones
@@ -124,24 +125,36 @@
 
   /* ---- publish ---- */
   const matrixLink = (c) => M.linkFor(new URL('./form.html', location.href).href, { hs: c.matrix.inbox.hs, room: c.matrix.room, key: c.matrix.key });
+  /* the blank form on IPFS too (site-publish.mjs putForm): kept with the website's secret, on this device only */
+  const ipfsHost = () => { const p = window.foldbaseHost && window.foldbaseHost.places; return p && p.site ? p : null; };
+  let siteM = null, siteSt = null;
+  const siteState = async () => { siteM = siteM || await more.site(); siteSt = siteM.readState(await ENGINE.hostingSecret()); return siteSt; };
+  const siteOpts = () => ({ ipfs: ipfsHost(), save: async (s) => { await ENGINE.keepHostingSecret(JSON.stringify(s)); if (window.sitePublishReload) sitePublishReload(); } });
+  const ipfsLink = () => (siteSt && FU && siteM.formAt(siteSt, FU.id)) || '';
+  /* a form's questions are public: what is personal in them has to be allowed first (live-gate.mjs) */
+  async function formGate() {
+    await siteState(); const G = await more.gate(), t = TB(FU.tb), own = new Set([FU.id, FU.tb, ...(t ? t.f.map((f) => f.id) : [])]), o = siteOpts();
+    return await liveRun(async (judge) => { await G.gate(siteSt, 'form:' + FU.id, G.textsOf(FU.conf.def, own), judge); return true; }, siteSt, o.save);
+  }
+  async function ipfsForm() { await siteState(); await siteM.putForm(siteSt, FU.id, await pageFor(FU.conf.server), siteOpts()); }
   function publishPanel() {
     const c = FU.conf, matrix = viaOf(c) === 'matrix', up = published(c), account = chosen(), elsewhere = up && !matrix && !inboxFor(c.server), link = !up || elsewhere ? '' : matrix ? matrixLink(c) : c.server + '/f/' + FU.id;
     let h;
     if (matrix && up) h = '<p class="note">This form was published through Matrix. Answers wait there, not on a server of yours. New forms need an always-on server.</p>' + (ENGINE.owner().here ? '<div class="fu-acts"><button class="b p" data-do="move">Move it to my always-on server</button></div>' : '');
     else if (!ENGINE.owner().here) h = '<p class="note">' + esc(NOT_HERE) + '</p>';
-    else if (!account) h = '<p class="note"><b>A form needs an always-on server to receive answers.</b> A phone or computer that sleeps cannot take them. Register one under My cloud: your own free Cloudflare is the easy one.</p><div class="fu-acts"><button class="b p" data-do="mycloud">Open My cloud</button></div>';
+    else if (!account) h = '<p class="note"><b>A form needs an always-on server to receive answers.</b> A phone or computer that sleeps cannot take them. Connect one under My cloud.</p><div class="fu-acts"><button class="b p" data-do="mycloud">Open My cloud</button></div>';
     else {
       const list = servers();
       h = '<p class="note">Anyone with the link can answer, with no account. Answers are encrypted in the visitor\'s browser, and removed from your server once saved here. <a href="' + esc(account.server) + '/about-inbox" target="_blank" rel="noopener">What the server can see</a></p>' +
         (list.length > 1 ? field('Receives at', '<select data-k="server">' + list.map((x) => opt(x.server, x.server, account.server)).join('') + '</select>') : '<p class="note">Receives at <b>' + esc(account.server) + '</b></p>') +
         '<div class="fu-acts"><button class="b p" data-do="publish">' + (up ? 'Update the form' : 'Publish') + '</button></div>' +
-        (up ? '<div class="gt">AUTOMATION</div><div id="fu-auto"><p class="note">Checking…</p></div>' : '') +
-        '<div class="gt">EXTRA STORAGE</div><div id="fu-storage"><p class="note">Checking…</p></div>';
+        (up ? '<div class="gt">AUTOMATION</div><div id="fu-auto"><p class="note">Checking…</p></div>' : '');
     }
     if (elsewhere) h += '<p class="note" style="color:var(--bad)">This form was published at <b>' + esc(c.server) + '</b>, which this device does not use, so its link is not shown. If that server is yours, add it under My cloud.</p>';
     else if (up && !matrix && !account) h += '<p class="note" style="color:var(--bad)">This form was published, but its server is no longer registered.</p>';
     return h + (link ? '<div class="gt">LINK</div><div class="fu-row"><input class="txt" readonly id="fu-link" value="' + esc(link) + '"><button class="b" data-do="copy">Copy</button></div>' +
-      '<div class="fu-acts"><button class="b" data-do="collect">Get answers</button>' + (matrix ? '' : '<button class="b" data-do="download">Download the page</button>') + '<button class="b g" data-do="unpublish">Close the form</button></div>' +
+      '<div class="fu-acts"><button class="b" data-do="collect">Get answers</button>' + (matrix ? '' : '<button class="b" data-do="download">Download the page</button>' + (ipfsHost() && ENGINE.owner().here && !guard('private') ? '<button class="b" data-do="ipfs">' + (ipfsLink() ? 'Update on IPFS' : 'Put on IPFS') + '</button>' : '')) + '<button class="b g" data-do="unpublish">Close the form</button></div>' +
+      (ipfsLink() && !matrix ? '<div class="gt">IPFS LINK</div><div class="fu-row"><input class="txt" readonly id="fu-ipfs" value="' + esc(ipfsLink()) + '"></div><p class="note">Answers still come to your server, encrypted. For sensitive answers use the link above: here a public gateway serves the page.</p>' : '') +
       '<p class="note">Answers also arrive by themselves about once a minute while Foldbase is open.</p>' : '');
   }
   function definitionPanel() {
@@ -155,47 +168,30 @@
     panel.innerHTML = (FU.theirs ? '<p class="note">This form was also written on a device that is not marked as yours. What that says is not used.</p><div class="fu-acts"><button class="b" data-do="theirs">Use its questions and look</button></div>' : '') +
       (FU.tab === 'questions' ? questionsPanel() : FU.tab === 'look' ? lookPanel() : FU.tab === 'publish' ? publishPanel() : definitionPanel());
     panel.scrollTop = top;
-    if (FU.tab === 'publish' && document.getElementById('fu-storage')) showStorage();
     if (FU.tab === 'publish' && document.getElementById('fu-auto')) showAuto();
   }
 
-  /* ---- automations on answers: a machine of the owner's own first; their Cloudflare only if they say so, and then only while no machine is on ---- */
-  // only automations the owner wrote are offered: choosing one here hands it every answer, and on Cloudflare the form's key too
+  /* ---- automations on answers: on a machine of the owner's own, and nowhere else ---- */
+  // only automations the owner wrote are offered: choosing one here hands it every answer
   const saved = () => { const byName = new Map(), who = ENGINE.owner(); for (const e of ENGINE.view()) if (e.op === 'auto+' && e.body && e.body.name && who.wrote(e)) byName.set(e.body.name, e.body); return [...byName.values()]; };
   const answerTriggers = () => window.AutoWorker.liveTriggers(ENGINE).filter((t) => t.body.path === F.answerPath(FU.id));
   let autoPick = '';
-  function drawAutoPanel(s) {
+  function drawAutoPanel() {
     const el = document.getElementById('fu-auto'); if (!el) return;
-    el.dataset.status = JSON.stringify(s);
-    const mine = FU.conf.automation === 'mine';
-    const ran = s.runs ? 'Cloudflare ran it ' + s.runs + ' time' + (s.runs === 1 ? '' : 's') + '. ' + (s.ok ? 'The last run worked.' : '<span style="color:var(--bad)">The last run failed: ' + esc(s.error) + '</span>') : 'Cloudflare has not run it.';
-    el.innerHTML = (mine ? '<p class="note"><b>On, on your own machine only.</b> Cloudflare has no key for this form. It runs on a computer of yours that you leave on, with Foldbase running headless (--collect --worker).</p><div class="fu-acts"><button class="b" data-do="auto-off">Switch off</button></div>'
-      : s.on ? '<p class="note"><b>On.</b> ' + (s.machine ? 'A machine of yours is on, so it does the work.' : 'No machine of yours has been by lately, so your Cloudflare does the work.') + ' ' + ran + '<br>Your Cloudflare can read this form’s answers.</p><div class="fu-acts"><button class="b" data-do="auto-refresh">Refresh</button><button class="b" data-do="auto-off">Switch off</button></div>'
-      : '<p class="note">Off. Answers stay sealed: your ' + (s.noCloud ? 'server' : 'Cloudflare') + ' holds them and cannot read them.</p>') +
-      field(mine || s.on ? 'Replace it with' : 'When an answer arrives', '<select data-k="auto-kind">' + opt('', 'Choose…', autoPick) + opt('@send', 'Send it to a web address', autoPick) + saved().map((a) => opt('=' + a.name, 'Run “' + a.name + '”', autoPick)).join('') + '</select>') +
+    const on = !!FU.conf.automation;   // 'cloud' is how a form from before said "also on my server": now only a machine of one's own runs it
+    el.innerHTML = (on ? '<p class="note"><b>On, on your own machine.</b> It runs on a computer of yours that you leave on, with Foldbase running headless (--collect --worker).</p><div class="fu-acts"><button class="b" data-do="auto-off">Switch off</button></div>'
+      : '<p class="note">Off. Answers stay sealed: your server holds them and cannot read them.</p>') +
+      field(on ? 'Replace it with' : 'When an answer arrives', '<select data-k="auto-kind">' + opt('', 'Choose…', autoPick) + opt('@send', 'Send it to a web address', autoPick) + saved().map((a) => opt('=' + a.name, 'Run “' + a.name + '”', autoPick)).join('') + '</select>') +
       (autoPick === '@send' ? field('Web address', '<input class="txt" data-a="url" placeholder="https://hooks.example.com/…">') : '') +
-      (autoPick ? '<p class="note"><b>Most private:</b> a computer of yours does it and Cloudflare gets no key.</p><div class="fu-acts"><button class="b p" data-do="auto-mine">Run on my own machine</button></div>' +
-        (s.noCloud ? '' : '<p class="note">' + EODB_ALWAYS_ON.CLOUDFLARE_NOTE + '</p><p class="note">To act on an answer, Cloudflare has to read it. This gives your Cloudflare the form’s opening key, and it keeps it even while your own machine is doing the work.</p><div class="fu-acts"><button class="b" data-do="auto-cloud">Also use Cloudflare when my machine is off</button></div>') : '');
+      (autoPick ? '<div class="fu-acts"><button class="b p" data-do="auto-mine">Run on my own machine</button></div>' : '');
   }
-  async function showAuto() {
-    const account = inboxHere(); if (!account) return;
-    try { drawAutoPanel(await I.inboxClient(account).automation(FU.id)); }
-    catch (e) { if (e.status === 404) return drawAutoPanel({ on: false, noCloud: true }); const el = document.getElementById('fu-auto'); if (el) el.innerHTML = '<p class="note">' + esc(e.message) + '</p>'; }
-  }
+  function showAuto() { if (inboxHere()) drawAutoPanel(); }
   async function autoAction(what) {
     const el = document.getElementById('fu-auto'); if (!el || !inboxHere()) return;
-    if ((what === 'auto-mine' || what === 'auto-cloud') && !ENGINE.owner().here) return status(NOT_HERE);
-    const at = await I.publisherFor(ENGINE, { address: FU.id, server: inboxHere().server, accounts: servers() });
-    const c = I.inboxClient(at ? at.account : inboxHere(), undefined, { ownerKey: at && at.ownerKey }), was = JSON.parse(el.dataset.status || '{"on":false}');
-    // the key is taken back from Cloudflare before anything else changes: if that fails, nothing else does
-    const takeBack = async () => (was.noCloud ? was : c.removeAutomation(FU.id));
+    if (what === 'auto-mine' && !ENGINE.owner().here) return status(NOT_HERE);
     const unwatch = () => { for (const t of answerTriggers()) ENGINE.append('retract', { of: t.id }); };
     try {
-      if (what === 'auto-refresh') return drawAutoPanel(await c.automation(FU.id));
-      if (what === 'auto-off') {
-        const s = await takeBack(); unwatch(); delete FU.conf.automation; await save(); drawAutoPanel(s);
-        return status(was.on ? 'Switched off. The key was removed from your Cloudflare.' : 'Switched off.');
-      }
+      if (what === 'auto-off') { unwatch(); delete FU.conf.automation; await save(); drawAutoPanel(); return status('Switched off.'); }
       let graph, name;
       if (autoPick === '@send') {
         const url = (el.querySelector('[data-a=url]') || {}).value.trim(); let u; try { u = new URL(url); } catch { return status('Enter a web address.'); }
@@ -203,61 +199,22 @@
         name = 'Send ' + TB(FU.tb).name + ' answers to ' + u.host;
         graph = { nodes: [{ id: 'w', type: 'webhook', fields: {} }, { id: 'h', type: 'http', fields: { method: 'POST', url: u.href, headers: 'content-type: application/json' } }], edges: [{ from: 'w', fromPort: 'data', to: 'h', toPort: 'body' }] };
       } else { const a = saved().find((x) => '=' + x.name === autoPick); if (!a) return; name = a.name; graph = { nodes: a.nodes, edges: a.edges }; }
-      const where = what === 'auto-cloud' ? 'cloud' : 'mine';
-      let s = where === 'mine' ? await takeBack() : was;
       // the space keeps the automation too, so a machine of yours can run it
       if (autoPick === '@send') ENGINE.append('auto+', { name, nodes: graph.nodes, edges: graph.edges });
       unwatch(); ENGINE.registerTrigger({ auto: name, type: 'webhook', path: F.answerPath(FU.id) });
-      FU.conf.automation = where; await save();
-      if (where === 'cloud') s = await c.setAutomation(FU.id, { name, label: TB(FU.tb).name, graph, key: FU.conf.key.priv, titles: F.titlesOf(FU.conf.def), home: true });
-      autoPick = ''; drawAutoPanel(s); status('Switched on.');
+      FU.conf.automation = 'mine'; await save();
+      autoPick = ''; drawAutoPanel(); status('Switched on.');
     } catch (e) { status(e.message); }
   }
 
-  /* ---- extra storage: the owner's own, used by their inbox for what is waiting ---- */
+  /* ---- the storage a person already has: what to type for each kind (index.html) ---- */
   const KINDS = [['webdav', 'Koofr, Nextcloud and others (service password)'], ['s3', 'Backblaze B2 and other S3 storage (key)'], ['dropbox', 'Dropbox (your own Dropbox app)']];
   const inboxHere = () => chosen();
   const box = (k, label, placeholder, type) => field(label, '<input class="txt" data-s="' + k + '" placeholder="' + esc(placeholder || '') + '"' + (type ? ' type="password" autocomplete="off"' : '') + '>');
   const storageFields = (kind) => (kind === 'webdav' ? box('url', 'WebDAV address', 'https://app.koofr.net/dav/Koofr') + box('user', 'User name', 'your email') + box('password', 'Service password (not your main password)', '', true)
     : kind === 's3' ? box('endpoint', 'Endpoint', 'https://s3.us-west-004.backblazeb2.com') + box('bucket', 'Bucket name') + box('accessKey', 'Key ID') + box('secretKey', 'Application key', '', true)
       : kind === 'dropbox' ? '<p class="note">In Dropbox’s <a href="https://www.dropbox.com/developers/apps" target="_blank" rel="noopener">App Console</a>, make an app with “App folder” access, turn on files.metadata.read, files.content.write and files.content.read, and copy its App key.</p>' + box('appKey', 'App key') + '<div class="fu-acts"><button class="b" data-do="dropbox">Open Dropbox to approve</button></div>' + box('code', 'Code Dropbox shows you') : '');
-  window.EODB_STORAGE = { KINDS, fields: storageFields };   // the same choices are offered on the My cloud page
-  function drawStorage(s, note) {
-    const el = document.getElementById('fu-storage'); if (!el) return;
-    const name = (KINDS.find((k) => k[0] === s.kind) || [])[1];
-    el.innerHTML = (s.kind ? '<p class="note"><b>' + esc(name) + '</b><br>' + (s.ok ? 'Working.' : '<span style="color:var(--bad)">Not working: ' + esc(s.error) + '</span>') + ' Checked ' + esc(new Date(s.checked).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '.' + (s.holding ? ' Holding ' + s.holding + ' waiting.' : '') + '</p><div class="fu-acts"><button class="b" data-do="storage-check">Check now</button><button class="b g" data-do="storage-remove">Stop using it</button></div>'
-      : '<p class="note">None yet. Without it, what is waiting is kept in the inbox’s own small database.</p>') +
-      field(s.kind ? 'Change it, or enter a new password' : 'Add storage', '<select data-k="storage-kind">' + opt('', 'Choose…', storageForm.kind) + KINDS.map(([v, l]) => opt(v, l, storageForm.kind)).join('') + '</select>') +
-      storageFields(storageForm.kind) + (storageForm.kind ? '<p class="note">The password or key is kept in your own Cloudflare account, so it can save there while you are away. Use a folder or bucket just for Foldbase.</p><div class="fu-acts"><button class="b p" data-do="storage-save">Connect</button></div>' : '') +
-      (note ? '<p class="note" role="status">' + esc(note) + '</p>' : '');
-    el.dataset.status = JSON.stringify(s);
-  }
-  async function showStorage() {
-    const account = inboxHere(); if (!account) return;
-    try { drawStorage(await I.inboxClient(account).storage()); } catch (e) { const el = document.getElementById('fu-storage'); if (el) el.innerHTML = '<p class="note">' + esc(e.message) + '</p>'; }
-  }
-  async function storageAction(what) {
-    const el = document.getElementById('fu-storage'), account = inboxHere(); if (!el || !account) return;
-    const c = I.inboxClient(account, undefined, { ownerKey: await I.heldOwnerKey(ENGINE, account.id) }), was = JSON.parse(el.dataset.status || '{"kind":null}');
-    const values = Object.fromEntries([...el.querySelectorAll('[data-s]')].map((i) => [i.dataset.s, i.value.trim()]));
-    try {
-      if (what === 'dropbox') {
-        if (!values.appKey) return status('Enter the App key first.');
-        const d = await S.dropboxStart(values.appKey); storageForm.verifier = d.verifier; window.open(d.url, '_blank', 'noopener'); return status('Approve in Dropbox, then paste the code here.');
-      }
-      status(what === 'storage-remove' ? 'Removing…' : 'Checking…');
-      const s = what === 'storage-check' ? await c.checkStorage() : what === 'storage-remove' ? await c.removeStorage() : await c.setStorage({ kind: storageForm.kind, ...values, verifier: storageForm.verifier });
-      if (what === 'storage-save') storageForm = { kind: '', verifier: '' };
-      drawStorage(s); status(!s.kind ? 'Storage removed.' : s.ok ? 'Storage is working.' : 'Storage is not working.'); warnStorage(s.kind && !s.ok ? s.error : '');
-    } catch (e) { drawStorage(was, ''); status(e.message); }
-  }
-  // a password that stopped working is said out loud, wherever the person is in the app
-  function warnStorage(problem) {
-    let bar = document.getElementById('fu-warn');
-    if (!problem) { if (bar) bar.remove(); return; }
-    if (!bar) { bar = document.createElement('div'); bar.id = 'fu-warn'; bar.setAttribute('role', 'alert'); bar.onclick = () => bar.remove(); document.body.appendChild(bar); }
-    bar.textContent = 'Your inbox’s extra storage is not working: ' + problem + ' Open a form’s Publish tab to fix it.';
-  }
+  window.EODB_STORAGE = { KINDS, fields: storageFields };
 
   /* ---- events ---- */
   function move(i, by) {
@@ -275,10 +232,9 @@
   function onChange(ev) {
     const t = ev.target, k = t.dataset.k; if (!k || !FU) return;
     const v = t.type === 'checkbox' ? t.checked : t.value, d = FU.conf.def;
-    if (k === 'server') { storageForm = { kind: '', verifier: '' }; return draw(); }
+    if (k === 'server') return draw();
     if (k === 'via') { FU.conf.via = v; status(''); return changed(true); }
-    if (k === 'auto-kind') { autoPick = v; const el = document.getElementById('fu-auto'); return drawAutoPanel(JSON.parse(el.dataset.status || '{"on":false}')); }
-    if (k === 'storage-kind') { storageForm.kind = v; const el = document.getElementById('fu-storage'); return drawStorage(JSON.parse(el.dataset.status || '{"kind":null}')); }
+    if (k === 'auto-kind') { autoPick = v; return drawAutoPanel(); }
     if (k === 'add') {
       if (!v) return;
       const table = TB(FU.tb), f = table.f.find((x) => x.id === v);
@@ -329,6 +285,11 @@
     if (what === 'reset') { if (!confirm('Replace the questions with one per field of the table?')) return; FU.conf.def = F.defaultForm(TB(FU.tb)).def; FU.conf.map = {}; return changed(true); }
     if (what === 'copy') { const e = document.getElementById('fu-link'); e.select(); try { await navigator.clipboard.writeText(e.value); status('Copied.'); } catch { status('Select the link and copy it.'); } return; }
     if (what === 'publish') return publish(b);
+    if (what === 'ipfs') {
+      if (!ipfsLink() && !confirm('Put the blank form on IPFS? Anyone can read it, and copies can\u2019t be recalled. Your internet address shows. It stays up while this computer is on.')) return;
+      b.disabled = true; status('Putting it on IPFS\u2026');
+      try { if (!await formGate()) { b.disabled = false; return status('Not published.'); } await ipfsForm(); draw(); status('On IPFS. It can take minutes to appear.'); } catch (e) { status(e.message); b.disabled = false; } return;
+    }
     if (what === 'theirs') {
       // the questions and the look only: the key answers are sealed to, the server and what is switched on stay the owner's
       const t = FU.theirs; FU.theirs = null; if (!t) return draw();
@@ -338,13 +299,12 @@
     }
     if (what === 'move') { FU.conf.via = 'inbox'; delete FU.conf.server; status('Press Publish. The old link stops being read once you do.'); return draw(); }
     if (what === 'mycloud') { await saving; document.getElementById('formui').remove(); FU = null; U.sel = 'cloud'; return render(); }
-    if (what === 'dropbox' || what.startsWith('storage-')) return storageAction(what);
     if (what.startsWith('auto-')) return autoAction(what);
     if (what === 'collect') return getAnswers(true);
     if (what === 'download') return download();
     if (what === 'unpublish') {
       if (!confirm('Close the form? The link stops working. Answers already waiting stay on the server until collected.')) return;
-      try { if (viaOf(FU.conf) === 'matrix') await M.close({ inbox: FU.conf.matrix.inbox, room: FU.conf.matrix.room }); else await I.inboxClient(inboxFor(FU.conf.server)).off(FU.id); status('The form is closed. Publish again to reopen it at the same link.'); } catch (e) { status(e.message); }
+      try { if (viaOf(FU.conf) === 'matrix') await M.close({ inbox: FU.conf.matrix.inbox, room: FU.conf.matrix.room }); else await I.inboxClient(inboxFor(FU.conf.server)).off(FU.id); await siteState(); if (ipfsLink()) await siteM.endForm(siteSt, FU.id, siteOpts()); status('The form is closed. Publish again to reopen it at the same link.'); } catch (e) { status(e.message); }
     }
   }
 
@@ -380,7 +340,8 @@
       for (const f of add) await appendQ('fld+', { tb: FU.tb, ...f });
       FU.conf.map = map; D = fold(); await save();
       if (via !== 'inbox') throw new Error('Move this form to your always-on server first.');
-      await publishInbox();
+      if (!await formGate()) { button.disabled = false; return status('Not published.'); }
+      await publishInbox(); await siteState(); if (ipfsLink() && ipfsHost()) await ipfsForm();
       FU.conf.via = via; await save(); await ENGINE.settle();
       draw(); status('Published.');
     } catch (e) { status(e && e.message || String(e)); button.disabled = false; }
@@ -428,11 +389,6 @@
     if (inboxes().length) try { await load(); await I.shareOwnerKeys(ENGINE); } catch (e) { /* tried again in a minute */ }
     if (!forms.size) return;
     collecting = true;
-    try {   // asking also makes the inbox test the storage again when its last answer is old
-      await load(); let problem = '';
-      for (const a of inboxes()) { const s = await I.inboxClient(a).storage().catch(() => null); if (s && s.kind && !s.ok) problem = s.error; }
-      warnStorage(problem);
-    } catch (e) { /* offline: nothing to say */ }
     try {
       await load(); let added = 0;
       for (const tb of forms) {

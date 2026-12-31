@@ -11,13 +11,7 @@ The mailbox (`app/mailbox/mailbox.mjs`) is a dumb pipe for the app's sealed segm
 ## Steps (as root, on the server)
 1. Node 18+ must be installed (`node -v`).
 2. Copy this repository's `app/` folder to the server, then from `app/deploy/mailbox` run `sudo ./install.sh`. It creates the `mailbox` user, `/mnt/mailbox`, `/opt/mailbox/app/` (the files in `FILES`: `mailbox.mjs` and what it loads), `/etc/mailbox/env`, and starts the service on `127.0.0.1:8792`.
-3. Give it a public address that shields the box. For Cloudflare Tunnel:
-   ```
-   cloudflared tunnel login
-   cloudflared tunnel create mailbox
-   cloudflared tunnel route dns mailbox mail.example.org
-   ```
-   and point the tunnel at the service. Either straight at `http://127.0.0.1:8792`, or (to keep an existing nginx as the edge) install `nginx-mailbox.conf` as a new vhost listening on `127.0.0.1:8081` and point the tunnel at that. Add the vhost only; touch no existing one. Run `cloudflared` as a service.
+3. Give it a public https address with the web server in front (nginx: `nginx-mailbox.conf`; Caddy: `reverse_proxy 127.0.0.1:8792`). Add a site only; touch no existing one.
 4. Check: `curl https://mail.example.org/health` answers, and `curl https://mail.example.org/v1/list` answers `401`.
 
 ## Using it from the app
@@ -39,5 +33,5 @@ A member with a store of its own offers it: `node app/headless.mjs ... --my-stor
 - One quota for every space on the server: anyone with a link can fill it to 80%. The rest is for the devices that made the spaces.
 - "Shuffle the bits on delete" overwrites the file and unlinks it. On cloud disks, snapshots and copy-on-write storage keep old blocks, so treat it as removal from the server, not as a guarantee against backups.
 - `list` walks the whole object tree on every call; fine for a small store, to be cached or prefixed later.
-- Cloudflare (or any front) sees object names, sizes, IP addresses and timing, never contents.
+- Whatever stands in front sees object names, sizes, IP addresses and timing, never contents.
 - Objects live on one disk on one machine: that is one replica, not durability. Spaces keep other routes and each device keeps its own copy.

@@ -8,8 +8,6 @@ import { startCarrier } from '../carrier/carrier.mjs';
 import { fileURLToPath } from 'node:url';
 import { makeCarry, PROFILES, perDay, DAY_MOST } from '../carry.mjs';
 import { makeCarryStore, CELL, RECORD, CAP, hourAt, carryAnswer, random } from '../carry-store.mjs';
-import { DatabaseSync } from 'node:sqlite';
-import worker from '../../cloudflare/src/index.js';
 import { startRelay } from '../relay.mjs';
 import { newSpaceKey } from '../net.mjs';
 import { openSpace } from '../engine.mjs';
@@ -146,23 +144,6 @@ test('8. two engines of one space, with no place of their own in common, agree t
   for (let i = 0; i < 40 && !seen; i++) { await A.syncOnce(); await w.run([na, nb], 1); await G.syncOnce(); seen = G.view().some((e) => e.body && e.body.id === 'w2'); }
   A.close(); G.close();
   assert.ok(seen);
-});
-
-test('9. the Worker keeps the same rules on D1: a cell posted is taken back, the cap drops the oldest, no column says who sent it', async () => {
-  const db = new DatabaseSync(':memory:');
-  const DB = {
-    prepare(sql) { const q = { args: [], bind(...a) { q.args = a.map((x) => (x instanceof ArrayBuffer ? new Uint8Array(x) : x)); return q; }, async first() { return db.prepare(sql).get(...q.args) || null; }, async all() { return { results: db.prepare(sql).all(...q.args) }; }, async run() { return { meta: db.prepare(sql).run(...q.args) }; } }; return q; },
-    async batch(list) { for (const q of list) await q.run(); },
-  };
-  const call = (url, init) => worker.fetch(new Request(url, init), { DB, CARRY: '1' });
-  const rec = (i) => { const r = new Uint8Array(RECORD); new DataView(r.buffer).setUint32(0, hourAt(Date.now()) + 2); r[10] = i & 255; r[11] = i >> 8; return r; };
-  assert.equal((await call('https://x.test/carry', { method: 'POST', body: rec(1) })).status, 200);
-  const got = new Uint8Array(await (await call('https://x.test/carry?after=0&n=4')).arrayBuffer());
-  assert.equal(got.length, 8 + 4 * RECORD);
-  assert.deepEqual(got.subarray(8, 8 + RECORD), rec(1));
-  for (let i = 2; i < CAP + 12; i++) await call('https://x.test/carry', { method: 'POST', body: rec(i) });
-  assert.ok(db.prepare('SELECT COUNT(*) AS n FROM carry').get().n <= CAP);
-  assert.deepEqual(db.prepare('PRAGMA table_info(carry)').all().map((c) => c.name), ['seq', 'hash', 'exp', 'value']);
 });
 
 test('10. nodes speak through a stranger\'s carrier (carrier/carrier.mjs), work and all', async () => {

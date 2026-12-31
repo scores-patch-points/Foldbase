@@ -30,7 +30,7 @@ try {
       await waitFor('the key', () => b.ev(`window.EODB_GKEY_HELD?.clientSecret === ${JSON.stringify(key.clientSecret)}`));
       ok(`${tag}: kept, sealed`, await b.ev(`!JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes(${JSON.stringify(key.clientSecret)})`));
     } else ok(`${tag}: no key, nothing asked`, await b.ev('!localStorage.getItem("eodb-gmail-client") && ![...document.querySelectorAll(".gcard")].some((c) => c.innerText.includes("Google app"))'));
-    await a.says('It is yours now', 60000); await a.press('Done');
+    await a.says('It worked', 60000); await a.press('Close');
     t0 = Date.now(); await b.note(tag + ' from phone'); await a.sees(tag + ' from phone'); ok(`${tag}: phone to computer (${secs(t0)})`, true);
     t0 = Date.now(); await a.note(tag + ' from computer'); await b.sees(tag + ' from computer'); ok(`${tag}: computer to phone (${secs(t0)})`, true);
     await a.reload(); await b.reload();

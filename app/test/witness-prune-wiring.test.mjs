@@ -45,7 +45,7 @@ const MINE_START = "/* ---- the Witness's report and cutting a person off", MINE
 const MINE = () => between(MINE_START, MINE_END);
 const JOINURL = nearby.slice(nearby.indexOf('function joinUrl('), nearby.indexOf('\n}\n', nearby.indexOf('function joinUrl(')) + 2);
 const SUPPORT = [line('const esc='), line('function openSheet('), line('function closeM('), between('async function removeNow(', 'function removeAsk('), line('function netSummary('), line('function openNetwork('), between('function accountCard(', 'async function accountOpenFrame('),
-  line('function nicks('), line('const personName='), line('function onThisComputer('), line('const DEFAULT_ROUTES='), line('function linkBase('), line('const NO_LINK='), JOINURL].join('\n');
+  line('function nicks('), line('const personName='), line('function onThisComputer('), between('const FILES_ONLY=', 'const DEFAULT_ROUTES='), line('const DEFAULT_ROUTES='), line('function linkBase('), line('const NO_LINK='), JOINURL].join('\n');
 
 const relays = [], spaces = [];
 after(async () => { for (const s of spaces) { try { s.close(); } catch (e) { /* closed */ } } for (const r of relays) await r.close().catch(() => {}); });

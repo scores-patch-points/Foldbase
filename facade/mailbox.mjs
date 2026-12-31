@@ -168,7 +168,7 @@ async function main(argv) {
   }
   if (flags.help) { console.log('usage: node mailbox.mjs --datadir /mnt/mailbox [--token T] [--quota BYTES] [--key-file F | MAILBOX_KEY=hex] [--port N] [--private]\n  default quota 1 TB; reads are open (sealed ciphertext) unless --private.'); return; }
   const s = await serve({ datadir: flags.datadir, token: flags.token, quota: flags.quota ? Number(flags.quota) : undefined, keyFile: flags['key-file'], private: !!flags.private, port: flags.port ? Number(flags.port) : 0 });
-  process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, datadir: flags.datadir || './mailbox', note: 'expose through Cloudflare Tunnel / nginx; this server binds loopback' }) + '\n');
+  process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, datadir: flags.datadir || './mailbox', note: 'expose through nginx or Caddy; this server binds loopback' }) + '\n');
   const stop = async () => { await s.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
   await new Promise(() => {});

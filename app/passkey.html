@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Foldbase passkey</title>
+<!-- The Foldbase app on this computer opens this page to use a passkey (passkey-door.mjs says why, and what guards it). It answers this computer only. -->
+<style>
+  body { font: 17px/1.45 system-ui, sans-serif; margin: 0; min-height: 100vh; display: flex; background: #f6f5f2; color: #1c1b19 }
+  main { margin: auto; padding: 28px; width: min(360px, 88vw); text-align: center }
+  h1 { font-size: 21px; margin: 0 0 6px } p { margin: 8px 0 }
+  #fig { font: 600 38px ui-monospace, monospace; letter-spacing: 8px; margin: 14px 0 }
+  button { font: inherit; width: 100%; min-height: 50px; border-radius: 12px; border: 1px solid #0003; margin-top: 10px; cursor: pointer; background: #fff; color: inherit }
+  #go { background: #1c1b19; color: #fff; font-weight: 600 }
+  @media (prefers-color-scheme: dark) { body { background: #171614; color: #eee } button { background: #262421; border-color: #fff3 } #go { background: #eee; color: #171614 } }
+</style></head>
+<body><main><h1 id="what">Foldbase</h1><p id="say" role="status">Opening…</p><div id="fig" hidden></div><div id="acts" hidden><button id="go" type="button">Continue</button><button id="no" type="button">I did not ask for this</button></div></main>
+<script type="module" src="./passkey-page.mjs"></script></body></html>

@@ -121,24 +121,15 @@ export function inboxClient(account, fetcher = fetched, { ownerKey = account.own
     return d;
   };
   const client = {
-    /** how the cloud is doing: what waits, what is synced through it, how full it is, how its automations went */
-    status: () => asked('status'),
-    /** the owner's extra storage: { kind, ok, error, checked, holding }, or { kind: null } */
-    storage: () => asked('storage'),
-    setStorage: (config) => asked('storage', { method: 'PUT', body: JSON.stringify(config) }, true),
-    checkStorage: () => asked('storage/check', { method: 'POST' }),
-    removeStorage: () => asked('storage', { method: 'DELETE' }, true),
-    /** an automation run in the owner's cloud for one address: { on, ok, error, ran, runs, every } */
-    automation: (a) => asked(`automation/${a}`),
-    setAutomation: (a, body) => asked(`automation/${a}`, { method: 'PUT', body: JSON.stringify(body) }, true),
-    removeAutomation: (a) => asked(`automation/${a}`, { method: 'DELETE' }),
     sendUrl: (a) => `${account.server}/in/${a}`,
     pageUrl: (a) => `${account.server}/f/${a}`,
     on: async (a) => { await call(`addresses/${a}`, { method: 'PUT' }, true); },
     off: async (a) => { await call(`addresses/${a}`, { method: 'DELETE' }); },
     page: async (a, html) => { await call(`addresses/${a}/page`, { method: 'PUT', headers: { 'Content-Type': 'text/html' }, body: html }, true); },
-    /** `runsEvery` (seconds) is said by your own machine that runs automations, so a Cloudflare inbox leaves them to it */
-    items: async (runsEvery) => (await (await call('items', runsEvery ? { headers: { 'X-Foldbase-Runs-Every': String(runsEvery) } } : {})).json()).items,
+    /** a locked page's readers (locked-page.mjs), all of them each time; and nobody */
+    lock: async (a, readers) => { await asked(`locks/${a}`, { method: 'PUT', body: JSON.stringify({ readers }) }, true); },
+    unlock: async (a) => { await asked(`locks/${a}`, { method: 'DELETE' }); },
+    items: async () => (await (await call('items')).json()).items,
     get: async (name) => new Uint8Array(await (await call(`items/${name}`)).arrayBuffer()),
     remove: async (name) => { await call(`items/${name}`, { method: 'DELETE' }); },
   };
@@ -146,10 +137,10 @@ export function inboxClient(account, fetcher = fetched, { ownerKey = account.own
 }
 
 /** one address's waiting items, in the shape forms.collect() reads */
-export function addressSource(account, address, fetcher = fetched, runsEvery) {
+export function addressSource(account, address, fetcher = fetched) {
   const c = inboxClient(account, fetcher);
   return {
-    status: async () => ({ open: true, inbox: (await c.items(runsEvery)).filter((x) => x.address === address) }),
+    status: async () => ({ open: true, inbox: (await c.items()).filter((x) => x.address === address) }),
     get: (_id, name) => c.get(name),
     remove: (_id, name) => c.remove(name),
   };

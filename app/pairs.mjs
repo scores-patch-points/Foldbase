@@ -24,7 +24,7 @@ const te = new TextEncoder(), td = new TextDecoder();
 const DAY = 86_400_000;
 export const INVITE_MS = 7 * DAY, PERIOD_MS = 30 * DAY;   // typed gaps: hand-set
 export const TEXT_MAX = 8000, NAME_MAX = 80;
-const PER_LOOK = 200, PAD = 1024, WATCHED = 24;           // typed gaps: what is taken in at one look, what sizes are rounded up to, sockets held
+const PER_LOOK = 200, PAD = 1024, WATCHED = 24, VOUCHED = 200;   // typed gaps: what is taken in at one look, what sizes are rounded up to, sockets held, folders one person can be known in
 const subtle = () => globalThis.crypto.subtle;
 const random = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n));
 const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -103,10 +103,17 @@ export function cleanCard(c) {
   if (c.k === 'doc') { const at = String(c.url || '').indexOf('#l='); return at < 0 ? null : { k: 'doc', title: short(c.title, 200) || 'Document', url: 'view.html' + String(c.url).slice(at, at + 2000) }; }   // opened from this app's own address, wherever it said
   if (c.k === 'intro' && isHex(c.id, 24)) return { k: 'intro', id: c.id, name: short(c.name) || 'Someone' };
   if (c.k === 'link' && typeof c.link === 'string' && c.link.length < 8000) return { k: 'link', link: c.link, n: Number(c.n) || 0 };   // the way into what the two share: opened by connect.mjs, never shown
+  if (c.k === 'folder' && typeof c.link === 'string' && c.link.length < 8000) return { k: 'folder', link: c.link, t: short(c.t, 200) || 'Folder', ...(c.by && isHex(c.by.key, 64) && isHex(c.by.g, 128) ? { by: { key: c.by.key, g: c.by.g } } : {}) };   // the way into a shared folder (folders.mjs), and which of its keys the sender's is
+  if (c.k === 'member' && isHex(c.f, 64) && isHex(c.key, 64) && isHex(c.g, 128)) return { k: 'member', f: c.f, key: c.key, g: c.g };   // "in that folder this key is me": never shown, and believed only by its signature (folders.mjs)
   if ((c.k === 'meet' || c.k === 'invite') && readInvite(c.link)) return { k: c.k, link: String(c.link).slice(0, 2000), name: short(c.name) || 'Someone', ...(isHex(c.id, 24) ? { id: c.id } : {}) };
   if (c.k === 'thing' && c.src && c.src[0] === 'x' && isHex(c.src.slice(1), 24)) return { k: 'thing', src: c.src, f: ['file', 'table', 'sheet', 'note', 'doc'].includes(c.f) ? c.f : 'doc', t: short(c.t, 200) || 'Untitled' };   // one thing sent over what the two share
   return null;
 }
+
+/** WHO A TALK IS WITH is for the person's own devices, as its secret is: the name, what they call themselves, and the contact it belongs to go sealed in `who`. A copy of the app from before this shows "Someone". */
+const WHO = ['name', 'said', 'me', 'ct', 'title'];
+const hideWho = (b) => { const who = {}, rest = { ...b }; for (const k of WHO) if (k in rest) { if (rest[k] !== undefined) who[k] = rest[k]; delete rest[k]; } return { ...rest, name: 'Someone', who: JSON.stringify(who) }; };
+const readWho = (b, was = {}) => { const { who, ...rest } = b, w = typeof who === 'string' ? parse(who) : null; if (w) return { ...rest, ...w }; return rest.name === 'Someone' ? { ...rest, ...Object.fromEntries(WHO.filter((k) => was[k] !== undefined).map((k) => [k, was[k]])) } : rest; };   // said again by an older copy, which could not read it: what was known stays
 
 /** everything the log says: people, invites still out, and messages. Only what the owner's own devices wrote counts. */
 export function talks(space, now = Date.now()) {
@@ -115,9 +122,9 @@ export function talks(space, now = Date.now()) {
   for (const e of view) {
     if (!e.op.startsWith('dm-') || e.ok === false || !own.wrote(e)) continue;
     const b = e.body || {};
-    if (e.op === 'dm-pair+') pairs.set(b.id, { ...b, ts: (pairs.get(b.id) || {}).ts || b.at });
-    else if (e.op === 'dm-pair=') sets.set(b.id, b);
-    else if (e.op === 'dm-invite+') invites.set(b.id, b);
+    if (e.op === 'dm-pair+') pairs.set(b.id, { ...readWho(b, pairs.get(b.id)), ts: (pairs.get(b.id) || {}).ts || b.at });
+    else if (e.op === 'dm-pair=') sets.set(b.id, readWho(b, sets.get(b.id)));
+    else if (e.op === 'dm-invite+') invites.set(b.id, readWho(b, invites.get(b.id)));
     else if (e.op === 'dm-invite=') ended.add(b.id);
     else if (e.op === 'dm-done+') { const k = b.pair + ':' + b.of, d = done.get(k) || { at: {}, got: false }; if (b.st === 'sent') d.at[b.e || 0] = Math.max(d.at[b.e || 0] ?? -1, b.n ?? -1); done.set(k, { at: d.at, got: d.got || b.st === 'got' }); }
     else if (e.op === 'dm-in+' || e.op === 'dm-out+') { const k = b.pair + ':' + e.op + ':' + b.id; if (!msgs.has(k)) msgs.set(k, { ...b, eid: e.id, mine: e.op === 'dm-out+' }); }
@@ -128,8 +135,8 @@ export function talks(space, now = Date.now()) {
   const by = new Map([...pairs.keys()].map((id) => [id, []]));
   for (const m of msgs.values()) if (by.has(m.pair)) { const d = done.get(m.pair + ':' + m.id) || { at: {}, got: false }; by.get(m.pair).push(m.mine ? { ...m, n: d.at[pairs.get(m.pair).e || 0] ?? -1, got: d.got } : m); }   // left under a secret since changed: left again
   return {
-    pairs: [...pairs.values()].filter((p) => !(sets.get(p.id) || {}).gone).map((p) => { const all = by.get(p.id).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)), link = (m) => !!m.card && m.card.k === 'link';
-      return { ...p, name: (sets.get(p.id) || {}).name || p.name, blocked: !!(sets.get(p.id) || {}).blocked, all, messages: all.filter((m) => !link(m) && !m.out), links: all.filter((m) => link(m) && !m.out) }; }),
+    pairs: [...pairs.values()].filter((p) => !(sets.get(p.id) || {}).gone).map((p) => { const all = by.get(p.id).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)), link = (m) => !!m.card && m.card.k === 'link', quiet = (m) => link(m) || (!!m.card && m.card.k === 'member');
+      return { ...p, name: (sets.get(p.id) || {}).name || p.name, ...('ct' in (sets.get(p.id) || {}) ? { ct: sets.get(p.id).ct } : {}), blocked: !!(sets.get(p.id) || {}).blocked, all, messages: all.filter((m) => !quiet(m) && !m.out), links: all.filter((m) => link(m) && !m.out) }; }),
     invites: [...invites.values()].filter((i) => !ended.has(i.id)).map((i) => ({ ...i, over: i.until < now })),
   };
 }
@@ -141,6 +148,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   let busy = null, again = false, shut = false;
   const wrote = async () => { await settle(); onChange(); };
   const mine = () => { if (space.mirror || !space.owner().here || (space.audience && space.audience() === 'others')) throw new PairError('shared'); };
+  const putPair = (b) => space.appendSealed('dm-pair+', hideWho(b));
   let kept = null;
   const settle = async () => { await space.settle(); kept = null; };   // an entry counts once it is signed: what was read before that is read again
   /** talks(), read again only when the log has grown, or a few seconds have passed (who is the owner can change without it) */
@@ -163,7 +171,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     at = await Promise.any(relays.map(async (r) => { await (await inviteBox(r, secret)).putNew('key/offer', offer); return r; })).catch(() => null);   // the first that takes it; a slow one is not waited for
     if (!at) throw new PairError('offline');
     const meet = [at, ...relays.filter((r) => r !== at)];
-    await space.appendSealed('dm-invite+', { id, name: short(name) || 'Someone', me: short(me), title: card ? short(card.title, 200) : '', ...(card ? { card: cleanCard(card) } : {}), ...(ct ? { ct } : {}), ...(x ? { x: String(x).slice(0, TEXT_MAX) } : {}), at: now(), relays: meet, until, s: JSON.stringify({ secret, ...k }) });
+    await space.appendSealed('dm-invite+', { ...hideWho({ name: short(name) || 'Someone', me: short(me), title: card ? short(card.title, 200) : '', ...(ct ? { ct } : {}) }), id, ...(card ? { card: cleanCard(card) } : {}), ...(x ? { x: String(x).slice(0, TEXT_MAX) } : {}), at: now(), relays: meet, until, s: JSON.stringify({ secret, ...k }) });
     await wrote(); return { id, link: inviteLink({ relays: meet, secret }, base()), until };
   }
   /** what an invite says, before anything is answered */
@@ -186,7 +194,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     const box = await inviteBox(seen.relays[0], seen.secret);
     try { await box.putNew('accept', seen.answer); } catch (e) { throw new PairError(e.status === 409 ? 'used' : 'offline'); }
     const s = await pairSecret(seen.secret, seen.r), id = await pairId(s);
-    await space.appendSealed('dm-pair+', { id, name: short(name) || seen.name, me: short(me), side: 'b', relays: seen.relays, at: now(), inv: await fromInvite(seen.secret), ...(via ? { via } : {}), s, k: JSON.stringify({ ...seen.k, ...toldBoth({ b: seen.box, g: seen.g }) }) });
+    await putPair({ id, name: short(name) || seen.name, me: short(me), side: 'b', relays: seen.relays, at: now(), inv: await fromInvite(seen.secret), ...(via ? { via } : {}), s, k: JSON.stringify({ ...seen.k, ...toldBoth({ b: seen.box, g: seen.g }) }) });
     if (seen.card || seen.x) await space.append('dm-in+', { id: id, pair: id, x: seen.x || '', at: now(), ...(seen.card ? { card: seen.card } : {}) });
     await box.del('key/offer').catch(() => {});   // read once: the inviter's device removes it too
     await wrote(); return id;
@@ -210,7 +218,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     if (m.n >= 0 && !m.got) { const name = await nameFor(p, 'msg', m.n, p.side, of); await Promise.all(p.relays.map(async (r) => (await boxAt(r, p, m.n)).del(name).catch(() => {}))); }
     post(pair).catch(() => {}); tick();
   }
-  const set = async (pair, change) => { mine(); const p = find(pair); await space.append('dm-pair=', { id: pair, name: p.name, blocked: p.blocked, ...change }); if (change.blocked) unwatch(pair); await wrote(); };
+  const set = async (pair, change) => { mine(); const p = find(pair); await space.appendSealed('dm-pair=', hideWho({ id: pair, name: p.name, ct: p.ct || '', blocked: p.blocked, ...change })); if (change.blocked) unwatch(pair); await wrote(); };
 
   /* two people who both know this person: each says yes, and the link between them passes through here once */
   async function introduce(one, two) { const id = newId(), a = find(one), b = find(two); return send(a.id, '', { k: 'intro', id, name: b.name }, { to: b.id }); }
@@ -233,7 +241,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
       const a = bytes && await unseal(await keyFrom(secret), 'accept', bytes), r = a && a.at <= i.until && await unwrapKey(unhex(one), a.w);
       if (r && isHex(r, 64)) {
         const s = await pairSecret(secret, r), id = await pairId(s);
-        await space.appendSealed('dm-pair+', { id, name: i.name === 'Someone' ? short(a.name) : i.name, said: short(a.name), me: i.me, side: 'a', relays: i.relays, at: now(), inv: await fromInvite(secret), ...(i.ct ? { ct: i.ct } : {}), s, k: JSON.stringify({ ...(k.sign ? k : await newKeys({ secret: unhex(one) })), ...toldBoth(a) }) });
+        await putPair({ id, name: i.name === 'Someone' ? short(a.name) : i.name, said: short(a.name), me: i.me, side: 'a', relays: i.relays, at: now(), inv: await fromInvite(secret), ...(i.ct ? { ct: i.ct } : {}), s, k: JSON.stringify({ ...(k.sign ? k : await newKeys({ secret: unhex(one) })), ...toldBoth(a) }) });
         if (i.card || i.x) { await space.append('dm-out+', { id, pair: id, x: i.x || '', at: i.at || now(), ...(i.card ? { card: i.card } : {}) }); await space.append('dm-done+', { of: id, pair: id, st: 'got' }); }   // it went with the invite
         n++;
       } else if (!bytes && !i.over) continue;
@@ -267,7 +275,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
       // in the order they were written, after what is already here: a reply never stands above what it answers, whatever the two clocks say
       for (const m of fresh.sort((x, y) => (Number(x.at) || 0) - (Number(y.at) || 0))) {
         if (!known.has(m.id)) {
-          known.add(m.id); const card = cleanCard(m.card); end = Math.max(Math.min(Number(m.at) || now(), now()), end + 1);
+          known.add(m.id); const card = cleanCard(m.card); if (card && card.k === 'member') { if (await vouch(p, card)) n++; await receipt(m.id); continue; } end = Math.max(Math.min(Number(m.at) || now(), now()), end + 1);
           await space.append('dm-in+', { id: m.id, pair: p.id, x: String(m.x || '').slice(0, TEXT_MAX), at: end, ...(card ? { card } : {}), ...(isHex(m.back, 24) ? { back: m.back } : {}) }); n++;
         }
         await receipt(m.id);
@@ -277,9 +285,16 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     if (heard || n) await forgetOld(p);
     return n;
   }
+  /** what the other side says its key is in a shared folder: kept with this talk's own keys, sealed to this person's devices. Nothing of it goes into the folder */
+  async function vouch(p, c) {
+    const now_ = list().pairs.find((x) => x.id === p.id), k = now_ && keysOf(now_); if (!k || !now_.s) return false; const had = (k.in || {})[c.f]; if (had && had.key === c.key && had.g === c.g) return false;
+    const { [c.f]: old, ...rest } = k.in || {}; await say(now_, { k: JSON.stringify({ ...k, in: Object.fromEntries([...Object.entries(rest).slice(1 - VOUCHED), [c.f, { key: c.key, g: c.g }]]) }) }); return true;
+  }
+  /** who, of the people talked with, says they are in folder `f`: [{ pair, name, ct, key, g, asked }]. The signature is folders.mjs's to check. `asked`: this person sent them a way into it */
+  const vouched = (f) => list().pairs.flatMap((p) => { const c = [(keysOf(p).in || {})[f], ...p.all.filter((m) => !m.mine && m.card && m.card.k === 'folder' && m.card.by).map((m) => m.card.by)].filter(Boolean), asked = p.all.some((m) => m.mine && m.card && m.card.k === 'folder' && m.card.f === f); return c.map((x) => ({ pair: p.id, name: p.name, ct: p.ct || '', key: x.key, g: x.g, asked })); });
   /* ---- a new secret for a talk that goes on ---- */
   const keysOf = (p) => parse(p.k) || {};
-  const say = async (p, more) => { await space.appendSealed('dm-pair+', { id: p.id, name: p.name, ...(p.said ? { said: p.said } : {}), me: p.me, side: p.side, relays: p.relays, at: p.at, ...(p.via ? { via: p.via } : {}), ...(p.ct ? { ct: p.ct } : {}), ...(p.inv ? { inv: p.inv } : {}), ...(p.e ? { e: p.e } : {}), s: p.s, ...(p.k ? { k: p.k } : {}), ...more }); await settle(); };
+  const say = async (p, more) => { await putPair({ id: p.id, name: p.name, ...(p.said ? { said: p.said } : {}), me: p.me, side: p.side, relays: p.relays, at: p.at, ...(p.via ? { via: p.via } : {}), ...(p.ct ? { ct: p.ct } : {}), ...(p.inv ? { inv: p.inv } : {}), ...(p.e ? { e: p.e } : {}), s: p.s, ...(p.k ? { k: p.k } : {}), ...more }); await settle(); };
   /** what the other side says its keys are, in a talk begun before both told each other */
   async function meet_(p, m) { const now_ = list().pairs.find((x) => x.id === p.id) || p, k = keysOf(now_), peer = peerIn(m); if (!k.one || (k.peer && k.peer.b === peer.b && k.peer.g === peer.g)) return; await say(now_, { k: JSON.stringify({ ...k, peer }) }); }
   /** the old secret goes once the other side was heard under the new one */
@@ -291,7 +306,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     try {
       const check = await subtle().importKey('raw', unhex(k.peer.g), CURVE, false, ['verify']); if (!await subtle().verify(SIGN, check, unhex(m.g), keyText(p.id, other(p.side), m.w))) return false;
       const v = parse(td.decode(unhex(await unwrapKey(unhex(own.one), m.w)))), peer = peerIn(v); if (!peer || !isHex(v.s, 64)) return false;
-      await say(now_, { s: v.s, e: Math.max(now_.e || 0, Number(v.e) || 0) + (crossed ? 1 : 0), k: JSON.stringify({ one: own.one, sign: own.sign, g: own.g, peer, both: 1, ...(crossed ? { again: 1 } : {}) }) }); unwatch(p.id); return true;   // `again`: the device this side took out holds the keys that opened it
+      await say(now_, { s: v.s, e: Math.max(now_.e || 0, Number(v.e) || 0) + (crossed ? 1 : 0), k: JSON.stringify({ one: own.one, sign: own.sign, g: own.g, peer, both: 1, ...(k.in ? { in: k.in } : {}), ...(crossed ? { again: 1 } : {}) }) }); unwatch(p.id); return true;   // `again`: the device this side took out holds the keys that opened it
     } catch { return false; }
   }
   /** leave the word of a new secret in the old talk, and look there for the other side's, until that side is heard under the new one */
@@ -315,19 +330,19 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     const k = keysOf(p); if (!k.peer || !k.sign) return false;
     const s = hex(random(32)), next = await newKeys(), e = (p.e || 0) + 1, w = await wrapKey(k.peer.b, hex(te.encode(JSON.stringify({ s, e, ...pubOf(next) }))));
     const g = hex(new Uint8Array(await subtle().sign(SIGN, await subtle().importKey('jwk', k.sign, CURVE, false, ['sign']), keyText(p.id, p.side, w))));
-    await say(p, { s, e, k: JSON.stringify({ ...next, peer: k.peer, both: 1, was: { s: p.s, id: newId(), key: { w, g }, old: { one: k.one, sign: k.sign, g: k.g } } }) }); unwatch(p.id); return true;
+    await say(p, { s, e, k: JSON.stringify({ ...next, peer: k.peer, both: 1, ...(k.in ? { in: k.in } : {}), was: { s: p.s, id: newId(), key: { w, g }, old: { one: k.one, sign: k.sign, g: k.g } } }) }); unwatch(p.id); return true;
   }
 
   /* ---- a talk made over a link two devices already have (connect.mjs) ---- */
   /** begin one: gives { id, text }; `text` goes to the other end over the link, and what comes back goes to `learn` */
   async function propose({ me, name }) {
     mine(); const relays = relaysOf(routes()); if (!relays.length) throw new PairError('place'); const s = hex(random(32)), k = await newKeys(), id = await pairId(s);
-    await space.appendSealed('dm-pair+', { id, name: short(name) || 'Someone', me: short(me), side: 'a', relays, at: now(), s, k: JSON.stringify(k) }); await wrote();
+    await putPair({ id, name: short(name) || 'Someone', me: short(me), side: 'a', relays, at: now(), s, k: JSON.stringify(k) }); await wrote();
     return { id, text: JSON.stringify({ s, relays, name: short(me), ...pubOf(k) }) };
   }
   async function join(text, { me, name }) {
     mine(); const o = parse(text), peer = peerIn(o), relays = relaysOf(o && o.relays); if (!peer || !isHex(o.s, 64) || !relays.length) throw new PairError('bad'); const k = await newKeys(), id = await pairId(o.s);
-    if (!list().pairs.some((p) => p.id === id)) { await space.appendSealed('dm-pair+', { id, name: short(o.name) || short(name) || 'Someone', me: short(me), side: 'b', relays, at: now(), s: o.s, k: JSON.stringify({ ...k, ...toldBoth(peer) }) }); await wrote(); }
+    if (!list().pairs.some((p) => p.id === id)) { await putPair({ id, name: short(o.name) || short(name) || 'Someone', me: short(me), side: 'b', relays, at: now(), s: o.s, k: JSON.stringify({ ...k, ...toldBoth(peer) }) }); await wrote(); }
     return { id, text: JSON.stringify({ name: short(me), ...pubOf(keysOf(find(id))) }) };
   }
   async function learn(id, text) { const p = find(id), o = parse(text), k = keysOf(p); if (!peerIn(o) || k.peer) return; await say(p, { ...(short(o.name) ? { name: short(o.name) } : {}), k: JSON.stringify({ ...k, ...toldBoth(o) }) }); await wrote(); }
@@ -378,5 +393,5 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
       return n;
     })());
   }
-  return { takeBack, renew, propose, join, learn, ownBits, drop: (id) => set(id, { gone: true }), invite, look, accept, endInvite, linkOf, send, introduce, meet, rename: (id, name) => set(id, { name: short(name) }), block: (id, on = true) => set(id, { blocked: on }), tick, list, close() { shut = true; for (const id of [...watchers.keys()]) unwatch(id); } };
+  return { vouched, contact: (id, ct) => set(id, { ct: String(ct || '') }), takeBack, renew, propose, join, learn, ownBits, drop: (id) => set(id, { gone: true }), invite, look, accept, endInvite, linkOf, send, introduce, meet, rename: (id, name) => set(id, { name: short(name) }), block: (id, on = true) => set(id, { blocked: on }), tick, list, close() { shut = true; for (const id of [...watchers.keys()]) unwatch(id); } };
 }

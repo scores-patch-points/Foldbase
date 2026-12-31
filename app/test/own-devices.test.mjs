@@ -98,14 +98,14 @@ test('the relay sees neither device\u2019s key, nor how long the site\u2019s nam
 test('our relay: an address is forgotten when its window ends, also when nobody else comes', { skip }, async () => {
   const echo = net.createServer((c) => c.on('data', (d) => c.write(d))); await new Promise((r) => echo.listen(0, '127.0.0.1', r)); closers.push(() => new Promise((r) => echo.close(r)));
   const R = await serve({ dial: () => net.connect(echo.address().port, '127.0.0.1'), limits: { windowMs: 150 } }); closers.push(R.close);
-  const ws = new WebSocket(`ws://127.0.0.1:${R.port}/api.cloudflare.com:443`); await new Promise((r) => { ws.onopen = r; }); ws.close();
+  const ws = new WebSocket(`ws://127.0.0.1:${R.port}/imap.gmail.com:993`); await new Promise((r) => { ws.onopen = r; }); ws.close();
   assert.equal(R.remembered(), 1); await wait(500); assert.equal(R.remembered(), 0);
 });
 
 test('our relay: an address is gone within seconds of its window ending, at a window of minutes', { skip, timeout: 30000 }, async () => {
   const echo = net.createServer((c) => c.on('data', (d) => c.write(d))); await new Promise((r) => echo.listen(0, '127.0.0.1', r)); closers.push(() => new Promise((r) => echo.close(r)));
   let now = 1e12; const R = await serve({ dial: () => net.connect(echo.address().port, '127.0.0.1'), clock: () => now, limits: { windowMs: 10 * 60_000 } }); closers.push(R.close);
-  const ws = new WebSocket(`ws://127.0.0.1:${R.port}/api.cloudflare.com:443`); await new Promise((r) => { ws.onopen = r; }); ws.close();
+  const ws = new WebSocket(`ws://127.0.0.1:${R.port}/imap.gmail.com:993`); await new Promise((r) => { ws.onopen = r; }); ws.close();
   assert.equal(R.remembered(), 1); now += 10 * 60_000; await wait(6000); assert.equal(R.remembered(), 0, 'kept past its window for more than a few seconds');
 });
 
@@ -132,4 +132,11 @@ test('what we ship keeps no addresses where it can help it; the Matrix change is
   for (const f of ['../deploy/pipe/pipe.service', '../deploy/pipe/unbound-quiet.conf', '../deploy/pipe/second-relay.sh']) { const t = read(f); assert.match(t, /MemorySwapMax=0/, f); assert.match(t, /LimitCORE=0/, f); }
   for (const f of ['../deploy/pipe/unbound-relay.conf', '../deploy/pipe/second-relay.sh']) assert.match(read(f), /infra-host-ttl: 300/, f);
   assert.match(read('../../site/about.html'), /writes nothing to disk/); assert.match(read('../deploy/pipe/README.md'), /names of the sites/); assert.match(read('../deploy/pipe/SECOND-RELAY.md'), /names of the sites/);
+});
+
+test('the last words of a site that hangs up at once still reach the phone', { skip, timeout: 30000 }, async () => {
+  const { relay } = await scene(), words = 'x'.repeat(200000);
+  const end = homeEnd({ relay, acct, me: home.pub, sign: home.sign, own: () => own, dial: async (w, { data, end: hang }) => ({ send() { for (let i = 0; i < words.length; i += 10000) data(enc(words.slice(i, i + 10000))); hang(); }, close() {} }), WS: WebSocket, waiting: 1, againMs: 100 }); closers.push(() => end.stop()); await wait(400);
+  let got = 0; await new Promise((resolve) => { const h = new (phoneOf(relay, phone))('wss://home.invalid/site.example:443'); h.onopen = () => h.send(enc('go')); h.onmessage = (e) => { got += e.data.byteLength; }; h.onclose = resolve; h.onerror = resolve; });
+  assert.equal(got, words.length);
 });

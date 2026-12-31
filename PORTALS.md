@@ -55,6 +55,6 @@ strips scripts and outside requests.
 
 ## Checked
 
-`app/test/portal.test.mjs` runs on the local relay and the Cloudflare Worker: nothing your log or invitation keys hold opens their data after it is taken back;
+`app/test/portal.test.mjs` runs on the relay: nothing your log or invitation keys hold opens their data after it is taken back;
 one person's keys open nothing of another's; a browser with only the secret gets everything back. `node app/e2e/portal.mjs` does it in a real browser.
 No outside review of the cryptography has been done.

@@ -10,9 +10,9 @@ const page = fs.readFileSync(app + '/index.html', 'utf8'), nearby = fs.readFileS
 const between = (text, from, to) => { const a = text.indexOf(from), b = text.indexOf(to, a); assert.ok(a >= 0 && b > a, `${from} is no longer there`); return text.slice(a, b); };
 const baseCode = between(page, 'function onThisComputer(', "const NO_LINK='") + page.slice(page.indexOf("const NO_LINK='"), page.indexOf('\n', page.indexOf("const NO_LINK='")));
 const joinCode = between(nearby, 'function joinUrl(', '\n}\n') + '\n}\n' + between(nearby, 'let nearbyAskWanted', '/** keep the card');   // a link for a phone may ask for Bluetooth
-const at = (url, routes, shell) => {
+const at = (url, routes, shell, priv) => {
   const u = new URL(url), win = { EODB_ROUTES: routes, EODB_SHELL: shell };
-  const cx = { location: { hostname: u.hostname, origin: u.origin, pathname: u.pathname }, window: win, URL, String };
+  const cx = { location: { hostname: u.hostname, origin: u.origin, pathname: u.pathname }, window: win, URL, String, localStorage: { getItem: (k) => (k === 'eodb-private' && priv ? 'on' : null) } };
   return vm.runInNewContext(`${baseCode}\n${joinCode}\n({ onThisComputer, DEFAULT_ROUTES, linkBase, NO_LINK, joinUrl })`, cx);
 };
 const HOSTED = ['relay:https://hosted.example.workers.dev'];
@@ -41,6 +41,16 @@ test('a page on this computer links at the hosted address of its https relay, ne
   assert.deepEqual([...p.DEFAULT_ROUTES], HOSTED);
   assert.equal(p.linkBase(), 'https://hosted.example.workers.dev/');
   assert.equal(p.joinUrl('eodb-join:1:abc', 'p'), 'https://hosted.example.workers.dev/#p=eodb-join:1:abc');
+});
+
+test('a copy set to one of our relays sends other devices to foldbase.org, never to a relay, which has no app or an old one', () => {
+  for (const set of ['https://eodb.prometheoid.workers.dev', 'https://foldbase.prometheoid.workers.dev', 'https://hyphae.social/relay', 'https://matrix.foldbase.org/relay']) {
+    const p = at('http://127.0.0.1:8890/', ['relay:' + set]), all = [...p.DEFAULT_ROUTES];
+    assert.equal(p.linkBase(), 'https://foldbase.org/', set); assert.equal(p.joinUrl('eodb-join:1:abc'), 'https://foldbase.org/#join=eodb-join:1:abc');
+    assert.deepEqual(all.slice(0, 3), ['relay:https://matrix.foldbase.org/relay', 'relay:https://hyphae.social/relay', 'mailbox:https://matrix.foldbase.org']); assert.equal(all.filter((r) => r.startsWith('nostr:wss://')).length, 5, 'and the public introducers'); assert.ok(!all.some((r) => r.includes('workers.dev')));
+    assert.deepEqual([...at('http://127.0.0.1:8890/', ['relay:' + set], undefined, true).DEFAULT_ROUTES], all.slice(0, 3), 'none run by others while "Use no outside services" is on');
+  }
+  assert.deepEqual([...at('http://127.0.0.1:8890/', HOSTED).DEFAULT_ROUTES], HOSTED, 'a copy set to its own relay is sent nowhere else');
 });
 
 test('a relay that is not https, or is a mailbox, is not an address another device can open', () => {

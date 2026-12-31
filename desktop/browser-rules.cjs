@@ -55,7 +55,7 @@ const privateIcon = (icons) => icons.find((i) => i.startsWith('data:image/')) ??
 // Which jar a site belongs in is the same question app/repack.mjs already answers for a different reason (counting an operator's places as one,
 // not one per host it happens to use): `operatorOf` there already knows gmail.com, googleapis.com and accounts.google.com are one company, so a
 // Google sign-in in any of them is the one "google" sign-in, not three. Composed from there, not re-derived: a dynamic import, the one this file
-// already uses elsewhere (see desktop/claim-run.cjs), since this file stays plain CommonJS and that one is not.
+// already uses elsewhere (see desktop/main.cjs), since this file stays plain CommonJS and that one is not.
 let operatorOf = null;
 async function laneKeyFor(urlOrHost) {
   operatorOf ||= (await import(pathToFileURL(path.join(__dirname, '..', 'app', 'repack.mjs')).href)).operatorOf;

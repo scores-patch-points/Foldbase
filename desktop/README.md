@@ -23,6 +23,10 @@ What it does, and does not do:
 - Extensions load into Foldbase's own window, not into the pages in tabs.
 - Not done yet: a signed and notarized installer, blocking third-party cookies.
 
+## What is running
+
+Devices, "What is running" lists the programs on this computer and on your other devices that run the desktop app or `app/headless.mjs --running`, and stops them there. Only your own devices are answered, and only while nobody else is in the Foldbase. What is normal is learned from a log each computer keeps of itself (`app/running.mjs`); more than a program ever used, a job that keeps failing, or a script left behind is set apart. While there is more work than processors, scripts that serve nobody go to the lowest priority, and ones left behind are paused, longer each time; they always go on again. "It's fine" ends that for one program. Nothing is ended unless you press Stop. Windows cannot be looked at yet.
+
 ## The vault
 
 Data kept by a hidden login that your programs cannot read: `vault/README.md`. Off unless installed.
@@ -41,6 +45,16 @@ It is signed only ad hoc, so macOS blocks it once: System Settings, Privacy & Se
 
 The host (`browser-host.cjs`, `browser-rules.cjs`) is a port of the one in the foldbase-app project, which is an OpenCode app that only embeds Foldbase.
 
+## The icon beside the clock
+
+The menu bar on a Mac, the tray on Windows and Linux (`tray.cjs`). It says whether this computer is connected, which places answer, which devices are yours, and who is controlling this computer now, with **End it now**. A faint icon is not connected; a dot (and on a Mac a number) is somebody in.
+
+With it, closing the window hides Foldbase and it goes on working; Quit ends it. That can be unticked in its menu. On Linux closing still quits, because some desktops (GNOME without its AppIndicator extension) show no such icon and do not say so.
+
+**Let my devices control this computer** is off until ticked there, at the computer. Then your own linked devices, and nobody else's, can reach its own login: by SSH (`node app/remote.mjs ssh DEVICE USER`), by a terminal in Foldbase (My devices, Control it), or by its own screen sharing. Its user name and password are still asked, by the computer itself. `app/remote-end.mjs` says exactly who can get in and what is written down.
+
+Seen running on a Mac only. On Windows and Linux: not yet tried.
+
 ## This computer as a server
 
 Once a space is shared, the app gives this computer a public address by itself, so the space's other devices can reach it with no server of ours. It is in Settings, Copies and files, with an off switch. macOS only for now.
@@ -49,7 +63,7 @@ A code shown to add a device names this address first and the relays after it, s
 
 What is public is a relay of its own (`app/reach-door.mjs`), run in a sandbox the system keeps (`app/reach-box.mjs`). It holds locked data in memory and has no key. It can open no file of yours, start no program and reach no network, and it shows that each time before any address is opened; if it cannot, no address is opened. The tunnel program is in a sandbox too: it can write only in its own folder and reach only the relay and, outside, the ports it needs. On those ports it could still reach other machines on your own network. Both end when the app does.
 
-The tunnel is Cloudflare's (fetched once, exactly the version named in `app/reach.mjs`) or, when that does not answer, localhost.run over ssh, which is slow. Their operators see locked data, its size and times, and your network address.
+The tunnel is localhost.run over ssh, which is slow. Its operator sees locked data, its size and times, and your network address.
 
 ## Project disk
 

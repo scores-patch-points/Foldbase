@@ -35,7 +35,7 @@ async function reachSet(on) { localStorage.setItem('eodb-reach', on ? 'on' : 'of
 
 /** Public relays are on by themselves, once, for a space that already goes over the internet: never for one kept on this computer or its own network, with \u201cUse no outside services\u201d, or after anyone turned them off. */
 const PUBLIC = { busy: false };
-const goesOut = () => ENGINE.routeList().some((r) => /^(relay|http|mailbox):https:/.test(r.uri) && !r.local && r.uri !== REACH.told && !/\.(lhr\.(life|rocks|pro)|trycloudflare\.com)$/.test(OUTLIVE_HOST(r.uri)));   // this computer's own public address does not count   // regex-ok: a route's scheme
+const goesOut = () => ENGINE.routeList().some((r) => /^(relay|http|mailbox):https:/.test(r.uri) && !r.local && r.uri !== REACH.told && !/\.(lhr\.(life|rocks|pro))$/.test(OUTLIVE_HOST(r.uri)));   // this computer's own public address does not count   // regex-ok: a route's scheme
 async function publicKeep() {
   if (PUBLIC.busy || !OUTLIVE || !window.ENGINE || UNSAVED || !outliveMaker() || !ENGINE.report().share || guard('private')) return; PUBLIC.busy = true;
   try { const s = ENGINE.shelves(); if (!s.ever && localStorage.getItem('eodb-public') !== 'off' && goesOut()) { await ENGINE.setShelves(OUTLIVE.PUBLIC_RELAYS); refreshLog(); if (U.setsec === 'backup') render(); } } catch (e) { console.warn('public relays:', e && e.message || e); } finally { PUBLIC.busy = false; }
@@ -54,7 +54,7 @@ async function placeAdd(kind) {
 }
 function outliveCard() {
   if (!OUTLIVE || !ENGINE || !ENGINE.report().share) return '';
-  const list = ENGINE.routeList(), told = REACH.told, o = OUTLIVE.outlive({ places: list, reach: told || (list.find((r) => /\.(lhr\.life|trycloudflare\.com)$/.test(OUTLIVE_HOST(r.uri))) || {}).uri || '', people: ENGINE.audience() === 'me' ? 1 : 2, direct: !!ENGINE.directOn, devices: ENGINE.devices().length });   // regex-ok: host names
+  const list = ENGINE.routeList(), told = REACH.told, o = OUTLIVE.outlive({ places: list, reach: told || (list.find((r) => /\.(lhr\.life)$/.test(OUTLIVE_HOST(r.uri))) || {}).uri || '', people: ENGINE.audience() === 'me' ? 1 : 2, direct: !!ENGINE.directOn, devices: ENGINE.devices().length });   // regex-ok: host names
   const row = (q, a) => '<div class="mrow"><i class="dot" style="flex:none;background:var(--' + (a.level === 'yes' ? 'ok' : a.level === 'no' ? 'bad' : 'warn') + ')"></i><span><b>' + q + '</b><div class="note">' + esc(a.say) + '</div></span></div>';
   const sw = (title, say, on, call) => '<div class="mrow"><span class="u-grow"><b>' + title + '</b><div class="note">' + say + '</div></span><button class="swt" role="switch" aria-checked="' + !!on + '" aria-label="' + title + '" onclick="' + call + '(' + !on + ')"><i></i></button></div>';
   let h = '<div class="gt">WILL IT STILL SYNC?</div><div class="card" id="outlive">' + row('If Foldbase disappears', o.ours) + row('If any one company goes down', o.company) + row('If the internet goes down', o.internet) + '</div>';
@@ -64,11 +64,6 @@ function outliveCard() {
   else {
     ways.push(sw('Public relays', 'Run by other people. They see your network address, never your content.', publicOn(), 'publicSet'));
     if (reachHost() && (!REACH.now || REACH.now.can !== false)) { const n = REACH.now || {}, off = localStorage.getItem('eodb-reach') === 'off'; ways.push(sw('This computer as a server', off ? 'Off.' : n.url ? esc(n.url.replace('https://', '')) + (n.slow ? ' (slow)' : '') : n.error ? 'Trying again. ' + esc(n.error) + '.' : 'Setting up\u2026', !off, 'reachSet')); }
-  }
-  const add = (title, say, kind) => '<div class="mrow"><span class="u-grow"><b>' + title + '</b><div class="note">' + say + '</div></span><button class="b" onclick="placeAdd(\'' + kind + '\')">' + (kind === 'folder' ? 'Choose' : 'Connect') + '</button></div>';
-  if (placesHost()) {
-    ways.push(add('A folder that syncs', 'The same one on each linked computer.', 'folder'));
-    if (!priv) ways.push(add('IPFS', 'Needs IPFS Desktop. Connect again after removing a device.', 'ipfs'));
   }
   return h + ways.join('') + (window.EODB_SHELL ? '' : '<div class="mrow"><span class="u-grow"><b>The app itself</b><div class="note">One file. Opens with no website.</div></span><button class="b" onclick="saveApp()">' + ic('download-simple') + ' Save the app</button></div>') + '</div>';
 }

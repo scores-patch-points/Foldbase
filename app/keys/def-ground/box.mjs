@@ -7,7 +7,7 @@
 //
 // A relay's owner may also set an OWNER KEY: then only a request carrying it can start a NEW box. Boxes that exist carry on without it.
 //
-// Used by the page (net.mjs), by relay.mjs and serve.mjs, and by the Cloudflare Worker: it needs only WebCrypto and the portable signer (identity-pure.mjs), which runs the same everywhere this does.
+// Used by the page (net.mjs), by relay.mjs and serve.mjs: it needs only WebCrypto and the portable signer (identity-pure.mjs), which runs the same everywhere this does.
 import { provider as ED } from '../../vendor/pharos/identity-pure.mjs';
 export const PASS_HEADER = 'x-relay-pass', KEY_HEADER = 'x-relay-key', STORE_HEADER = 'x-hyphae-store';   // not "authorization": a relay that allows headers by "*" would not allow that one
 const te = new TextEncoder();
@@ -32,9 +32,6 @@ export const isFileName = (name) => /^blob\/[0-9a-f]{64}$/.test(name);   // rege
 
 /** was the owner key sent? Compared by fingerprint, so the time it takes says nothing about the key. */
 export const isOwner = async (sent, ownerKey) => !!ownerKey && !!sent && (await sha256(sent)) === (await sha256(ownerKey));
-
-/** the owner key of a person's own cloud, made from the secret its setup gave them: nothing more to type, and that secret is not sent with every put */
-export const cloudOwnerKey = async (operatorToken) => sha256(`foldbase-cloud-owner/1|${operatorToken}`);
 
 // WHO MAY REMOVE. Everybody who can read a space holds its key, so everybody holds its pass, a view-only link included: a pass opens a box for reading and for adding, and never for removing.
 // Removing takes a CLAIM signed by the device that made the space. Its public half travels with every claim and is free to read (a view-only link's holder already has an equivalent public value in

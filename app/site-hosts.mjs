@@ -1,4 +1,6 @@
-// site-hosts.mjs: the two places a person can put their website, spoken to from the page itself, with a token of theirs for one repository.
+// site-hosts.mjs: the places a person can put their website. GitHub and Codeberg are spoken to from the page itself, with a token of theirs for one repository;
+// IPFS (no account) through the desktop app, which runs it (public-ipfs.mjs, handed in as `ipfs`). People without IPFS read it through a public gateway, which serves the page and so is trusted not to change it.
+// `own` is a server of the person's (site-server.mjs, deploy/site): no token, it takes what the website's key has signed.
 // There is nothing between the browser and the host: api.github.com and codeberg.org both answer a web page on any origin.
 //   GitHub     its REST API documents CORS from any origin. Contents read/write on one repository is the whole permission; Pages is turned on once, by hand.
 //   Codeberg   its Forgejo API has CORS on, with Authorization allowed, and a token can be limited to one repository. Codeberg Pages (git-pages) serves
@@ -9,7 +11,11 @@ import { LIST } from './site-bundle.mjs';
 export const HOSTS = {
   github: { name: 'GitHub', api: 'https://api.github.com', web: 'https://github.com', branch: 'gh-pages' },
   codeberg: { name: 'Codeberg', api: 'https://codeberg.org/api/v1', web: 'https://codeberg.org', branch: 'pages' },
+  own: { name: 'Your server' },
+  ipfs: { name: 'IPFS' },
 };
+/** the ones a domain can point at: a gateway holds no certificate for anybody's domain */
+export const DOMAIN_KINDS = ['github', 'codeberg'];
 export const KINDS = Object.keys(HOSTS);
 
 export const links = {
@@ -42,6 +48,18 @@ export function parseRepo(kind, typed) {
   if ((kind === 'github' && name === `${owner.toLowerCase()}.github.io`) || (kind === 'codeberg' && name === 'pages')) return { error: 'That repository is your whole address. Make a new one for this website.' };
   return { owner, repo };
 }
+/** the address of a person's own server as typed -> { url, host } or { error }. https, except on this computer */
+export function parseServer(typed) {
+  const s = String(typed ?? '').trim(), bad = { error: 'Type its address, like garden.example.org.' }; if (!s) return bad;
+  let u; try { u = new URL(s.includes('://') ? s : `https://${s}`); } catch { return bad; }
+  const near = ['localhost', '127.0.0.1'].includes(u.hostname); if (u.protocol !== 'https:' && !(near && u.protocol === 'http:')) return { error: 'The address has to start with https.' };
+  if (u.pathname !== '/' || u.search || u.hash || u.username || u.password || !(near || u.hostname.includes('.'))) return bad; return { url: u.href, host: u.hostname };
+}
+/** the line to paste on it. `front`: the domain, for which Caddy is set up. `from`: where this app is published, whose installer it is */
+export const serverLine = (pub, front, from) => `curl -fsSL ${from}/deploy/site/install.sh | sudo SITE_FROM=${from} bash -s -- ${pub} ${front}`;
+async function ownCall(conf, path, init, go) {
+  try { return await go(`${conf.url}${path}`, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(WAIT), ...init }); } catch { throw new HostError('Your server did not answer.', 'down'); }
+}
 /** what a person pasted -> { token } or { error } */
 export function checkToken(kind, typed) {
   const token = String(typed ?? '').trim();
@@ -51,7 +69,7 @@ export function checkToken(kind, typed) {
 }
 
 /** where a host serves a repository's website when no domain is involved */
-export const homeOf = (kind, { owner, repo }) => `https://${owner.toLowerCase()}.${kind === 'github' ? 'github.io' : 'codeberg.page'}/${repo}/`;
+export const homeOf = (kind, { owner, repo, name, url }) => (kind === 'own' ? url : kind === 'ipfs' ? `https://${name}.ipns.dweb.link/` : `https://${owner.toLowerCase()}.${kind === 'github' ? 'github.io' : 'codeberg.page'}/${repo}/`);
 
 /* ---- DNS: what to type at a registrar. From GitHub's and Codeberg's own documentation, read 2026-12-15 ---- */
 const ADDRESSES = {
@@ -132,6 +150,11 @@ async function codebergFiles(call, commit) {
  * and that were not made here. `at` is the branch's commit, or null when there is no branch yet; put() refuses if it has moved since.
  */
 export async function look(kind, conf, { fetch: go = (...a) => globalThis.fetch(...a) } = {}) {
+  if (kind === 'ipfs') return { list: null, strangers: [], at: null };   // only this device holds its key, so nothing of anybody else's can be there
+  if (kind === 'own') {
+    const r = await ownCall(conf, LIST, {}, go); if (r.status !== 404 && !r.ok) throw new HostError(`Your server is having trouble (${r.status}).`, 'down');
+    return { list: r.ok ? await r.text() : null, strangers: [], at: null };
+  }
   const call = caller(kind, conf, go), { info, owner, repo } = await repositoryOf(kind, conf, call), branch = HOSTS[kind].branch;
   if (kind === 'github') {
     const ref = await call('GET', `/git/ref/heads/${branch}`, undefined, [404, 409]);
@@ -193,11 +216,24 @@ async function putCodeberg(call, seen, files) {
   await call('POST', '/contents', { message: MESSAGE, author: AUTHOR, committer: AUTHOR, files: ops, ...to });
 }
 
+/** through the desktop app: `files` put, or with none only the lasting name -> name */
+export async function onIpfs(ipfs, secret, files) {
+  if (!ipfs) throw new HostError('IPFS needs the desktop app.', 'down');
+  const r = await ipfs.site(secret, files); if (!r || r.error) throw new HostError((r && r.error) || 'IPFS did not answer.', 'down');
+  return r.name;
+}
+
 /**
  * Put `files` ([{ path, text }]) on the host as the whole website: what is not among them is not served afterwards.
  * `seen` is what look() said. `hooks` (Codeberg) are the addresses it should serve at. Resolves { hooks: [addresses still needing a webhook added by hand] }.
  */
-export async function put(kind, conf, seen, files, { hooks = [], fetch: go = (...a) => globalThis.fetch(...a) } = {}) {
+export async function put(kind, conf, seen, files, { hooks = [], ipfs = null, fetch: go = (...a) => globalThis.fetch(...a) } = {}) {
+  if (kind === 'ipfs') { await onIpfs(ipfs, conf.secret, files); return { hooks: [] }; }
+  if (kind === 'own') {
+    const r = await ownCall(conf, 'signed-site', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files }) }, go); if (r.status === 201) return { hooks: [] };
+    if (r.status === 403) throw new HostError('That server was set up for another website. Paste the line on it again.', 'other-site'); if (r.status === 409) throw new HostError(MOVED, 'moved');
+    throw new HostError(r.status === 413 ? 'The website is too large for your server.' : `Your server would not take it (${r.status}).`, r.status >= 500 || r.status === 429 ? 'down' : '');
+  }
   const call = caller(kind, conf, go);
   if (kind === 'github') { await putGithub(call, seen, files); return { hooks: [] }; }
   // before the commit: it is the push that tells Codeberg Pages to read the branch

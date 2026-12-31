@@ -32,7 +32,7 @@ test('1. first run downloads the commit, unpacks only app/ and extension/, and r
   assert.deepEqual([r.status, r.to], ['updated', sha]);
   assert.equal(version(dir), sha); assert.match(read(dir, 'app/engine.mjs'), /v1/);
   assert.ok(fs.existsSync(path.join(dir, 'extension', 'package.mjs')));
-  assert.ok(!fs.existsSync(path.join(dir, 'README.md')) && !fs.existsSync(path.join(dir, 'app', 'README.md')) && !fs.existsSync(path.join(dir, 'cloudflare')), 'nothing outside app/ and extension/ comes along');
+  assert.ok(!fs.existsSync(path.join(dir, 'README.md')) && !fs.existsSync(path.join(dir, 'app', 'README.md')) && !fs.existsSync(path.join(dir, 'desktop-notes')), 'nothing outside app/ and extension/ comes along');
   assert.deepEqual(fs.readdirSync(dir).filter((n) => n.startsWith('.')), [], 'no staging folder, download or lock is left behind');
 });
 

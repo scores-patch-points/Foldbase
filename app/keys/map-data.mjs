@@ -1,7 +1,7 @@
 // map-data.mjs: what is WRITTEN about every act of encryption and provisioning, placed on the EO cube (app/vendor/pharos/cells.json: 9 operators x 3 grains = 27 cells).
 // map.mjs derives the rest (which cells are filled, which are empty, the table, the quantum classes) and the test (test/keys-map.test.mjs) checks every claim of "where" still holds.
 //
-// Stamp: 2026-12-14, read at Foldbase 8a97b08 plus the move that made this folder and the work after it (the outside-agent lease and gate and the attack tests on that gate (gate-falsify*.test.mjs), the post-quantum cosignature, the key-age measure, four unlock modules moved). Scope: app/ only. extension/, desktop/, android/, cloudflare/ and the site were NOT read for this map (typed gap).
+// Stamp: 2026-12-14, read at Foldbase 8a97b08 plus the move that made this folder and the work after it (the outside-agent lease and gate and the attack tests on that gate (gate-falsify*.test.mjs), the post-quantum cosignature, the key-age measure, four unlock modules moved). Scope: app/ only. extension/, desktop/, android/ and the site were NOT read for this map (typed gap).
 //
 // An ACT is one thing a person or a device does with a key or with who may hold one. kind: 'seal' (it makes, opens, wraps, destroys or vouches for a secret) or 'provision' (it decides who is in, or who may do what).
 // basis says who put the act in its cell, and it is the thing to doubt first:
@@ -18,7 +18,7 @@
 //   channel    the act carries a key in the clear: as safe as the channel it travels. A typed gap where the channel is recorded.
 //   none       no secret is established here
 /** the one stamp: what the map was read at, and what it did not read. The README and the header above say it from here. */
-export const STAMP = '2026-12-14, Foldbase `8a97b08` plus the work after it: the move that made this folder, the outside-agent lease and gate and the attack tests on that gate (gate-falsify*.test.mjs), the post-quantum cosignature, the key-age measure, and four unlock modules moved. Scope: `app/` only. `extension/`, `desktop/`, `android/`, `cloudflare/` and the site were not read for this map (typed gap).';
+export const STAMP = '2026-12-14, Foldbase `8a97b08` plus the work after it: the move that made this folder, the outside-agent lease and gate and the attack tests on that gate (gate-falsify*.test.mjs), the post-quantum cosignature, the key-age measure, and four unlock modules moved. Scope: `app/` only. `extension/`, `desktop/`, `android/` and the site were not read for this map (typed gap).';
 export const KINDS = { seal: 'encryption', provision: 'provisioning' };
 export const BASIS = { spec: 'spec', declared: 'declared', nominated: 'nominated' };
 export const STATE = { built: 'built', partly: 'partly' };
@@ -60,8 +60,6 @@ export const ACTS = [
     'The key that opens a whole space is made with the space and kept on the founder.'),
   A('workspace-key', 'seal', 'INS·Ground', 'nominated', 'built', 'symmetric', ['keys/ins-ground/agent-key.mjs', 'One random 256-bit key per workspace root'],
     'The agent workspace has a key of its own, kept in this browser.'),
-  A('provision-relay', 'provision', 'INS·Ground', 'nominated', 'partly', 'none', ['setup/wizard.mjs', 'sets up a person\'s own inbox'],
-    'One command sets up the person\'s own blind inbox on their own Cloudflare account.', 'Needs the person\'s Cloudflare login; the cloud-setup page (cloud-setup.mjs) is a second door to the same job.'),
   A('device-wrap-key', 'seal', 'INS·Figure', 'nominated', 'built', 'hybrid', ['engine.mjs', 'ensureBox'],
     'A device makes the key a founder wraps the space key to.', 'Hybrid only since 2026-12-22 (PQ-FOLD-2026-12-22.md, F3): the P-256 box key and the code to read a wrap made to one are deleted, because the Fold had not launched. A store an older build left P-256 slots in is ignored. test/no-classical-kex.test.mjs holds it.'),
   A('seal-object', 'seal', 'INS·Figure', 'nominated', 'built', 'symmetric', ['keys/ins-figure/envelope.mjs', 'export async function seal'],
@@ -90,6 +88,8 @@ export const ACTS = [
     'The device that has a space writes one more object to a route: its full-access share link locked under a passphrase, so a new device can open the space from the route.', 'The strength is the passphrase\'s: anyone who gets the object can try passphrases offline. The 600,000 PBKDF2 rounds are a stated default, not measured (its header says so: a typed gap under nexus rule 13).'),
   A('merge-password', 'seal', 'INS·Figure', 'nominated', 'built', 'hybrid', ['keys/ins-figure/merge-auth.mjs', 'export '],
     'A new device proves it was given the Foldbase password (or its recovery key) to a device that has it, over the link between them, and only then is it sent the way in. The password is never sent.', 'OPAQUE (vendored, @serenity-kit/opaque) for the password, and X-Wing for the key the way in is sealed under, so a recording needs both broken. OPAQUE itself is not post-quantum: a quantum attacker who takes part at the time could guess the password.'),
+  A('add-typed', 'seal', 'INS·Figure', 'nominated', 'built', 'hybrid', ['keys/ins-figure/pair-typed.mjs', 'export async function welcome'],
+    'A device being added shows six figures, typed into the one that has the data, and the person signs in on it with the Foldbase password; the way in is sealed under the key those two checks end with.', 'Both checks are merge-auth.mjs\'s, so what is said of merge-password holds here. The device that has the data counts the password tries.'),
   A('pq-cosign', 'seal', 'INS·Figure', 'nominated', 'partly', 'forgery', ['keys/ins-figure/pq-sign.mjs', 'export function cosign'],
     'A second signature on a signed batch, by an ML-DSA-65 key, so that a batch counts as signed only when both the Ed25519 one and this one check.', 'The primitive and its rules are built and tested (test/pq-sign.test.mjs); the engine does not make or ask for it, so the forgery class is still open. The header of pq-sign.mjs says what is missing.'),
   A('held-receipt', 'seal', 'INS·Figure', 'nominated', 'built', 'forgery', ['peers-first.mjs', 'self.sign(receiptText'],
@@ -206,6 +206,7 @@ export const MOVED = {
   'ins-figure': {
     'envelope.mjs': 'it makes one sealed object', 'link.mjs': 'it makes an offer under a password', 'welcome.mjs': 'it makes an offer sealed to a device', 'beside.mjs': 'it makes an offer shown on a screen',
     'beside-carry.mjs': 'it carries that offer', 'pim-seal.mjs': 'it makes the mail key', 'agent-seal.mjs': 'it makes the agent\'s sealed files', 'live-crypto.mjs': 'it makes a sealed stream chunk',
+    'pair-typed.mjs': 'the code typed one way when a device is added, and the sign-in after it: the way in, sealed for that one device',
     'merge-auth.mjs': 'it makes the key a new device\'s way in is sealed under, from a password both ends know',
     'recovery.mjs': 'it makes one object that holds the share link under a passphrase', 'pq-sign.mjs': 'it makes a second signature on one signed batch (and checks it, and pins the key that made it: ALSO)',
   },
@@ -232,9 +233,8 @@ export const ALSO = {
 export const STAYS = {
   'engine.mjs': 'hosts the acts of most cells (see each `where`); splitting it is the extraction hyphae/SEAM.md plans, not done here',
   'net.mjs': 'mixes the transport of a space with sealing (envelope use, file keys): an extraction candidate, not moved',
-  'relay.mjs': 'the blind relay, imported by about ninety files (89 counted 2026-12-14, tests included) and served by Cloudflare: a move would touch every deploy path; the act is mapped where it stands',
+  'relay.mjs': 'the blind relay, imported by about ninety files (89 counted 2026-12-14, tests included): a move would touch every deploy path; the act is mapped where it stands',
   'forms.mjs': 'the form builder and the sealing of its answers are one file: split before moving (form-seal is a typed quantum gap)',
-  'setup/wizard.mjs': 'the published `foldbase-setup` command points at it (package.json bin; a test asserts it)',
   'witness.mjs': 'about what was read, not about a key: its place in a key map is the signed head, so the act is mapped and the file left',
   'connect/leased.mjs': 'the lease at the tool door: it belongs beside connect/tools.mjs that calls it, which is the single choke point of the MCP server, the HTTP API and the CLI',
   'peers.mjs': 'a transport (the direct route); the introduction act is mapped where it stands and the module is imported by the page and the engine',
@@ -253,6 +253,7 @@ export const UNPLACED = {
   'commons-immune.mjs': 'the commons security family (commons-*.mjs); the commons is mapped as one act (map-membership), its suite is not read here',
   'commons-security.mjs': 'the commons security family; not read here',
   'connect.mjs': 'the link between two nodes, the steps to merge them, and the keys one person\'s devices share in it (HMAC of a secret they all hold), made from keys/ins-figure/merge-auth.mjs and keys/con-figure/own-list.mjs, no cipher of its own; no cell chosen',
+  'folders.mjs': 'shared folders: each a small Foldbase with a key of its own, opened through the engine; the keys one person\'s devices share in it are an HMAC of a secret they all hold; no cipher of its own; no cell chosen',
   'connect-copy.mjs': 'hands one table, page or file across a link, and re-seals a file for the other end through the engine; no cipher of its own; no cell chosen',
   'connect/session.mjs': 'the key of a folder on this computer, locked with the person\'s words (scrypt, AES-GCM); no cell chosen: reading needed',
   'connect/api.mjs': 'a space over HTTP behind `foldbase serve`; its tokens are not read here',
@@ -260,12 +261,16 @@ export const UNPLACED = {
   'pairs.mjs': 'talks between two people: invites, messages and receipts sealed under a secret only those two hold, agreed through a one-time key (pq-wrap.mjs); and a new secret when a device is taken out, sealed to a key each side made for that talk alone and signed with another (P-256); no cell chosen yet',
   'engine.mjs': 'placed: see STAYS',
   'google-key.mjs': 'the person\'s own Google app key on its way to their other devices: sealed on the device under a key the browser will not give out, and on the way as a pairing drop or a locked file in their own mailbox; no cell chosen',
+  'passkey-door.mjs': 'a passkey\'s secret, used in the person\'s browser and sealed (X-Wing, pq-wrap.mjs) to the desktop app that asked; no cell chosen: reading needed',
   'home-line.mjs': 'a person\'s own computer as their way out: fresh X25519 keys, signed by each device\'s account key, then AES-GCM over the relay; no cell chosen: reading needed',
   'forms-matrix.mjs': 'public forms over Matrix; Matrix\'s own crypto and the form seal (form-seal): reading needed',
   'forms.mjs': 'placed: see STAYS',
   'immune-bench.mjs': 'a bench that signs with real keys; not a key act',
-  'inbox-storage.mjs': 'the blind inbox on Cloudflare (a carrier): cell uncertain, reading needed',
-  'inbox-worker.mjs': 'the blind inbox on Cloudflare (a carrier): cell uncertain, reading needed',
+  'ipfs-carrier.mjs': 'a transport (IPFS): it seals only which IPFS program each of a space\'s own computers runs, under a key made from the space\'s secret, and makes the key of the space\'s IPNS name; the pieces are sealed before they get here; no cell chosen',
+  'locked-page.mjs': 'a public page whose key can be withdrawn: the page sealed under a key of its own, which the person\'s own server hands out only while they allow it; no cell chosen: reading needed',
+  'work-net.mjs': 'the messages of the work queue between the person\'s own devices: sealed by net.mjs under a key made from the space\'s, signed by the device; no cipher of its own; no cell chosen',
+  'work-keep.mjs': 'the jobs a device holds, on its own disk while they last: AES-256-GCM from node:crypto under a key made from the device\'s own (engine.jobKey); no cell chosen',
+  'inbox-storage.mjs': 'storage a person already has, as a place to keep things (a carrier): cell uncertain, reading needed',
   'infer-seal.mjs': 'a sealed model request and its reply, made from keys/con-figure/pq-wrap.mjs and keys/seg-figure/sealed.mjs, no cipher of its own; no cell chosen',
   'live-publish.mjs': 'the sending side of a sealed stream; the act is stream-seal and its shared code is keys/ins-figure/live-crypto.mjs',
   'live-viewer.js': 'the viewing side of a sealed stream; same act (stream-seal)',
@@ -308,7 +313,7 @@ export const OPEN = [
   { id: 'learners-trust-the-log', kind: 'build', what: 'A learner is steered by whoever can write what it reads.', why: 'rekey-rhythm reads rekey entries and trusts the engine\'s admission (only the founder can weave that kind); it checks no signature itself. A learner that read a kind a member can write could be poisoned: a value learned from it may tighten on its own and must never loosen without the owner.' },
   { id: 'forward-secrecy', kind: 'by-design', what: 'No key is deleted after use; a leaked epoch key opens what was sealed under it.', why: 'ENVELOPE.md and envelope.mjs say it in their own words: "a durable log has to stay readable, so no key is deleted after use"; not Signal\'s ratchet, not MLS\'s TreeKEM. Recorded so the map does not read as if it were missing by accident.' },
   { id: 'two-typed-lines', kind: 'owner', what: 'PBKDF2 at 600,000 rounds (recovery.mjs) and 1,000 rounds for a 256-bit secret (keylogin.mjs) are typed in.', why: 'recovery.mjs\'s own header calls the first a stated default, not measured. keylogin.mjs gives a reason for the second (the secret is 256 random bits, so a slow lock adds nothing). Neither was measured against a null here.' },
-  { id: 'unread-dirs', kind: 'unread', what: 'extension/, desktop/, android/, cloudflare/ and the site were not read for this map.', why: 'The scope is app/ (see the stamp). Their contents were not read, so they may hold acts this map does not show.' },
+  { id: 'unread-dirs', kind: 'unread', what: 'extension/, desktop/, android/ and the site were not read for this map.', why: 'The scope is app/ (see the stamp). Their contents were not read, so they may hold acts this map does not show.' },
   { id: 'packaging-three-files', kind: 'build', what: 'Three files the command line loads are not in package.json "files": ap.mjs, atproto.mjs, matrix-shelf.mjs.', why: 'mcp-package.test.mjs fails on this since before this work (it also failed on 9feb9a5). It is not a key act and was left alone; the fix is three lines.' },
   { id: 'external-audit', kind: 'audit', what: 'No one outside this repo has reviewed any of the key design.', why: 'The design note this work began from ends the same way: it is a sound pattern, not an audited protocol. A cryptographer should review it before real people depend on it.' },
 ];

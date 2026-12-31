@@ -6,15 +6,19 @@
 //   node app/headless.mjs --dir /var/lib/eodb --passphrase "$PW" --join "eodb-join:1:…"                    # join an existing space
 //   ... --infer [--infer-model <name>] [--infer-url <url>] [--infer-api ollama|openai]   run a model for the space's other devices (infer.mjs; see below)
 //   ... --work <file.mjs>         do work for this person's other devices: the file, on this computer, exports `kinds` (work.mjs). Goes with --infer or alone
+//                                  parts are taken from the queue (work-net.mjs) while this computer has room (hyphae/load.mjs); --work-at-once <n>: so many, however busy it is
+//   ... --work-run                run commands for this person's other devices, each in a closed folder with no network (work-run.mjs), and take commands for them from `node app/work-put.mjs --dir <the same dir> ...`
+//   ... --running               let your own other devices see what runs on this computer, and stop it (running.mjs, running-ask.mjs). Typing it says this Foldbase is yours
 //   ... --worker --jobs <file.mjs>  run automations here, with this computer's own jobs (the `job` step; a `once` trigger runs on one device only)
 //   ... --infer-proxy [11435]     answer as an Ollama on this computer only, with the models the space's devices serve (infer-proxy.mjs; what the Ask chat can be pointed at)
 //   ... --infer-agents            with --infer-proxy: let agent tools (OpenCode, any OpenAI-style client) work through it; what they read goes to the device that runs the model
 //   ... --collect [--collect-ms 15000]      empty the space's inboxes into the space (collector.mjs); add --worker to run automations on arrivals
-//                                           (with --worker, a Cloudflare inbox leaves its automations to this node while it keeps visiting)
 //   ... --inbox-server https://inbox.example.org --inbox-address <label>      make a webhook address (EODB_INBOX_TOKEN opens the first inbox)
 //   ... --no-update  stay on this version: without it, a node started from a download or an unchanged main keeps itself at the newest one (local/stay.mjs)
 //   ... --tor        this node can also reach .onion addresses, through the Tor SOCKS port on this machine (--tor-socks, default 127.0.0.1:9050)
 //   ... --way-out    the way out for your browsing from your other devices: waits at our relay for them (home-line.mjs); this node must be in your account
+//   ... --remote     log in to your own computers from each other, by SSH or screen (remote.mjs, remote-end.mjs). To be logged in to, this one also needs `remote.mjs on`, run at it
+//   ... --no-wireguard  stay out of the private network of your own devices, which a node in your account joins by itself once `sudo wireguard.mjs install` was run here (hyphae/WIRE.md)
 //   ... --tor-only   every connection goes through Tor or does not happen; kept in <dir>/tor.json until --tor off (tor.mjs)
 //   ... --radio [--reticulum-licence yes] [--rnode <port> --region eu868]   Reticulum, and LoRa through an RNode, fetched after a yes (reticulum/radio.mjs)
 //   ... --read-for <lxmf address>[,...]   with --radio: read web pages for these, this person's own devices, and nothing else for them (lxmf-bot.mjs `read`)
@@ -144,6 +148,13 @@ if (space.role !== 'guest' && routes.length) {
 // optional: write one identifying entry so the exchange is visible (e.g. --note "hello from hyphae-secure")
 if (flags.note && !process.env.FOLDBASE_AGAIN) { space.append('ws+', { id: `w:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 6)}`, name: String(flags.note) }); await space.settle(); await space.syncOnce(); }
 
+// its own name, told to the devices it is linked to: by itself only among the person's own (device-about.mjs mayTell), anywhere else with --device-name NAME; --device-name off says nothing. A mirror writes nothing
+{
+  const { mayTell } = await import('./device-about.mjs'), said = flags['device-name'], os = await import('node:os');
+  const tell = async () => { try { const on = mayTell(space, said ? (said === 'off' ? 'off' : 'on') : ''); if (space.mirror || space.role === 'solo') return; if (space.setAbout(on ? { computer: typeof said === 'string' ? said : os.hostname(), kind: 'server', system: { darwin: 'macOS', win32: 'Windows', linux: 'Linux' }[process.platform] || process.platform } : null)) await space.settle(); } catch (e) { process.stderr.write(`device name: ${e && e.message || e}\n`); } };
+  await tell(); setInterval(tell, 60_000).unref();
+}
+
 const refused = new Set();   // routes this node will not use whoever named them: each is said once
 space.onStatus(() => { for (const r of space.routeList()) { const why = !refused.has(r.uri) && unreachableHere(r.uri, reach); if (why) { refused.add(r.uri); process.stdout.write(JSON.stringify({ refused: shown(r.uri), why }) + '\n'); } } });
 const down = () => space.routeList().filter((r) => r.error && !r.error.startsWith('refused:')).map((r) => `${shown(r.uri)}: ${r.error}`);   // on Tor, why it is waiting
@@ -173,8 +184,32 @@ if (flags['way-out']) {
   if (tor.mode) { console.error('--way-out: not with Tor.'); process.exit(2); }
   if (!relay || !relayHop(relay)) { console.error('--way-out: only one of our relays (relays.mjs).'); process.exit(2); }
   if (!st || !own().includes(space.devicePub)) { console.error('--way-out: this node is not one of your devices yet (My devices, as one).'); process.exit(2); }
-  homeEnd({ relay, acct: st.acct, me: space.devicePub, sign: (t) => space.signStatement(t), own, dial: siteDial() });
+  const { wireRequired, ONLY_WIRE } = await import('./hyphae/wire-end.mjs'), wait = () => homeEnd({ relay, acct: st.acct, me: space.devicePub, sign: (t) => space.signStatement(t), own, dial: siteDial() });
+  if (wireRequired()) { console.error(`--way-out: ${ONLY_WIRE}`); process.exit(2); }
+  let out = wait(); setInterval(() => { const no = wireRequired(); if (no && out) { out.stop(); out = null; } else if (!no && !out) out = wait(); }, 1000).unref();
   process.stdout.write(JSON.stringify({ wayOut: relay }) + '\n');
+}
+
+// log in to this person's own computers from each other (remote-end.mjs), only with --remote [wss://our.relay/pipe/]. It lets this node ask for another; this computer itself can be asked for only
+// once someone at it has also run `remote.mjs on`. Both must be active devices of one account, and the computer's own login is still needed.
+if (flags.remote) {
+  const AS = await import('./keys/ins-pattern/account-store.mjs'), { ownDevices, relayHop } = await import('./browse-hops.mjs'), { remoteEnd, remoteAsk, settings } = await import('./remote-end.mjs'), { RELAYS } = await import('./relays.mjs');
+  const relay = flags.remote === true ? RELAYS.find((r) => r.only === 'first')?.at : String(flags.remote), devices = () => { try { return AS.devices(space); } catch { return []; } }, own = () => ownDevices(devices()), st = AS.stateOf(space);
+  if (tor.mode) { console.error('--remote: not with Tor.'); process.exit(2); }
+  if (!relay || !relayHop(relay)) { console.error('--remote: only one of our relays (relays.mjs).'); process.exit(2); }
+  if (!st || !own().includes(space.devicePub)) { console.error('--remote: this node is not one of your devices yet (My devices, as one).'); process.exit(2); }
+  const cfg = { dir, relay, acct: st.acct, me: space.devicePub, sign: (t) => space.signStatement(t), own, devices, nameOf: (pub) => devices().find((d) => d.pub === pub)?.name };
+  const end = remoteEnd(cfg), ask = await remoteAsk(cfg).catch((e) => { process.stderr.write(`remote: ${e.message}\n`); return null; });
+  process.on('exit', () => { end.stop(); ask?.stop(); });
+  process.stdout.write(JSON.stringify({ remote: relay, letsIn: settings(dir).on ? settings(dir).ways : [] }) + '\n');
+}
+
+// a private network of this person's own devices (hyphae/wire-end.mjs, WIRE.md): by itself on a node in their account, once `sudo wireguard.mjs install` was run at this computer; --no-wireguard for none.
+// This part runs as the person. Not with Tor: WireGuard would show this computer's address.
+let wire = null;
+if (!flags['no-wireguard'] && !tor.mode) {
+  const AS = await import('./keys/ins-pattern/account-store.mjs'), { ownDevices } = await import('./browse-hops.mjs'), { wireEnd } = await import('./hyphae/wire-end.mjs');
+  wire = wireEnd({ dir, space, acct: () => { try { return AS.accountOf(space); } catch { return null; } }, own: () => { try { return ownDevices(AS.devices(space)); } catch { return []; } }, log: (t) => process.stderr.write(t + '\n') });
 }
 
 // Tor only, with Tor down: the passes below wait for it. A mail, a link or an automation tried now would be recorded as failed, and not tried again.
@@ -206,7 +241,8 @@ if (flags.worker) {
 //   --infer-url <url>             where the runtime is (or $EODB_INFER_URL)
 //   --infer-api ollama|openai     which API the runtime speaks (openai: llama.cpp's server, LM Studio, vLLM...; default url http://127.0.0.1:8080/v1)
 //   --infer-ms <n>                how often to look for requests (default 2000)
-if (flags.infer || flags.work) {
+const queued = [];   // the kinds of work this computer does for the queue between the person's own devices
+if (flags.infer || flags.work || flags.running) {
   const { serve, ollama, openaiCompatible, T } = await import('./infer.mjs');
   const api = String(flags['infer-api'] || 'ollama');
   if (api !== 'ollama' && api !== 'openai') { console.error(`--infer-api is ollama or openai, not "${api}"`); process.exit(2); }
@@ -218,17 +254,41 @@ if (flags.infer || flags.work) {
     const { kinds } = await import(pathToFileURL(path.resolve(String(flags.work))).href), { doer, nameOf } = await import('./work.mjs');
     if (!Array.isArray(kinds) || !kinds.length) { console.error(`${flags.work} exports no kinds of work`); process.exit(2); }
     generate = doer(kinds, runtime); process.stdout.write(JSON.stringify({ work: kinds.map(nameOf) }) + '\n');
+    queued.push(...kinds);
+  }
+  let from = null;
+  if (flags.running) {
+    const { makeRunning } = await import('./running.mjs'), { runningKind, isRunning, mayAsk } = await import('./running-ask.mjs'), { doer } = await import('./work.mjs');
+    generate = doer([...(generate && generate !== runtime ? (await import(pathToFileURL(path.resolve(String(flags.work))).href)).kinds : []), runningKind(space, makeRunning({ dir: path.join(dir, 'running') }))], runtime);
+    from = (q) => !isRunning(q.model) || mayAsk(space, q.entry); process.stdout.write(JSON.stringify({ running: true }) + '\n');
   }
   if (runtime) process.stdout.write(JSON.stringify({ infer: { api, url: runtime.url, model: model || null } }) + '\n');
   let lastErrors = '';   // a runtime that is down fails every pass: say it when it starts and when it changes, not every two seconds
   serve(space, {
-    generate, passMs: Number(flags['infer-ms'] || T.passMs),
+    generate, from, passMs: Number(flags['infer-ms'] || T.passMs),
     onPass: (r) => {
       const errors = r.errors.map((e) => e.error), said = JSON.stringify(errors), quiet = said === lastErrors && !r.advertised && !r.served.length; lastErrors = said;
       if (!quiet && (r.advertised || r.served.length || errors.length)) process.stdout.write(JSON.stringify({ infer: { advertised: r.advertised, served: r.served, errors } }) + '\n');
     },
     onError: (e) => process.stderr.write('infer pass: ' + (e && e.message || e) + '\n'),
   });
+}
+
+// the queue between the person's own devices (work-net.mjs): this computer takes a part when hyphae's load manager says there is room (hyphae/load.mjs), and what it does then holds a place in the same line as all heavy work here. Commands (work-run.mjs) are asked for there only, never by an entry in the log:
+// a member of the space who is not this person cannot ask for one
+if (flags['work-run']) {
+  const { runKind, holds } = await import('./work-run.mjs'), no = await holds();
+  if (no) process.stderr.write(`--work-run: commands are not run here: ${no}. They can still be sent from here.\n`); else queued.push(runKind);
+}
+if (queued.length || flags['work-run']) {
+  const { joinWork } = await import('./work-net.mjs'), { makeLoad } = await import('./hyphae/load.mjs'), load = makeLoad(), { keepWork } = await import('./work-keep.mjs');
+  const onError = (e) => process.stderr.write(`work: ${(e && e.message) || e}\n`), note = (n) => process.stdout.write(JSON.stringify({ job: n }) + '\n');
+  // how long each sort of work took each device, so that the next goes where it is done first (hyphae/queue.mjs): numbers and marks only, the last 2000 (typed gap), in this node's own folder
+  const book = path.join(dir, 'work-times.json'); let held = []; try { held = JSON.parse(fs.readFileSync(book, 'utf8')); } catch { /* none yet */ }
+  const past = new Map(Array.isArray(held) ? held : []), set = past.set.bind(past); let later = null;
+  past.set = (k, v) => { past.delete(k); set(k, v); later ||= setTimeout(() => { later = null; try { fs.writeFileSync(`${book}.new`, JSON.stringify([...past].slice(-2000)), { mode: 0o600 }); fs.renameSync(`${book}.new`, book); } catch (e) { onError(e); } }, 2000); return past; };
+  const work = await joinWork(space, { past, disk: keepWork(path.join(dir, 'jobs'), space.jobKey(), { onError }), kinds: queued.map((k) => load.placed(k)), room: (wanting) => (flags['work-at-once'] ? Number(flags['work-at-once']) || 0 : load.spare(wanting)), onError, note });
+  if (flags['work-run']) { const { listenPut } = await import('./work-put.mjs'); await listenPut(work, dir).then((at) => process.stdout.write(JSON.stringify({ workRun: { here: queued.some((k) => k.name === 'run'), at } }) + '\n'), onError); }
 }
 
 // answer as an Ollama on THIS computer (127.0.0.1 only) with the models the space's devices serve, so a program that talks to Ollama, the Ask chat among them
@@ -271,7 +331,7 @@ if (flags.collect) {
   let busy = false;
   const pass = async () => {
     if (busy || await torAway()) return; busy = true;
-    try { const r = await collectSpace(space, { runsEvery: flags.worker ? Math.ceil(ms / 1000) : 0 }); if (r.added || r.errors.length) { process.stdout.write(JSON.stringify({ collected: r }) + '\n'); await space.syncOnce(); } }
+    try { const r = await collectSpace(space); if (r.added || r.errors.length) { process.stdout.write(JSON.stringify({ collected: r }) + '\n'); await space.syncOnce(); } }
     catch (e) { process.stderr.write('collect: ' + (e && e.message || e) + '\n'); }
     finally { busy = false; }
   };
@@ -288,6 +348,6 @@ if (flags.pim) {
 
 // ending puts away what it holds first: written to the disk, and one last pass to the other devices, though not for long
 let stopping = false;
-const stop = async () => { if (stopping) return; stopping = true; const soon = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, ms))]); await soon(space.settle(), 30_000); await soon(space.syncOnce(), 10_000); space.close(); if (radio) await radio.stop(); process.exit(0); };
+const stop = async () => { if (stopping) return; stopping = true; const soon = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, ms))]); if (wire) await soon(wire.stop(), 5000); await soon(space.settle(), 30_000); await soon(space.syncOnce(), 10_000); space.close(); if (radio) await radio.stop(); process.exit(0); };
 process.on('SIGINT', stop); process.on('SIGTERM', stop);
 await new Promise(() => {});

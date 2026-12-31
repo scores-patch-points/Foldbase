@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { startRelay } from '../relay.mjs';
 import { CHROME, launch, connect } from './chrome.mjs';
 
-const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const APP = process.env.APP_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 export async function waitFor(what, fn, ms = 60000) { const end = Date.now() + ms * (Number(process.env.SLOW) || 1);   // SLOW=4: for a loaded machine
@@ -26,18 +26,18 @@ export async function start() {
   });
   const app = spawn(process.execPath, ['app/serve.mjs', String(port)], { cwd: APP, stdio: 'ignore', env: { ...process.env, EODB_NO_BRIDGES: '1', EODB_BRIDGE_TOKEN: 'e2e-bridge' } });
   await waitFor('the app server', async () => (await fetch(base)).ok, 30000);
-  const browser = await launch(profile, { args: ['--disable-background-networking', '--disable-component-update', '--disable-sync', '--password-store=basic', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost', '--window-size=1200,900'] });
+  const browser = await launch(profile, { args: ['--disable-background-networking', '--disable-component-update', '--disable-sync', '--password-store=basic', ...(process.env.LIVE ? [] : ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost']), '--window-size=1200,900'] });
   const { send, on } = await connect(browser.version.webSocketDebuggerUrl);
   const cdp = (method, params, sessionId) => { let t; return Promise.race([send(method, params, sessionId), new Promise((_res, rej) => { t = setTimeout(() => rej(new Error('Chrome did not answer ' + method + ' in 120s')), 120000); })]).finally(() => clearTimeout(t)); };
   on((m) => { if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });
   const evalIn = async (session, expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true, userGesture: true }, session); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result?.value; };
   /** a fresh browser at `url` */
-  async function device(url = base, { name = '', width = 1100, scale = 1, routes } = {}) {
+  async function device(url = base, { name = '', width = 1100, scale = 1, routes, config } = {}) {
     const contextId = (await cdp('Target.createBrowserContext')).browserContextId, { targetId } = await cdp('Target.createTarget', { url: 'about:blank', browserContextId: contextId });
     const tab = (await cdp('Target.attachToTarget', { targetId, flatten: true })).sessionId, ev = (x) => evalIn(tab, x);
     for (const d of ['Runtime', 'Page', 'Network']) await cdp(d + '.enable', {}, tab);
     await cdp('Emulation.setDeviceMetricsOverride', { width, height: 850, deviceScaleFactor: scale, mobile: width < 600 }, tab);
-    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.EODB_ROUTES=${JSON.stringify(routes || ['relay:' + relayUrl])};window.EODB_KEY_RELAY=${JSON.stringify(relayUrl)};window.EODB_PHONE_BASE=${JSON.stringify(base)};window.__said=[];window.alert=(m)=>window.__said.push(String(m));window.confirm=()=>true;` }, tab);
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: (config ?? `window.EODB_ROUTES=${JSON.stringify(routes || ['relay:' + relayUrl])};window.EODB_KEY_RELAY=${JSON.stringify(relayUrl)};window.EODB_PHONE_BASE=${JSON.stringify(base)};`) + `window.__said=[];window.alert=(m)=>window.__said.push(String(m));window.confirm=()=>true;` }, tab);
     await cdp('Page.navigate', { url }, tab);
     const ready = () => waitFor('the app', () => ev('typeof ENGINE !== "undefined" && !!ENGINE && typeof D !== "undefined" && !!D'), 90000);
     const titles = () => ev('ENGINE.view().filter((e) => e.op === "doc+").map((e) => e.body.title)');
@@ -69,7 +69,8 @@ export async function start() {
   /** what was pressed on `b`, which has just scanned `a`'s code, up to its password box. `made`: the password `a` makes, where it has none yet */
   async function askMine(a, b, made) {
     await b.press('This is mine too'); const said = (d, sel) => waitFor(`the number on ${d.name}`, () => d.ev(`document.querySelector(${JSON.stringify(sel)})?.innerText || ''`), 90000);
-    const nb = await said(b, '#sheet #cxnumber'), na = await said(a, '#cxask #cxnumber'); await a.press('Yes, it is mine');
+    const nb = await said(b, '#sheet #cxnumber'); await waitFor(`the question on ${a.name}`, () => a.ev('!!document.getElementById("cxfig")'), 90000);
+    const na = await a.ev('document.getElementById("cxask").innerText'); await a.type('#cxfig', nb.replace(/\D/g, ''));   // na: what the device that showed the code says, which never holds the number
     if (made) await a.type('#sec1, #sec2', made, made); return { na, nb };
   }
   return { base, relay, relayUrl, wire, errors, device, begin, showCode, askMine, cdp,

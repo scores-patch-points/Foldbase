@@ -1,5 +1,5 @@
 // relay-work.mjs: what a put into a box nobody owns costs the sender, so that one flooder cannot fill a relay for everyone. Used by the client (net.mjs) and by the three places that hold sealed bytes:
-// relay.mjs, the Cloudflare Worker, and a mailbox started with --open.
+// relay.mjs, and a mailbox started with --open.
 //
 // A relay that anyone may put into knows nothing about who is putting, and is not to learn anything: no accounts, no addresses, no cookies. So what it asks for is work: a number that, hashed with the
 // put it is for, comes out with enough leading zero bits. Checking it is one hash. Finding it is 2^bits of them on average.
@@ -100,9 +100,10 @@ export async function search(head, bits, from, count) {
   return { nonce: null, tried: count };
 }
 
-// In a browser the work is done off the page, on several of the machine's cores (relay-work-worker.mjs). Each takes a run of numbers, and when it is done takes the next from the put that has waited
+// In a browser the work is done off the page, on ONE of the machine's cores (relay-work-worker.mjs): nobody at the device should notice it. Four took half of a Mac with eight for minutes (30 Dec 2026).
+// Measured the same day, Chrome on that Mac: four workers 612,000 hashes a second on 4.2 processors, one 252,000 on 1.1. It takes a run of numbers, and when it is done takes the next from the put that has waited
 // longest for one, so that no put is ever left behind another. Where workers cannot be had (a service worker, a page from a file, an older browser), and on Node, it is done here as before.
-const CHUNK = 4096, MOST_CORES = 4;   // typed gaps: hand-set
+const CHUNK = 4096, MOST_CORES = 1;   // typed gaps: hand-set
 let pool;
 const jobs = new Set();
 function hands() {

@@ -15,53 +15,86 @@ const LIFETIME = '72h';   // how long a name stands with nobody saying it again
 const MOST = 65 * 1024 * 1024;   // as folder-carrier.mjs
 const OURS = /^[0-9a-f]{64}\.fbp$/, LOCAL = /^(127\.0\.0\.1|localhost|\[::1\])$/;   // regex-ok: file and host names
 
+/* YOUR OWN COMPUTERS CONNECT TO EACH OTHER. Each leaves its IPFS identity in the folder, sealed under the space's secret so that the name alone does not tell it, and the others ask their IPFS program to hold a
+   connection to it (peering), by whatever way it can be reached: TCP, QUIC, WebTransport, WebRTC, or through a stranger's relay that only introduces them. Pieces then pass straight between them. */
+const HELLO = /^[0-9a-f]{64}\.fbn$/, MOST_PEERS = 16;   // regex-ok: file names. typed gap: the number, hand-set
+const helloKey = (secret) => crypto.createHash('sha256').update(`foldbase-ipfs-peer/1|${secret}`).digest();
+export const helloName = (secret, peer) => `${crypto.createHash('sha256').update(`foldbase-ipfs-peer-name/1|${secret}|${peer}`).digest('hex')}.fbn`;
+export function sealHello(secret, peer) { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', helloKey(secret), iv), body = Buffer.concat([c.update(peer), c.final()]); return Buffer.concat([iv, c.getAuthTag(), body]); }
+/** the identity in a sealed hello, or null for anything this secret did not seal */
+export function openHello(secret, b) {
+  try { const d = crypto.createDecipheriv('aes-256-gcm', helloKey(secret), b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); const peer = Buffer.concat([d.update(b.subarray(28)), d.final()]).toString(); return /^[1-9A-HJ-NP-Za-km-z]{40,80}$/.test(peer) ? peer : null; }   // regex-ok: a peer identity
+  catch { return null; }
+}
+
 /** an Ed25519 key from a secret, as PKCS#8 PEM (what `ipfs key import` takes) */
 export function keyFrom(secret) {
   const seed = crypto.createHash('sha256').update(`foldbase-ipns/1|${secret}`).digest();
   return crypto.createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seed]), format: 'der', type: 'pkcs8' }).export({ format: 'pem', type: 'pkcs8' });
 }
 
-export function ipfsCarrier({ secret, api = 'http://127.0.0.1:5001', lookMs = LOOK_MS, findMs = FIND_MS, offline = false, log = () => {} } = {}) {
+/** the program's own calls, at this computer's address and with its word -> call(cmd, args, { body, ms }) */
+export const speak = (at, word = '') => async (cmd, args = [], { body, ms = CALL_MS } = {}) => {
+  const q = new URLSearchParams(args), form = body && new FormData(); if (form) form.append('file', new Blob([body]));
+  const r = await fetch(new URL(`/api/v0/${cmd}?${q}`, at), { method: 'POST', body: form, ...(word ? { headers: { authorization: `Bearer ${word}` } } : {}), signal: AbortSignal.timeout(ms) });
+  if (!r.ok) { const e = await r.json().catch(() => ({})); throw Object.assign(new Error(`ipfs ${cmd}: ${e.Message || r.status}`), { ipfs: e.Message || '' }); }
+  return Buffer.from(await r.arrayBuffer());
+};
+
+export function ipfsCarrier({ secret, api = 'http://127.0.0.1:5001', word = '', lookMs = LOOK_MS, findMs = FIND_MS, offline = false, log = () => {} } = {}) {
   if (!/^[0-9a-f]{64}$/.test(secret || '')) throw new Error('the secret is 64 hex characters: the app gives it');   // regex-ok: hex format
   const at = new URL(api); if (!LOCAL.test(at.hostname)) throw new Error('the IPFS program must be on this computer: its controls have no lock');
   const id = crypto.createHash('sha256').update(`foldbase-ipfs-folder/1|${secret}`).digest('hex').slice(0, 24), dir = `/foldbase/${id}`, keyName = `foldbase-${id}`;
-  const call = async (cmd, args = [], { body, ms = CALL_MS } = {}) => {
-    const q = new URLSearchParams(args), form = body && new FormData(); if (form) form.append('file', new Blob([body]));
-    const r = await fetch(new URL(`/api/v0/${cmd}?${q}`, at), { method: 'POST', body: form, signal: AbortSignal.timeout(ms) });
-    if (!r.ok) { const e = await r.json().catch(() => ({})); throw Object.assign(new Error(`ipfs ${cmd}: ${e.Message || r.status}`), { ipfs: e.Message || '' }); }
-    return Buffer.from(await r.arrayBuffer());
-  };
+  const call = speak(at, word);
   const json = async (...a) => JSON.parse((await call(...a)).toString() || 'null');
   const absent = (e) => /does not exist|no such file/i.test(e.ipfs || '');   // regex-ok: a program's error text
   let peer = null, last = '', lookedAt = -Infinity, saidAt = -Infinity, timer = null, busy = Promise.resolve(); const names = new Map();   // file -> { name, size }
-  /** one thing at a time: the folder, the name and what is known of them change together */
+  /** one thing at a time, in this computer's own folder: list, get and put. Nothing here waits for the network, or a sync that asks gives up on it (30 Dec 2026: "no answer 6 times in a row", while the name was being looked for) */
   const turn = (f) => { const p = busy.then(f, f); busy = p.catch(() => {}); return p; };
-  const ready = async () => {
-    if (peer) return peer;
+  /** one thing at a time, out in the network: finding what the name holds, and saying what it holds now. Seconds, sometimes a minute; what it finds is in the folder for the next list */
+  let out = Promise.resolve(), looking = false;
+  const abroad = (f) => { const p = out.then(f, f); out = p.catch(() => {}); return p; };
+  const lookSoon = () => { if (looking || Date.now() - lookedAt < lookMs) return; looking = true; abroad(takeIn).catch((e) => log(e.message)).finally(() => { looking = false; lookedAt = Date.now(); if (Date.now() - saidAt >= SAY_AGAIN_MS) sayable(); }); };
+  let making = null; const ready = async () => peer || (making ||= make().finally(() => { making = null; }));   // both of those ask, and it is made once
+  const make = async () => {
     await call('files/mkdir', [['arg', dir], ['parents', 'true']]);
     const had = ((await json('key/list')).Keys || []).find((k) => k.Name === keyName);
     peer = had ? had.Id : (await json('key/import', [['arg', keyName], ['format', 'pem-pkcs8-cleartext'], ['allow-any-key-type', 'false']], { body: keyFrom(secret) })).Id;
     return peer;
   };
-  const entries = async (p) => ((await json('files/ls', [['arg', p], ['long', 'true'], ['U', 'true']])).Entries || []).filter((x) => OURS.test(x.Name) && !(x.Size > MOST));
+  const listed = async (p) => (await json('files/ls', [['arg', p], ['long', 'true'], ['U', 'true']])).Entries || [];
+  const entries = async (p) => (await listed(p)).filter((x) => OURS.test(x.Name) && !(x.Size > MOST));
+  const met = new Set();
+  /** leave this computer's identity, and hold a connection to each of the others'. A failure here only means the pieces come the slower way */
+  async function meet() {
+    try {
+      const own = (await json('id')).ID; if (!own) return;
+      const files = await listed(dir), name = helloName(secret, own);
+      if (!files.some((x) => x.Name === name)) await call('files/write', [['arg', `${dir}/${name}`], ['create', 'true'], ['truncate', 'true'], ['cid-version', '1'], ['raw-leaves', 'true']], { body: sealHello(secret, own) });
+      for (const x of files.filter((f) => HELLO.test(f.Name) && f.Name !== name).slice(0, MOST_PEERS)) {
+        const peer = openHello(secret, await call('files/read', [['arg', `${dir}/${x.Name}`]]));
+        if (peer && peer !== own && !met.has(peer)) { await call('swarm/peering/add', [['arg', `/p2p/${peer}`]]); met.add(peer); call('swarm/connect', [['arg', `/p2p/${peer}`]]).catch((e) => log(e.message)); }
+      }
+    } catch (e) { log(`meeting: ${e.message}`); }
+  }
   const root = async () => (await json('files/stat', [['arg', dir], ['hash', 'true']])).Hash;
   /** what the name holds now, taken into this device's own folder. -> was there anything new */
   async function takeIn() {
     let found; try { found = (await json('name/resolve', [['arg', `/ipns/${await ready()}`], ['nocache', 'true'], ['dht-timeout', `${Math.ceil(findMs / 1000)}s`], ...(offline ? [['offline', 'true']] : [])], { ms: findMs + 5000 })).Path; } catch (e) { return false; }   // nobody has said anything yet, or nobody is on
     lookedAt = Date.now(); if (!found || found === last) return false;
-    const mine = new Set((await entries(dir)).map((x) => x.Name)), list = ((await json('ls', [['arg', found], ['resolve-type', 'false'], ['size', 'false']], { ms: findMs + 5000 })).Objects[0] || {}).Links || [];
-    let n = 0; for (const l of list) if (OURS.test(l.Name) && !mine.has(l.Name)) { try { await call('files/cp', [['arg', `/ipfs/${l.Hash}`], ['arg', `${dir}/${l.Name}`]]); n++; } catch (e) { log(e.message); } }
-    last = found; return n > 0;
+    const mine = new Set((await listed(dir)).map((x) => x.Name)), list = ((await json('ls', [['arg', found], ['resolve-type', 'false'], ['size', 'false']], { ms: findMs + 5000 })).Objects[0] || {}).Links || [];
+    let n = 0; for (const l of list) if ((OURS.test(l.Name) || HELLO.test(l.Name)) && !mine.has(l.Name)) { try { await call('cat', [['arg', `/ipfs/${l.Hash}`], ['length', String(MOST)]]);   /* here in full first, so that reading it never waits */ await call('files/cp', [['arg', `/ipfs/${l.Hash}`], ['arg', `${dir}/${l.Name}`]]); n++; } catch (e) { log(e.message); } }
+    last = found; await meet(); return n > 0;
   }
   async function say() {
-    await takeIn(); const now = `/ipfs/${await root()}`; if (now === last && Date.now() - saidAt < SAY_AGAIN_MS) return;
+    await takeIn(); await meet(); const now = `/ipfs/${await root()}`; if (now === last && Date.now() - saidAt < SAY_AGAIN_MS) return;
     await call('name/publish', [['arg', now], ['key', keyName], ['lifetime', LIFETIME], ['ttl', '1m'], ['allow-offline', 'true'], ['resolve', 'false']]); last = now; saidAt = Date.now();
   }
-  const sayable = () => { clearTimeout(timer); timer = setTimeout(() => turn(say).catch((e) => log(e.message)), SOON_MS); timer.unref?.(); };   // several changes together are said once
+  const sayable = () => { clearTimeout(timer); timer = setTimeout(() => abroad(say).catch((e) => log(e.message)), SOON_MS); timer.unref?.(); };   // several changes together are said once
   const read = async (file) => { try { return unpack(await call('files/read', [['arg', `${dir}/${file}`]])); } catch (e) { if (absent(e)) return null; throw e; } };
   return {
     list: () => turn(async () => {
-      await ready(); if (Date.now() - lookedAt >= lookMs) { lookedAt = Date.now(); await takeIn(); if (Date.now() - saidAt >= SAY_AGAIN_MS) sayable(); }
+      await ready(); lookSoon();
       const out = [], now = new Set();
       for (const x of await entries(dir)) { now.add(x.Name); let k = names.get(x.Name); if (!k) { const p = await read(x.Name).catch(() => null); if (!p || fileFor(p.name) !== x.Name) continue; k = { name: p.name, size: p.bytes.length }; names.set(x.Name, k); } out.push(k); }
       for (const f of [...names.keys()]) if (!now.has(f)) names.delete(f);
@@ -74,6 +107,6 @@ export function ipfsCarrier({ secret, api = 'http://127.0.0.1:5001', lookMs = LO
     }),
     // no `del`: another device that has it would bring it back, and nothing may claim that it is gone
     /** say what is held now, and wait until it is said: for a program that is about to stop, and for tests */
-    say: () => turn(say), look: () => { lookedAt = -Infinity; }, stop: () => clearTimeout(timer),
+    say: () => abroad(say), look: () => { lookedAt = -Infinity; }, stop: () => clearTimeout(timer),
   };
 }

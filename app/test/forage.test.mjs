@@ -106,7 +106,7 @@ test('an instance under foldbase.org starts with more than its own relay', () =>
 test('the node\u2019s TURN server is used with STUN when the space has none of its own, not with no outside services, and not once it has expired', () => {
   const t = { urls: ['turn:turn.example.org:3478?transport=udp'], username: '2000000000:u', credential: 'fake-secret' }, NOW = 1_900_000_000_000;
   const got = iceFor({ node: t, now: NOW });
-  assert.deepEqual(got.map((s) => [].concat(s.urls)[0]), ['stun:stun.cloudflare.com:3478', t.urls[0]]);
+  assert.deepEqual(got.map((s) => [].concat(s.urls)[0]), ['stun:matrix.foldbase.org:3478', t.urls[0]]);
   assert.deepEqual(iceFor({ node: t, outside: false, now: NOW }), []);
   const own = [{ urls: ['turn:mine.test:3478'] }];
   assert.equal(iceFor({ node: t, set: own, now: NOW }), own);
