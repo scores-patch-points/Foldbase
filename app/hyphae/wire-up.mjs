@@ -1,5 +1,5 @@
 // wire-up.mjs: the administrator's part of the person's own network (wire.mjs): it makes the network card, gives WireGuard the plan the node left, lets in only the services named, and tries the places to meet.
-// It opens no Foldbase, reads one file, and trusts nothing in it: every part is checked against a closed form (planProblem) and handed to programs as separate words, never through a shell.
+// It opens no Foldbase, reads one file, and trusts nothing in it: every part is checked against a closed form (planProblem) and handed to programs as separate words, which no shell reads.
 //
 // SHUT UNLESS SAID. The filter is there before the card is, and only the services named with `on --open` are let in from it. If the filter cannot be made, there is no tunnel.
 // Nothing is sent on from the card to any other network, or from another to it.
@@ -14,10 +14,11 @@ import { MTU, KEEP_S, QUIET_MS, SLOT_MS, planProblem, confText, service, tryAt }
 export const CARD = 'hyphae0', STALE_MS = 10 * 60_000, LOOK_MS = 2000, STATUS = '/var/run/hyphae-wire.json';
 const PATH = '/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/sbin:/usr/local/bin:/opt/homebrew/bin';
 
-/** one program, its words and what it is fed -> what it printed. Never through a shell; what it was fed is never in an error */
+/** one program, its words and what it is fed -> what it printed. What it was fed is never in an error.
+ * No word of ours is ever read by a shell. A program that opens /dev/stdin by name is fed through `cat`, by one fixed line: what Node hands on is a socket, and Linux opens no socket by name. Not by a file: keys are in it */
 export function runProgram(cmd, args, input = '', ms = 10_000) {
   return new Promise((done, no) => {
-    const c = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'], env: { PATH, WG_ENDPOINT_RESOLUTION_RETRIES: '0' } }); let out = '', err = '';
+    const byName = args.includes('/dev/stdin'), c = spawn(byName ? 'sh' : cmd, byName ? ['-c', 'cat | "$0" "$@"', cmd, ...args] : args, { stdio: ['pipe', 'pipe', 'pipe'], env: { PATH, WG_ENDPOINT_RESOLUTION_RETRIES: '0' } }); let out = '', err = '';
     const t = setTimeout(() => c.kill('SIGKILL'), ms);
     c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; }); c.stdin.on('error', () => {});
     c.on('error', (e) => { clearTimeout(t); no(new Error(e.code === 'ENOENT' ? `${cmd} is not installed` : `${cmd}: ${e.message}`)); });

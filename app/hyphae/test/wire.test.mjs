@@ -9,7 +9,7 @@ import path from 'node:path';
 import * as W from '../wire.mjs';
 import { wireRelay, HANDSHAKES } from '../wire-relay.mjs';
 import { newWireKey } from '../wire-end.mjs';
-import { linux, mac, carry, readPlan, nftText, pfText, STALE_MS } from '../wire-up.mjs';
+import { runProgram, linux, mac, carry, readPlan, nftText, pfText, STALE_MS } from '../wire-up.mjs';
 import { generateKey, signBytes, usePure } from '../../vendor/pharos/identity-pure.mjs';
 import { blake2s } from '../../vendor/pharos/vendor/noble-pq/hashes/blake2.js';
 
@@ -137,4 +137,8 @@ test('it tries the next place while nothing is heard, leaves a working one alone
 test('a tunnel left by one that crashed is taken down at the start, even when the plan is off', async () => {
   const f = leave(folder(), { v: 1, on: false }), S = stand(), it = carry({ file: f, system: linux(S.run), run: S.run, lookMs: 1e9 }); closers.push(() => it.stop()); await it.look();
   assert.ok(S.said.some((s) => s.cmd === 'ip' && s.args.join(' ') === 'link delete dev hyphae0')); assert.equal(S.line('ip', 'add').length, 0);
+});
+test('a program that opens its input by name gets it (on Linux it did not), its words are left as they are, and its failure is told', async () => {
+  assert.equal(await runProgram('cat', ['/dev/stdin'], 'keys\n'), 'keys\n'); assert.equal(await runProgram('cat', ['/dev/stdin'], 'x'.repeat(300_000)), 'x'.repeat(300_000));
+  await assert.rejects(runProgram('ls', ['/dev/stdin', '/no $(echo such) thing'], 'secret'), (e) => e.message.includes('$(echo such)') && !e.message.includes('secret'));
 });

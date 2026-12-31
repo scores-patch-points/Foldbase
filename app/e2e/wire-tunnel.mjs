@@ -45,7 +45,7 @@ async function world() {
   open('hub1', '192.0.2.1'); open('hub2', '192.0.2.2'); open('r1', '192.0.2.11'); open('r2', '192.0.2.12');
   for (const [d, r, net] of [['desk', 'r1', '192.168.1'], ['lap', 'r2', '10.0.0']]) {
     sh(`ip netns add ${d}; ip -n ${d} link set lo up; ip link add in0 netns ${r} type veth peer name eth0 netns ${d}; ip -n ${r} addr add ${net}.1/24 dev in0; ip -n ${r} link set in0 up; ip -n ${d} addr add ${net}.10/24 dev eth0; ip -n ${d} link set eth0 up; ip -n ${d} route add default via ${net}.1; ip netns exec ${r} sh -c 'echo 1 > /proc/sys/net/ipv4/ip_forward'`);
-    sh(`printf 'table ip nat { chain p { type nat hook postrouting priority 100; oifname "eth0" masquerade fully-random; } }\ntable ip f { chain f { type filter hook forward priority 0; policy accept; iifname "eth0" ct state new drop; } }\n' | ip netns exec ${r} nft -f -`);
+    sh(`printf 'table ip nat { chain p { type nat hook postrouting priority 100; oifname "eth0" masquerade fully-random; }; }\ntable ip f { chain f { type filter hook forward priority 0; policy accept; iifname "eth0" ct state new drop; }; }\n' | ip netns exec ${r} nft -f -`);
   }
   const relay = start('net', `exec node -e "import('${app}/relay.mjs').then((m) => m.startRelay({ port: 8852, host: '0.0.0.0' }))"`); void relay;
   const names = ['desk', 'lap', 'hub1', 'hub2'], ends = {}, ups = {}, results = [], done = (t) => { results.push(t); console.log(`OK  ${t}`); };

@@ -26,7 +26,7 @@ Nothing else in Hyphae needs it. A program that was using the tunnel is not move
 | | |
 |---|---|
 | WireGuard missing, or no filter | no tunnel; `status` says why |
-| a hub is down | the next one is tried; noticed after 75 s, then a try every 30 s |
+| a hub is down | the next one is tried: noticed after 75 s, then a try every 30 s. Back after 166 s in the one run measured |
 | every hub is down | only devices in one house, or with a public address, connect |
 | a network that blocks UDP | no tunnel there |
 | the node stops | the tunnel closes: at once if it ended properly, else after 10 minutes |
@@ -43,6 +43,7 @@ Nothing else in Hyphae needs it. A program that was using the tunnel is not move
 
 ## Not built, not known
 
+- Tried with real WireGuard on Linux only: four computers in one container, two of them behind strict routers (`app/e2e/wire-tunnel.mjs`, 30 December 2026, 9 of 9). Never on macOS, nor between real houses.
 - The desktop app and phones do not join. Windows: no.
 - `require` does not cover what the desktop app's own page asks of other computers; a computer that requires it refuses them.
 - On macOS, Node and WireGuard from Homebrew can be changed by your own login, and here run as administrator.
