@@ -70,7 +70,7 @@ const gmailReading = () => gmailApp() ? (GMAIL_LINE ||= gmailLine(gmailApp())) :
 const GMAIL_KEPT = { mail: null, key: '', ahead: false };
 const AHEAD = 25, AHEAD_MOST = 1.5e6;   // typed gaps: how many of the newest are fetched before they are asked for, and the largest of them
 async function gmailKept() {
-  const K = window.EODB_GMAIL_KEEP; if (!K || !window.EODB_VAULT || UNSAVED || typeof indexedDB === 'undefined') return null;
+  const K = window.EODB_GMAIL_KEEP; if (!K || !window.EODB_VAULT || UNSAVED) return null;
   let key = localStorage.getItem('eodb-gmail-key'); if (!key) { key = K.newMailKey(); localStorage.setItem('eodb-gmail-key', key); }
   if (GMAIL_KEPT.key !== key) { GMAIL_KEPT.key = key; GMAIL_KEPT.mail = K.browserStore().then((store) => K.keptMail({ key, store })).catch(() => null); }
   return GMAIL_KEPT.mail;

@@ -10,6 +10,7 @@ export const newMailKey = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 export function memoryStore() { const held = new Map(); return { get: async (n) => held.get(n) || null, put: async (n, b) => { held.set(n, b); }, delete: async (n) => { held.delete(n); }, clear: async () => { held.clear(); }, held }; }
 /** the name is one that removing an account takes with it (accounts.js EODB_PURGE) */
 export async function browserStore(name = 'foldbase-mail') {
+  if (globalThis.EODB_KEEP) return memoryStore();   // kept in the Mac's vault: nothing read is written anywhere else, as with pages (webcache.js)
   const db = await new Promise((res, rej) => { const q = indexedDB.open(name, 1); q.onupgradeneeded = () => q.result.createObjectStore('o'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
   db.onversionchange = () => db.close();
   const run = (mode, f) => new Promise((res, rej) => { const tx = db.transaction('o', mode), q = f(tx.objectStore('o')); tx.oncomplete = () => res(q.result); tx.onerror = tx.onabort = () => rej(tx.error); });

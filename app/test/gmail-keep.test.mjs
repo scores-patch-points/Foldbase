@@ -1,7 +1,7 @@
 // gmail-keep.mjs and what mime.mjs hands on as a page: mail kept on this device is unreadable without its key, follows the inbox, and goes at sign-out. The page itself in a real browser: e2e/gmail-kept.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keptMail, memoryStore, newMailKey } from '../gmail-keep.mjs';
+import { browserStore, keptMail, memoryStore, newMailKey } from '../gmail-keep.mjs';
 import { parseMessage } from '../mime.mjs';
 import { imapReader } from '../gmail-imap.mjs';
 
@@ -43,4 +43,7 @@ test('words beside the page are kept as words, a picture nothing points to is an
 test('the mailbox says when its numbers start again', async () => {
   const dial = async (take) => { const say = (s) => take(new TextEncoder().encode(s)); setTimeout(() => say('* OK\r\n'), 0); return { close() {}, send(b) { const [t, ...c] = new TextDecoder().decode(b).trimEnd().split(' '); say(c[0] === 'EXAMINE' ? `* 0 EXISTS\r\n* OK [UIDVALIDITY 42] UIDs valid\r\n${t} OK\r\n` : `${t} OK\r\n`); } }; };
   const r = imapReader({ address: 'me@gmail.com', pass: 'abcdefghijklmnop', dial }); assert.equal((await r.inbox()).born, '42'); r.close();
+});
+test('in the Mac\'s vault the browser\'s own storage is not touched', async () => {
+  globalThis.EODB_KEEP = {}; try { const store = await browserStore(), K = keptMail({ key: newMailKey(), store }); await K.setList(list('a')); assert.ok(store.held.size); } finally { delete globalThis.EODB_KEEP; }   // node has no indexedDB: reaching for it would throw
 });
