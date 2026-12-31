@@ -298,7 +298,7 @@ Mapped where they stand, not moved:
 - `app/hyphae/`: the Hyphae library is its own boundary (hyphae/SEAM.md and its seam test); its modules carry their own cell in a header or a kind and are mapped where they stand
 - `app/vendor/pharos/`: vendored, never edited
 
-Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 45. 7 are placed by an act above and stay where they are; the other 38 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
+Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 47. 7 are placed by an act above and stay where they are; the other 40 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
 
 - `app/once.mjs`: not placed: sealed names and bytes for once-only job claims kept as write-once objects on a relay; it opens nothing of a space and signs nothing
 - `app/own-model.mjs`: not placed: it seals one thing, the person's own model keys, under a non-extractable key of this browser; it opens nothing of a space and signs nothing
@@ -323,6 +323,8 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/locked-page.mjs`: a public page whose key can be withdrawn: the page sealed under a key of its own, which the person's own server hands out only while they allow it; no cell chosen: reading needed
 - `app/inbox-storage.mjs`: the blind inbox on Cloudflare (a carrier): cell uncertain, reading needed
 - `app/inbox-worker.mjs`: the blind inbox on Cloudflare (a carrier): cell uncertain, reading needed
+- `app/work-net.mjs`: the messages of the work queue between the person's own devices: sealed by net.mjs under a key made from the space's, signed by the device; no cipher of its own; no cell chosen
+- `app/work-keep.mjs`: the jobs a device holds, on its own disk while they last: AES-256-GCM from node:crypto under a key made from the device's own (engine.jobKey); no cell chosen
 - `app/infer-seal.mjs`: a sealed model request and its reply, made from keys/con-figure/pq-wrap.mjs and keys/seg-figure/sealed.mjs, no cipher of its own; no cell chosen
 - `app/live-publish.mjs`: the sending side of a sealed stream; the act is stream-seal and its shared code is keys/ins-figure/live-crypto.mjs
 - `app/live-viewer.js`: the viewing side of a sealed stream; same act (stream-seal)

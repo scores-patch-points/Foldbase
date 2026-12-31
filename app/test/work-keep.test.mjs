@@ -12,6 +12,7 @@ import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import { holds } from '../work-run.mjs';
 
+const shut = await holds();   // before the first test: waited for in between, the cleaning up is done too early
 const ends = []; test.after(async () => { for (const f of ends.reverse()) await f(); });
 const temp = () => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'keep-'))); ends.push(() => fs.rmSync(d, { recursive: true, force: true })); return d; }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const K = '5'.repeat(64), ID = 'ab'.repeat(12), H = 'c'.repeat(64), book = (o = {}) => ({ id: ID, kind: 'run@1', term: 1, until: Date.now() + 1e9, parts: [0, 1, 2].map((n) => ({ input: { n, say: 'SECRETWORD' }, state: 'waiting', by: [], failed: [] })), ...o });
@@ -31,7 +32,6 @@ test('how far a part has come is written now and then, what became of it at once
 test('a name from another device does not become a path; a book that cannot be read is said, and left', () => {
   const dir = temp(), said = [], d = keepWork(dir, K, { onError: (e) => said.push(e.message) }); for (const id of ['../../x', 'AB'.repeat(12), '', null]) assert.throws(() => d.book('under', book({ id }))); assert.throws(() => d.data('../x', new Uint8Array(1))); d.book('keep', book()); assert.equal(keepWork(dir, '6'.repeat(64), { onError: (e) => said.push(e.message) }).all().books.length, 0); assert.equal(said.length, 1); assert.equal(walk(dir).length, 1);
 });
-const shut = await holds();
 test('NO JOB IS LOST, with real programs: the only node is killed outright in the middle and started again; the one who asked waits through it, and another asks for the answer later', { skip: shut || false }, async () => {
   const cells = JSON.parse(fs.readFileSync(new URL('../vendor/pharos/cells.json', import.meta.url), 'utf8')), relay = await startRelay({ port: 0 }); ends.push(() => relay.close()); const R = [`relay:${relay.url}`], me = await openSpace({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false }); ends.push(() => me.close()); await me.share({ routes: R }); await me.settle(); await me.syncOnce();
   const dir = temp(), at = path.join(dir, 'n'), app = (f) => fileURLToPath(new URL(`../${f}`, import.meta.url)), link = await me.deviceLink({ routes: R, name: 'Node' });
