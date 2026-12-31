@@ -35,5 +35,5 @@ export function iceFor({ outside = true, set = [], node = null, now = Date.now()
   if (!outside) return [];
   if (set && set.length) return set;
   const n = nodeTurn(node, now);
-  return [{ urls: 'stun:stun.cloudflare.com:3478' }, ...(n && !n.expired ? [n.server] : [])];
+  return [{ urls: 'stun:matrix.foldbase.org:3478' }, ...(n && !n.expired ? [n.server] : [])];
 }

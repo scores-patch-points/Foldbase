@@ -35,7 +35,7 @@ All on your own computer; nothing runs these for you.
 - App, hyphae and extension tests (Node 22 or 24): `node tools/test.mjs` (name files to run some). It removes what the tests make; bare `node --test` leaves gigabytes behind.
 - Every facade source parses: `for f in facade/*.mjs; do node --check "$f" || break; done`
 - No new reach into another repo: `node .github/independence-guard.mjs`
-- The Cloudflare Worker (the relay, and the copies of the app on workers.dev) is deployed by hand, only when the owner asks: see `cloudflare/DEPLOY.md`
+- Nothing of ours runs on Cloudflare (the owner, 2026-12-31). The relay is our own server's, deployed by hand: see `app/deploy/relay/README.md`
 
 ## Reading (for future agents)
 - One reading path: Panini, `readDocument` in `reader/reading.js`; `readFull` (`reader/reading-full.js`) composes claims, notes and acts on it. Read Panini's `HOW-WE-READ.md` and `CANON.md` before touching reading (where they name Zenodotus `native/`, the reader is now Panini's `reader/`).
