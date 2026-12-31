@@ -19,6 +19,7 @@
 //   ... --tor        this node can also reach .onion addresses, through the Tor SOCKS port on this machine (--tor-socks, default 127.0.0.1:9050)
 //   ... --way-out    the way out for your browsing from your other devices: waits at our relay for them (home-line.mjs); this node must be in your account
 //   ... --remote     log in to your own computers from each other, by SSH or screen (remote.mjs, remote-end.mjs). To be logged in to, this one also needs `remote.mjs on`, run at it
+//   ... --no-wireguard  stay out of the private network of your own devices, which a node in your account joins by itself once `sudo wireguard.mjs install` was run here (hyphae/WIRE.md)
 //   ... --tor-only   every connection goes through Tor or does not happen; kept in <dir>/tor.json until --tor off (tor.mjs)
 //   ... --radio [--reticulum-licence yes] [--rnode <port> --region eu868]   Reticulum, and LoRa through an RNode, fetched after a yes (reticulum/radio.mjs)
 //   ... --read-for <lxmf address>[,...]   with --radio: read web pages for these, this person's own devices, and nothing else for them (lxmf-bot.mjs `read`)
@@ -184,7 +185,9 @@ if (flags['way-out']) {
   if (tor.mode) { console.error('--way-out: not with Tor.'); process.exit(2); }
   if (!relay || !relayHop(relay)) { console.error('--way-out: only one of our relays (relays.mjs).'); process.exit(2); }
   if (!st || !own().includes(space.devicePub)) { console.error('--way-out: this node is not one of your devices yet (My devices, as one).'); process.exit(2); }
-  homeEnd({ relay, acct: st.acct, me: space.devicePub, sign: (t) => space.signStatement(t), own, dial: siteDial() });
+  const { wireRequired, ONLY_WIRE } = await import('./hyphae/wire-end.mjs'), wait = () => homeEnd({ relay, acct: st.acct, me: space.devicePub, sign: (t) => space.signStatement(t), own, dial: siteDial() });
+  if (wireRequired()) { console.error(`--way-out: ${ONLY_WIRE}`); process.exit(2); }
+  let out = wait(); setInterval(() => { const no = wireRequired(); if (no && out) { out.stop(); out = null; } else if (!no && !out) out = wait(); }, 1000).unref();
   process.stdout.write(JSON.stringify({ wayOut: relay }) + '\n');
 }
 
@@ -200,6 +203,14 @@ if (flags.remote) {
   const end = remoteEnd(cfg), ask = await remoteAsk(cfg).catch((e) => { process.stderr.write(`remote: ${e.message}\n`); return null; });
   process.on('exit', () => { end.stop(); ask?.stop(); });
   process.stdout.write(JSON.stringify({ remote: relay, letsIn: settings(dir).on ? settings(dir).ways : [] }) + '\n');
+}
+
+// a private network of this person's own devices (hyphae/wire-end.mjs, WIRE.md): by itself on a node in their account, once `sudo wireguard.mjs install` was run at this computer; --no-wireguard for none.
+// This part runs as the person. Not with Tor: WireGuard would show this computer's address.
+let wire = null;
+if (!flags['no-wireguard'] && !tor.mode) {
+  const AS = await import('./keys/ins-pattern/account-store.mjs'), { ownDevices } = await import('./browse-hops.mjs'), { wireEnd } = await import('./hyphae/wire-end.mjs');
+  wire = wireEnd({ dir, space, acct: () => { try { return AS.accountOf(space); } catch { return null; } }, own: () => { try { return ownDevices(AS.devices(space)); } catch { return []; } }, log: (t) => process.stderr.write(t + '\n') });
 }
 
 // Tor only, with Tor down: the passes below wait for it. A mail, a link or an automation tried now would be recorded as failed, and not tried again.
@@ -338,6 +349,6 @@ if (flags.pim) {
 
 // ending puts away what it holds first: written to the disk, and one last pass to the other devices, though not for long
 let stopping = false;
-const stop = async () => { if (stopping) return; stopping = true; const soon = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, ms))]); await soon(space.settle(), 30_000); await soon(space.syncOnce(), 10_000); space.close(); if (radio) await radio.stop(); process.exit(0); };
+const stop = async () => { if (stopping) return; stopping = true; const soon = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, ms))]); if (wire) await soon(wire.stop(), 5000); await soon(space.settle(), 30_000); await soon(space.syncOnce(), 10_000); space.close(); if (radio) await radio.stop(); process.exit(0); };
 process.on('SIGINT', stop); process.on('SIGTERM', stop);
 await new Promise(() => {});

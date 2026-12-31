@@ -26,6 +26,7 @@ import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { homeEnd, homeThrough } from './home-line.mjs';
 import { openPty } from './term-pty.mjs';
+import { wireRequired, ONLY_WIRE } from './hyphae/wire-end.mjs';
 
 export const WAYS = { ssh: 22, screen: 5900, term: 22 };
 /** sessions at once, and tries by one device in ten minutes (an SSH server takes a few passwords a try). Typed in */
@@ -83,11 +84,12 @@ async function login(user, port, { data, end }) {
  * cfg: { dir, relay, acct, me, sign, own, nameOf?(pub), ports?, tell?(text), WS?, lookMs?, againMs?, clock? } -> { stop(), look() }
  */
 export function remoteEnd(cfg) {
-  const { dir, relay, acct, me, sign, own, nameOf = () => '', ports = WAYS, tell = notice, WS, lookMs = 1000, againMs, clock = Date.now } = cfg, f = files(dir);
+  const { dir, relay, acct, me, sign, own, nameOf = () => '', ports = WAYS, tell = notice, WS, lookMs = 1000, againMs, clock = Date.now, wireOnly = wireRequired } = cfg, f = files(dir);
   const live = new Set(), tries = new Map(); let end = null;
   const shown = () => { try { put(f.now, { pid: process.pid, sessions: [...live].map((s) => ({ since: s.since, device: s.dev, name: s.name, way: s.way })) }); } catch { /* the folder is gone */ } };
   const dial = async (what, { data, end: hang, dev }) => {
     const [way, user] = what.split(' '), set = settings(dir), now = clock(), lately = (tries.get(dev) || []).filter((t) => now - t < MOST.windowMs);
+    if (wireOnly()) return { no: ONLY_WIRE };
     if (!set.on || !set.ways.includes(way) || (way === 'term') !== !!user) return { no: 'That way in is not turned on there.' };
     if (lately.length >= MOST.tries) return { no: 'Too many tries. Wait ten minutes.' };
     if (live.size >= MOST.atOnce) return { no: 'Too many people are in already.' };
@@ -104,11 +106,11 @@ export function remoteEnd(cfg) {
     if (!far) { done(); return { no: 'It could not be opened there.' }; }
     s.cut = (why) => { done(why); far.close(); hang(); }; s.open = true; shown();
     tell(`${s.name} connected to this computer (${way}). To end it: remote off`);
-    if (!settings(dir).ways.includes(way) || !own().includes(dev)) { s.cut('turned off'); return null; }   // turned off while it was opening
+    if (wireOnly() || !settings(dir).ways.includes(way) || !own().includes(dev)) { s.cut('turned off'); return null; }   // turned off while it was opening
     return { send: far.send, close: () => { done(); far.close(); } };
   };
   const look = () => {
-    const set = settings(dir), mine = own(), on = set.on && mine.includes(me);
+    const set = settings(dir), mine = own(), on = set.on && mine.includes(me) && !wireOnly();
     for (const s of live) if (s.cut && (!on || !set.ways.includes(s.way) || !mine.includes(s.dev))) s.cut(!mine.includes(s.dev) ? 'device removed' : 'turned off');
     if (on && !end) end = homeEnd({ relay, acct, me, sign, own, dial, use: 'control', ...(WS ? { WS } : {}), ...(againMs ? { againMs } : {}) });
     if (!on && end) { end.stop(); end = null; }
@@ -130,7 +132,7 @@ const WHY = { off: 'It did not answer. Is it on, and turned on for this?', other
  * makes the line and joins them. cfg: { dir, relay, acct, me, sign, own, devices(), WS? } -> { stop() }
  */
 export async function remoteAsk(cfg) {
-  const { dir, relay, acct, me, sign, own, devices, WS } = cfg, at = files(dir).sock;
+  const { dir, relay, acct, me, sign, own, devices, WS, wireOnly = wireRequired } = cfg, at = files(dir).sock;
   if (process.platform === 'win32') throw new Error('not on Windows yet');
   if (Buffer.byteLength(at) > 100) throw new Error(`the folder's name is too long for a socket: ${at}`);
   fs.mkdirSync(path.dirname(at), { recursive: true, mode: 0o700 }); fs.chmodSync(dir, 0o700); try { fs.unlinkSync(at); } catch { /* none left over */ }
@@ -144,6 +146,7 @@ export async function remoteAsk(cfg) {
       if (q.list) return c.end(JSON.stringify({ devices: devices().filter((x) => !x.recovery) }) + '\n');
       let to; try { to = whichDevice(devices(), q.device); } catch (e) { return no(e.message); }
       if (!['ssh', 'screen'].includes(q.way)) return no('ssh or screen');
+      if (wireOnly()) return no(ONLY_WIRE);
       let why = null; const Hop = homeThrough({ relay, acct, home: to.pub, me, sign, own, use: 'control', missed: (w, said) => { why = said || WHY[w]; }, ...(WS ? { WS } : {}) }), h = new Hop(`x/${q.way}`), rest = head.subarray(i + 1);
       h.onopen = () => { say({ ok: true, device: to.pub }); if (rest.length) h.send(rest); c.on('data', (b) => h.send(b)); c.resume(); };
       h.onmessage = (e) => c.write(Buffer.from(e.data)); h.onerror = () => no(why || WHY.off); h.onclose = () => c.end();
