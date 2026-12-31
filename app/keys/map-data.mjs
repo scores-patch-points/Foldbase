@@ -280,6 +280,8 @@ export const UNPLACED = {
   'messages-ui.js': 'page glue: hands the recovery key a person typed to the Matrix client (matrix-chat.mjs), which checks it; not a key act of its own',
   'nearby.mjs': 'placed: see STAYS',
   'net.mjs': 'placed: see STAYS',
+  'others-meet.mjs': 'the introduction between two devices that do not know each other: a WebRTC offer and answer sealed (AES-GCM) under a secret of two throwaway keys; no cell chosen: reading needed',
+  'others-place.mjs': 'a transport (sealed pieces on strangers\' devices): a seal, names and a pass of its own for each holder, over what is sealed already, under a key made from the space key; the act is the relay box\'s and is mapped there',
   'nostr-shelf.mjs': 'a transport (sealed pieces on a public relay): its own seal over what is sealed already, under a key made from the space key and a secret told in the log; the act is the relay box\'s and is mapped there',
   'nostr.mjs': 'placed: see STAYS',
   'peers.mjs': 'placed: see STAYS',

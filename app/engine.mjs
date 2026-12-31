@@ -112,6 +112,7 @@ const HYPHAE_OWN = new Set(HYPHAE_KINDS.map((k) => k.kind));   // retractions, e
 const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join('');
 const unhex = (h) => Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16));
 export const sha = (bytes) => hex(core.sha256(bytes));
+export const keySecretOf = (what, key) => sha(new TextEncoder().encode(`eodb-key/1|${what}|${key}`));
 
 // The page's own hashing silently dropped `undefined` fields; pharos refuses them (an undefined value has no canonical form). Normalise the same way the
 // page did: undefined keys disappear, undefined array items and non-finite numbers become null, raw bytes stay bytes.
@@ -1256,7 +1257,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const spreadAt = new Map();   // hash -> (route -> { t } while it is being put, { done } once it is there)
   const failsWith = (uri) => (isLoopbackRoute(uri) ? uri : operatorOf(uri));
   const holdersOf = (hash) => spreadAt.get(hash) || spreadAt.set(hash, new Map()).get(hash);
-  const enoughElsewhere = (hash, uri) => new Set([...holdersOf(hash)].filter(([u, c]) => u !== uri && (c.done || Date.now() - c.t < LATE_PIECE_MS)).map(([u]) => failsWith(u))).size >= copies;
+  const enoughElsewhere = (hash, uri) => new Set([...holdersOf(hash)].filter(([u, c]) => u !== uri && (c.done || Date.now() - c.t < LATE_PIECE_MS)).map(([u]) => failsWith(u)).filter(Boolean)).size >= copies;
   async function sendBlobs(r, keyHex, names, placed, listed = null, most = Infinity, only = null) {
     const { uri, raw, node } = r; let recorded = null;   // asked only once there is a file to send: finding out whether a place removes things is itself a request to it
     const b = blobApiRef, sent = new Set(), rest = new Set(); let moved = 0;
@@ -2794,6 +2795,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!first()) { if (guest) return null; Loc.announce(h, { scope: 'meet', uri: `meet:${hex(globalThis.crypto.getRandomValues(new Uint8Array(32)))}` }); signNow(); await syncOnce(); }
       return sha(te.encode(`eodb-meet/2|${what}|${share.key}|${first().uri}`));
     },
+    /** a secret out of the space's key alone, for what must be found again by a device that has the key and nothing else yet (others-place.mjs). A change of key makes a new one. Whoever has the way in can work it out. */
+    keySecret: (what) => (share && share.key ? keySecretOf(what, share.key) : null),
     /** public relays that keep the space's sealed small changes (nostr-shelf.mjs), each with a secret of its own told in the log only. `ever`: they were set, or taken off, at some time, by any device: a default is given once. */
     shelves() {
       const on = toldByMaker().filter((l) => l.caps && l.caps.added === 'shelf').map((l) => l.uri);

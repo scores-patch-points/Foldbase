@@ -135,7 +135,7 @@ export function pathOf(stats) {
   if (a.candidateType === 'relay' || b.candidateType === 'relay') return 'turn';
   return a.candidateType === 'host' && b.candidateType === 'host' ? 'local' : 'direct';
 }
-export function webrtcChannel({ signaler, initiator = true, config = {}, openMs = 30000, signal, gatherMs = 0 }) {
+export function webrtcChannel({ signaler, initiator = true, config = {}, openMs = 30000, signal, gatherMs = 0, messageMax = MESSAGE_MAX }) {
   if (typeof globalThis.RTCPeerConnection !== 'function') throw new Error('webrtc: RTCPeerConnection is not available here (browser only)');
   if (signal && signal.aborted) return Promise.reject(new Error('webrtc: stopped'));
   const gathered = { relay: passesAlong(config.iceServers), ...(gatherMs ? { ms: gatherMs } : {}) };   // with a TURN server, an introduction waits for that server's address
@@ -157,7 +157,7 @@ export function webrtcChannel({ signaler, initiator = true, config = {}, openMs 
     const take = (data) => {
       heard = Date.now();
       const s = String(data); parts.push(s.slice(1)); size += s.length + 64;   // each frame costs something to hold, so empty ones cannot pile up
-      if (size > MESSAGE_MAX) return end('a message too large to hold');
+      if (size > messageMax) return end('a message too large to hold');
       if (s[0] !== '.') return;
       const m = parts.join(''); parts = []; size = 0;
       if (listener) listener(m); else early.push(m);

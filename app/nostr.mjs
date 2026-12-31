@@ -79,7 +79,8 @@ export function relay(url, { WebSocket: WS = globalThis.WebSocket, openMs = 5000
       };
     }));
   }
-  const touch = () => { clearTimeout(idle); idle = setTimeout(() => api.close(), idleMs); idle.unref?.(); };
+  const watches = new Set();   // while anything is watched the socket is kept
+  const touch = () => { clearTimeout(idle); if (watches.size) return; idle = setTimeout(() => api.close(), idleMs); idle.unref?.(); };
   const ask = (key, send, handlers) => new Promise((resolve, reject) => {
     const t = setTimeout(() => { waiting.delete(key); reject(new Error('the relay did not answer')); }, answerMs); t.unref?.();
     waiting.set(key, { ...handlers, done: (v) => { clearTimeout(t); waiting.delete(key); resolve(v); }, fail: (e) => { clearTimeout(t); waiting.delete(key); reject(e); } });
@@ -98,7 +99,22 @@ export function relay(url, { WebSocket: WS = globalThis.WebSocket, openMs = 5000
       finally { try { if (s.readyState === 1) s.send(JSON.stringify(['CLOSE', sub])); } catch (e) { /* gone */ } }
       return got.filter((e) => verifyEvent(e) && matches(filter, e));
     },
-    close() { clearTimeout(idle); const s = ws; ws = null; if (s) { try { s.close(); } catch (e) { /* gone */ } } bye('closed'); },
+    /** hear every event that fits, as it comes, until the function given back is called. Opened again when the relay goes, ever less often (typed gap: 2 s, doubling to 5 minutes) */
+    watch(filter, on) {
+      let over = false, key = '', timer = null, wait = 2000; const w = { end };
+      const again = () => { key = ''; if (over) return; clearTimeout(timer); timer = setTimeout(go, wait); timer.unref?.(); wait = Math.min(300_000, wait * 2); };
+      async function go() {
+        try {
+          const s = await open(); if (over) return touch(); clearTimeout(idle);
+          const sub = 'w' + (++n) + Math.random().toString(36).slice(2, 8); key = 'sub:' + sub;
+          waiting.set(key, { event: (e) => { if (!over && verifyEvent(e) && matches(filter, e)) on(e); }, done: () => { wait = 2000; }, fail: () => { waiting.delete('sub:' + sub); again(); } });
+          s.send(JSON.stringify(['REQ', sub, filter]));
+        } catch (e) { again(); }
+      }
+      function end() { if (over) return; over = true; clearTimeout(timer); watches.delete(w); if (key) { waiting.delete(key); try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(['CLOSE', key.slice(4)])); } catch (e) { /* gone */ } } touch(); }
+      watches.add(w); go(); return end;
+    },
+    close() { clearTimeout(idle); for (const w of [...watches]) w.end(); clearTimeout(idle); const s = ws; ws = null; if (s) { try { s.close(); } catch (e) { /* gone */ } } bye('closed'); },
   };
   return api;
 }

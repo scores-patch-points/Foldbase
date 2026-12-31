@@ -54,6 +54,7 @@ const isIpv4 = (h) => { const p = h.split('.'); return p.length === 4 && p.every
 export function operatorOf(uri) {
   const u = String(uri || '').trim().toLowerCase();
   if (!u) return '';
+  if (u.startsWith('others:')) return '';   // strangers' devices (others-place.mjs) come and go: never a copy to count on
   const colon = u.indexOf(':'), scheme = colon > 0 ? u.slice(0, colon) : u;   // a bare word ("gmail") is a scheme with nothing after it
   if (Object.hasOwn(SCHEME_OPERATOR, scheme) && (colon > 0 || !u.includes('.'))) return SCHEME_OPERATOR[scheme];
   const bare = hostOf(u), host = bare.endsWith('.') ? bare.slice(0, -1) : bare;
@@ -241,7 +242,7 @@ export async function repack(space, policy = {}) {
   if (p.evict) {
     for (const d of ledger) {
       if (!d.cold) continue;
-      const elsewhere = ((c2.locations || {})[d.hash] || []).length > 0;
+      const elsewhere = ((c2.locations || {})[d.hash] || []).some(operatorOf);   // strangers' devices alone are not enough to let go of this copy
       if (!elsewhere) continue;
       const r = space.evictLocal(d.hash);
       if (r.evicted) { const f = c2.files.find((x) => x.hash === d.hash); report.evicted.push(d.hash); report.freedBytes += (f && f.size) || 0; }
