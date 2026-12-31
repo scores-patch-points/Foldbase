@@ -268,6 +268,8 @@ export const UNPLACED = {
   'immune-bench.mjs': 'a bench that signs with real keys; not a key act',
   'ipfs-carrier.mjs': 'a transport (IPFS): it seals only which IPFS program each of a space\'s own computers runs, under a key made from the space\'s secret, and makes the key of the space\'s IPNS name; the pieces are sealed before they get here; no cell chosen',
   'locked-page.mjs': 'a public page whose key can be withdrawn: the page sealed under a key of its own, which the person\'s own server hands out only while they allow it; no cell chosen: reading needed',
+  'work-net.mjs': 'the messages of the work queue between the person\'s own devices: sealed by net.mjs under a key made from the space\'s, signed by the device; no cipher of its own; no cell chosen',
+  'work-keep.mjs': 'the jobs a device holds, on its own disk while they last: AES-256-GCM from node:crypto under a key made from the device\'s own (engine.jobKey); no cell chosen',
   'inbox-storage.mjs': 'storage a person already has, as a place to keep things (a carrier): cell uncertain, reading needed',
   'infer-seal.mjs': 'a sealed model request and its reply, made from keys/con-figure/pq-wrap.mjs and keys/seg-figure/sealed.mjs, no cipher of its own; no cell chosen',
   'live-publish.mjs': 'the sending side of a sealed stream; the act is stream-seal and its shared code is keys/ins-figure/live-crypto.mjs',

@@ -116,32 +116,49 @@ export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().lengt
   }
   /** the longest one may be kept: its own time or the usual one, whichever is less, and twice that for each that runs beyond a quarter of a crowded device */
   const longest = (x, t) => { const n = names('running').length; return Math.min(expected(x, t), expected({}, t)) * (n >= quarter && crowded() ? 2 ** (n - quarter + 1) : 1); };
+  const waited = (x) => Math.max(now() - x.since, came.has(x.name) ? performance.now() - came.get(x.name) : 0), came = new Map();   // by a clock that is never set back, for one's own
   /** may `name` start now? */
   async function may(name) {
-    const { running, line } = show(), t = times(), me = line.find((x) => x.name === name); if (!me) return false; if (now() - me.since >= longest(me, t)) return true;
-    const first = line[0].name, ask = line.filter((x) => x.sig || x.name === first).map((x) => { const e = expected(x, t); return { ...x, r: (now() - x.since + e) / e }; }).sort((a, b) => b.r - a.r || (a.name < b.name ? -1 : 1));   // one with no `sig` was started by an older copy of this file, which lets only the first go
+    const { running, line } = show(), t = times(), me = line.find((x) => x.name === name); if (!me) return false; if (waited(me) >= longest(me, t)) return true;
+    const first = line[0].name, ask = line.filter((x) => x.sig || x.name === first).map((x) => { const e = expected(x, t); return { ...x, r: (waited(x) + e) / e }; }).sort((a, b) => b.r - a.r || (a.name < b.name ? -1 : 1));   // one with no `sig` was started by an older copy of this file, which lets only the first go
     return ask[0].name === name && await room(running.length);
   }
   /** wait for a turn. -> done(): give the place back */
   async function turn(what = '') {
-    const name = `${String(now()).padStart(14, '0')}-${pid}-${Math.random().toString(36).slice(2, 8)}`, said = { what: whatOf(what), sig: createHash('sha256').update(what).digest('hex').slice(0, 8), since: now() }; fs.writeFileSync(at('line', name), JSON.stringify(said), { mode: 0o600 });
+    const name = `${String(now()).padStart(14, '0')}-${pid}-${Math.random().toString(36).slice(2, 8)}`, said = { what: whatOf(what), sig: createHash('sha256').update(what).digest('hex').slice(0, 8), since: now() }; came.set(name, performance.now()); try { fs.writeFileSync(at('line', name), JSON.stringify(said), { mode: 0o600 });
     const go = () => { fs.writeFileSync(at('line', name), JSON.stringify({ ...said, began: now() }), { mode: 0o600 }); fs.renameSync(at('line', name), at('running', name)); return true; };
     for (let ms = 1; ;) {
       const t = performance.now(), how = await gate(async () => (await may(name)) && go()); if (how) break; if (how === false) ms = performance.now() - t;   // null: another was looking
-      const all = times(), left = longest(said, all) - (now() - said.since); if (how === null && left <= 0) { go(); break; }   // not even a look that hangs keeps it
+      const all = times(), left = longest(said, all) - waited({ ...said, name }); if (how === null && left <= 0) { go(); break; }   // not even a look that hangs keeps it
       await wait(Math.max(1, Math.min(left, how === null ? 20 + Math.random() * 80 : gapOf({ cost: ms, usual: expected({}, all) / Math.max(1, names('running').length) }))));
     }
-    const began = now(); return () => {
+    } catch (e) { came.delete(name); try { fs.rmSync(at('line', name), { force: true }); } catch { /* the same fault */ } throw e; }
+    const began = now(); came.delete(name); return () => {
       fs.rmSync(at('running', name), { force: true }); const t = times(), ms = now() - began, add = (l) => [...(l || []), ms].slice(-ODDS), { [said.sig]: a, [said.what]: b, ...rest } = t.by;
       write('times.json', { all: add(t.all), by: Object.fromEntries([...Object.entries(rest), [said.what, add(b)], [said.sig, add(a)]].slice(-2 * KEPT)) });
     };
   }
-  return { turn, show, room };
+  /** FOR WORK THAT WAITS ELSEWHERE (queue.mjs): how many of this process's own may run now. What waits in the line here goes first, so then no more than already do. It answers at once, from the last time it was looked at, and looks
+   * again when that has become old or something began or ended: never for more than OWN of a processor. Another device may do it sooner; but where there has been work for this one (`wanting`) for as long as one in the line would wait, there is room for one more, whatever the load: else with every device busy it would wait for ever */
+  let own = 0, spareIs = 0, until = 0, looking = false, turned = 0;
+  const lookAgain = async () => { looking = true; try { patience = longest({}, times()); } catch { patience = 60_000; } const was = turned; let ms = 0; try { const t = performance.now(), n = names('running').length; const free = !names('line').length && (n ? await room(n) : busy() < cores && await room(0)); ms = performance.now() - t; if (was === turned) spareIs = own + (free ? 1 : 0); } catch { spareIs = 0; } until = was === turned ? performance.now() + ms / OWN : 0; looking = false; };
+  let asks = null, patience = Infinity;   // since when there is work for this device that it had no room for, and how long that may last: as long as one in the line would wait
+  const spare = (wanting) => {
+    if (wanting === false) asks = null; else if (wanting && asks === null) asks = performance.now();
+    if (!looking && performance.now() >= until) lookAgain(); return asks !== null && performance.now() - asks >= patience ? Math.max(spareIs, own + 1) : spareIs;
+  };
+  function begin(what) {
+    const name = `${String(now()).padStart(14, '0')}-${pid}-${Math.random().toString(36).slice(2, 8)}`; fs.writeFileSync(at('running', name), JSON.stringify({ what, since: now(), began: now() }), { mode: 0o600 }); own++; turned++; asks = null; spareIs = Math.min(spareIs, own); until = 0;
+    return () => { own--; turned++; spareIs = Math.min(spareIs, own); until = 0; fs.rmSync(at('running', name), { force: true }); };
+  }
+  /** a kind of work (queue.mjs) that holds a place here while it runs */
+  const placed = (kind) => ({ ...kind, run: async (...a) => { let done = () => {}; try { done = begin(`${kind.name} (from a device)`); } catch { /* no place can be written down: it is done all the same */ } try { return await kind.run(...a); } finally { done(); } } });
+  return { turn, show, room, spare, begin, placed };
 }
 const SHARED = ['HYPHAE_SHARE', 'OMP_NUM_THREADS', 'RAYON_NUM_THREADS', 'GOMAXPROCS', 'CARGO_BUILD_JOBS'];
 /** run a command in its turn, at the lowest priority: its exit code. Inside one that has its turn, at once */
 export async function runInTurn(command, { load = null } = {}) {
-  const inside = process.env.HYPHAE_TURN === '1', done = inside ? () => {} : await (load || makeLoad()).turn(command);
+  const inside = process.env.HYPHAE_TURN === '1', nothing = () => {}; let done = nothing; if (!inside) try { const back = await (load || makeLoad()).turn(command); done = () => { try { back(); } catch { /* the command is over, and that is what counts */ } }; } catch { /* the line cannot be kept (a full disk, a folder of another's): the command runs all the same */ }
   try {
     return await new Promise((ok, no) => {
       const c = spawn('/bin/sh', ['-c', command], { stdio: 'inherit', env: { ...Object.fromEntries(SHARED.map((k) => [k, String(Math.max(1, Math.floor(os.cpus().length / 4)))])), ...process.env, HYPHAE_TURN: '1' } }), pass = (s) => c.kill(s); for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, pass);
