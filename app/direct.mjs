@@ -126,10 +126,16 @@ export function bothWays(channel, { sealer = null } = {}) {
 // follows and '.' on the last, and put back together on the other side.
 const FRAME = 60 * 1024, WAITING_MAX = 1024 * 1024, MESSAGE_MAX = 32 * 1024 * 1024;   // typed gap: hand-set sizes, kept under data-channel limits
 /** what an open connection goes over, from getStats(): 'turn' (through a pass-through server), 'local' (both ends on their own network addresses), 'direct' (straight, across networks), or null when it does not say */
-export function pathOf(stats) {
+/** the address at the other end of the line in use */
+export const farOf = (stats) => { const p = usedPair(stats), b = p && p.all.get(p.pair.remoteCandidateId); return (b && (b.address || b.ip)) || ''; };
+function usedPair(stats) {
   const all = new Map(); if (stats && stats.forEach) stats.forEach((v, k) => all.set(v.id || k, v));
   let pair = null; for (const v of all.values()) if (v.type === 'transport' && v.selectedCandidatePairId) pair = all.get(v.selectedCandidatePairId);
   if (!pair) for (const v of all.values()) if (v.type === 'candidate-pair' && v.state === 'succeeded' && (v.nominated || v.selected)) pair = v;
+  return pair ? { all, pair } : null;
+}
+export function pathOf(stats) {
+  const u = usedPair(stats), all = u && u.all, pair = u && u.pair;
   const a = pair && all.get(pair.localCandidateId), b = pair && all.get(pair.remoteCandidateId);
   if (!a || !b) return null;
   if (a.candidateType === 'relay' || b.candidateType === 'relay') return 'turn';
@@ -164,8 +170,8 @@ export function webrtcChannel({ signaler, initiator = true, config = {}, openMs 
     };
     const channel = {
       send(text) {
-        if (closed) return;   // whoever is waiting for an answer is told by onClose
-        queue = queue.then(async () => {
+        if (closed) return Promise.resolve();   // whoever is waiting for an answer is told by onClose
+        return (queue = queue.then(async () => {
           for (let at = 0; ; at += FRAME) {
             while (!closed && dc.bufferedAmount > WAITING_MAX) await new Promise((r) => setTimeout(r, 20));
             if (closed) return;
@@ -173,10 +179,12 @@ export function webrtcChannel({ signaler, initiator = true, config = {}, openMs 
             dc.send((last ? '.' : '+') + text.slice(at, at + FRAME));
             if (last) return;
           }
-        }).catch(end);
+        }).catch(end));   // settled when it has gone out as far as the browser says
       },
       onMessage(cb) { listener = cb; for (const m of early.splice(0)) cb(m); },
       onClose(cb) { if (closed) cb(); else closers.push(cb); },
+      /** the other side's address, when the browser tells it; '' when not */
+      far: async () => { try { return farOf(await pc.getStats()); } catch { return ''; } },
       heardAt: () => heard,   // when the other side was last heard from, so that a slow wire is not taken for a silent one
       close: () => end('closed'),
       path: () => { look(); return path; },   // the path can change while a connection is open, so it is read again when asked, at most every 5 s

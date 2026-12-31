@@ -1,12 +1,12 @@
 // others.mjs: strangers hold a person's sealed pieces, with real browsers and real WebRTC. Six separate browsers (contexts with no storage in common): four that hold, one person, and a new device of that person that has
 // the way in and nothing else, with the person's own relay gone. The Nostr relay is a stand-in on this computer; nothing reaches the internet.   node app/e2e/others.mjs
 import assert from 'node:assert/strict';
-import { start, waitFor } from './devices.mjs';
+import { start, waitFor, sleep } from './devices.mjs';
 import { startNostrRelay } from '../test/nostr-standin.mjs';
 
 // Chrome gives a tab's own address as a made-up local name, which these browsers may not look up (nothing here may reach the network): so it is given plainly
 const W = await start({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] }), nostr = await startNostrRelay(); let failed = false;
-const config = `window.EODB_ROUTES=${JSON.stringify(['relay:' + W.relayUrl])};window.EODB_KEY_RELAY=${JSON.stringify(W.relayUrl)};window.EODB_OTHERS_RELAYS=${JSON.stringify([nostr.url])};window.EODB_ICE=()=>[];`;
+const config = `window.EODB_ROUTES=${JSON.stringify(['relay:' + W.relayUrl])};window.EODB_KEY_RELAY=${JSON.stringify(W.relayUrl)};window.EODB_OTHERS_RELAYS=${JSON.stringify([nostr.url])};window.EODB_ICE=()=>[];window.EODB_OTHERS_NEAR=true;`;
 const make = async (name, url) => { const d = await W.device(url, { name, config }); return d; }, ok = (s) => console.log('ok  ' + s);
 try {
   const holders = []; for (let i = 0; i < 4; i++) { const h = await make('holder ' + (i + 1)); await W.begin(h); holders.push(h); }
@@ -28,6 +28,10 @@ try {
   const link = await P.ev('ENGINE.share({ until: null }).then(String)'); await waitFor('all placed after the link was made', async () => { const x = await st(); return x.safe === x.pieces; }, 120000);
   await holders[0].close(); W.relay.close ? await W.relay.close() : W.relay.server.close(); await P.close(); ok('one stranger, the person\'s own relay and the person\'s device are gone');
   const N = await make('a new device', W.base + '#join=' + link);
+  // this device has said no yes to strangers yet: it is told, and asked
+  await waitFor('the question', () => N.ev('[...document.querySelectorAll("button")].some((b) => b.innerText.includes("other people"))'), 120000).catch(async (e) => { throw new Error(e.message + ' ' + await N.ev('document.body.innerText.slice(0, 300)')); });
+  await N.shot('others-ask'); await N.ev('[...document.querySelectorAll("button")].find((b) => b.innerText.includes("other people")).click(), 1'); await sleep(1500);
+  W.errors.length = 0;   // the opening that failed, as it should
   await waitFor('the notes on the new device', async () => { await N.ev('window.ENGINE && ENGINE.syncOnce().then(() => { D = fold(); }), 1'); const t = await N.titles(); return t.includes('Letters') && t.includes('Accounts'); }, 180000).catch(async (e) => { throw new Error(e.message + ' ' + await N.ev('JSON.stringify({ at: location.hash.slice(0, 12), routes: window.ENGINE && ENGINE.routeList(), text: document.body.innerText.slice(0, 300) })')); }); ok('a new device with the way in and nothing else has both notes, from strangers alone');
   await holders[1].ev('othersHold(false).then(() => 1)'); await waitFor('let go', () => holders[1].ev('EODB_OTHERS.state().held === 0 && !EODB_OTHERS.state().holding')); ok('turned off: what it held is gone');
   assert.deepEqual(W.errors, []); ok('no error on any page');
