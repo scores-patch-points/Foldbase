@@ -209,3 +209,21 @@ test('D4. what one device took back, with its proof, the others take away too wh
   const [id] = [...hs].find(([x, h]) => h.shelf.list(boxOf(sealsFor(s, x).pass, x)).length > 1); hs.get(id).shelf.clear && await hs.get(id).shelf.clear(); await b.look(); t += 2 * DAY; await b.look(); await a.del(k); await a.look(); await b.look(); await b.look();
   assert.equal((await b.list()).includes(k), false); for (const [x, h] of hs) for (const [n] of h.shelf.list(boxOf(sealsFor(s, x).pass, x))) assert.notEqual(await sealsFor(s, x).plain(n), k);
 });
+
+test('D5. a name that was taken back and is left again is seen by the other devices, also by one that took it back unread', async () => {
+  let t = Date.now(); const now = () => t, hs = new Map(); for (let i = 0; i < 3; i++) hs.set(secretOf(), await honest({ now })); const s = secretOf(), f = flat(hs), a = placed(s, f, { now }), b = placed(s, f, { now }), k = name(), v = rand(100), many = [...Array(30)].map(() => name());
+  for (const n of [k, ...many]) await a.putNew(n, rand(100)); await a.look(); await a.look(); await b.look(); await b.get(k); await a.del(k); await a.look(); await b.look(); assert.equal((await b.list()).includes(k), false);
+  await a.putNew(k, v); await a.look(); await a.look(); t += DAY + 1; await b.look(); assert.equal((await b.list()).includes(k), true); assert.deepEqual(await b.get(k), v);
+  const c = placed(s, f, { now }), n = many[0], w = rand(100); await c.look(); await c.del(n); await c.look(); assert.equal((await c.list()).includes(n), false); await a.del(n); await a.look(); await a.putNew(n, w); await a.look(); await a.look(); for (let i = 0; i < 3; i++) { t += DAY + 1; await a.look(); await c.look(); } assert.deepEqual(await c.get(n), w);
+});
+
+test('D6. two devices that leave the same thing by the same name are both done with it', async () => {
+  let t = Date.now(); const now = () => t, hs = new Map(); for (let i = 0; i < 3; i++) hs.set(secretOf(), await honest({ now })); const s = secretOf(), f = flat(hs), a = placed(s, f, { now }), b = placed(s, f, { now }), l = [...Array(10)].map(() => [name(), rand(100)]);
+  for (const [k, v] of l) { await a.putNew(k, v); await b.putNew(k, v); } await a.look(); for (let i = 0; i < 4; i++) { await b.look(); await a.look(); } for (const p of [a, b]) { assert.equal((await p.state()).safe, 10); assert.deepEqual(await p.get(l[0][0]), l[0][1]); }
+  await a.del(l[0][0]); await a.look(); t += DAY + 1; await b.look(); await b.look(); assert.equal((await b.list()).includes(l[0][0]), false);
+});
+
+test('D7. however many ask at once, there is one place for a space', async () => {
+  const st = new Map(), O = makeOthers({ relays: () => [], ice: () => [], backendFor: async () => { await sleep(20); return B.memoryBackend(); }, keep: { getItem: (k) => st.get(k) ?? null, setItem: (k, v) => st.set(k, v) }, nav: { onLine: true, userAgent: 'Macintosh' }, meet: flat(new Map()) }), s = secretOf(); closers.push(() => O.close()); O.keepWith('W', true);
+  const l = await Promise.all([1, 2, 3].map(() => O.place('W', async () => s))); assert.equal(new Set(l).size, 1); assert.equal(O.placeOf('W'), l[0]);
+});

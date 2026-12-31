@@ -27,7 +27,7 @@ export const isPhone = (nav = globalThis.navigator) => !!(nav.userAgentData ? na
 export function makeOthers({ relays, ice, outside = () => true, backendFor, keep = globalThis.localStorage, nav = globalThis.navigator, meet = null, near = false, changed = () => {}, log = (m) => console.warn('others:', m) }) {
   const stun = () => ice().map((s) => ({ urls: [].concat(s.urls || []).filter((u) => String(u).startsWith('stun:')) })).filter((s) => s.urls.length);   // no server that passes traffic along: strangers are not given its address, nor its password's use
   const M = meet || makeMeet({ relays, ice: stun, near, allowed: outside, ...(near ? { bits: 8 } : {}) }), said = () => keep.getItem('eodb-hold') || '', gb = () => { const n = Number(keep.getItem('eodb-hold-gb')); return SIZES_GB.includes(n) ? n : USUAL[isPhone(nav) ? 'phone' : 'other']; };
-  let shelf = null, holding = null, why = '', mine = false, busy = null, rounds = null; const lines = new Map(), places = new Map(), held = new Map();
+  let shelf = null, holding = null, why = '', mine = false, busy = null, rounds = null; const lines = new Map(), places = new Map(), making = new Map(), held = new Map();
   const told = () => keep.getItem('eodb-hold-told') === '1', wanted = () => told() && said() !== 'off';
   const room = async () => { const e = nav.storage && nav.storage.estimate ? await nav.storage.estimate().catch(() => null) : null, free = e && e.quota ? Math.max(0, e.quota - (e.usage || 0)) : 0, has = shelf ? shelf.held() : 0; return Math.max(0, Math.min(gb() * GB, free < LOW ? has - (LOW - free) : has + (free - LOW) * SPARE)); };
   const backKey = (box) => sha256(new TextEncoder().encode(`foldbase-others-back/1|${keep.getItem('eodb-hold-key')}|${box}`));   // one for each box this device has elsewhere
@@ -77,8 +77,9 @@ export function makeOthers({ relays, ice, outside = () => true, backendFor, keep
       const name = `eodb-others-${space}`, first = () => alone(name).then((ok) => { if (!ok) throw Object.assign(new Error('another Foldbase tab looks after this'), { status: 503 }); });
       refused.delete(space); if (keeping()[space] !== 1) { refused.add(space); throw new Error('refused: not turned on on this device'); }
       const no = await whyNot({ nav, outside: outside(), holding: false }); if (no) throw new Error(`refused: ${no}`);
-      await leaving.get(space)?.done; let p = places.get(space); if (p) return p; p = othersPlace({ allowed: () => may(space), secret: async () => { await first(); return may(space) && !(await whyNot({ nav, outside: true, holding: false })) ? secret() : null; }, meet: M, backend: await backendFor(name), own: () => (holding && shelf ? { id: holding.id, back: async (box) => { const at = holding.also(backKey(box)); await shelf.vouch(at, box); return at; } } : null), log: () => {} });
-      places.set(space, p); return p;
+      await leaving.get(space)?.done; if (places.has(space)) return places.get(space); if (making.has(space)) return making.get(space);   // one for a space, however many ask at once
+      const m = (async () => { const p = othersPlace({ allowed: () => may(space), secret: async () => { await first(); return may(space) && !(await whyNot({ nav, outside: true, holding: false })) ? secret() : null; }, meet: M, backend: await backendFor(name), own: () => (holding && shelf ? { id: holding.id, back: async (box) => { const at = holding.also(backKey(box)); await shelf.vouch(at, box); return at; } } : null), log: () => {} });
+      places.set(space, p); return p; })().finally(() => making.delete(space)); making.set(space, m); return m;
     },
     /** does this device keep the space's copies with others: its person's own yes, on this device */
     keeps: (space) => keeping()[space] === 1, wanted: (space) => refused.has(space),
