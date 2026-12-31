@@ -20,7 +20,7 @@ export function fromMemory(r, note) {
 /** cite(line) → the line, with `cited` where this lays it out */
 export function cite(x) {
   if (x.from) { const cited = fromMemory(x.from, x.note); return cited ? { ...x, cited } : x; }
-  if (x.answer?.text && x.answer.from) return { ...x, cited: [block(x.answer.text, [{ by: "work", label: x.answer.from }])] };
+  if (x.answer?.text && x.answer.from) return { ...x, cited: [block(x.answer.text, [{ by: "work", label: x.answer.from, ...(/^“(.+?)” in Wiktionary/.test(x.answer.from) /* regex-ok: this code's own label */ ? { url: `https://en.wiktionary.org/wiki/${encodeURIComponent(/^“(.+?)”/.exec(x.answer.from)[1].replace(/ /g, "_"))}` } : {}) }])] };
   if (x.recall) return { ...x, cited: [block(quoted(x.recall.text), [{ by: "work", label: `${x.recall.yours ? "you" : x.recall.source}, ${x.recall.at}` }])] };
   return x;
 }
