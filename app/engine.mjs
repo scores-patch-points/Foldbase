@@ -3266,13 +3266,14 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         'hyphae-account-join/1': () => n === 4 && ids(1) && lines[2] === dev.pub,
         'foldbase-home/1': () => n === 6 && /^[0-9a-f]{32}$/.test(lines[1]) && ['phone', 'home'].includes(lines[2]) && id(lines[3]) && id(lines[4]) && lines[3] !== lines[4] && lines[5] === dev.pub,   // regex-ok: a tag is 32 hex. home-line.mjs: both fresh keys of a line between two of the person's own devices
         'hyphae-lock/1': () => n === 4 && /^[0-9a-f]{32}$/.test(lines[1]) && /^\d+$/.test(lines[2]) && Number.isSafeInteger(Number(lines[2])) && Number(lines[2]) >= 1 && lines[3] === dev.pub,   // regex-ok: a lock id is 32 hex (2*EPOCH_LEN), a generation counts up from 1
+        'hyphae-wire/1': () => n === 4 && ids(1) && lines[3] === dev.pub,   // what this device says of itself in its person's own network: the account, what is said, this key (hyphae/wire.mjs)
         'hyphae-splice/1': () => n === 7 && id(lines[1]) && id(lines[3]) && id(lines[4]) && id(lines[6]) && lines[1] !== lines[4] && !guest && ((lines[3] === dev.pub && roots[lines[1]] && lines[2] === logName) || (lines[6] === dev.pub && roots[lines[4]] && lines[5] === logName)),   // the founder's key, for its own pocket's side only (hyphae/splice.mjs)
         'hyphae-splice-keys/1': () => n === 9 && !guest && id(lines[1]) && !!roots[lines[1]] && lines[2] === logName && lines[3] === dev.pub && [4, 5, 6, 7].every((i) => id(lines[i])) && /^[0-9a-f]{32}$/.test(lines[8]) && lines[4] !== lines[1],   // the founder's key, giving one device of another pocket a way to read its own (splice-keys.mjs). regex-ok: a key id's hex format
         // op, account, citations, node, signer, label, proof, keptThrough
         'hyphae-account/1': () => n === 9 && ['found', 'add', 'revoke', 'bind'].includes(lines[1]) && (lines[2] === '' || id(lines[2])) && prevs(lines[3]) && id(lines[4]) && lines[5] === dev.pub
           && lines[6].length <= 400 && (lines[7] === '' || sig(lines[7])) && /^[0-9]{0,15}$/.test(lines[8]),   // regex-ok: a number's format
       };
-      if (!OK[lines[0]] || !OK[lines[0]]()) throw new core.PharosError('NOT_A_STATEMENT', 'this key signs only a statement about itself and an account: a binding, a pair, an ask, an agreement to join, its own account record, or a lock it made');
+      if (!OK[lines[0]] || !OK[lines[0]]()) throw new core.PharosError('NOT_A_STATEMENT', 'this key signs only a statement about itself and an account: a binding, a pair, an ask, an agreement to join, its own account record, a lock it made, or its place in its person\u2019s own network');
       return I.signBytes(dev.priv, te.encode(text));
     },
     /** the short code of a device in this network, to read aloud to the person it belongs to (or to compare with the one they read) */

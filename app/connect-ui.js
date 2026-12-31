@@ -243,6 +243,7 @@ async function cxNewPassword() {
 /** one of the person's devices was taken out: the links go on under keys it does not hold */
 async function cxRenew() { try { const C = await connections(true); if (C && C.list().length) await C.renew(); const still = CX.F ? await CX.F.renew() : []; if (still.length) alert('That device can still open these folders until their maker takes you out and adds you again: ' + still.join(', ') + '.'); const P = await pairsNow(), old = P.list().pairs.length || P.list().invites.length ? await P.renew() : []; if (old.length) alert('Until they update Foldbase, that device can still read your chats with: ' + old.join(', ') + '.'); } catch (e) { alert('Your connections still have their old keys: ' + ((e && e.message) || e)); } }
 
+const cxMoving = () => (typeof loadMark === 'function' ? loadMark(true) : '');   // the mark and its proof, while things come across
 /* ---- add a device: it shows six figures, and they are typed here (keys/ins-figure/pair-typed.mjs) ---- */
 const ADD_SCANNED = typeof location === 'object' ? new URLSearchParams(location.hash.slice(1)).get('add') : null;
 if (ADD_SCANNED) history.replaceState(history.state, '', location.pathname + location.search);
@@ -272,13 +273,18 @@ async function addTypedOpen() {
     document.getElementById('addform').onsubmit = (e) => { e.preventDefault(); const v = document.getElementById('addfig').value.replace(/\D/g, ''); if (v.length === 6) give(v); };
     window.EODB_ADD_URL = base + '#add=' + secret; document.getElementById('addqr').src = await qrFor(window.EODB_ADD_URL);
     const say = (t) => { const e = document.getElementById('addsaid'); if (e) e.textContent = t; };
+    // made ready as soon as the new device is there, while the figures are typed: the sealed copy it will read is put at the relays. The way in itself is given out only by way(), after both checks
+    let early = null; const ready = async () => { if (!(ENGINE.ownDevices().others.length > 0)) await ENGINE.ownLink({ routes: phoneWays(), refreshable: true }); await ENGINE.settle(); await ENGINE.syncOnce(); };
     const way = async () => {
+      if (early) await early;
       const others = ENGINE.ownDevices().others.length > 0; if (ENGINE.role === 'guest' && others) throw new Error('Do this on the device that made the Foldbase.');
       const link = others ? await ENGINE.deviceLink({ routes: phoneWays(), name: 'Device' }) : await ENGINE.ownLink({ routes: phoneWays(), refreshable: true });
       await ENGINE.settle(); await ENGINE.syncOnce(); return link;
     };
     const v = await P.welcome(secret, relays, { typed: () => typed, way, want, login: C.login, stopped: () => stopped,
-      stage: (s) => say(s === 'there' ? 'The new device is there. Type the six figures it shows.' : s === 'checking' ? 'Checking the code\u2026' : s === 'login' ? 'The code is right. Checking the sign-in\u2026' : 'Copying. Keep both open.') });
+      stage: (s) => { if (s === 'there') early = ready().catch(() => {});   // where it failed, way() does it again and says why
+        if (s === 'login') { const f = document.getElementById('addform'), q = document.getElementById('addqr'); if (f) f.remove(); if (q && cxMoving()) q.outerHTML = cxMoving(); }   // both have done their part
+        say(s === 'there' ? 'The new device is there. Type the six figures it shows.' : s === 'checking' ? 'Checking the code\u2026' : s === 'login' ? 'The code is right. Checking the sign-in\u2026' : 'Copying. Keep both open.'); } });
     cxSheet(v.ok ? 'It worked' : v.missing ? 'Not complete' : 'It did not work', '<div class="note" id="cxend">' + esc(v.ok ? 'The new device has all ' + v.records + ' records of ' + spaceLabel() + '. Files open there when tapped.' : v.missing ? v.missing + ' of ' + v.records + ' records are not there yet.' : v.why) + '</div>' + cxWide('Close', 'closeM()'));
   } catch (e) { if (e && e.code === 'GONE') return; cxSheet('It did not work', '<div class="note" id="cxend">' + esc((e && e.message) || e) + '</div>' + cxWide('Close', 'closeM()')); }
 }
@@ -294,12 +300,12 @@ async function addScanned(secret) {
       login: async ({ wrong, left, unknown }) => {
         const pk = EODB_KEYLOGIN.supported();
         const t = await askSecret(unknown ? 'Your other device does not know that passkey yet. Use your Foldbase password.' : wrong ? 'That is not your Foldbase password. ' + left + (left === 1 ? ' try' : ' tries') + ' left.' : 'Merge this device with your other one? Everything will be on both. Sign in with your Foldbase password' + (pk ? ' or passkey.' : '.'), false, { passkey: pk && !unknown ? async () => EODB_KEYLOGIN.mergeOf(await EODB_KEYLOGIN.passkeyGet()) : null });
-        if (t) { locked = t.id ? '' : t; keep('Signing in', '<div class="note" role="status">Keep this open.</div>'); } return t;
+        if (t) { locked = t.id ? '' : t; keep('Signing in', cxMoving() + '<div class="note" role="status">Keep this open.</div>'); } return t;
       },
       show: (n) => cxSheet('Type this on your other device', cxFigures(n) + '<div class="note" role="status">Keep this open.</div>', () => { stopped = true; addCover(false); }),
       stopped: () => stopped,
       join: async (link) => {
-        keep('Copying\u2026', '<div class="note" role="status">Keep this open.</div>');
+        keep('Copying\u2026', cxMoving() + '<div class="note" role="status">Keep this open.</div>');
         const base = B.spaceOf(link) || 'My Foldbase'; let n = base, i = 1; while (listSpaces().includes(n) || (await B.keymodeFor(n)) != null) n = base + ' ' + (++i);
         if (J) J.close(); J = await B.joinWhole(n, link, locked); name = n;
         await J.syncOnce(); return J.viewAll();
@@ -307,7 +313,7 @@ async function addScanned(secret) {
     });
     let sum = null;
     if (mine) {
-      keep('Copying\u2026', '<div class="note" role="status">Bringing in what was here.</div>');
+      keep('Copying\u2026', cxMoving() + '<div class="note" role="status">Bringing in what was here.</div>');
       sum = await EODB_GOOGLE_ONE.bringIn(J, here, { uid }); await J.settle(); await Promise.race([J.syncOnce().catch(() => {}), new Promise((ok) => setTimeout(ok, 15000))]);
     }
     J.close(); J = null;

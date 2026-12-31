@@ -17,29 +17,23 @@
 // WHAT IS NEVER DONE: the words after a program's name are never shown, logged or sent (they can hold passwords); only this user's own programs are listed; the system's own parts, this program and what started it are
 // never stopped; nothing is ended by itself except what tools/box-guard.mjs already calls certain.
 //
-// WHAT IS DONE BY ITSELF, and only while there is more to do than processors: scripts that serve nobody go to the lowest priority, so what the person is using comes first; and one that is LEFT BEHIND is also paused, a second at the
-// next look, then two, four, up to most of the time between looks (Somayaji and Forrest, "Automated Response Using System-Call Delays", 2000: a delay that doubles stops a runaway and a false alarm costs little). It always goes on again,
-// even if this program ends meanwhile, and loses nothing. "It's fine" ends it for good.
+// WHAT IS DONE BY ITSELF is hyphae's to decide, not this file's (hyphae/load.mjs, makeEase): when there is more to do than processors, this hands it the scripts that serve nobody, and it makes them give way. How often to look is its sum
+// too (gapOf). The line of heavy work it keeps is shown here (`line`); no part of that line is made to give way, for it already does.
 //
-// HOW OFTEN IT LOOKS is worked out here, not typed in: the time between looks at which what the looks cost equals what being late costs, sqrt(2 x cost of a look x usual time between looks that found something); the same sum by which
-// a long computation decides how often to save itself (J. W. Young, "A first order approximation to the optimum checkpoint interval", 1974). Both are measured on this computer. Quiet makes it look less and less; trouble, sooner.
-// It never takes more than OWN of one processor for looking.
-//
-// Typed gaps, hand-set: OWN, RECENT (how many finds are remembered), that a second late costs as much as a second of looking, MOST_PAUSED, ODDS, an hour as the unit, KEEP, how long a stopped program is given to end. Windows is not read. On a Mac only the jobs of the signed-in user are looked at. A program's name is what tells it from others.
+// Typed gaps, hand-set: RECENT (how many finds are remembered), ODDS, an hour as the unit, KEEP, how long a stopped program is given to end. Windows is not read. On a Mac only the jobs of the signed-in user are looked at. A program's name is what tells it from others.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync, execFile } from 'node:child_process';
+import { spawnSync, execFile } from 'node:child_process';
 import { makeImmune, STARTLE } from './commons-immune.mjs';
+import { gapOf as lookGap, makeEase, makeLoad, homeOf, pause, lowest, programOf, RUNS_OTHERS } from './hyphae/load.mjs';
 
-export const HOUR = 3600_000, ODDS = 20, KEEP = 24 * 60, MOST_PAUSED = 0.9, OWN = 0.01, RECENT = 8;
-/** ms until the next look. cost: ms one look takes; finds: when looks found something, oldest first; from: when looking began */
+export const HOUR = 3600_000, ODDS = 20, KEEP = 24 * 60, RECENT = 8;
+/** ms until the next look (hyphae/load.mjs gapOf). finds: when looks found something, oldest first; from: when looking began */
 export function gapOf({ cost, finds, from, now }) {
-  const seen = finds.slice(-RECENT), since = seen.length === RECENT ? seen[0] : from, usual = Math.max(cost, now - since) / (seen.length + 1);
-  return Math.min(HOUR, Math.max(cost / OWN, Math.sqrt(2 * cost * usual)));
+  const seen = finds.slice(-RECENT), since = seen.length === RECENT ? seen[0] : from; return lookGap({ cost, usual: Math.max(cost, now - since) / (seen.length + 1) });
 }
 const SYSTEM = ['/System/', '/usr/libexec/', '/usr/sbin/', '/sbin/', '/Library/Apple/', '/lib/systemd/', '/usr/lib/systemd/'];
-const RUNS_OTHERS = new Set(['node', 'python', 'python3', 'Python', 'ruby', 'perl', 'sh', 'bash', 'zsh', 'deno', 'bun', 'java']);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- reading the list ----
@@ -47,15 +41,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export function seconds(text) {
   const m = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)$/.exec(String(text).trim());   // regex-ok: a time in ps's own format
   return m ? (Number(m[1] || 0) * 86400) + (Number(m[2] || 0) * 3600) + (Number(m[3]) * 60) + Number(m[4]) : null;
-}
-/** a program's name without anything it was told: the app it is part of, or its file; for one that runs others (node, python) also the file it runs */
-export function programOf(command) {
-  const c = String(command), app = c.indexOf('.app/');
-  if (app > 0 && c.startsWith('/')) return c.slice(c.lastIndexOf('/', app) + 1, app);
-  const [first, ...rest] = c.split(' '), name = path.basename(first) || first, runs = RUNS_OTHERS.has(name) && rest.find((a) => !a.startsWith('-'));
-  // only a file's own name, and only of what looks like a program: text handed over with -c or -e is not one
-  const file = runs && !rest.slice(0, rest.indexOf(runs)).some((a) => ['-c', '-e', '-p', '--eval', '--print'].includes(a)) && ['.js', '.mjs', '.cjs', '.ts', '.py', '.rb', '.pl', '.sh', '.jar'].includes(path.extname(runs)) ? path.basename(runs) : '';
-  return (file ? `${name} ${file}` : name).slice(0, 80);
 }
 /** rows from `ps -axo pid=,ppid=,uid=,etime=,time=,rss=,command=` */
 export function rowsOf(text) {
@@ -96,6 +81,8 @@ async function jobsHere() {
   if (process.platform === 'linux') return (await run('systemctl', ['--user', 'show', '*.service', '-p', 'Id,MainPID,NRestarts,Result'])).split('\n\n').filter(Boolean).map((b) => ({ job: after(b, 'Id='), pid: Number(after(b, 'MainPID=')) || 0, tries: Number(after(b, 'NRestarts=')) || 0, failed: !['success', ''].includes(after(b, 'Result=')) }));
   return [];
 }
+
+export { pause, programOf };
 
 // ---- the log of what is normal ----
 /** what the log says: program -> { n, cpu, memory } over the hours before `now`; job -> { needed }; and what the person said */
@@ -156,24 +143,16 @@ export async function stop(list, { graceMs = 2000 } = {}) {
   return { stopped: list.filter((p) => !alive(p.pid)).map((p) => p.pid), stillAlive: list.filter((p) => alive(p.pid)).map((p) => p.pid) };
 }
 
-const lowest = (pid) => { try { os.setPriority(pid, os.constants.priority.PRIORITY_LOW); } catch { /* it ended */ } };
-/** hold a program for some seconds. What lets it go on is a program of its own, started first: it does so even if this one ends */
-export function pause(pid, secs) {
-  if (!Number.isInteger(pid) || pid <= 1 || !(secs > 0)) return;
-  const c = spawn('/bin/sh', ['-c', 'sleep "$1"; kill -CONT "$2"', 'goes-on', String(secs), String(pid)], { detached: true, stdio: 'ignore' });
-  c.on('error', () => {}); if (!c.pid) return; c.unref(); try { process.kill(pid, 'SIGSTOP'); } catch { /* it ended */ }
-}
-
 /** this computer's watcher. `dir`: where its log is. `lookMs`: a fixed time between looks (tests; 0: only when asked); without it, gapOf's */
-export function makeRunning({ dir, lookMs = null, see = look, jobsOf = jobsHere, switchJob = quiet, offersOf = offering, uid = process.getuid?.() ?? -1, now = Date.now, load = () => os.loadavg()[0] / os.cpus().length, lower = lowest, hold = pause } = {}) {
+export function makeRunning({ dir, lookMs = null, see = look, jobsOf = jobsHere, switchJob = quiet, offersOf = offering, uid = process.getuid?.() ?? -1, now = Date.now, load = () => os.loadavg()[0] / os.cpus().length, lower = lowest, hold = pause, line: lineDir = homeOf() } = {}) {
   const file = path.join(dir, 'running.jsonl'), readable = process.platform !== 'win32';
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   let entries = []; try { entries = fs.readFileSync(file, 'utf8').split('\n').flatMap((l) => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } }); } catch { /* the first time */ }
   const add = (e) => { const x = { t: now(), ...e }; entries.push(x); fs.appendFileSync(file, `${JSON.stringify(x)}\n`, { mode: 0o600 }); };
   // the oldest hours go once there are twice as many as are used; what the person said, and the jobs, stay
   if (entries.filter((e) => e.seen).length > 2 * KEEP) { const hours = entries.filter((e) => e.seen), from = hours[hours.length - KEEP].t; entries = entries.filter((e) => !e.seen || e.t >= from); fs.writeFileSync(`${file}~`, entries.map((e) => `${JSON.stringify(e)}\n`).join(''), { mode: 0o600 }); fs.renameSync(`${file}~`, file); }
-  let last = null, hour = null, most = {}, odd = {}, jobs = [], jobsAt = -Infinity; const eased = new Set(), paused = new Map();
-  const spare = () => [process.pid, process.ppid], from = now(), finds = [], costs = []; let crowded = null, acted = false;
+  let last = null, hour = null, most = {}, odd = {}, jobs = [], jobsAt = -Infinity; 
+  const spare = () => [process.pid, process.ppid], from = now(), finds = [], costs = [];
   const gap = () => lookMs ?? gapOf({ cost: [...costs].sort((a, b) => a - b)[costs.length >> 1] || 100, finds, from, now: now() });   // before the first look is timed, as if one took a tenth of a second
   async function pass() {
     const began = performance.now(), next = see(); costs.push(performance.now() - began); if (costs.length > RECENT) costs.shift(); const rows = last ? between(last, next) : null; last = next; if (!rows) return null;
@@ -190,22 +169,11 @@ export function makeRunning({ dir, lookMs = null, see = look, jobsOf = jobsHere,
     }
     return j;
   }
-  /** while there is more to do than processors, scripts nobody is served by give way, and what is left behind is paused longer each time; when there is room again, shorter */
-  function ease(j) {
-    const is = load() > 1; acted = crowded !== null && is !== crowded; crowded = is;   // it became crowded, or stopped being: a find
-    if (load() <= 1) { for (const [pid, n] of paused) if (n > 1) paused.set(pid, n - 1); else paused.delete(pid); return; }
-    const all = j.programs.flatMap((p) => (p.why === 'kept' || p.fixed ? [] : p.scripts)).sort((a, b) => b.now - a.now), here = new Set(all.map((x) => x.pid));
-    let over = (load() - 1) * os.cpus().length;   // how many processors' worth of work is waiting: the largest first, and no more of them than make that up
-    for (const x of all) {
-      if (over <= 0 || !(x.now > 0)) break; over -= x.now;
-      if (!eased.has(x.pid)) { eased.add(x.pid); lower(x.pid); acted = true; continue; }   // the gentlest first
-      if (x.left) { const n = (paused.get(x.pid) || 0) + 1; paused.set(x.pid, n); hold(x.pid, Math.min(2 ** (n - 1), MOST_PAUSED * gap() / 1000)); acted = true; }
-    }
-    for (const m of [eased, paused]) for (const pid of m.keys()) if (!here.has(pid)) m.delete(pid);   // it ended, and its number may be another's
-  }
+  const lineNow = () => { try { const s = makeLoad({ dir: lineDir, make: false }).show(); for (const l of [s.running, s.line]) for (const x of l) { delete x.name; delete x.sig; } return { running: s.running, waiting: s.line }; } catch { return { running: [], waiting: [] }; } };   // no line was ever kept here
+  const giveWay = makeEase({ load, lower, hold, gap }), ease = (j) => { const l = lineNow(), ours = new Set([...l.running, ...l.waiting].map((x) => x.pid)); return giveWay(j.programs.flatMap((p) => (p.why === 'kept' || p.fixed ? [] : p.scripts)).filter((x) => !ours.has(x.pid))); };
   const offNow = () => [...normalOf(entries).said].filter(([, x]) => x === 'quiet').map(([j]) => j);   // turned off from here, and not on again
   let line = Promise.resolve(); const turn = (f) => { const p = line.then(f, f); line = p.catch(() => {}); return p; };
-  const tick = () => turn(pass).then((j) => { if (!j) return; ease(j); if (acted || j.programs.some((p) => p.why === 'unusual')) { finds.push(now()); if (finds.length > RECENT) finds.shift(); } }).catch((e) => console.warn('running:', e && e.message || e));
+  const tick = () => turn(pass).then((j) => { if (!j) return; if (ease(j) || j.programs.some((p) => p.why === 'unusual')) { finds.push(now()); if (finds.length > RECENT) finds.shift(); } }).catch((e) => console.warn('running:', e && e.message || e));
   let timer = null, over = false; const again = () => { if (over) return; timer = setTimeout(() => tick().then(again), gap()); timer.unref?.(); }; if (readable && lookMs !== 0) tick().then(again);
   const fresh = async () => { last = see(); await sleep(lookMs === 0 ? 0 : 1000); return pass(); };
   return {
@@ -213,7 +181,7 @@ export function makeRunning({ dir, lookMs = null, see = look, jobsOf = jobsHere,
     ask: (q) => turn(async () => {
       if (!readable) return { error: 'cannot-look' };
       const what = q && q.do;
-      if (what === 'list') { const j = await fresh(); return { at: now(), cores: os.cpus().length, load: load(), hours: entries.filter((e) => e.seen).length, ...j, programs: j.programs.slice(0, 120).map(({ scripts, ...p }) => p), off: offNow() }; }
+      if (what === 'list') { const j = await fresh(); return { at: now(), cores: os.cpus().length, load: load(), hours: entries.filter((e) => e.seen).length, ...j, programs: j.programs.slice(0, 120).map(({ scripts, ...p }) => p), off: offNow(), line: lineNow() }; }
       if (what === 'stop') {
         const j = await fresh(), p = j.programs.find((x) => x.program === q.program); if (!p) return { stopped: 0, left: 0 };
         if (p.fixed) return { error: 'not-this' };

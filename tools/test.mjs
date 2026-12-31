@@ -9,6 +9,8 @@ import path from 'node:path';
 
 const args = process.argv.slice(2);
 if (!args.some((a) => !a.startsWith('-'))) args.push('app/test/*.test.mjs', 'app/hyphae/test/*.test.mjs', 'extension/*.test.mjs');
+const share = Number(process.env.HYPHAE_SHARE);   // in the line of heavy work (app/hyphae/load.mjs) a job is told how many processors it may use; node would take all of them
+if (share > 0 && !args.some((a) => a.startsWith('--test-concurrency'))) args.unshift(`--test-concurrency=${share}`);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fbt-'));
 const real = fs.realpathSync(tmp);
 const tests = spawn(process.execPath, ['--test', '--test-timeout=180000', ...args], { stdio: 'inherit', detached: true, env: { ...process.env, TMPDIR: tmp } });

@@ -1,6 +1,7 @@
 // add a device by a code typed one way (keys/ins-figure/pair-typed.mjs): over a real relay
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { startRelay } from '../relay.mjs';
 import { makeRecord, answer } from '../keys/ins-figure/merge-auth.mjs';
 import { mergeOf } from '../keys/ins-pattern/keylogin.mjs';
@@ -8,8 +9,16 @@ import { arrive, welcome, newSecret, marksOf } from '../keys/ins-figure/pair-typ
 
 const LINK = 'eodb-join:2:' + 'A'.repeat(1500), held = [{ id: 'one' }, { id: 'two' }];
 const KEY = await mergeOf(new Uint8Array(32).fill(7)), STRANGER = await mergeOf(new Uint8Array(32).fill(8));
-async function meet({ type = (f) => f, join = async () => held, want = held, words = ['nine patient otters'], tries = 10 } = {}) {
-  const relay = await startRelay({ port: 0 }), secret = newSecret(); const record = await makeRecord('nine patient otters'), typedThere = [...words]; let passed = 0, asked = 0, joined = null, show;
+/** the same relay, over a line on which each message it gives takes `ms` to arrive */
+async function slowly(relay, ms) {
+  const s = http.createServer(async (q, a) => {
+    const parts = []; for await (const c of q) parts.push(c); const r = await fetch(relay.url + q.url, { method: q.method, headers: Object.fromEntries(Object.entries(q.headers).filter(([k]) => k.startsWith('x-') || k === 'content-type')), ...(parts.length ? { body: Buffer.concat(parts) } : {}) }), body = Buffer.from(await r.arrayBuffer());
+    if (q.method === 'GET' && r.ok) await new Promise((ok) => setTimeout(ok, ms)); if (a.destroyed) return; a.writeHead(r.status, Object.fromEntries([...r.headers].filter(([k]) => k.startsWith('x-')))); a.end(body);
+  });
+  await new Promise((ok) => s.listen(0, '127.0.0.1', ok)); return { url: `http://127.0.0.1:${s.address().port}`, close: async () => { s.closeAllConnections(); await new Promise((ok) => s.close(ok)); await relay.close(); } };
+}
+async function meet({ slow = 0, type = (f) => f, join = async () => held, want = held, words = ['nine patient otters'], tries = 10 } = {}) {
+  const real = await startRelay({ port: 0 }), relay = slow ? await slowly(real, slow) : real, secret = newSecret(); const record = await makeRecord('nine patient otters'), typedThere = [...words]; let passed = 0, asked = 0, joined = null, show;
   const shown = new Promise((r) => { show = r; }), o = { lookMs: 30, waitMs: 20_000 };
   try {
     const phone = arrive(secret, [relay.url], { ...o, show, login: async () => typedThere.shift() || null, join: async (l) => { joined = l; return join(l); } }).then(() => 'in', (e) => e.code);
@@ -20,6 +29,10 @@ async function meet({ type = (f) => f, join = async () => held, want = held, wor
 test('the right code: the way in arrives, and mine hears that it worked', async () => {
   const r = await meet();
   assert.deepEqual(r.mine, { ok: true, records: 2, missing: 0 }); assert.equal(r.phone, 'in'); assert.equal(r.joined, LINK);
+});
+test('a slow line loses no message: the relay gives each one only once', { timeout: 90_000 }, async () => {
+  const r = await meet({ slow: 3400 });   // longer than one look is waited for
+  assert.deepEqual(r.mine, { ok: true, records: 2, missing: 0 }); assert.equal(r.phone, 'in');
 });
 test('a wrong code: the way in is never made, and both say so', async () => {
   const r = await meet({ type: (f) => String((Number(f) + 1) % 1000000).padStart(6, '0') });
