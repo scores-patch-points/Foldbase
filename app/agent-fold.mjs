@@ -3,6 +3,7 @@
 // transcript with every step. This folds it, with The Fold's own code (vendor/fold/, never edited):
 //
 //   the ask                   verbatim, last                                                                   fold.js buildTurnMessages
+//   what the person said      every earlier message of theirs, verbatim, oldest first, while there is room        this file
 //   the last exchanges        RECENCY_WINDOW turns, as they happened; the newest results in full, where       fold.js
 //                             they happened (a call repeated with the same result is there once)
 //   every earlier step        one addressed record each: what was done, to which file or command              fold.js buildWarrantRecord
@@ -23,10 +24,12 @@ import { scopeFor, renderScope } from './vendor/fold/fold-chat-scope.js';
 export const F = {
   charsPerToken: 2.99,      // measured by The Fold through a real tokenizer, on code (the-fold experiments/context-growth/calibration.json, 017eb0b)
   window: 8192,             // typed gap: the context window taken for a model whose node does not say one
+  frontierWindow: 32768,    // typed gap: the window taken for a frontier model that does not say one; generous, so that what was said still rides
   maxReply: 4096,           // typed gap: the most one reply is asked to run to
   replyShare: 4,            // typed gap: at most one part in this many of the window is set aside for the reply
   instructionShare: 0.4,    // typed gap: the most of the room a client's own instructions take before their middle is left out
   resultShare: 0.25,        // typed gap: the most of the room one earlier message takes when shown as it came
+  saidShare: 0.75,          // typed gap: the most of the room left that what the person said earlier takes, ahead of the files
   latestShare: 0.5,         // typed gap: the most of the room the newest results take, shared among them
   briefArg: 200,            // typed gap: characters of one argument of a past call shown back
 };
@@ -275,9 +278,18 @@ export function foldTurn({ messages = [], tools = [], toolChoice = null, window 
   const without = size(built(null));
   if (without > room && question.length > room / 2) throw Object.assign(new Error(`this request is too large for the model's window (${question.length} characters in the last message, room for about ${room})`), { code: 'TOO_LONG' });
 
+  // what the person said before the window, as they said it. A record of a step says what was done; nothing else holds what was
+  // told, and picking the sentences an ask needs takes a reader (typed gap). So none is picked: all ride, and when they cannot
+  // all fit the oldest are left out and counted.
+  const told = asks.filter((e) => !inWindow.has(e) && e.text), kept = [];
+  let saidRoom = Math.floor(Math.max(0, room - without - 400) * F.saidShare);
+  for (let i = told.length - 1; i >= 0 && told[i].text.length + 1 <= saidRoom; i--) { kept.unshift(told[i].text); saidRoom -= told[i].text.length + 1; }
+  if (kept.length < told.length) left.push(`${told.length - kept.length} of the person's earlier messages`);
+  const saidBlock = kept.length ? `EARLIER, the person said, oldest first\n${kept.join('\n')}` : '';
+
   // the files, in what room is left
   const touched = new Set(shown.map((t) => t.event).filter((e) => e.type === 'step').map((e) => heldAt(stepKind(e.args))).filter((p) => held.has(p) && !given.has(p)));
-  const filesRoom = Math.max(0, room - without - 400);
+  const filesRoom = Math.max(0, room - without - saidBlock.length - 400);
   const inFull = [...given].filter((p) => held.has(p)), named = [];
   let block = null;
   if ([...held.keys()].some((p) => !given.has(p))) {
@@ -303,7 +315,7 @@ export function foldTurn({ messages = [], tools = [], toolChoice = null, window 
     const all = [...parts, outline].filter(Boolean).join('\n\n');
     if (all) block = `FILES as they stand now (as last read or written in this work)\n\n${fit(all, filesRoom + 400)}`;
   }
-  const out = built(block);
+  const out = built([saidBlock, block].filter(Boolean).join('\n\n') || null);
   const shape = offered.length ? answerShape(offered, { reply: mayReply, limit: formatLimit }) : format;
   return {
     messages: out, format: shape || null, maxTokens: reply, toolNames: toolNames(offered), own: offered.length ? CONTRACT(mayReply) : '',

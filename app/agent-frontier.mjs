@@ -49,7 +49,7 @@ export function frontierFetch({ url, key = '', model = '', base, window = null, 
   return async function fetchForAgent(_u, init = {}) {
     const body = JSON.parse((init && init.body) || '{}');
     const messages = Array.isArray(body.messages) ? body.messages : [];
-    const folded = foldTurn({ messages, tools: Array.isArray(body.tools) ? body.tools : [], toolChoice: body.tool_choice ?? null, window: window || F.window, maxTokens: body.max_tokens ?? null });
+    const folded = foldTurn({ messages, tools: Array.isArray(body.tools) ? body.tools : [], toolChoice: body.tool_choice ?? null, window: window || (frontier ? F.frontierWindow : F.window), maxTokens: body.max_tokens ?? null });
     // sealed first, then Gary reads what would leave (so a credential becomes a restorable stand-in, never a one-way strike the model
     // could copy back into a file): the model never sees the value, and an edit that quotes it still lands on the real bytes.
     const sealed = frontier ? sealer.sealMessages(folded.messages) : folded.messages;

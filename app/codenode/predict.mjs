@@ -12,15 +12,17 @@ import { codec, graph, surf } from './surf.mjs';
 export const K = 10;   // typed gap: how many files a prediction may name
 const WAIT = 5_000;    // typed gap: ms a handed-in predictor is waited for
 
-async function commitsOf(work, project) {
-  const r = await run('git', ['-c', 'core.quotePath=false', 'log', '--no-merges', '-n', '200', '--format=%x01', '--name-only'], work.rootOf(project));
+/** the commits there were at `head` (now, without one), newest first, each its files */
+export async function commitsAt(work, project, head) {
+  if (head === '') return [];
+  const r = await run('git', ['-c', 'core.quotePath=false', 'log', '--no-merges', '-n', '200', '--format=%x01', '--name-only', ...(head ? [head] : [])], work.rootOf(project));
   return r.ok ? r.text.split('\u0001').map((c) => c.split('\n').filter(Boolean)).filter((c) => c.length) : [];
 }
 
 export async function predict({ work, project, ask, files, text, module = process.env.EODB_CODE_PREDICTOR }) {
   const texts = {};
   for (const p of files) { const t = text(p); if (t !== null && t.length < 200_000) texts[p] = t; }
-  const commits = await commitsOf(work, project), count = new Map();
+  const commits = await commitsAt(work, project), count = new Map();
   for (const c of commits) for (const f of c) if (f in texts) count.set(f, (count.get(f) || 0) + 1);
   const names = scopeFor(texts, ask, { budget: 1e9, maxFiles: K }).include.map((x) => x.path);
   const often = [...count].sort((a, b) => b[1] - a[1]).slice(0, K).map((x) => x[0]);
@@ -45,7 +47,21 @@ export async function predict({ work, project, ask, files, text, module = proces
       by.theirs = got.filter((p) => typeof p === 'string' && files.includes(p)).slice(0, K);
     } catch (e) { failed = [failed, String(e.message || e)].filter(Boolean).join('; '); }
   }
-  return { ask, files: files.length, by, ...(fired?.length ? { fired } : {}), ...(failed ? { failed } : {}) };
+  try {   // organs that earned their place (organ.mjs): scored from now on like any other predictor
+    const kept = (await work.entries(project, 'organ')).map((e) => ({ n: e.n, ...JSON.parse(e.text) })).filter((o) => o.keep).slice(-3);
+    if (kept.length) {
+      const { runOrgan, inputFor } = await import('./organ.mjs'), past = await outcomes(work, project);
+      for (const o of kept) [by[`organ${o.n}`]] = await runOrgan(o.code, [inputFor({ ask, files: [...files], commits, past })]);
+    }
+  } catch (e) { failed = [failed, String(e.message || e)].filter(Boolean).join('; '); }
+  const at = await run('git', ['rev-parse', '-q', '--verify', 'HEAD'], work.rootOf(project)), head = at.ok ? at.text.trim() : '';
+  return { ask, head, files: files.length, by, ...(fired?.length ? { fired } : {}), ...(failed ? { failed } : {}) };
+}
+
+/** the files there were when an ask was made: those of its commit, with any it then read */
+export async function filesAt(work, project, o) {
+  const r = o.head ? await run('git', ['-c', 'core.quotePath=false', 'ls-tree', '-r', '--name-only', o.head], work.rootOf(project)) : null;
+  return [...new Set([...(r?.ok ? r.text.split('\n').filter(Boolean) : await work.files(project)), ...o.read])];
 }
 
 export const outcomes = async (work, project) => (await work.entries(project, 'prediction')).map((e) => JSON.parse(e.text)).filter((e) => e.kind === 'outcome');
