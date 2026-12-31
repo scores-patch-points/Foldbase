@@ -160,7 +160,7 @@ export async function runInTurn(command, { load = null } = {}) {
     });
   } finally { done(); }
 }
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const a = process.argv.slice(2), cut = a.indexOf('--');
   if (a[0] === '--show') { const s = makeLoad().show(), ago = (t) => `${Math.round((Date.now() - t) / 1000)} s`; for (const x of s.running) console.log(`runs   ${x.what} (${x.pid}), ${ago(x.began)}`); for (const x of s.line) console.log(`waits  ${x.what} (${x.pid}), ${ago(x.since)}`); if (!s.running.length && !s.line.length) console.log('nothing runs or waits here'); }
   else if (cut === 0 && a.length > 1) process.exitCode = await runInTurn(a.slice(1).join(' '));

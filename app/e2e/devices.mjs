@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { startRelay } from '../relay.mjs';
 import { CHROME, launch, connect } from './chrome.mjs';
 
-const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const APP = process.env.APP_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 export async function waitFor(what, fn, ms = 60000) { const end = Date.now() + ms * (Number(process.env.SLOW) || 1);   // SLOW=4: for a loaded machine

@@ -27,6 +27,14 @@ test('each cloud account says how it stands; relays and devices are not cloud ac
   assert.equal(stateOf({ ok: false, pending: 5 }).tone, 'warn', 'one that is not reached is not said to be sending');
 });
 
+test('Google has an icon whichever way it is here: keeping a copy, for Mail only, or not yet', () => {
+  const g = (routes, o) => cloudsOf(routes, o).filter((c) => c.kind === 'gmail').map((c) => [c.uri, c.name, c.tone, c.say]);
+  assert.deepEqual(g([{ uri: 'gmail:1', ok: true }], { mail: {}, offer: true }), [['gmail:1', 'Google', 'ok', 'In sync']], 'one icon, for the copy');
+  assert.deepEqual(g([], { mail: { out: false }, offer: true }), [['mail', 'Gmail', 'ok', 'Mail connected']], 'and it is not said to be in sync');
+  assert.deepEqual(g([], { mail: { out: true } }), [['mail', 'Gmail', 'bad', 'Signed out']]);
+  assert.deepEqual(g([], { offer: true }), [['connect', 'Google', 'none', 'Not connected']]); assert.deepEqual(g([], {}), []);
+});
+
 test('the colour is never the only sign, and an address in a route cannot become markup', () => {
   const html = cloudsHtml(cloudsOf([{ uri: 'gmail:1', ok: true }, { uri: 'webdav:https://h/"><script>', ok: false, signedOut: true }]), esc);
   assert.ok(html.includes('aria-label="Google: In sync"') && html.includes('title="Web folder: Signed out"')); assert.equal(html.split('<i ').length, 2, 'only the one that needs the person is marked');
