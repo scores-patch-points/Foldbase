@@ -8,6 +8,7 @@ const S = await start(), t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).
 const near = `window.EODB_LIVE=true;window.EODB_PHONE_BASE=${JSON.stringify(S.base)};window.EODB_ROUTES=['relay:https://hyphae.social/relay','relay:https://matrix.foldbase.org/relay'];window.EODB_PAIR_RELAYS=['https://matrix.foldbase.org/relay','https://hyphae.social/relay'];`;   // local: these files at both ends, the real relays
 try {
   const a = await S.device(set === 'web' ? 'https://foldbase.org/' : S.base, { name: 'mac', config: set === 'local' ? near : set === 'web' || set === 'installed' ? '' : `window.EODB_ROUTES=[${JSON.stringify('relay:' + set)}];` }); await S.begin(a); await a.note('alpha note');
+  if (process.env.RECORDS) await a.ev(`(async () => { for (let i = 0; i < ${Number(process.env.RECORDS)}; i++) ENGINE.append('ws+', { id: 'many' + i, name: 'n' + i }); await ENGINE.settle(); return 1; })()`);   // RECORDS=300: a larger Foldbase
   await a.ev('window.EODB_ADD_URL = null; addTypedOpen(); 1'); await a.type('#sec1, #sec2', PW, PW); const url = await waitFor('the code to scan', () => a.ev('window.EODB_ADD_URL'), 60000);
   ok(set === 'local' ? 'the code opens' : 'the code opens foldbase.org', url.startsWith((set === 'local' ? S.base : 'https://foldbase.org/') + '#add='), new URL(url).origin);
   const b = await S.device(url, { name: 'phone', width: 390, config: set === 'local' ? near : '' }); await b.type('#sec1', PW);
