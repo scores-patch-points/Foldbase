@@ -1,6 +1,7 @@
 // from-files.mjs: WHAT A PERSON HANDED IN ANSWERS FIRST (the owner, 2026-12-31: "start testing this with uploaded documents"). Files are kept by files.mjs, in their talk's own folder on this machine; what is asked is asked of them by the shelf (shelf.mjs), whose
 // log is a folder of its own beside them. So no word of a file, and none of an answer taken from one, is on the log that is never deleted from: a file taken away is gone, and with it what was worked out from it and what the guide held of it.
 //   a page     each file has one in the guide, and so has each thing its first sentences name, by the reader's marks asked for on that same folder's log
+//   a table    its page also shows the ways it can be turned that show something (Tekne views.mjs), found over its own rows
 //   kept       while the talk is open: the page says when it is closed (end), and what was left behind by one that never said so goes after LEFT (sweep)
 // openFromFiles({ dir, env, P, guide }) → { files, add(talk, { name, type, bytes }), drop(talk, id), end(talk), sweep(), has(talk), answers(talk, text, out) → whether they answered, marks(talk, text, language) }
 //   nothing    where no sentence speaks of it, that is said, and the question goes on to what is held here
@@ -24,6 +25,7 @@ export function openFromFiles({ dir, env, P, guide = null, language = "eng", say
     async add(talk, x) { const f = await files.add(talk, x), url = urlOf(f.id), T = fs.readFileSync(f.file, "utf8"), S = f.kind === "table" ? [] : sentences(T).slice(0, FIRST);
       if (guide?.page) { guide.page(talk, { url, title: f.name, edited: f.at.slice(0, 10), text: f.kind === "table" ? "" : T.split(/\n\s*\n/).slice(0, 4).join("\n").slice(0, 1600), facts: f.kind === "table" ? [["Rows", String(f.n)], ["Columns", f.columns.join(", ").slice(0, 400)]] : f.n ? [["Pages", String(f.n)]] : [] });
         for (const t of S) { const n = guide.line(talk, { who: f.name, text: t, from: [{ t, url, title: f.name }] }); void guide.named(talk, n, { rows: marks(talk, t), language }); } }
+      /* a table is turned the ways that show something, on its page once they are found; nobody waits for it, and one taken away meanwhile has no page */ if (f.kind === "table" && guide?.views) void Promise.resolve(shelf(talk).views?.(f.rows)).then((v) => v && guide.views(talk, url, v)).catch((e) => say("gap: a table was not turned: " + one(e)));
       /* the reader is woken before anything is asked: the first question of a cold one waited 5 s and more */ void Promise.resolve(shelf(talk).ready?.(files.of(talk).map((y) => y.file))).catch(() => {}); return shown(f); },
     list: (talk) => files.of(talk).map(shown),
     async drop(talk, id) { const was = files.drop(talk, id); if (was) { guide?.forget?.(talk, urlOf(id)); await away(talk); } return was; },
