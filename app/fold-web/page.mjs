@@ -1,8 +1,8 @@
 // page.mjs: foldcode.html's screen. What it keeps (projects, the key if asked to) stays in this browser.
-import { PROVIDERS, providerFor, listModels, run, zip, goodPath } from './core.mjs';
+import { PROVIDERS, IN_BROWSER, providerFor, listModels, localModels, here, run, zip, goodPath } from './core.mjs';
 
 const $ = (id) => document.getElementById(id);
-const KEY = 'foldcode.key', MODEL = 'foldcode.model', LAST = 'foldcode.project';
+const KEY = 'foldcode.key', EXTRA = 'foldcode.server', SERVICE = 'foldcode.service', MODEL = 'foldcode.model', LAST = 'foldcode.project';
 let who = null, projects = [], now = null, stopper = null, db = null;
 
 const done = (req) => new Promise((ok, no) => { req.onsuccess = () => ok(req.result); req.onerror = () => no(req.error); });
@@ -30,13 +30,14 @@ async function send(e) {
   if (stopper) return stopper.abort();
   const text = $('text').value.trim();
   if (!text) return;
+  if (!localStorage.getItem(MODEL)) return $('menu').showModal();
   const p = now, before = { ...p.files };
   const note = (x) => { p.log.push(x); if (p === now) draw(); };
   $('text').value = ''; stopper = new AbortController(); $('send').textContent = 'Stop';
   p.before = null; if (!p.asks.length) p.name = text.slice(0, 40);
   note({ type: 'you', text });
   let reply = '';
-  try { reply = await run({ files: p.files, asks: p.asks, text, ...who, model: localStorage.getItem(MODEL), sealKey: p.seal, signal: stopper.signal, onEvent: note }); }
+  try { reply = await run({ files: p.files, asks: p.asks, text, ...who, model: localStorage.getItem(MODEL), sealKey: p.seal, signal: stopper.signal, inBrowser, onEvent: note }); }
   catch (err) { note({ type: 'bad', text: stopper.signal.aborted ? 'Stopped.' : err.message }); }
   p.asks.push({ ask: text, reply });
   const changed = Object.keys({ ...before, ...p.files }).some((k) => before[k] !== p.files[k]);
@@ -79,22 +80,77 @@ function tab(name) {
   if (name === 'list') listFiles();
 }
 
-async function enter(key, remember) {
-  const provider = providerFor(key);
-  if (!provider) throw new Error('That does not look like an Anthropic, OpenAI or OpenRouter key.');
-  const models = await listModels({ provider, key });
+const service = () => document.querySelector('#service input:checked').value;
+function setService(id) {
+  if (!PROVIDERS[id]) return;
+  document.querySelector(`#service input[value="${id}"]`).checked = true;
+  const local = id === 'local';   // each thing keeps its place, so nothing on the screen moves
+  $('key').disabled = local; $('key').placeholder = local ? 'No key needed' : 'Paste your API key';
+  if (local) $('key').value = '';
+  $('tick').classList.toggle('gone', local);
+  $('goes').textContent = local ? 'Small models, in this browser or on your computer. Nothing you write leaves.' : `Your key goes only to ${PROVIDERS[id].name}.`;
+}
+
+/** the pixel half of the wordmark flickers through its letters and settles; "fold" never does, so the name is always readable */
+function scramble() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  [...document.querySelectorAll('#logo use')].forEach((u, i) => {
+    const settled = 'code'[i];
+    let left = 6 + Math.floor(Math.random() * 8);
+    const tick = () => { u.setAttribute('href', `#l-${--left > 0 ? 'code'[Math.floor(Math.random() * 4)] : settled}`); if (left > 0) setTimeout(tick, 75); };
+    tick();
+  });
+}
+
+async function enter(provider, key, remember) {
+  const local = provider === 'local';
+  if (local) key = '';
+  else if (!key) throw new Error('Paste your API key first.');
+  const theirs = providerFor(key);
+  if (theirs && theirs !== provider) throw new Error(`That key is from ${PROVIDERS[theirs].name}. Pick ${PROVIDERS[theirs].name} above.`);
+  const models = local ? await localModels({ extra: localStorage.getItem(EXTRA) || '' }) : (await listModels({ provider, key })).map((id) => ({ id, label: id }));
   if (!models.length) throw new Error('That key lists no models.');
   who = { provider, key };
-  (remember ? localStorage : sessionStorage).setItem(KEY, key);
-  const had = localStorage.getItem(MODEL), first = PROVIDERS[provider].first;
-  const model = models.includes(had) ? had : models.includes(first) ? first : '';
-  $('model').replaceChildren(...(model ? [] : [new Option('Choose a model', '')]), ...models.map((m) => new Option(m, m, false, m === model)));
-  localStorage.setItem(MODEL, model);
+  if (!local) (remember ? localStorage : sessionStorage).setItem(KEY, key);
+  $('forget').textContent = local ? 'Change service' : 'Forget my key';
+  $('other').hidden = !local; $('extra').value = localStorage.getItem(EXTRA) || '';
+  localStorage.setItem(SERVICE, provider);
+  // a local model is never picked for them: the first use of one may be a large download
+  const has = (id) => models.some((m) => m.id === id), had = localStorage.getItem(MODEL), first = PROVIDERS[provider].first;
+  const model = has(had) ? had : has(first) ? first : '';
+  offer(models, model);
   $('door').hidden = true; $('work').hidden = false;
   if (!model) $('menu').showModal();
 }
 
-const forget = () => { localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); location.reload(); };
+function offer(models, model) {
+  const option = (m) => new Option(m.label, m.id, false, m.id === model), groups = new Map();
+  for (const m of models.filter((x) => x.group)) {
+    if (!groups.has(m.group)) groups.set(m.group, Object.assign(document.createElement('optgroup'), { label: m.group }));
+    groups.get(m.group).append(option(m));
+  }
+  $('model').replaceChildren(...(model ? [] : [new Option('Choose a model', '')]), ...models.filter((m) => !m.group).map(option), ...groups.values());
+  localStorage.setItem(MODEL, model);
+}
+
+/** the in-browser model: one worker, kept so the model loads once; stopping ends it */
+let worker = null;
+const status = (text) => { $('status').textContent = text; };
+function inBrowser({ repo, messages, signal }) {
+  const { revision } = IN_BROWSER.find((m) => m.repo === repo);
+  worker ||= new Worker(new URL('./browser-model.mjs', import.meta.url), { type: 'module' });
+  return new Promise((ok, no) => {
+    const over = (fn, v) => { signal.removeEventListener('abort', stop); status(''); fn(v); };
+    const end = (e) => { worker.terminate(); worker = null; over(no, e); };
+    const stop = () => end(new Error('Stopped.'));
+    signal.addEventListener('abort', stop);
+    worker.onerror = () => end(new Error('this browser could not run the model'));
+    worker.onmessage = ({ data }) => data.type === 'progress' ? status(data.text) : data.type === 'done' ? over(ok, data.text) : end(new Error(data.text));
+    worker.postMessage({ repo, revision, messages, max: 2048 });
+  });
+}
+
+const forget = () => { localStorage.removeItem(SERVICE); localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); location.reload(); };
 
 async function start() {
   db = await open();
@@ -104,10 +160,13 @@ async function start() {
 
   $('enter').onclick = async () => {
     $('enter').disabled = true; $('why').textContent = '';
-    try { await enter($('key').value.trim(), $('remember').checked); $('key').value = ''; }
+    try { await enter(service(), $('key').value.trim(), $('remember').checked); $('key').value = ''; }
     catch (e) { $('why').textContent = e.message; }
     $('enter').disabled = false;
   };
+  for (const r of document.querySelectorAll('#service input')) r.onchange = () => setService(r.value);
+  // a key says who made it: pasting one picks its service
+  $('key').oninput = () => setService(providerFor($('key').value.trim()));
   $('key').onkeydown = (e) => { if (e.key === 'Enter') $('enter').click(); };
   $('say').onsubmit = send;
   $('project').onchange = () => choose(projects.find((p) => p.id === $('project').value));
@@ -123,6 +182,12 @@ async function start() {
     $('menu').close(); await choose(projects[0]);
   };
   $('forget').onclick = forget;
+  $('extra').onchange = async () => {
+    const typed = $('extra').value.trim();
+    if (typed && !here(typed)) return alert('Give an address on this computer, like http://127.0.0.1:8000');
+    localStorage.setItem(EXTRA, typed);
+    offer(await localModels({ extra: typed }), localStorage.getItem(MODEL));
+  };
   for (const b of document.querySelectorAll('nav button')) b.onclick = () => tab(b.dataset.tab);
   $('add').onclick = () => $('pick').click();
   $('pick').onchange = async () => {
@@ -142,7 +207,9 @@ async function start() {
   };
 
   const held = sessionStorage.getItem(KEY) || localStorage.getItem(KEY);
-  if (held) { try { await enter(held, !!localStorage.getItem(KEY)); return; } catch (e) { $('why').textContent = e.message; } }
-  $('door').hidden = false;
+  setService(localStorage.getItem(SERVICE) || (held && providerFor(held)) || 'local');
+  if (localStorage.getItem(SERVICE) === 'local') { try { await enter('local', '', false); return; } catch (e) { $('why').textContent = e.message; } }
+  else if (held) { try { await enter(localStorage.getItem(SERVICE) || providerFor(held), held, !!localStorage.getItem(KEY)); return; } catch (e) { $('why').textContent = e.message; } }
+  $('door').hidden = false; scramble();
 }
 start().catch((e) => { $('door').hidden = false; $('why').textContent = e.message; });

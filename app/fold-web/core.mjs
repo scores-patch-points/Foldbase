@@ -4,11 +4,12 @@
 // and addresses become stand-ins and are put back only here, as a file is written or a reply shown.
 import { makeEgress, TOKEN } from '../agent-egress.mjs';
 import { agentDoor } from '../agent-gary.mjs';
-import { refuseOffDevice } from '../ai-doors.mjs';
+import { refuseOffDevice, farModel } from '../ai-doors.mjs';
 import { scopeFor, renderScope } from '../vendor/fold/fold-chat-scope.js';
 
 export const ROOM = 120_000;    // typed gap: characters of one step's files
 export const STEPS = 30;        // typed gap: model calls for one ask
+export const LOCAL_ROOM = 6000; // typed gap: characters of the one file a small local model is handed (a longer one is refused, never cut)
 const RECENT = 2, REPLY = 16_000, ONE = 600;
 
 export const SYSTEM = `This is coding work on a small project held in the person's browser. They are usually on a phone, so a few words serve them best.
@@ -16,6 +17,9 @@ What has happened so far reaches you as what is established: the files as they a
 There is no terminal and nothing installs: the files run as they are, in a browser. index.html is what the person sees in Preview, with the scripts and styles it names. What a page saves in Preview lasts only while Preview is open.
 The edit tool changes an existing file.
 Text like ⟦secret.1a2b3c4d⟧ is a stand-in for a value kept on their device: copied exactly where the value belongs, it becomes that value.`;
+// A small model cannot be trusted to write a tool call, so it is never asked to (Bateson's rule): the machine names the file, the model
+// writes its text, the machine puts it there.
+export const LOCAL_SYSTEM = `You write one file of a small web page. The page runs as it is in a browser, with nothing installed. Answer with the whole file in one code block.`;
 const NEXT = 'The steps above were taken for this ask or earlier ones; what comes now is the next step, or a few words if it is done.';
 
 const str = { type: 'string' };
@@ -31,8 +35,9 @@ export const PROVIDERS = {
   anthropic: { name: 'Anthropic', starts: 'sk-ant-', base: 'https://api.anthropic.com/v1', first: 'claude-opus-5-6' },
   openrouter: { name: 'OpenRouter', starts: 'sk-or-', base: 'https://openrouter.ai/api/v1' },
   openai: { name: 'OpenAI', starts: 'sk-', base: 'https://api.openai.com/v1' },
+  local: { name: 'Elinor' },   // no key, nothing leaves: models in this browser, or served on this computer
 };
-export const providerFor = (key) => Object.keys(PROVIDERS).find((id) => String(key).startsWith(PROVIDERS[id].starts)) || null;
+export const providerFor = (key) => Object.keys(PROVIDERS).find((id) => PROVIDERS[id].starts && String(key).startsWith(PROVIDERS[id].starts)) || null;
 
 const headers = (id, key) => id === 'anthropic'
   ? { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }
@@ -53,20 +58,59 @@ export async function listModels({ provider, key, fetchImpl = (...a) => fetch(..
   return (j.data || []).map((m) => m.id).sort();
 }
 
+// Elinor's models. A local model's id is "where|name": 'browser', or a server's address on this computer.
+// Tried 2026-12-31 in Chrome on a Mac's graphics chip, one run each: "a page with a button that counts", then "make the button green". The first here did
+// both and a shopping list; the second made the counter and left the colour. SmolLM2 360M and Qwen2.5 Coder 0.5B made counters that do not count: not offered.
+export const IN_BROWSER = [
+  { repo: 'onnx-community/Qwen2.5-Coder-1.5B-Instruct', revision: '774cc908b6c2be23bc4e8d4e401e4f8b8fba7daf', label: 'Qwen2.5 Coder 1.5B (1.3–1.9 GB)' },
+  { repo: 'HuggingFaceTB/SmolLM2-1.7B-Instruct', revision: '31b70e2e869a7173562077fd711b654946d38674', label: 'SmolLM2 1.7B (1.1–1.7 GB)' },
+];
+export const OLLAMA = 'http://127.0.0.1:11434';
+export const SERVERS = [['Ollama', OLLAMA], ['LM Studio', 'http://127.0.0.1:1234'], ['llama.cpp', 'http://127.0.0.1:8080'], ['Jan', 'http://127.0.0.1:1337'], ['GPT4All', 'http://127.0.0.1:4891']];
+export const whereAndName = (id) => { const at = id.indexOf('|'); return at < 0 ? [OLLAMA, id] : [id.slice(0, at), id.slice(at + 1)]; };
+/** a server's address, only if it is on this computer; else null */
+export function here(address) {
+  try { const u = new URL(address); return u.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname) ? u.origin : null; } catch { return null; }
+}
+
+/** what Elinor can run: the in-browser models, then whatever answers on this computer -> [{ id, label, group }] */
+export async function localModels({ extra = '', fetchImpl = (...a) => fetch(...a) } = {}) {
+  const writes = (name) => !name.includes('embed') && !name.startsWith('bge-');
+  const servers = [...SERVERS, ...(here(extra) && !SERVERS.some(([, at]) => at === here(extra)) ? [[here(extra), here(extra)]] : [])];
+  const found = await Promise.all(servers.map(async ([group, at]) => {
+    const get = async (path) => (await answer(await fetchImpl(at + path, { signal: AbortSignal.timeout(2000) })));
+    try {
+      const names = at === OLLAMA
+        ? (await get('/api/tags')).models.filter((m) => m.details?.family !== 'bert' && !farModel(m))   // one that runs on its makers' servers is not a local one
+          .sort((a, b) => a.size - b.size).map((m) => m.name)
+        : (await get('/v1/models')).data.filter((m) => !farModel(m.id)).map((m) => m.id);
+      return names.filter(writes).map((name) => ({ id: `${at}|${name}`, label: name, group: `${group} on this computer` }));
+    } catch { return []; }   // nothing there, or it does not let this page in
+  }));
+  return [...IN_BROWSER.map((m) => ({ id: `browser|${m.repo}`, label: m.label, group: 'In this browser' })), ...found.flat()];
+}
+
 // Claude models that take the server's own fallback when a request is declined
 const FALLBACK = ['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-1', 'claude-opus-5'];
 
 /** one step asked of a model: -> { text, calls: [{ name, input }] } */
-export async function ask({ provider, key, model, system, prompt, signal, fetchImpl = (...a) => fetch(...a) }) {
+export async function ask({ provider, key, model, system, prompt, signal, inBrowser, fetchImpl = (...a) => fetch(...a) }) {
+  let at = '';
+  if (provider === 'local') {
+    [at, model] = whereAndName(model);
+    if (at === 'browser') return { text: await inBrowser({ repo: model, messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }], signal }), calls: [] };
+    if (!here(at)) throw new Error('that server is not on this computer');
+    if (farModel(model)) throw new Error('that model runs on its makers’ servers, not on this computer');
+  }
   const claude = provider === 'anthropic';
-  const url = PROVIDERS[provider].base + (claude ? '/messages' : '/chat/completions');
+  const url = at ? `${at}/v1/chat/completions` : PROVIDERS[provider].base + (claude ? '/messages' : '/chat/completions');
   refuseOffDevice(url, { sealed: true });
   const messages = [{ role: 'user', content: prompt }];
   const fallback = claude && FALLBACK.includes(model);
   const body = claude
     ? { model, max_tokens: REPLY, system, messages, tools: TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema })), ...(fallback ? { fallbacks: 'default' } : {}) }
-    : { model, messages: [{ role: 'system', content: system }, ...messages], tools: TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } })) };
-  const j = await answer(await fetchImpl(url, { method: 'POST', headers: { ...headers(provider, key), ...(fallback ? { 'anthropic-beta': 'server-side-fallback-2026-07-01' } : {}) }, body: JSON.stringify(body), signal }));
+    : { model, messages: [{ role: 'system', content: system }, ...messages], ...(provider === 'local' ? {} : { tools: TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } })) }) };
+  const j = await answer(await fetchImpl(url, { method: 'POST', headers: { ...(provider === 'local' ? { 'content-type': 'application/json' } : headers(provider, key)), ...(fallback ? { 'anthropic-beta': 'server-side-fallback-2026-07-01' } : {}) }, body: JSON.stringify(body), signal }));
   if (claude) {
     if (j.stop_reason === 'refusal') throw new Error('the model declined that');
     const calls = j.content.filter((b) => b.type === 'tool_use').map((b) => ({ name: b.name, input: b.input }));
@@ -138,11 +182,43 @@ export function perform(files, name, input) {
   return 'written';
 }
 
+/** the file a local model is handed: one the ask names, else the page */
+export const target = (files, text) => Object.keys(files).filter((p) => text.includes(p)).sort((a, b) => b.length - a.length)[0]
+  || ('index.html' in files || !Object.keys(files).length ? 'index.html' : Object.keys(files).sort()[0]);
+
+/** the file in an answer: its first code block, or a bare page. null when there is none */
+export function fileIn(said, path) {
+  const [, block] = said.split('```');
+  if (block !== undefined) return said.split('```').length > 2 ? block.slice(block.indexOf('\n') + 1) : null;
+  return path.endsWith('.html') && said.trim().startsWith('<') ? said.trim() + '\n' : null;
+}
+
+async function runLocal({ files, asks, text, model, signal, onEvent, fetchImpl, inBrowser }) {
+  const path = target(files, text), now = files[path];
+  if (now && now.length > LOCAL_ROOM) throw new Error(`${path} is too long for a small local model; use a hosted one for it`);
+  const before = asks.slice(-RECENT).map((a) => `- ${line(a.ask, ONE)}`).join('\n');
+  const prompt = [before && `Asked before:\n${before}`, now === undefined ? `Write the file ${path}.` : `This is ${path} as it is now:\n\n${block(path, now)}`, `The ask: ${text}`].filter(Boolean).join('\n\n');
+  const read = agentDoor.hand([{ role: 'system', content: LOCAL_SYSTEM }, { role: 'user', content: prompt }], { model: whereAndName(model)[1], material: 1, own: LOCAL_SYSTEM, window: null });
+  if (read.refused.length) throw new Error(`Gary refused the prompt (${read.refused.map((r) => r.rule).join(', ')})`);
+  const got = await ask({ provider: 'local', model, system: read.messages[0].content, prompt: read.messages[1].content, signal, fetchImpl, inBrowser });
+  const written = fileIn(got.text, path);
+  if (written === null || !written.trim()) throw new Error('the model gave no whole file; nothing was written');
+  if (written.trim() === now?.trim()) {   // words that ask for no change, "hi" among them, end here
+    const none = `Nothing changed in ${path}. Say what to make or change.`;
+    onEvent({ type: 'say', text: none });
+    return none;
+  }
+  files[path] = written;
+  onEvent({ type: 'step', name: 'write_file', path, ok: true });
+  return `Wrote ${path}.`;
+}
+
 /**
  * one ask, to its end. `files` is changed in place. `sealKey` (32 bytes) keeps stand-ins the same across asks.
  * onEvent: {type:'say'|'step', ...}. -> what the model said at the end.
  */
-export async function run({ files, asks = [], text, provider, key, model, sealKey, signal, onEvent = () => {}, fetchImpl }) {
+export async function run({ files, asks = [], text, provider, key, model, sealKey, signal, onEvent = () => {}, fetchImpl, inBrowser }) {
+  if (provider === 'local') return runLocal({ files, asks, text, model, signal, onEvent, fetchImpl, inBrowser });
   const egress = makeEgress({ key: sealKey, names: [], roots: [] });
   const seal = (s) => egress.sealText(String(s));
   seal(key);   // the key itself, should it be written into a file, leaves as a stand-in too
