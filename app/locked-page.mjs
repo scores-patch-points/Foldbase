@@ -1,6 +1,6 @@
 // locked-page.mjs: a page that anybody can fetch and only people with a code can read, until the code is withdrawn. A reader sees a plain web page that asks for a code: no account, no app, no name of ours.
 //
-//   the page         its own small script and the writing, sealed under a key K made for it. The person's always-on server shows it (inbox/server.mjs or its Cloudflare twin, at /f/, as a form's page), and IPFS too if they ask for that
+//   the page         its own small script and the writing, sealed under a key K made for it. The person's always-on server shows it (inbox/server.mjs, at /f/, as a form's page), and IPFS too if they ask for that
 //   the link         the page's address, and after the # a secret L, which a browser sends to nobody
 //   the code         one for each reader, made here, ten characters. Told to them another way than the link
 //   that server      keeps K for each reader, locked under L AND the code, and hands it over only to who proves the code

@@ -1,5 +1,5 @@
 // relay-work.mjs: what a put into a box nobody owns costs the sender, so that one flooder cannot fill a relay for everyone. Used by the client (net.mjs) and by the three places that hold sealed bytes:
-// relay.mjs, the Cloudflare Worker, and a mailbox started with --open.
+// relay.mjs, and a mailbox started with --open.
 //
 // A relay that anyone may put into knows nothing about who is putting, and is not to learn anything: no accounts, no addresses, no cookies. So what it asks for is work: a number that, hashed with the
 // put it is for, comes out with enough leading zero bits. Checking it is one hash. Finding it is 2^bits of them on average.

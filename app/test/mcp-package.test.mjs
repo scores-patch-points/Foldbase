@@ -37,7 +37,6 @@ test('every command the package names is there, and everything it loads is in th
     for (const f of [...reached(entry), ...DATA]) { assert.ok(fs.existsSync(path.join(repo, f)), f); assert.ok(listed(f), `${f} is loaded by ${command} but not in package.json "files"`); }
   }
   assert.ok(!pkg.dependencies && !pkg.devDependencies, 'no dependencies');
-  assert.equal(pkg.bin['foldbase-setup'], 'app/setup/wizard.mjs', 'the command a bare npx runs is unchanged');
 });
 
 test('the text the app hands out starts that command, and so does the README', () => {

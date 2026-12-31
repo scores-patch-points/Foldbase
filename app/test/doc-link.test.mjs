@@ -1,15 +1,13 @@
-// doc-link.mjs: "anyone with the link", and it can be turned off. Against both relays as they are: relay.mjs and the Cloudflare Worker (its D1 played by SQLite).
+// doc-link.mjs: "anyone with the link", and it can be turned off. Against the relay as it is: relay.mjs.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
 import { openSpace } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import { startRelay } from '../relay.mjs';
-import worker from '../../cloudflare/src/index.js';
 import * as BX from '../keys/def-ground/box.mjs';
 import * as L from '../doc-link.mjs';
 import { changed } from '../publish-site.mjs';
@@ -19,33 +17,12 @@ const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos
 const closers = [];
 after(async () => { for (const c of closers) await c(); });
 
-function d1() {
-  const db = new DatabaseSync(':memory:'), dir = path.join(root, 'cloudflare', 'migrations');
-  for (const f of fs.readdirSync(dir).sort()) db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
-  const prepare = (sql, args = []) => ({
-    bind: (...a) => prepare(sql, a.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v))),
-    first: async () => db.prepare(sql).get(...args) || null, all: async () => ({ results: db.prepare(sql).all(...args) }),
-    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
-  });
-  return { db, prepare, batch: async (list) => { for (const s of list) await s.run(); } };
-}
 async function memory({ ownerKey = '' } = {}) {
   const r = await startRelay({ ownerKey });
   closers.push(() => r.close());
   return { url: r.url, held: () => [...r.store.values()] };
 }
-async function cloudflare({ ownerKey = '' } = {}) {
-  const DB = d1(), server = http.createServer(async (req, res) => {
-    const chunks = []; for await (const c of req) chunks.push(c);
-    const headers = Object.entries(req.headers).filter(([k]) => !['host', 'connection', 'content-length', 'transfer-encoding'].includes(k));
-    const a = await worker.fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers, body: req.method === 'PUT' ? Buffer.concat(chunks) : undefined }), { DB, ...(ownerKey ? { RELAY_KEY: ownerKey } : {}) });
-    res.writeHead(a.status, Object.fromEntries(a.headers)); res.end(Buffer.from(await a.arrayBuffer()));
-  });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  closers.push(() => new Promise((r) => { server.closeAllConnections(); server.close(r); }));
-  return { url: `http://127.0.0.1:${server.address().port}`, held: () => DB.db.prepare('SELECT value FROM boxed').all().map((r) => Buffer.from(r.value)) };
-}
-const RELAYS = { 'relay.mjs': memory, 'Cloudflare Worker': cloudflare };
+const RELAYS = { 'relay.mjs': memory };
 
 const page = (words, title = 'Opening hours') => ({ title, blocks: [{ t: 'p', html: words }] });
 const hashOf = (url) => `#${url.split('#')[1]}`;

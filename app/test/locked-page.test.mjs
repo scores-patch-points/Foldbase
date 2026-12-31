@@ -1,21 +1,17 @@
-// locked-page.mjs: a page with codes, against both always-on servers (inbox/server.mjs, and inbox-worker.mjs over a stand-in for D1). The page in a real browser: e2e/locked-page.mjs.
+// locked-page.mjs: a page with codes, against the always-on server (inbox/server.mjs). The page in a real browser: e2e/locked-page.mjs.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { serve } from '../inbox/server.mjs';
 import { newInbox, inboxClient } from '../inbox/client.mjs';
-import worker from '../inbox-worker.mjs';
 import * as X from '../locked-page.mjs';
 
-const { DatabaseSync } = await import('node:sqlite');
-function d1() { const db = new DatabaseSync(':memory:'), st = (sql, args = []) => ({ bind: (...a) => st(sql, a), run: async () => { db.prepare(sql).run(...args); return {}; }, first: async () => db.prepare(sql).get(...args) || null, all: async () => ({ results: db.prepare(sql).all(...args) }) }); return { prepare: (s) => st(s), batch: async (l) => { for (const x of l) await x.run(); }, all: (s) => db.prepare(s).all() }; }
 
 const OP = 'operator-' + 'o'.repeat(24), ROUNDS = 1000, dirs = [], servers = []; after(async () => { for (const s of servers) await s.close(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
 async function own() { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lock-')); dirs.push(dir); const s = await serve({ datadir: dir, operatorToken: OP }); servers.push(s); return { url: `http://127.0.0.1:${s.port}`, fetcher: (...a) => fetch(...a), dump: () => fs.readdirSync(path.join(dir, 'locks')).map((f) => fs.readFileSync(path.join(dir, 'locks', f), 'utf8')).join('') }; }
-async function cloud() { const db = d1(), env = { DB: db, OPERATOR_TOKEN: OP }; return { url: 'http://localhost:1', fetcher: (u, i) => worker.fetch(new Request(u, i), env), dump: () => JSON.stringify(db.all('SELECT * FROM locks')) }; }
 const page = { title: 'Plans', blocks: [{ t: 'p', html: 'the hidden words' }] };
 
-for (const [name, make] of [['the Node server', own], ['the Cloudflare one', cloud]]) {
+for (const [name, make] of [['the Node server', own]]) {
   const start = async () => {
     const b = await make(), account = await newInbox({ server: b.url, operatorToken: OP, fetcher: b.fetcher }), c = inboxClient(account, b.fetcher); let html = ''; const ipfs = { site: async () => assert.fail('IPFS was not asked for'), siteEnd: async () => assert.fail('nor to end') }, put = async (at, h) => { await c.on(at); await c.page(at, h); html = await (await b.fetcher(`${b.url}/f/${at}`)).text(); assert.equal(html, h); };
     const lock = X.newLock(), o = { ipfs, boxes: [{ server: b.url, lock: c.lock, unlock: c.unlock, off: c.off, put }], save: async () => {}, rounds: ROUNDS };

@@ -1,4 +1,4 @@
-// app/ is published as it is (cloudflare/wrangler.toml, [assets]): what is local or secret must be named in app/.assetsignore
+// app/ is published as it is (.github/workflows/pages.yml): what is local or secret must be named in app/.assetsignore
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

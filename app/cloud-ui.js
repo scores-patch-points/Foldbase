@@ -1,8 +1,8 @@
-// cloud-ui.js: the "My cloud" page. One place to get a cloud of your own, connect it, and give it your own address.
+// cloud-ui.js: the "My cloud" page. One place to connect an always-on server of one's own (inbox/server.mjs) and give it your own address.
 // A connection code is { server, token } for a person's own inbox. It arrives in the part of a link after # (never sent to a server) or is pasted, and
 // nothing connects until the person says so: a link someone else sent must not quietly point their forms at someone else's server.
 (function () {
-  let pending = null, frame = null, step = '', say = '', health = null, pipeUp = null, I = null, busy = false, timer = null, kind = '', verifier = '';
+  let pending = null, say = '', health = null, I = null, busy = false, timer = null;
   const client = async () => I || (I = await import('./inbox/client.mjs'));
   const read = (code) => {
     try {
@@ -12,15 +12,11 @@
       return { server: u.origin, token: v.token };
     } catch (e) { return null; }
   };
-  // The cloud is the person's own, so only they start a space on it (box.mjs). The key for that is made from the code's secret.
-  const ownerKeyOf = async (found) => (await import('./keys/def-ground/box.mjs')).cloudOwnerKey(found.token);
-  // a connection code pasted where a relay asks for its owner's key: its key, if the code is for that very relay
-  window.cloudKeyFromCode = async (text, uri) => { const found = read(text); try { return found && found.server === new URL(uri.slice(uri.indexOf(':') + 1)).origin ? await ownerKeyOf(found) : null; } catch (e) { return null; } };
   function takeLink() {
     const h = new URLSearchParams(location.hash.slice(1)), code = h.get('cloud');
     if (code === null) return false;
     pending = read(code);
-    if (!pending) say = 'That connection link is incomplete. Copy the code from the setup page and paste it below.';
+    if (!pending) say = 'That connection link is incomplete. Paste the code below.';
     h.delete('cloud'); history.replaceState(null, '', location.pathname + location.search + (h.size ? '#' + h : ''));
     return true;
   }
@@ -33,11 +29,6 @@
   const accounts = () => ENGINE.inboxAccounts().use;
   const offers = () => ENGINE.inboxAccounts().offered.filter((a) => EODB_ALWAYS_ON.reachable(a.server, location.hostname));
   const mine = () => { const l = [...accounts()].sort((a, b) => !!b.ownerKeys - !!a.ownerKeys); return l.find((a) => a.server === localStorage.getItem('eodb-inbox-server')) || l[0]; };
-  // where answers are kept takes the owner's key for the inbox (inbox/client.mjs): without one the client says so and sends nothing
-  const ownersClient = async (a) => {
-    const C = await client(), at = await C.publisherFor(ENGINE, { server: a.server, accounts: accounts().filter((x) => x.server === a.server).map((x) => ({ ...x, alwaysOn: true })) });
-    return at ? C.inboxClient(at.account, undefined, { ownerKey: at.ownerKey }) : C.inboxClient(a);
-  };
   const host = (url) => { try { return new URL(url).host; } catch (e) { return url; } };
   const redraw = () => { if (U.sel === 'cloud') render(); };
 
@@ -45,69 +36,19 @@
     const c = (await client()).inboxClient(account), began = performance.now();
     let next;
     try {
-      let report = null;
-      try { report = await c.status(); } catch (e) { if (e.status !== 404) throw e; await c.items(); }   // an older cloud: it answers, but has no report
-      next = { server: account.server, ok: true, ms: Math.round(performance.now() - began), report, at: Date.now() };
+      await c.items(); next = { server: account.server, ok: true, ms: Math.round(performance.now() - began), at: Date.now() };
     } catch (e) { next = { server: account.server, ok: false, why: e.message, at: Date.now() }; }
     health = next; redraw();
   }
-  // is there a helper that lets a browser set up a cloud? asked once
-  async function lookForPipe() {
-    pipeUp = false;
-    // the app's own helper; a copy being tried out on this computer may use one running here
-    const local = ['localhost', '127.0.0.1'].includes(location.hostname);
-    for (const [pipe, page] of [[window.EODB_PIPE, './cloud-setup.html'], ...(local ? [['ws://127.0.0.1:8794/', './cloud-setup.html?pipe=ws://127.0.0.1:8794/']] : [])]) {
-      try { const u = new URL(pipe || ''); const r = await fetch(u.href.replace('ws', 'http').replace(/\/?$/, '/health'), { signal: AbortSignal.timeout(4000) }); if (r.ok) { pipeUp = page; break; } } catch (e) { /* not there */ }   // regex-ok: url
-    }
-    redraw();
-  }
-
-  const command = () => (['localhost', '127.0.0.1'].includes(location.hostname) ? 'node app/setup/wizard.mjs --app ' + location.origin + location.pathname : 'npx github:scores-patch-points/Foldbase --app ' + location.origin + location.pathname);
   const card = (title, body) => '<div class="gt">' + title + '</div><div class="card">' + body + '</div>';
   const line = (id, placeholder, button, run, type) => '<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="' + id + '" class="txt u-grow u-minw200" placeholder="' + esc(placeholder) + '"' + (type ? ' type="' + type + '" autocomplete="off"' : '') + '><button class="b p" onclick="' + run + '">' + button + '</button></div>';
 
-  const size = (n) => (n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
   const row = (icon, title, detail, extra) => '<div class="mrow">' + ic(icon) + '<span><b>' + title + '</b><div class="note">' + detail + '</div></span>' + (extra || '') + '</div>';
-  // how full the free space is, said before it is a problem. The warning line (80%) is a choice, not a measurement.
-  function meter(r) {
-    const room = r.room || 524288000, part = Math.min(1, r.stored / room), pct = Math.round(part * 100), low = part >= 0.8;
-    return '<div class="mrow">' + ic('hard-drives') + '<span class="u-grow"><b>' + size(r.stored) + ' of about ' + size(room) + ' free space used</b>' +
-      '<div role="meter" aria-label="Free space used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" style="height:8px;border-radius:4px;background:var(--s2);margin:6px 0;overflow:hidden"><div style="height:100%;width:' + Math.max(pct, 1) + '%;background:' + (low ? 'var(--bad)' : 'var(--ok)') + '"></div></div>' +
-      '<div class="note">' + (low ? '<b style="color:var(--bad)">Almost full. Add storage below now.</b> ' : '') + 'When it is full, new answers are turned away and syncing stops until you add storage or collect what is waiting. Nothing already kept is lost.</div></span></div>';
-  }
   function healthCard(s) {
     if (!s || s.ok === null) return card('HEALTH', '<div class="note">Checking…</div>');
     if (!s.ok) return card('HEALTH', row('warning', 'Not answering', esc(s.why || '') + ' Nothing can be received until it answers.'));
-    const when = new Date(s.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), r = s.report;
-    if (!r) return card('HEALTH', row('check', 'Answering', 'In ' + s.ms + ' ms, at ' + when + '. This cloud was installed with an older version, so it cannot say more. Set it up again to see what it holds.'));
-    return card('HEALTH', row('check', 'Answering', 'In ' + s.ms + ' ms, at ' + when) +
-      row('envelope', r.waiting.n + ' waiting to be collected', size(r.waiting.bytes)) +
-      meter(r) +
-      row('git-branch', r.automations.n + ' automation' + (r.automations.n === 1 ? '' : 's') + ' on', r.automations.n ? r.automations.runs + ' run' + (r.automations.runs === 1 ? '' : 's') + (r.automations.failing ? '. <span style="color:var(--bad)">' + r.automations.failing + ' failing</span>' : '') : 'Answers stay sealed.') +
-      (r.storage ? row('archive', 'Extra storage', r.storage.ok ? 'Working' : '<span style="color:var(--bad)">' + esc(r.storage.error) + '</span>') : '') +
-      '<div class="note">What Cloudflare itself counts (requests used today, billing) is only on Cloudflare’s own dashboard.</div>');
+    return card('HEALTH', row('check', 'Answering', 'In ' + s.ms + ' ms, at ' + new Date(s.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })));
   }
-  // the databases that travel through this cloud: they are the ones in this space, once the space syncs through it
-  function syncCard(a) {
-    const route = 'relay:' + a.server, found = (ENGINE.routeList() || []).find((x) => x.uri === route);
-    const dbs = (D.ws || []).map((w) => { const t = D.tb.filter((x) => x.ws === w.id); return row('database', esc(w.name), t.length + ' table' + (t.length === 1 ? '' : 's') + ' · ' + t.reduce((n, x) => n + x.r.length, 0) + ' rows'); }).join('');
-    const r = health && health.report;
-    const others = (ENGINE.routeList() || []).filter((x) => x.uri !== route && !x.uri.startsWith('webrtc:')).map((x) => row('broadcast', 'Also syncs through ' + esc(routeName(x.uri)), x.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(x.error || '') + '</span>' : x.ok ? 'Working' : 'Not tried yet')).join('');
-    if (!found) return card('SYNCED DATABASES', '<div class="note u-mb8">None yet. Syncing through your cloud lets your devices reach each other while one is off. It carries everything in this Foldbase, locked: the cloud cannot read it.</div>' +
-      (ENGINE.role === 'guest' ? '<div class="note">Only the device that made this Foldbase can add this.</div>' : '<button class="b p" onclick="cloudSync(true)">Sync this Foldbase through my cloud</button>') + others);
-    return card('SYNCED DATABASES', row('broadcast', 'This Foldbase syncs through your cloud', (found.ok === false ? '<span style="color:var(--bad)">Not working: ' + esc(found.error || '') + '</span>' : found.ok ? 'Working' : 'Not tried yet') + (r ? ' · ' + r.sync.n + ' locked pieces, ' + size(r.sync.bytes) + ' of ' + size(r.sync.limit) : ''), '<button class="b g" onclick="cloudSync(false)">Stop</button>') + dbs + others);
-  }
-
-  // Dropbox and the like: room the cloud uses for what is waiting
-  function storageCard() {
-    const r = health && health.report;
-    if (!r) return '';
-    const names = Object.fromEntries(EODB_STORAGE.KINDS), s = r.storage;
-    return card('MORE ROOM', (s ? row('archive', esc(names[s.kind] || s.kind), s.ok ? 'Working. New answers and synced data are kept there, locked.' : '<span style="color:var(--bad)">Not working: ' + esc(s.error) + '</span>', '<button class="b" onclick="cloudStorage(\'check\')">Check</button> <button class="b g" onclick="cloudStorage(\'remove\')">Stop</button>') : '<div class="note">Add room from a service you like. Everything is locked before it goes there.</div>') +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' + [['webdav', 'Koofr or Nextcloud', 'easiest'], ['s3', 'Backblaze B2 or S3', '10 GB free at Backblaze'], ['dropbox', 'Dropbox', 'a few more steps']].map(([v, l, hint]) => '<button class="b' + (v === kind ? ' p' : '') + '" onclick="cloudKind(\'' + v + '\')">' + ic('plus') + ' ' + l + ' <small>' + hint + '</small></button>').join('') + '</div>' +
-      (kind ? '<div id="cloudstore">' + EODB_STORAGE.fields(kind).replace('data-do="dropbox"', 'onclick="cloudStorage(\'dropbox\')"') + '<p class="note">The password or key is kept in your own cloud. Use a folder or bucket just for Foldbase.</p><button class="b p" onclick="cloudStorage(\'save\')">Connect</button></div>' : ''));
-  }
-
   // the person's own other device may have connected or moved their cloud: only they can say it is theirs
   function offerCard() {
     return offers().map((o) => card('FROM A LINKED DEVICE', '<div class="note u-mb10">A linked device ' + (accounts().some((a) => a.id === o.id) ? 'says your cloud is now at' : 'connected a cloud at') + ' <b>' + esc(host(o.server)) + '</b>. This device sends nothing there. Use it only if it is yours: form pages, and storage passwords you enter here, would go to it.</div><button class="b" data-id="' + esc(o.id) + '" onclick="cloudTake(this.dataset.id)">Use it on this device</button>')).join('');
@@ -119,41 +60,6 @@
     localStorage.setItem('eodb-inbox-server', o.server); health = null; say = 'Now using ' + host(o.server) + '.'; redraw();
   };
 
-  const claim = () => { try { const c = JSON.parse(localStorage.getItem('eodb-cloud-claim') || 'null'); return c && (!c.by || Date.parse(c.by) > Date.now()) ? c : null; } catch (e) { return null; } };
-  function claimCard() {
-    const c = claim(); if (!c) return '';
-    const until = c.by ? new Date(c.by).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'within the hour';
-    return card('ONE LAST STEP', '<div class="note u-mb10"><b>Claim your account before ' + esc(until) + '</b>, or Cloudflare deletes it. Sign in or sign up there. This button stays here until you say you have.</div>' +
-      '<a class="b p" style="text-decoration:none" href="' + esc(c.url) + '" target="_blank" rel="noopener noreferrer">Claim my account</a> <button class="b g" onclick="cloudClaimed()">I have claimed it</button>');
-  }
-  window.cloudClaimed = () => { localStorage.removeItem('eodb-cloud-claim'); redraw(); };
-
-  // one button: accept, and everything else happens here
-  window.cloudStart = async () => {
-    if (frame || !pipeUp) return;
-    const wasm = window.EODB_FEATURES.look().wasm;
-    if (!wasm.ok) { say = wasm.why; redraw(); return; }
-    if (typeof UNSAVED !== 'undefined' && UNSAVED && !(await keepNow())) return;   // somewhere to keep the connection first
-    say = ''; step = 'Starting'; redraw();
-    const url = pipeUp + (pipeUp.includes('?') ? '&' : '?') + 'embed=1';
-    frame = document.createElement('iframe'); frame.hidden = true; frame.title = 'Cloud setup'; frame.src = url; document.body.appendChild(frame);
-    const end = () => { removeEventListener('message', hear); removeEventListener('beforeunload', hold); frame.remove(); frame = null; step = ''; };
-    const hold = (e) => e.preventDefault();
-    const hear = async (e) => {
-      if (!frame || e.origin !== location.origin || e.source !== frame.contentWindow || !e.data?.cloudSetup) return;
-      const m = e.data.cloudSetup;
-      if (m.ready) frame.contentWindow.postMessage({ cloudStart: { accept: true, name: 'foldbase-inbox', own: true } }, location.origin);
-      else if (m.step) { step = m.step; redraw(); }
-      else {
-        const claimUrl = m.done ? m.done.claimUrl : m.claimUrl;
-        if (claimUrl) localStorage.setItem('eodb-cloud-claim', JSON.stringify({ url: claimUrl, by: m.done ? m.done.claimBy : m.claimBy }));
-        const code = m.done && m.done.code; end();
-        if (code) await connect(read(code)); else { say = m.error || 'Setup did not finish.'; redraw(); }
-      }
-    };
-    addEventListener('message', hear); addEventListener('beforeunload', hold);
-  };
-
   window.vCloud = function () {
     if (ENGINE.mirror) return '<h1>My cloud</h1><p class="note">This device only looks. Set up the cloud from a device that can make changes.</p>';
     let h = '<h1>My cloud</h1>';
@@ -161,35 +67,26 @@
     if (pending) {
       h += card('CONNECT', '<div class="note u-mb10">Connect this Foldbase to <b>' + esc(host(pending.server)) + '</b>? Say yes only if you just set it up yourself.</div><button class="b p" onclick="cloudAccept()">Connect</button> <button class="b g" onclick="cloudCancel()">Not now</button>');
     }
-    h += claimCard() + offerCard();
-    if (window.cloudDesk) { h += window.cloudDesk.card(); if (!mine()) return h + window.cloudDesk.begin(); }   // the desktop app does the setup itself
+    h += offerCard();
     const a = mine();
-    if (step) return h + card('SETTING UP', '<div class="note" role="status">' + esc(step) + '…</div><div class="note u-mt8">This takes a minute or two. Keep Foldbase open.</div>');
     if (!a) {
-      if (pipeUp === null) lookForPipe();
-      h += '<p class="note">A cloud of your own receives form answers and runs automations while your computer is off. It lives in your own free Cloudflare account. Form answers are locked before they get there; ordinary webhooks arrive readable.</p><p class="note">' + EODB_ALWAYS_ON.CLOUDFLARE_NOTE + '</p><p class="note"><b>The free space is small: about 500 MB.</b> That is plenty for answers and notes, not for lots of photos or files. You can add more room from other services at any time.</p>';
-      h += card(pipeUp ? 'ONE BUTTON' : '1 · MAKE IT', (pipeUp ? '<div class="note u-mb10">By pressing the button you accept Cloudflare’s <a href="https://www.cloudflare.com/terms/" target="_blank" rel="noopener">terms</a> and <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">privacy policy</a>. At the end you claim the account, once.</div><button class="b p" onclick="cloudStart()">Accept and set up my cloud</button>'
-        : '<div class="note u-mb8">' + (pipeUp === null ? 'Checking whether this browser can do it…' : 'Run this on your computer. A page opens and does the rest.') + '</div>') +
-        (pipeUp ? '<details class="u-mt10"><summary class="note">Or run it on your computer</summary>' : '') +
-        '<div style="display:flex;gap:8px;margin-top:8px"><input id="cloudcmd" class="txt mono" readonly value="' + esc(command()) + '" onclick="this.select()"><button class="b" onclick="cloudCopy(\'cloudcmd\')">Copy</button></div>' + (pipeUp ? '</details>' : ''));
-      if (!pipeUp) h += card('2 · CONNECT IT', '<div class="note u-mb8">The setup page has a button that brings you back here already filled in. Or paste its connection code.</div>' + line('cloudcode', 'Connection code', 'Connect', 'cloudPaste()', 'password') +
-        '<details class="u-mt10"><summary class="note">I have an address and a token instead</summary><div class="u-mt8"><input id="cloudurl" class="txt u-mb8" placeholder="https://….workers.dev">' + line('cloudtoken', 'Token', 'Connect', 'cloudTwo()', 'password') + '</div></details>');
-      return h;
+      return h + '<p class="note">A server of your own, always on, receives form answers while your devices sleep. Answers are locked before they get there; ordinary webhooks arrive readable. <a href="https://github.com/scores-patch-points/Foldbase/blob/main/app/deploy/inbox/README.md" target="_blank" rel="noopener">How to set one up</a></p>' +
+        card('CONNECT IT', '<input id="cloudurl" class="txt u-mb8" placeholder="https://inbox.example.org">' + line('cloudtoken', 'Its token', 'Connect', 'cloudTwo()', 'password') +
+        '<details class="u-mt10"><summary class="note">I have a connection code instead</summary><div class="u-mt8">' + line('cloudcode', 'Connection code', 'Connect', 'cloudPaste()', 'password') + '</div></details>');
     }
     if (!health || health.server !== a.server) { health = { server: a.server, ok: null }; check(a); }
     const forms = (D.forms || []).map((x) => { try { return { tb: x.tb, c: JSON.parse(x.json), id: x.id }; } catch (e) { return null; } }).filter((f) => f && f.c.via === 'inbox' && f.c.server === a.server && TB(f.tb));
     const on = EODB_ALWAYS_ON.registered(a, location.hostname);
-    if ((health.report && health.report.host === 'cloudflare') || host(a.server).endsWith('.workers.dev')) h += '<p class="note">' + EODB_ALWAYS_ON.CLOUDFLARE_NOTE + '</p>';
     h += card('ALWAYS-ON SERVER', '<div class="mrow">' + ic('hard-drives') + '<span><b>' + esc(host(a.server)) + '</b><div class="note">' + (health.ok === null ? 'Checking…' : health.ok ? 'Working.' : 'Not answering: ' + esc(health.why || '')) + '</div></span><button class="b" onclick="cloudRecheck()">Check</button></div>' +
       '<div class="note u-mb8">' + (on ? 'Registered: it can receive forms and webhooks while your devices sleep. <button class="b g" onclick="cloudRegister(false)">Stop receiving here</button>' : '<b>Not registered, so it cannot receive.</b> <button class="b p" onclick="cloudRegister(true)">Register as always-on</button>') + '</div>' +
       '<div class="note"><a href="' + esc(a.server) + '/about-inbox" target="_blank" rel="noopener">What it can see</a> · <a href="' + esc(a.server) + '/log" target="_blank" rel="noopener">Its public log</a></div>');
-    h += healthCard(health) + storageCard() + syncCard(a);
+    h += healthCard(health);
     // while the page is open the report is asked for again about every half minute
-    clearTimeout(timer); timer = setTimeout(() => { const typing = kind || (document.activeElement && document.activeElement.matches('#main input, #main select'));   // never redraw under the person's hands
+    clearTimeout(timer); timer = setTimeout(() => { const typing = (document.activeElement && document.activeElement.matches('#main input, #main select'));   // never redraw under the person's hands
       if (U.sel === 'cloud' && !busy && !typing) check(a); }, 30000);
     h += card('FORMS', (forms.length ? forms.map((f) => '<div class="mrow">' + ic('list-checks') + '<span><b>' + esc(TB(f.tb).name) + '</b><div class="note">' + esc(a.server + '/f/' + f.id) + '</div></span><button class="b" onclick="cloudForm(\'' + esc(f.tb) + '\')">Open</button></div>').join('') : '<div class="note">None yet. Open a table, press <b>Form</b>, then <b>Publish</b>. It will use this cloud.</div>'));
     h += card('YOUR OWN ADDRESS', '<div class="note u-mb8">Optional. Use a domain you own, such as forms.yourname.org. Do this early: links already sent keep working, but a copy of Foldbase at the old address does not move by itself.</div>' +
-      '<ol class="steps"><li>In Cloudflare, add your domain to the same account (it will ask you to change the domain’s name servers).</li><li>Open <b>Workers &amp; Pages</b>, your inbox, <b>Settings</b>, <b>Domains &amp; Routes</b>, <b>Add</b>, <b>Custom Domain</b>.</li><li>Type it here and press Use it.</li></ol>' +
+      '<p class="note">Point the domain at your server first, with https.</p>' +
       line('clouddomain', 'forms.yourname.org', 'Use it', 'cloudDomain()') + (a.also && a.also.length ? '<div class="note u-mt8">Still answers at ' + esc(a.also.map(host).join(', ')) + '.</div>' : ''));
     return h;
   };
@@ -202,7 +99,7 @@
     U.sel = 'cloud'; say = 'Connecting…'; redraw();   // saving for the first time goes to Home: come back
     try {
       // forms are published through an inbox whose owner's key this device holds, so only such an inbox counts as already connected
-      const C = await client(), here = accounts().filter((a) => a.server === found.server), known = here.length > 0;
+      const C = await client(), here = accounts().filter((a) => a.server === found.server);
       let had = null;
       for (const a of here) if (await C.heldOwnerKey(ENGINE, a.id)) { had = a; break; }
       if (!had) {
@@ -214,10 +111,7 @@
         await appendQ(theirs ? 'inbox=' : 'inbox+', { id: account.id, json: JSON.stringify({ ...account, alwaysOn: true, registered: new Date().toISOString() }) }); D = fold(); await ENGINE.settle();
       }
       localStorage.setItem('eodb-inbox-server', found.server);
-      await ENGINE.setRelayKey('relay:' + found.server, await ownerKeyOf(found));   // before syncing through it is turned on; when already connected, a newer code takes over
       pending = null; health = null; say = had ? 'Already connected.' : 'Connected and registered as an always-on server.';
-      // wired in all the way: this space also syncs through it (locked), so other devices reach each other while one is off
-      if (!known && ENGINE.role !== 'guest') { try { await ENGINE.addRoute('relay:' + found.server, DEFAULT_ROUTES); refreshLog(); D = fold(); say += ' This Foldbase now syncs through it.'; } catch (e) { say += ' Syncing through it can be turned on below.'; } }
     } catch (e) { say = 'Could not connect: ' + (e.message || e) + ' If you just set it up, give it a minute and try again.'; }
     busy = false; redraw();
   }
@@ -236,35 +130,7 @@
     if (!yes && !confirm('Stop receiving here? New forms cannot use this server, and published ones stop being treated as live.')) return;
     await appendQ('inbox=', { id: a.id, json: JSON.stringify({ ...a, alwaysOn: yes }) }); D = fold(); say = ''; redraw();
   };
-  window.cloudSync = async (yes) => {
-    const a = mine(); if (!a || busy) return; busy = true; say = yes ? 'Starting to sync…' : ''; redraw();
-    try {
-      if (yes) await ENGINE.addRoute('relay:' + a.server, DEFAULT_ROUTES); else await ENGINE.removeRoute('relay:' + a.server);
-      refreshLog(); D = fold(); say = ''; health = null;
-    } catch (e) { say = e.code === 'LAST_ROUTE' ? 'This is the only way this Foldbase syncs, so it cannot be removed.' : 'Could not change syncing: ' + (e.message || e); }
-    busy = false; redraw();
-  };
-  window.cloudKind = (v) => { kind = kind === v ? '' : v; say = ''; redraw(); };
-  window.cloudStorage = async (what) => {
-    const a = mine(); if (!a || busy) return;
-    const values = Object.fromEntries([...document.querySelectorAll('#cloudstore [data-s]')].map((i) => [i.dataset.s, i.value.trim()]));
-    if (what === 'dropbox') {
-      if (!values.appKey) { say = 'Enter the App key first.'; return redraw(); }
-      const d = await (await import('./inbox-storage.mjs')).dropboxStart(values.appKey); verifier = d.verifier; window.open(d.url, '_blank', 'noopener'); return;
-    }
-    if (what === 'remove' && !confirm('Stop using this storage?')) return;
-    busy = true;
-    try {
-      const c = await ownersClient(a);
-      const s = what === 'check' ? await c.checkStorage() : what === 'remove' ? await c.removeStorage() : await c.setStorage({ kind, ...values, verifier });
-      if (what === 'save') { kind = ''; verifier = ''; }
-      say = !s.kind ? 'Storage removed.' : s.ok ? 'Storage is working.' : 'Storage is not working: ' + s.error;
-      busy = false; health = null;
-    } catch (e) { busy = false; say = e.message; }
-    redraw();
-  };
   window.cloudRecheck = () => { health = null; say = ''; redraw(); };
-  window.cloudCopy = (id) => { const e = document.getElementById(id); e.select(); navigator.clipboard.writeText(e.value).catch(() => {}); };
   window.cloudForm = (tb) => { goTb(tb); openForm(tb); };
 
   window.cloudDomain = async function () {
@@ -287,7 +153,4 @@
     } catch (e) { say = host(next) + ' does not lead to your inbox yet. New domains can take a while.'; }
     busy = false; redraw();
   };
-  // the desktop app sets the server up itself (desktop/claim-run.cjs): no helper is needed, and the claim is on this page
-  // mounted once the page's own script has run: this file is read before it
-  if (window.foldbaseHost?.cloud) addEventListener('DOMContentLoaded', () => import('./cloud-claim-ui.mjs').then((m) => { m.mountCloudDesk({ host: window.foldbaseHost.cloud, connect: (code) => connect(read(code)), redraw, esc }); redraw(); }));
 })();

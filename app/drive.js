@@ -71,7 +71,7 @@ window.dropIn = (op, body) => {
 
 /* ---- where a file is stored: asked when one is added, whenever there is somewhere besides this device (engine.mjs: nodes, keepAt) ---- */
 const PLACE_KIND = { relay: 'Relay', http: 'Relay', mailbox: 'Mailbox', direct: 'Direct link', reticulum: 'Radio mesh', lxmf: 'Radio mesh', lora: 'Radio gateway' };
-const nodeTitle = (n) => (n.kind === 'device' ? personName({ id: n.dev, name: n.name, device: n.device }) : n.name.endsWith('.workers.dev') ? 'Cloudflare relay' : PLACE_KIND[n.type] || 'Connection');
+const nodeTitle = (n) => (n.kind === 'device' ? personName({ id: n.dev, name: n.name, device: n.device }) : PLACE_KIND[n.type] || 'Connection');
 const nodeSub = (n) => (n.kind === 'device' ? (n.mirror ? 'View-only device' : 'Linked device') : n.name);
 /** the ticks: this device (when it holds the file), the places, then the other devices, which are only reached through a place */
 function whereBoxes(nodes, off, here) {

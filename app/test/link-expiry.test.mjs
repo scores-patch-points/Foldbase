@@ -8,10 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { openSpace, parseJoin, joinLink } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
-import worker from '../../cloudflare/src/index.js';
 import http from 'node:http';
 import { createHash } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
 import * as N from '../net.mjs';
 import * as BX from '../keys/def-ground/box.mjs';
 import * as I from '../vendor/pharos/identity-pure.mjs';
@@ -31,22 +29,6 @@ const sees = (s, id) => s.view().some((e) => e.op === 'row+' && e.body.id === id
 /** the link as an app that skips the date check would use it */
 const undated = (link) => { const j = parseJoin(link); return joinLink({ space: j.space, routes: j.routes, key: j.key, root: j.root, invite: j.invite, keys: j.keys, eras: j.eras }); };
 
-function d1() {
-  const db = new DatabaseSync(':memory:'), dir = path.join(root, 'cloudflare', 'migrations');
-  for (const f of fs.readdirSync(dir).sort()) db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
-  const prepare = (sql, args = []) => ({ bind: (...a) => prepare(sql, a.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v))), first: async () => db.prepare(sql).get(...args) || null, all: async () => ({ results: db.prepare(sql).all(...args) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }) });
-  return { prepare, batch: async (list) => { for (const s of list) await s.run(); } };
-}
-async function cloudflare() {
-  const DB = d1(), server = http.createServer(async (req, res) => {
-    const chunks = []; for await (const c of req) chunks.push(c);
-    const headers = Object.entries(req.headers).filter(([k]) => !['host', 'connection', 'content-length', 'transfer-encoding'].includes(k));
-    const a = await worker.fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers, body: req.method === 'PUT' ? Buffer.concat(chunks) : undefined }), { DB });
-    res.writeHead(a.status, Object.fromEntries(a.headers)); res.end(Buffer.from(await a.arrayBuffer()));
-  });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r)); closers.push(() => new Promise((r) => { server.closeAllConnections(); server.close(r); }));
-  return `http://127.0.0.1:${server.address().port}`;
-}
 async function memory() { const r = await startRelay({ port: 0 }); closers.push(() => r.close()); return r.url; }
 
 async function room(url, maker = {}) {
@@ -55,7 +37,7 @@ async function room(url, maker = {}) {
   return { A, link };
 }
 
-for (const [kind, relayAt] of [['relay.mjs', memory], ['Cloudflare Worker', cloudflare]]) {
+for (const [kind, relayAt] of [['relay.mjs', memory]]) {
   test(`${kind}: a full link ends in a week; who came in stays; the old link then reads nothing and writes nothing`, async () => {
     const url = await relayAt(), { A, link } = await room(url);
     const days = (Date.parse(parseJoin(link).ends) - Date.now()) / DAY;

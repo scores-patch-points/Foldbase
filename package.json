@@ -1,21 +1,19 @@
 {
-  "name": "foldbase-setup",
+  "name": "foldbase",
   "version": "0.1.0",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
-  "description": "Foldbase from the command line: foldbase-mcp (your space for an AI assistant), foldbase (your space from a shell, and its HTTP API) and foldbase-setup (your own inbox)",
+  "description": "Foldbase from the command line: foldbase-mcp (your space for an AI assistant) and foldbase (your space from a shell, and its HTTP API)",
   "scripts": {
     "test": "node tools/test.mjs"
   },
   "bin": {
-    "foldbase-setup": "app/setup/wizard.mjs",
     "foldbase-mcp": "app/connect/mcp.mjs",
     "foldbase": "app/connect/cli.mjs"
   },
   "files": [
     "app/setup/",
     "app/elinor/chat/",
-    "app/inbox-worker.mjs",
     "app/keys/def-ground/box.mjs",
     "app/keys/def-pattern/agent-lease.mjs",
     "app/keys/ins-figure/agent-seal.mjs",

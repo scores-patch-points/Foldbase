@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the EODB mailbox carrier as a systemd service. Run as root on the server, from this folder:   sudo ./install.sh
 # It: makes a system user and the data folder, installs mailbox.mjs and what it loads (FILES, in the layout of app/) into /opt/mailbox/app, creates a strong token and at-rest key in /etc/mailbox/env (root-only; reused if present),
-# installs and starts the unit. It does NOT touch nginx or cloudflared (see README.md), and it never prints the token.
+# installs and starts the unit. It does NOT touch the web server (see README.md), and it never prints the token.
 # Testing without root:   MB_PREFIX=/tmp/x MB_SKIP_SYSTEM=1 ./install.sh      (paths are rooted at the prefix; no user, chown or systemctl)
 set -euo pipefail
 P="${MB_PREFIX:-}"; SKIP="${MB_SKIP_SYSTEM:-0}"; HERE="$(cd "$(dirname "$0")" && pwd)"

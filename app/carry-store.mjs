@@ -1,7 +1,7 @@
 // carry-store.mjs: what a relay holds for THE COMMON CARRY (carry.mjs): sealed cells of one size, for anyone, from anyone. No names, no boxes, no passes, no address kept (a count per salted address for an hour, makeShare, tied to no cell): a sender posts records, a reader is
 // given the next few after a cursor, always the same number of bytes (what is missing is made up with random records, which nobody but a key holder could tell from real ones, and no key opens them).
 // HARD LIMITS: a record is exactly RECORD bytes (4 of expiry hour, CELL of cell); it lives to its hour and no longer than MAX_HOURS; the place keeps at most `cap` of them and drops the oldest first.
-// Nothing can be fetched by name, and there is no delete call. Memory only here; the Worker (cloudflare/src/carry.js) keeps the same rules in D1.
+// Nothing can be fetched by name, and there is no delete call. Memory only.
 import { sha256 } from './vendor/pharos/core.mjs';
 
 export const CELL = 4096, RECORD = 4 + CELL, MAX_HOURS = 3, POST_MOST = 8, TAKE_MOST = 64, QUANTUM = 8;

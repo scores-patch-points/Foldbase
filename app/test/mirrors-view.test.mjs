@@ -1,4 +1,4 @@
-// The Devices page lists the founder's mirrors, which of them are marked always-on, and the Cloudflare relays among its routes.
+// The Devices page lists the founder's mirrors, which of them are marked always-on, and the relays among its routes.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,8 +11,6 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
-// imported by path, so that whatever the Worker itself imports still resolves
-const worker = (await import('../../cloudflare/src/index.js')).default;
 const mk = () => ({ name: 'home', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false });
 const opened = [], servers = [];
 after(async () => { for (const s of opened) s.close(); for (const s of servers) await s.close(); });
@@ -69,43 +67,3 @@ test('only a mirror can be marked, only by the founder, and another device\'s ma
   assert.equal(m().alwaysOn, false);
 });
 
-test('the Worker says what it is, without being asked for anything', async () => {
-  const res = await worker.fetch(new Request('https://relay.test/about'), {});
-  assert.equal(res.status, 200);
-  assert.equal(res.headers.get('access-control-allow-origin'), '*');
-  assert.deepEqual(await res.json(), { relay: 'foldbase', runs: 'cloudflare-worker' });
-});
-
-test('My cloud says the same, so it is listed as a Cloudflare instance on any address', async () => {
-  const inbox = (await import('../inbox-worker.mjs')).default;
-  const DB = { prepare: (sql) => sql, batch: async () => [] };   // it makes its tables before answering anything
-  const res = await inbox.fetch(new Request('https://cloud.test/about'), { DB });
-  assert.equal(res.status, 200);
-  assert.equal(res.headers.get('access-control-allow-origin'), '*');
-  assert.equal((await res.json()).runs, 'cloudflare-worker');
-});
-
-test('a relay that says it is a Cloudflare Worker is listed as one; a plain relay is not', async () => {
-  const { relay, owner } = await family();
-  // a second relay that answers /about with the Worker's own code and passes everything else to a plain relay
-  const behind = await startRelay(); servers.push(behind);
-  const front = http.createServer(async (req, res) => {
-    if (req.url === '/about') { const w = await worker.fetch(new Request('https://relay.test/about'), {}); res.writeHead(w.status, Object.fromEntries(w.headers)); return res.end(await w.text()); }
-    const chunks = []; for await (const c of req) chunks.push(c);
-    const pass = req.headers['x-relay-pass'];   // a relay that asks for one must receive it through this proxy too
-    const r = await fetch(behind.url + req.url, { method: req.method, headers: pass ? { 'x-relay-pass': pass } : {}, body: chunks.length ? Buffer.concat(chunks) : undefined });
-    res.writeHead(r.status); res.end(Buffer.from(await r.arrayBuffer()));
-  });
-  await new Promise((r) => front.listen(0, '127.0.0.1', r));
-  servers.push({ close: () => new Promise((r) => { front.closeAllConnections(); front.close(r); }) });
-  const url = `http://127.0.0.1:${front.address().port}`;
-  await owner.addRoute(`relay:${url}`);
-  assert.deepEqual(owner.relays().map((r) => r.cloudflare), [false, false], 'nothing is claimed before a relay has said');
-  assert.equal(await owner.identifyRelays(), true);
-  const got = Object.fromEntries(owner.relays().map((r) => [r.uri, r]));
-  assert.equal(got[`relay:${url}`].cloudflare, true);
-  assert.equal(got[`relay:${relay.url}`].cloudflare, false);
-  assert.equal(got[`relay:${url}`].ok, true);
-  assert.ok(got[`relay:${url}`].at > 0);
-  assert.equal(await owner.identifyRelays(), false, 'nothing new the second time');
-});
