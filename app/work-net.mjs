@@ -1,5 +1,5 @@
 // work-net.mjs: the queue of work (hyphae/queue.mjs) between the devices of one person, over the relays their Foldbase already uses.
-//   const w = await joinWork(space, { kinds, room })      w.put(kind, inputs, { once }) -> one { state, out, error } a part      w.close()
+//   const w = await joinWork(space, { kinds, room, show })      w.put(kind, inputs, { once }) -> one { state, out, files, error } a part      w.close()
 //
 // WHERE MESSAGES GO. To a box of their own on the relay (engine.workLane), never into the log: sealed, signed by the device that sent them, removed by the one that reads them, and by anybody here once they are STALE. What is said
 // to one device within a moment goes as one object. While there is work this looks every `busy` ms; with none, every `calm` ms, or `bell` where a relay says when there is something.
@@ -22,7 +22,7 @@ const random = () => hex(globalThis.crypto.getRandomValues(new Uint8Array(8)));
 /** may this device pass work now: its own person's, with nobody else here */
 export const mayWork = (space) => { const d = space.ownDevices(); return !space.mirror && !d.others.length && space.audience() !== 'others' && space.onOwnList(); };
 
-export async function joinWork(space, { kinds = [], room = () => 1, note = () => {}, onError = () => {}, times = {}, net = {}, past = undefined, disk = null } = {}) {
+export async function joinWork(space, { kinds = [], room = () => 1, note = () => {}, onError = () => {}, times = {}, net = {}, past = undefined, disk = null, show = null } = {}) {
   const T = { ...NET, ...net }, me = space.devicePub, out = new Map(), seen = new Map();
   let lane = null, laneAt = 0, key = null, shut = false, timer = null, sending = null, queue = null;
   const own = () => (mayWork(space) ? space.ownDevices().own.filter((p) => p !== me) : []), labelOf = (pub) => hex(sha256(te.encode(`${lane.key}|${pub}`))).slice(0, 16);
@@ -62,11 +62,12 @@ export async function joinWork(space, { kinds = [], room = () => 1, note = () =>
   }
   queue = makeQueue({ me, peers: own, send, kinds, room, note, onError, times, past, disk });
   const active = () => { const s = queue.state(); return s.keeping.length + s.under.length + s.doing.length > 0 || queue.jobs().some((j) => !j.over); };
-  let beatAt = 0, lookAt = 0, looking = null, again = false;
+  let shown = '[]', beatAt = 0, lookAt = 0, looking = null, again = false;
   const live = (how) => !!lane && lane.bases.length > 0 && lane.bases[how]((_, i) => place(i).bell?.live()), pace = () => (live('every') ? T.told : active() || queue.offered() ? T.busy : live('some') ? T.bell : T.calm);
   const round = () => { if (looking) { again = true; return looking; } return (looking = (async () => {
     await null; clearTimeout(timer); again = false; try {   // await: `looking` is set before this is over, even with nothing to look at
       if (Date.now() - lookAt >= pace() - 20) { lookAt = Date.now(); await look(); } if (Date.now() - beatAt >= (times.beat || QUEUE.beat)) { beatAt = Date.now(); queue.tick(); } } catch (e) { onError(e); }
+    if (show) try { const s = queue.shows(), t = JSON.stringify(s); if (t !== shown) { show(s); shown = t; } } catch (e) { onError(e); }
     looking = null; if (!shut) { timer = setTimeout(round, again ? 0 : active() || queue.offered() ? T.busy : Math.min(T.bell, pace())); timer.unref?.(); }
   })()); };
   await round(); queue.ask();

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { pack, unpack, runClosed, runKind, holds, askRun } from '../work-run.mjs';
+import { pack, unpack, place, runClosed, runKind, runKinds, holds, askRun } from '../work-run.mjs';
 import { makeQueue } from '../hyphae/queue.mjs';
 
 const ends = []; test.after(() => { for (const d of ends) fs.rmSync(d, { recursive: true, force: true }); });
@@ -25,4 +25,17 @@ test('through the queue: one run for each file, each with the files it needs', {
   const d = temp(); fs.mkdirSync(path.join(d, 't')); for (const n of [1, 2, 3]) fs.writeFileSync(path.join(d, 't', `${n}.mjs`), `import { x } from '../x.mjs'; console.log(x * ${n}); process.exit(${n === 3 ? 1 : 0})`); fs.writeFileSync(path.join(d, 'x.mjs'), 'export const x = 7;');
   const w = makeQueue({ me: 'a', peers: () => [], send: () => {}, kinds: [runKind], room: () => 2 }), beat = setInterval(() => w.tick(), 100), r = await askRun(w, { command: 'node {}', each: ['t/1.mjs', 't/2.mjs', 't/3.mjs'], lump: pack(d, ['t', 'x.mjs']).bytes }); clearInterval(beat);
   assert.deepEqual(r.map((x) => [x.of, x.code, x.out.trim()]), [['t/1.mjs', 0, '7'], ['t/2.mjs', 0, '14'], ['t/3.mjs', 1, '21']]);
+});
+
+test('--out: what a command made or changed comes back; what was sent, links, keys and settings do not', { skip }, async () => {
+  const d = temp(), out = temp(); fs.writeFileSync(path.join(d, 'same.txt'), 'same'); fs.writeFileSync(path.join(d, 'changed.txt'), 'before'); fs.writeFileSync(path.join(out, 'changed.txt'), 'mine');
+  const w = makeQueue({ me: 'a', peers: () => [], send: () => {}, kinds: runKinds, room: () => 2 }), beat = setInterval(() => w.tick(), 100), go = (command, each = null) => askRun(w, { command, each, bring: true, lump: pack(d, ['same.txt', 'changed.txt']).bytes });
+  const [r] = await go('echo after > changed.txt; mkdir -p deep; echo new > deep/n.txt; chmod 755 deep/n.txt; ln -s /etc/hosts link; echo K > .env; echo K > x.pem; exit 3'); assert.equal(r.code, 3, 'a run that failed brings its files too'); assert.equal(r.made, 2);
+  assert.deepEqual(place(r.files, out, 1).sort(), ['changed.1.txt', 'deep/n.txt']); assert.equal(fs.readFileSync(path.join(out, 'changed.txt'), 'utf8'), 'mine', 'nothing is written over'); assert.equal(fs.readFileSync(path.join(out, 'changed.1.txt'), 'utf8'), 'after\n'); assert.ok(fs.statSync(path.join(out, 'deep/n.txt')).mode & 0o100);
+  assert.deepEqual(place(r.files, out, 1).sort(), ['changed.1.txt', 'deep/n.txt'], 'twice is once'); assert.deepEqual(fs.readdirSync(out).sort(), ['changed.1.txt', 'changed.txt', 'deep']);
+  const two = await go('echo {} > one.txt', ['x', 'y']); const o2 = temp(); two.forEach((x, i) => place(x.files, o2, i + 1)); assert.deepEqual(fs.readdirSync(o2).sort(), ['one.2.txt', 'one.txt']);
+  const [big] = await go('truncate -s 300m big 2>/dev/null || dd if=/dev/zero of=big bs=1 count=0 seek=300m 2>/dev/null; echo ran'); clearInterval(beat); assert.equal(big.code, 0); assert.match(big.unbrought, /too large/); assert.match(big.out, /ran/);
+});
+test('files are not put through a link that leads out of the folder', () => {
+  const a = temp(), out = temp(), other = temp(); fs.mkdirSync(path.join(a, 'd')); fs.writeFileSync(path.join(a, 'd/x'), 'x'); fs.symlinkSync(other, path.join(out, 'd')); assert.throws(() => place(pack(a, ['d']).bytes, out), /leads out/); assert.deepEqual(fs.readdirSync(other), []);
 });

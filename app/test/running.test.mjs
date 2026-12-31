@@ -183,3 +183,10 @@ test('the line of heavy work is shown, with what runs and what waits; an older d
   const a = await w.ask({ do: 'list' }); assert.deepEqual([a.line.running.map((x) => x.what), a.line.waiting], [['node a.test.mjs'], []]); await w.tick(); await w.tick(); assert.deepEqual(did, [51, 51]); w.stop();
   const html = (x) => screenHtml({ devices: [{ id: 'a', name: 'A' }], at: 'a', answer: x }, { esc: String, ic: () => '' }); assert.ok(html(a).includes(COPY.LINE)); const { line: _, ...old } = a; assert.equal(html(old).includes(COPY.LINE), false); done();
 });
+
+test('the jobs of the queue are on the screen: how far, and where; gone when over', async () => {
+  const dir = temp(), line = path.join(dir, 'line'), { makeLoad } = await import('../hyphae/load.mjs'), l = makeLoad({ dir: line }), w = makeRunning({ dir: path.join(dir, 'log'), line, lookMs: 0, see: () => ({ at: 1, rows: [] }), jobsOf: async () => [], offersOf: async () => new Set() });
+  l.jobs([{ id: 'x', mine: true, what: 'node <b>', parts: 16, done: 12, here: 2, away: 1 }]); const a = await w.ask({ do: 'list' }); assert.equal(a.line.jobs.length, 1);
+  const html = screenHtml({ devices: [{ id: 'here', name: 'Me' }], at: 'here', answer: a }, { esc: (s) => String(s).replaceAll('<', '&lt;'), ic: () => '' }); assert.ok(html.includes(COPY.JOBS)); assert.match(html, /12 of 16 done · 2 running on this device · 1 on others/); assert.ok(!html.includes('<b>node <b>'));
+  l.jobs([]); assert.deepEqual((await w.ask({ do: 'list' })).line.jobs, []);
+});
