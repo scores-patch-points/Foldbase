@@ -6,7 +6,7 @@ import { makeRecord, ask, answer, prove, accept } from './merge-auth.mjs';
 import { leave, collect } from './link.mjs';
 import { hkdf } from '../kdf.mjs';
 
-const te = new TextEncoder(), td = new TextDecoder(), PIECE = 200;
+const te = new TextEncoder(), td = new TextDecoder(), PIECE = 150;   // so many full marks in one message: a relay takes 4096 bytes, and 200 were a little more
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''), random = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const b64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))), unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const fail = (code, message) => Object.assign(new Error(message), { code });
@@ -39,6 +39,9 @@ async function meeting(secret, relays, { waitMs = 600_000, soonMs = 30_000, look
     },
   };
 }
+const SHORTS = 600, AHEAD = 8;   // typed in: so many short marks in one message (4096 bytes at most), and so many messages left before the other end has taken them (a relay keeps 20 for one sender)
+const sumOf = (marks) => sha([...marks].sort().join('|'));
+const short = (m) => btoa(String.fromCharCode(...m.slice(0, 6).match(/../g).map((x) => parseInt(x, 16))));   // regex-ok: hex pairs. Four letters for a mark's first three bytes
 export const newSecret = () => random(16);
 
 /** the new device. `login({ wrong, left, unknown })`: the Foldbase password typed here, or a passkey's { id, password } (keylogin.mjs mergeOf; `unknown`: the other device has not met that passkey), or null to stop: asked before the figures are shown, and again when it was wrong; `show(figures)`; `join(link)` joins and gives the records it then holds. Ends when mine has been told */
@@ -60,9 +63,13 @@ export async function arrive(secret, relays, { show, join, login, ...o }) {
     if (!text) throw got.left > 0 ? fail('GONE', 'Stopped.') : fail('TOO_MANY', 'Too many wrong passwords. Try again tomorrow.');
   }
   const way = await open(await aes(key, 'way'), unb64((await M.hear('way')).sealed));
-  let marks, why = null; try { marks = await marksOf(await join(way.link)); } catch (e) { why = String((e && e.message) || e).slice(0, 200); marks = []; }
+  let marks, why = null, sum = null, missing = 0, list = null;
+  const listed = async () => { const over = await aes(key, 'way'); let all = ''; for (let i = 0; i < way.wants; i++) { if (i && i % AHEAD === 0) await M.say(`took-${i}`, {}); all += await open(over, unb64((await M.soon(`want-${i}`)).sealed)); } return new Set(all.match(/.{4}/g)); };   // regex-ok: cuts it into fours
+  if (way.wants > 0) { list = listed(); list.catch(() => {}); }
+  const whole = list && (async (entries) => { try { const need = await list, has = new Set((await marksOf(entries)).map(short)); return [...need].every((m) => has.has(m)); } catch (e) { return false; } });
+  try { marks = await marksOf(await join(way.link, whole)); const need = list && await list.catch(() => null); if (need) { const had = marks.filter((m) => need.has(short(m))), has = new Set(had.map(short)); missing = [...need].filter((m) => !has.has(m)).length; sum = await sumOf(had); marks = []; } } catch (e) { why = String((e && e.message) || e).slice(0, 200); marks = []; }
   const pieces = Math.max(1, Math.ceil(marks.length / PIECE)), back = await aes(key, 'done');
-  for (let i = 0; i < pieces; i++) await M.say(`done-${i}`, { sealed: b64(await seal(back, { why, pieces, marks: marks.slice(i * PIECE, (i + 1) * PIECE) })) });
+  for (let i = 0; i < pieces; i++) await M.say(`done-${i}`, { sealed: b64(await seal(back, { why, pieces, ...(sum ? { sum, missing } : {}), marks: marks.slice(i * PIECE, (i + 1) * PIECE) })) });
   if (why) throw fail('JOIN', why);
 }
 
@@ -84,10 +91,14 @@ export async function welcome(secret, relays, { typed, way, login, want, stage =
     const proof = await told(`login-proof-${i}`); if (proof.stop) throw fail('LOGIN', kept.left > 0 ? 'Stopped on the new device.' : 'Too many wrong passwords. Try again tomorrow.');
     if (proof.msg && !kept.unknown) { try { key = await accept(kept, proof.msg); } catch (e) { throw fail('LOGIN', 'The sign-in could not be checked.'); } }
   }
-  await login.passed(); await M.say('way', { sealed: b64(await seal(await aes(key, 'way'), { link: await way() })) });
+  await login.passed(); const over = await aes(key, 'way'), wants = Math.ceil(want.length / SHORTS); await M.say('way', { sealed: b64(await seal(over, { link: await way(), wants })) });
+  // a short mark for each record, so that the new device knows when it has them all. Where the list is lost it costs time only: the answer is then every full mark
+  (async () => { for (let i = 0; i < wants; i++) { if (i && i % AHEAD === 0) await M.hear(`took-${i}`); await M.say(`want-${i}`, { sealed: b64(await seal(over, want.slice(i * SHORTS, (i + 1) * SHORTS).map(short).join(''))) }); } })().catch(() => {});
   stage('copying'); const back = await aes(key, 'done'), has = new Set();
   for (let i = 0, pieces = 1; i < pieces; i++) {
     const got = await open(back, unb64((await M.hear(`done-${i}`)).sealed)); if (got.why) return { ok: false, why: got.why };
+    if (got.sum && got.sum === await sumOf(want)) return { ok: true, records: want.length, missing: 0 };   // made from the full marks of just these records: only a device that has every one can say it
+    if (got.sum && got.missing > 0) return { ok: false, records: want.length, missing: got.missing };
     pieces = got.pieces; for (const m of got.marks) has.add(m);
   }
   const missing = want.filter((m) => !has.has(m)).length;

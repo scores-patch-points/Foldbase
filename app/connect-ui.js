@@ -274,12 +274,13 @@ async function addTypedOpen() {
     window.EODB_ADD_URL = base + '#add=' + secret; document.getElementById('addqr').src = await qrFor(window.EODB_ADD_URL);
     const say = (t) => { const e = document.getElementById('addsaid'); if (e) e.textContent = t; };
     // made ready as soon as the new device is there, while the figures are typed: the sealed copy it will read is put at the relays. The way in itself is given out only by way(), after both checks
-    let early = null; const ready = async () => { if (!(ENGINE.ownDevices().others.length > 0)) await ENGINE.ownLink({ routes: phoneWays(), refreshable: true }); await ENGINE.settle(); await ENGINE.syncOnce(); };
+    const put = async () => { await ENGINE.settle(); const pass = ENGINE.syncOnce(); await Promise.race([pass, ENGINE.sendNow().then((ok) => ok || pass)]); };   // done when one relay has it all; the others go on behind
+    let early = null; const ready = async () => { if (!(ENGINE.ownDevices().others.length > 0)) await ENGINE.ownLink({ routes: phoneWays(), refreshable: true, soon: true }); await put(); };
     const way = async () => {
       if (early) await early;
       const others = ENGINE.ownDevices().others.length > 0; if (ENGINE.role === 'guest' && others) throw new Error('Do this on the device that made the Foldbase.');
-      const link = others ? await ENGINE.deviceLink({ routes: phoneWays(), name: 'Device' }) : await ENGINE.ownLink({ routes: phoneWays(), refreshable: true });
-      await ENGINE.settle(); await ENGINE.syncOnce(); return link;
+      const link = others ? await ENGINE.deviceLink({ routes: phoneWays(), name: 'Device', soon: true }) : await ENGINE.ownLink({ routes: phoneWays(), refreshable: true, soon: true });
+      await put(); return link;
     };
     const v = await P.welcome(secret, relays, { typed: () => typed, way, want, login: C.login, stopped: () => stopped,
       stage: (s) => { if (s === 'there') early = ready().catch(() => {});   // where it failed, way() does it again and says why
@@ -304,11 +305,11 @@ async function addScanned(secret) {
       },
       show: (n) => cxSheet('Type this on your other device', cxFigures(n) + '<div class="note" role="status">Keep this open.</div>', () => { stopped = true; addCover(false); }),
       stopped: () => stopped,
-      join: async (link) => {
+      join: async (link, whole) => {
         keep('Copying\u2026', cxMoving() + '<div class="note" role="status">Keep this open.</div>');
         const base = B.spaceOf(link) || 'My Foldbase'; let n = base, i = 1; while (listSpaces().includes(n) || (await B.keymodeFor(n)) != null) n = base + ' ' + (++i);
-        if (J) J.close(); J = await B.joinWhole(n, link, locked); name = n;
-        await J.syncOnce(); return J.viewAll();
+        if (J) J.close(); J = await B.joinWhole(n, link, locked, whole); name = n;
+        if (!whole) await J.syncOnce(); return J.viewAll();
       },
     });
     let sum = null;
