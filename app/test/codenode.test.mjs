@@ -11,9 +11,12 @@ import { apiEngine } from '../codenode/engine.mjs';
 import { compose, newView } from '../codenode/fold.mjs';
 import { makeSender, TTL } from '../codenode/send.mjs';
 import { outcomes, score } from '../codenode/predict.mjs';
+import { bearing, localSay, delta, offered } from '../codenode/shadow.mjs';
 import { graph, named, stack, surf } from '../codenode/surf.mjs';
 import { SYSTEM, NEXT, read } from '../codenode/gary.mjs';
 import { makeCodeRoutes } from '../codenode/routes.mjs';
+import { compliant, runOrgan, trial } from '../codenode/organ.mjs';
+import { diagnose, shadowsOf } from '../codenode/diagnose.mjs';
 
 const SECRET = 'sk-ant-api03-' + 'Q7x'.repeat(30);
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'codenode-'));
@@ -219,4 +222,159 @@ test('name search stands unless a level has cause, and it says the cause', () =>
   assert.deepEqual(run('fix `fmt`'), { files: ['u.js', 'b.js', 'a.js'], fired: [] }, 'cannot tell which: silent');
   assert.deepEqual(run('fix the clock fmt'), { files: ['u.js', 'b.js', 'a.js'], fired: [] }, 'an ordinary word is no cause');
   assert.deepEqual(stack({ g, ask: 'hm', hits: [], spelling: [], recent: ['b.js'], linked: ['u.js'] }).files, ['b.js', 'u.js']);
+});
+
+test('local answers are compared by files and lines, after the turn', async () => {
+  const work = makeWork({ dir: tmp() });
+  await work.create({ name: 'p' });
+  fs.writeFileSync(path.join(work.rootOf('p'), 'a.js'), 'export const a = 1;\n');
+  const her = http.createServer((req, res) => res.end(JSON.stringify({ note: 'look in a.js' }) + '\n'));
+  await new Promise((r) => her.listen(0, '127.0.0.1', r));
+  process.env.EODB_CODE_ELINOR = `http://127.0.0.1:${her.address().port}`;
+  try {
+    const s = session({ work, project: 'p', client: standIn([() => [use('1', 'edit_file', { path: 'a.js', old: '1', new: '2' })], said('done')]) });
+    await s.ask('make a two');
+    await s.settled;
+  } finally { delete process.env.EODB_CODE_ELINOR; her.close(); }
+  const [got] = await shadowsOf(work, 'p');
+  assert.deepEqual(got.frontier.changed, ['a.js']);
+  assert.deepEqual(got.delta.elinor.missed, []);
+  assert.equal(got.delta.elinor.lines, 0);
+  assert.equal(got.delta.elinor.within, false);
+});
+
+test('an organ with a pattern or a reach outside is refused; a plain one runs apart', async () => {
+  assert.match(compliant('export function predict(i) { return i.files.filter((f) => /a/.test(f)); }'), /pattern/);
+  assert.match(compliant('import fs from "node:fs"; export function predict() { return []; }'), /import/);
+  assert.match(compliant('export function predict(i) { return i.files.constructor("return 1")(); }'), /constructor/);
+  const code = 'export function predict({ files }) { return [...files, "not/there"]; } // a / b';
+  assert.equal(compliant(code), '');
+  assert.deepEqual(await runOrgan(code, [{ idents: [], files: ['a.js'], commits: [], past: [] }]), [['a.js']]);
+});
+
+test('an organ is kept only if it beats the predictor in use on asks held out', async () => {
+  const list = Array.from({ length: 18 }, (_, i) => ({ ask: `ask ${i}`, by: { names: [] }, read: [], changed: ['a.js'] }));
+  const at = { filesAt: async () => ['a.js', 'b.js'], commitsAt: async () => [] };
+  assert.equal((await trial('export function predict() { return ["a.js"]; }', list, at)).keep, true);
+  assert.equal((await trial('export function predict() { return ["b.js"]; }', list, at)).keep, false);
+});
+
+test('the diagnostic call looks at folded code and never sees the held-out asks', async () => {
+  const work = makeWork({ dir: tmp() });
+  await work.create({ name: 'p' });
+  for (let i = 0; i < 6; i++) {
+    await work.enter('p', 'prediction', JSON.stringify({ kind: 'outcome', ok: true, ask: `ask number ${i}`, head: '', by: { names: [] }, read: [], changed: ['a.js'] }));
+    await work.enter('p', 'shadow', JSON.stringify({ ask: `ask number ${i}`, frontier: { read: [], changed: ['a.js'], added: [], reply: '' }, arms: { elinor: { say: '', calls: [] } }, delta: { elinor: { missed: ['a.js'], lines: 0, of: 0, within: false } } }));
+  }
+  const prompts = [];
+  const steps = [[{ name: 'search', input: { pattern: 'export function delta' } }], [{ name: 'report', input: { needs: [{ what: 'w', stage: 'seeing', where: 'coder/shadow.mjs', check: 'c' }], organ: 'export function predict() { return ["a.js"]; }' } }]];
+  const engine = { step: async ({ prompt }) => { prompts.push(prompt); return { calls: steps.shift() }; } };
+  const out = await diagnose({ work, project: 'p', engine });
+  assert.equal(out.needs.length, 1);
+  assert.match(prompts[1], /coder\/shadow\.mjs:\d+/);
+  assert.ok(!prompts.some((p) => p.includes('ask number 4') || p.includes('ask number 5')));
+  assert.equal(out.organ.held, 2);
+  assert.equal(out.organ.keep, false);   // two wins could be chance
+});
+
+test('a local arm is shown the code that bears, asked once more for its edit, and an edit that cannot apply is counted', async () => {
+  const text = { 'a.js': 'export const STEPS = 3;\n', 'b.js': 'use(STEPS);\n' };
+  const bear = bearing('raise `STEPS`', ['a.js', 'b.js'], (p) => text[p]);
+  assert.match(bear, /a\.js:1: export const STEPS/);
+  assert.match(bear, /b\.js:1: use\(STEPS\)/);
+  const got = [], replies = [{ say: 'raise it', calls: [] }, { say: '', calls: [{ tool: 'edit_file', input: { path: 'a.js', old: '3', new: '40' } }] }];
+  const model = http.createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => { got.push(JSON.parse(b)); res.end(JSON.stringify({ message: { content: JSON.stringify(replies[got.length - 1]) }, done_reason: 'stop', prompt_eval_count: 9 }) + '\n'); }); });
+  await new Promise((r) => model.listen(0, '127.0.0.1', r));
+  try {
+    const a = await localSay({ model: 'm', system: 's', prompt: 'x'.repeat(100_000) + 'END', tools: [{ name: 'edit_file', input_schema: { properties: {} }, description: 'd' }], url: `http://127.0.0.1:${model.address().port}` });
+    assert.equal(a.asked, 2);
+    assert.equal(a.say, 'raise it');
+    assert.ok(a.cut > 0 && got[0].messages[1].content.endsWith('END'));
+    const d = delta({ read: [], changed: ['a.js'], added: [] }, a, ['a.js', 'b.js'], (p) => text[p]);
+    assert.deepEqual([d.edits, d.applies], [1, 1]);
+    assert.equal(delta({ read: [], changed: [], added: [] }, { say: '', calls: [{ input: { path: 'a.js', old: 'nope', new: 'x' } }] }, ['a.js'], (p) => text[p]).applies, 0);
+  } finally { model.close(); }
+});
+
+test('Audrey gets the files as they were and the frontier\'s new test, and is compared on the rest', async () => {
+  const work = makeWork({ dir: tmp() });
+  await work.create({ name: 'p' });
+  fs.writeFileSync(path.join(work.rootOf('p'), 'a.js'), 'export const a = 1;\n');
+  const stand = path.join(tmp(), 'audrey.mjs');   // a stand-in for her command: it sees a.js as it was, and the test
+  fs.writeFileSync(stand, "import fs from 'node:fs'; const repo = process.argv[3]; const a = fs.readFileSync(repo + '/a.js', 'utf8'); if (a.includes('1') && fs.existsSync(repo + '/a.test.js')) { fs.writeFileSync(repo + '/a.js', a.replace('1', '2')); console.log('All tests pass in the copy.'); }\n");
+  process.env.EODB_CODE_AUDREY = stand;
+  try {
+    const s = session({ work, project: 'p', client: standIn([() => [use('1', 'edit_file', { path: 'a.js', old: '1', new: '2' }), use('2', 'write_file', { path: 'a.test.js', content: '// expects two\n' })], said('done')]) });
+    await s.ask('make a two');
+    await s.settled;
+  } finally { delete process.env.EODB_CODE_AUDREY; }
+  const [got] = await shadowsOf(work, 'p');
+  assert.deepEqual(got.arms.audrey.given, ['a.test.js']);
+  assert.equal(got.arms.audrey.passes, true);
+  assert.deepEqual([got.delta.audrey.needed, got.delta.audrey.missed, got.delta.audrey.within], [1, [], true]);
+});
+
+test('a change Audrey offers but will not write is read from the diff she prints', () => {
+  const out = 'A GUESS\n\n--- a/m.mjs\n+++ b/m.mjs\n@@ -1 +1,2 @@\n one\n+two\n\nNothing was written to your repo.';
+  assert.deepEqual(offered(out), [{ name: 'write_file', input: { path: 'm.mjs', content: 'two' } }]);
+});
+
+test('Audrey goes first where there are tests: a sure change is written and Claude is told', async () => {
+  const work = makeWork({ dir: tmp() });
+  await work.create({ name: 'p' });
+  fs.writeFileSync(path.join(work.rootOf('p'), 'a.js'), 'export const a = 1;\n');
+  fs.writeFileSync(path.join(work.rootOf('p'), 'a.test.js'), '// expects two\n');
+  const stand = path.join(tmp(), 'audrey.mjs');
+  fs.writeFileSync(stand, "import fs from 'node:fs'; const f = process.argv[3] + '/a.js', a = fs.readFileSync(f, 'utf8'); if (a.includes('1')) fs.writeFileSync(f, a.replace('1', '2')); console.log('All tests pass in the copy.');\n");
+  process.env.EODB_CODE_AUDREY = stand;
+  const seen = [];
+  try {
+    const s = session({ work, project: 'p', client: standIn([(req) => { seen.push(JSON.stringify(req)); return said('done'); }]) });
+    await s.ask('tidy up');
+    await s.settled;
+  } finally { delete process.env.EODB_CODE_AUDREY; }
+  assert.equal(fs.readFileSync(path.join(work.rootOf('p'), 'a.js'), 'utf8'), 'export const a = 2;\n');
+  assert.ok(seen[0].includes('Audrey changed a.js'));
+});
+
+test('Stop ends Audrey too, and a file changed while she worked is left as the person made it', async () => {
+  const work = makeWork({ dir: tmp() });
+  await work.create({ name: 'p' });
+  const a = path.join(work.rootOf('p'), 'a.js'), stand = path.join(tmp(), 'audrey.mjs'), began = path.join(tmp(), 'began');
+  fs.writeFileSync(a, 'export const a = 1;\n');
+  fs.writeFileSync(path.join(work.rootOf('p'), 'a.test.js'), '// expects two\n');
+  const body = (ms) => `import fs from 'node:fs'; const f = process.argv[3] + '/a.js'; fs.writeFileSync(${JSON.stringify(began)}, 'x'); await new Promise((r) => setTimeout(r, ${ms})); fs.writeFileSync(f, 'export const a = 2;\\n'); console.log('All tests pass in the copy.');\n`;
+  const started = async () => { while (!fs.existsSync(began)) await new Promise((r) => setTimeout(r, 20)); };
+  process.env.EODB_CODE_AUDREY = stand;
+  try {
+    fs.writeFileSync(stand, body(60_000));
+    let asked = 0;
+    const s = session({ work, project: 'p', client: standIn([() => { asked++; return said('done'); }, said('done')]) });
+    const t = Date.now(), turn = s.ask('tidy up').catch(() => {});
+    await started(); s.stop(); await turn;
+    assert.ok(Date.now() - t < 20_000);
+    assert.equal(asked, 0);
+    assert.equal(fs.readFileSync(a, 'utf8'), 'export const a = 1;\n');
+    fs.rmSync(began); fs.writeFileSync(stand, body(1500));
+    const again = s.ask('tidy up');
+    await started(); fs.writeFileSync(a, 'export const a = 9;\n'); await again; await s.settled;
+    assert.equal(fs.readFileSync(a, 'utf8'), 'export const a = 9;\n');
+  } finally { delete process.env.EODB_CODE_AUDREY; }
+});
+
+test('Undo takes back what Audrey wrote as well as what was written after her in the same file', async () => {
+  const work = makeWork({ dir: tmp() });
+  await work.create({ name: 'p' });
+  const a = path.join(work.rootOf('p'), 'a.js'), stand = path.join(tmp(), 'audrey.mjs');
+  fs.writeFileSync(a, 'export const a = 1;\n');
+  fs.writeFileSync(path.join(work.rootOf('p'), 'a.test.js'), '// expects two\n');
+  fs.writeFileSync(stand, "import fs from 'node:fs'; fs.writeFileSync(process.argv[3] + '/a.js', 'export const a = 2;\\n'); console.log('All tests pass in the copy.');\n");
+  process.env.EODB_CODE_AUDREY = stand;
+  try {
+    const s = session({ work, project: 'p', client: standIn([() => [use('1', 'edit_file', { path: 'a.js', old: 'a = 2', new: 'a = 2, b = 3' })], said('done')]) });
+    await s.ask('add b'); await s.settled;
+    assert.equal(fs.readFileSync(a, 'utf8'), 'export const a = 2, b = 3;\n');
+    await s.undo(0);
+    assert.equal(fs.readFileSync(a, 'utf8'), 'export const a = 1;\n');
+  } finally { delete process.env.EODB_CODE_AUDREY; }
 });

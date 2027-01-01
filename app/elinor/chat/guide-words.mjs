@@ -6,7 +6,7 @@ export function answerWords(x) {
     : x.cited ? flat(x.cited.map((b) => b.text)) : x.found ? (x.found.short ? answerWords({ short: x.found.short })?.t ?? null : flat((x.found.groups ?? []).flatMap((g) => g.lines.map((l) => l.t)))) : x.answer?.text ?? x.recall?.text ?? (typeof x.note === "string" ? x.note : null) ?? (typeof x.text === "string" ? x.text : null);
   return t ? { kind: x.short || x.found?.short ? "short" : x.tongue ? "tongue" : "said", t } : null; }
 /** sourcesOf(line) → [{ t, url, title }]: each sentence the answer was built from, as it stands in its source, and where that is. What was imagined has none, and neither has a mere pointer */
-export function sourcesOf(x) { const S = x.short ?? x.found?.short, web = (r) => /^https?:/.test(r?.url ?? "") && r.t; // regex-ok: a web address
+export function sourcesOf(x) { const S = x.short ?? x.found?.short, web = (r) => /^(?:https?|file):/.test(r?.url ?? "") && r.t; // regex-ok: a web address, or a file of the person's own by its hash
   if (S) return [...(S.passages ?? []).filter((p) => !p.invented).flatMap((p) => (p.refs ?? [p]).map((r) => ({ t: r.from ?? p.t, url: r.url, title: r.title }))), ...(S.by ? [{ t: S.by.quote, url: S.by.url, title: S.by.title }] : [])].filter(web);
   if (x.tongue) return [{ t: x.tongue.what?.t, url: x.tongue.url, title: "Wikipedia" }].filter(web); /* a value alone (`says`) is no sentence of a page */
   if (x.found) return (x.found.groups ?? []).flatMap((g) => g.lines.map((l) => { const r = x.found.refs?.[l.ref - 1]; return { t: String(l.t).replace(/^[“"]|[”"]$/g, ""), url: r?.url, title: r?.title, pointer: r?.author === "Wikidata" }; })).filter((r) => web(r) && !r.pointer).map(({ pointer, ...r }) => r); // regex-ok: quotation marks for show
