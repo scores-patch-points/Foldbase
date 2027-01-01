@@ -257,6 +257,7 @@ export const UNPLACED = {
   'commons-immune.mjs': 'the commons security family (commons-*.mjs); the commons is mapped as one act (map-membership), its suite is not read here',
   'commons-security.mjs': 'the commons security family; not read here',
   'connect.mjs': 'the link between two nodes, the steps to merge them, and the keys one person\'s devices share in it (HMAC of a secret they all hold), made from keys/ins-figure/merge-auth.mjs and keys/con-figure/own-list.mjs, no cipher of its own; no cell chosen',
+    'find.mjs': 'the public list of people who asked to be found: a key made for one entry signs it, and a request is sealed to the key beside it by pq-wrap.mjs. The signature is ECDSA P-256, so a quantum attacker could change an entry, and not read a request',
   'folders.mjs': 'shared folders: each a small Foldbase with a key of its own, opened through the engine; the keys one person\'s devices share in it are an HMAC of a secret they all hold; no cipher of its own; no cell chosen',
   'connect-copy.mjs': 'hands one table, page or file across a link, and re-seals a file for the other end through the engine; no cipher of its own; no cell chosen',
   'connect/session.mjs': 'the key of a folder on this computer, locked with the person\'s words (scrypt, AES-GCM); no cell chosen: reading needed',
