@@ -7,6 +7,8 @@ import { startNostrRelay } from './nostr-standin.mjs';
 import { makeMeet, hex } from '../others-meet.mjs';
 import { makeShelf, boxOf, sha } from '../others-hold.mjs';
 import { makeOthers, PEOPLE } from '../others.mjs';
+import { othersPlace, sealsFor, HEAD } from '../others-place.mjs';
+import { join, readShard } from '../shards.mjs';
 import { circle, cleanSelf, cleanPeople } from '../ipfs-circle.mjs';
 import { operatorOf } from '../repack.mjs';
 import { vetRoute, unreachableHere } from '../route-policy.mjs';
@@ -29,13 +31,19 @@ async function world() {
 }
 const keepWith = async (d, space, secret) => { const w = d.O.withPeople(space); d.O.keepWith(w, true); return d.O.place(w, async () => secret); };
 
-test('1. pieces go to the people chosen and to nobody else, and a new device of the person with the same people gets them back', async () => {
-  const w = await world(), me = await w.device(), ana = await w.device(), ben = await w.device(), stranger = await w.device(), secret = secretOf();
-  assert.match(K(ana), /^[0-9a-f]{64}$/); me.O.setPeople('Ours', new Map([[dev('a'), K(ana)], [dev('b'), K(ben)]]), [dev('a'), dev('b')]); assert.equal(me.O.people(), 2);
-  const p = await keepWith(me, 'Mine', secret), k = name(), v = rand(3000); await p.putNew(k, v); await p.look(); await p.look(); const s = await p.state(); assert.deepEqual([s.safe, s.want, s.holders], [1, 2, 2], s.said);
-  assert.ok(ana.O.state().held > 0); assert.ok(ben.O.state().held > 0); assert.equal(stranger.O.state().held, 0);
-  for (const d of [ana, ben]) for (const at of d.stores.get('eodb-holding') ? [d.stores.get('eodb-holding')] : []) for (const key of await at.metaKeys()) assert.ok(!key.includes(k.slice(3, 20)), 'no name of a piece');
-  const again = await w.device({ hold: false }); again.O.setPeople('Ours', new Map([[dev('a'), K(ana)]]), [dev('a')]); const q = await keepWith(again, 'Mine', secret); await q.look(); assert.deepEqual(await q.list(), [k]); assert.deepEqual(await q.get(k), v);
+/** `n` people who hold, heard in one space: -> their devices, and what `setPeople` takes */
+const circleOf = async (w, n) => { const them = []; for (let i = 0; i < n; i++) them.push(await w.device()); const keys = new Map(them.map((d, i) => [dev('abcdef0123456789'[i]), K(d)])); return { them, keys, pubs: [...keys.keys()] }; };
+const looks = async (p, n = 3) => { for (let i = 0; i < n; i++) await p.look(); return p.state(); };
+/** what one holder has for `secret`, opened with the key, as somebody would who got the key later */
+const openAll = async (d, secret, id) => { const s = d.stores.get('eodb-holding'), seals = sealsFor(sha(`foldbase-others/1|shards|${secret}`), id), out = []; for (const k of await s.metaKeys()) if (k.startsWith('o|')) { const w = k.slice(67), n = await seals.plain(w), [c] = await s.chunks(sha(k.slice(2)).slice(0, 40)), u = new Uint8Array([...c.record.iv, ...c.record.ct]); out.push({ n, b: await seals.open(w, u) }); } return out; };
+
+test('1. each of the people\'s devices gets one shard and nobody else anything; any two of three give it back to a new device of the person; one of them with the key has nothing of it', async () => {
+  const w = await world(), me = await w.device(), c = await circleOf(w, 3), stranger = await w.device(), secret = secretOf(); for (const x of c.keys.values()) assert.match(x, /^[0-9a-f]{64}$/); me.O.setPeople('Ours', c.keys, c.pubs); assert.equal(me.O.people(), 3);
+  const p = await keepWith(me, 'Mine', secret), k = name(), v = new TextEncoder().encode('words that could be seen if any of it were. '.repeat(70)); await p.look(); await p.putNew(k, v); const s = await looks(p); assert.deepEqual([s.safe, s.want, s.holders, s.need], [1, 3, 3, 2], s.said);
+  assert.equal(stranger.O.state().held, 0); const all = []; for (const [i, d] of c.them.entries()) { for (const key of await d.stores.get('eodb-holding').metaKeys()) assert.ok(!key.includes(k.slice(3, 20)), 'no name of a piece'); const l = (await openAll(d, secret, [...c.keys.values()][i])).filter((x) => x.n === k); assert.equal(l.length, 1, 'one shard each'); all.push(l[0].b.slice(HEAD)); assert.ok(!Buffer.from(l[0].b).includes('words that')); }
+  assert.equal(new Set(all.map((b) => readShard(b).i)).size, 3); for (const b of all) assert.equal(await join([b]), null); assert.deepEqual(await join([all[0], all[2]]), v);
+  const again = await w.device({ hold: false }); again.O.setPeople('Ours', new Map([...c.keys].slice(0, 2)), c.pubs.slice(0, 2)); const q = await keepWith(again, 'Mine', secret); await q.look(); assert.deepEqual(await q.list(), [k]); assert.deepEqual(await q.get(k), v);
+  const late = await w.device({ hold: false }); late.O.setPeople('Ours', new Map([...c.keys].slice(0, 1)), c.pubs.slice(0, 1)); const r = await keepWith(late, 'Mine', secret); await r.look(); await assert.rejects(r.list(), /needs 3 devices/); assert.equal(await r.get(k), null, 'one alone gives nothing');
 });
 
 test('2. the key people are told is in no public note, is not the public one, and is the same after a restart', async () => {
@@ -44,17 +52,33 @@ test('2. the key people are told is in no public note, is not the public one, an
   const was = K(a); await a.O.set(false); assert.equal(K(a), '', 'not told while nothing is held'); await a.O.set(true); assert.equal(K(a), was);
 });
 
-test('3. one who has left every shared space is used no more; one only not heard again yet still is', async () => {
-  const w = await world(), me = await w.device({ hold: false }), ana = await w.device(), ben = await w.device(), A = dev('a'), Z = dev('b');
-  me.O.setPeople('Ours', new Map([[A, K(ana)], [Z, K(ben)]]), [A, Z]); const p = await keepWith(me, 'Mine', secretOf()); await p.putNew(name(), rand(500)); await p.look(); await p.look(); assert.equal((await p.state()).holders, 2);
-  assert.equal(me.O.setPeople('Ours', new Map(), [A, Z]), false); assert.equal(me.O.people(), 2);
-  me.O.setPeople('Ours', new Map(), [A]); assert.equal(me.O.people(), 1); const had = ben.O.state().held; await p.putNew(name(), rand(500)); await p.look(); await p.look(); const s = await p.state(); assert.deepEqual([s.holders, s.want, s.safe, s.pieces], [1, 1, 2, 2], s.said); assert.equal(ben.O.state().held, had, 'nothing new with who is gone');
-  me.st.set('eodb-drop', JSON.stringify(['Ours'])); assert.equal(me.O.people(), 0, 'a space being given up names nobody'); await p.look(); assert.equal((await p.state()).holders, 0);
+test('3. with two people nothing is placed and it says so; when a third comes it is; who has left is used no more, and one only not heard again yet still is', async () => {
+  const w = await world(), me = await w.device({ hold: false }), c = await circleOf(w, 4), [A, Z, X, Y] = c.pubs, of = (...l) => new Map(l.map((x) => [x, c.keys.get(x)])); me.O.setPeople('Ours', of(A, Z), [A, Z]); const p = await keepWith(me, 'Mine', secretOf()), k = name(), v = rand(500); await p.look();
+  await assert.rejects(p.putNew(k, v), /needs 3 devices/); await assert.rejects(p.list(), /needs 3 devices/); assert.equal((await p.state()).devices, 2); for (const d of c.them) assert.ok(d.O.state().held === 0 || d.O.state().boxes === 1);
+  const three = new Map(of(A, Z, X)); me.O.close(); const me2 = await w.device({ hold: false }); me2.O.setPeople('Ours', three, [A, Z, X]); const q = await keepWith(me2, 'Mine', secretOf()); await q.look(); await q.putNew(k, v); let s = await looks(q); assert.deepEqual([s.holders, s.safe], [3, 1], s.said);
+  assert.equal(me2.O.setPeople('Ours', new Map(), [A, Z, X]), false); assert.equal(me2.O.people(), 3);
+  me2.O.setPeople('Ours', new Map(), [A, Z]); const had = c.them[2].O.state().held; s = await looks(q); assert.deepEqual([s.holders, s.pieces, s.safe], [2, 1, 0], 'two are left: it can be had, and is not said to be safe'); assert.deepEqual(await q.get(k), v); assert.equal(c.them[2].O.state().held, had, 'nothing new with who is gone');
+  me2.st.set('eodb-drop', JSON.stringify(['Ours'])); assert.equal(me2.O.people(), 0, 'a space being given up names nobody'); await q.look(); assert.equal((await q.state()).holders, 0);
 });
 
-test('3b. one device met by the keys of two spaces is one copy, not two', async () => {
-  const w = await world(), me = await w.device({ hold: false }), ana = await w.device(), one = K(ana), two = K(ana, 'Folder'); w.nets.set(one, 'home'); w.nets.set(two, 'home'); me.O.setPeople('Ours', new Map([[dev('a'), one]]), [dev('a')]); me.O.setPeople('Folder', new Map([[dev('c'), two]]), [dev('c')]); await sleep(300);
-  const p = await keepWith(me, 'Mine', secretOf()); await p.putNew(name(), rand(500)); await p.look(); await p.look(); const s = await p.state(); assert.deepEqual([s.holders, s.want, s.safe], [2, 1, 1], s.said);
+test('3b. devices that answer from one network are one: three keys of one home are not three people', async () => {
+  const w = await world(), me = await w.device({ hold: false }), c = await circleOf(w, 3); for (const x of [...c.keys.values()].slice(0, 2)) w.nets.set(x, 'home'); me.O.setPeople('Ours', c.keys, c.pubs);
+  const p = await keepWith(me, 'Mine', secretOf()); await p.look(); await assert.rejects(p.putNew(name(), rand(500)), /needs 3 devices/); assert.deepEqual([(await p.state()).holders, (await p.state()).devices], [3, 2]);
+});
+
+test('3c. a shard that is lost is made again from the others, by a device that has the piece nowhere else; no holder ever has two of one piece', async () => {
+  const w = await world(), me = await w.device({ hold: false }), c = await circleOf(w, 4), secret = secretOf(), ids = [...c.keys.values()]; me.O.setPeople('Ours', new Map([...c.keys].slice(0, 3)), c.pubs.slice(0, 3)); const p = await keepWith(me, 'Mine', secret), k = name(), v = rand(9000); await p.look(); await p.putNew(k, v); await looks(p); me.O.close();
+  const other = await w.device({ hold: false }); other.O.setPeople('Ours', new Map([...c.keys].slice(1)), c.pubs.slice(1)); const q = await keepWith(other, 'Mine', secret); const s = await looks(q, 4); assert.deepEqual([s.holders, s.safe], [3, 1], s.said);   // the first is gone, the fourth is new
+  const at = []; for (const i of [1, 2, 3]) { const l = (await openAll(c.them[i], secret, ids[i])).filter((x) => x.n === k); assert.equal(l.length, 1); at.push(readShard(l[0].b.slice(HEAD)).i); } assert.equal(new Set(at).size, 3); assert.deepEqual(await q.get(k), v);
+  await q.del(k); await looks(q); assert.deepEqual(await q.list(), []);
+});
+
+test('3d. with six people three are needed; a piece taken back is gone from all; whole pieces the version before left are asked back', async () => {
+  const w = await world(), me = await w.device({ hold: false }), c = await circleOf(w, 6), secret = secretOf(), st = B.memoryBackend(), M = makeMeet({ relays: () => [w.r.url], near: true, bits: 8 }); closers.push(() => M.close()); const ids = [...c.keys.values()], meet = { find: async () => ids.map((id) => ({ id, room: 1 })), call: M.call, may: (id) => ids.includes(id) };
+  const old = othersPlace({ secret: async () => secret, meet, backend: st, wants: () => 3 }); await old.putNew(name(), rand(800)); await looks(old); assert.equal((await old.state()).safe, 1); old.close(); const whole = c.them.reduce((a, d) => a + d.O.state().held, 0); assert.ok(whole > 0);
+  const p = othersPlace({ secret: async () => secret, meet, backend: st, shards: true }); closers.push(() => p.close()); await p.look(); await p.look(); for (const [i, d] of c.them.entries()) for (const x of await d.stores.get('eodb-holding').metaKeys()) if (x.startsWith('o|')) assert.equal(x.slice(2, 66), boxOf(sealsFor(sha(`foldbase-others/1|shards|${secret}`), ids[i]).pass, ids[i]), 'nothing of the version before is left');
+  const k = name(), v = rand(2000); await p.putNew(k, v); const s = await looks(p); assert.deepEqual([s.need, s.want, s.safe], [3, 6, 1], s.said); for (const [i, d] of c.them.entries()) assert.equal((await openAll(d, secret, ids[i])).filter((x) => x.n === k).length, 1);
+  await p.del(k); await looks(p); for (const [i, d] of c.them.entries()) assert.equal((await openAll(d, secret, ids[i])).filter((x) => x.n === k).length, 0); assert.deepEqual(await p.list(), []);
 });
 
 test('4. what strangers left makes way for what people the person knows left: when the room shrinks, when it is full, and after a restart; and only as much as is needed', async () => {
@@ -72,10 +96,10 @@ test('4b. one who was taken out cannot call any more, finds no address by the ol
 });
 
 test('5. off until said yes on this device; no is remembered; off asks the copies back; never with "no outside services"', async () => {
-  let out = true; const w = await world(), me = await w.device({ hold: false, out: () => out }), ana = await w.device(), W = me.O.withPeople('Mine'); me.O.setPeople('Ours', new Map([[dev('a'), K(ana)]]), [dev('a')]);
+  let out = true; const w = await world(), me = await w.device({ hold: false, out: () => out }), c = await circleOf(w, 3), [ana] = c.them, W = me.O.withPeople('Mine'); me.O.setPeople('Ours', c.keys, c.pubs);
   assert.equal(me.O.saidPeople('Mine'), undefined); await assert.rejects(me.O.place(W, async () => secretOf()), /^Error: refused:/); assert.equal(me.O.wanted(W), true); assert.equal(me.O.keeps('Mine'), false);
   me.st.set('eodb-people-on', '{"Mine":1}'); assert.equal(me.O.saidPeople('Mine'), undefined, 'what began by itself is no yes'); assert.equal(me.O.keeps(W), false);
-  const p = await keepWith(me, 'Mine', secretOf()); assert.equal(me.O.saidPeople('Mine'), true); assert.equal(me.O.keeps('Mine'), false, 'strangers are another yes'); await p.putNew(name(), rand(500)); await p.look(); await p.look(); const full = ana.O.state().held; assert.ok(full > 0);
+  const p = await keepWith(me, 'Mine', secretOf()); assert.equal(me.O.saidPeople('Mine'), true); assert.equal(me.O.keeps('Mine'), false, 'strangers are another yes'); await p.look(); await p.putNew(name(), rand(500)); await looks(p); const full = ana.O.state().held; assert.ok(full > 0);
   await me.O.leave(W); await sleep(50); assert.ok(ana.O.state().held < full); assert.equal(me.O.saidPeople('Mine'), false); assert.equal(me.O.keeps(W), false);
   out = false; me.O.keepWith(W, true); await assert.rejects(me.O.place(W, async () => secretOf()), /outside/);
 });

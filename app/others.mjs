@@ -2,7 +2,8 @@
 //   HOLDING FOR OTHERS is on by itself: it is what using Foldbase means (the owner, 30 Dec 2026). It begins only when the person has been told, once, and stops when they say so; then what was held is let go.
 //   PEOPLE THE PERSON KNOWS hold for each other in the same way, by the same switch, room and rules (`others:people`; the owner, 31 Dec 2026). Who they are: the devices of other people in a space that is shared with them. Each
 //   device has a key for this that no public note names, and tells it to them only (ipfs-circle.mjs). It is an opt-in, asked once for each Foldbase;
-//   who of them holds what is not the person's to choose (the owner, 1 Jan 2027). Only they are called; one who is in no shared space any more is not used, and what they hold ends within 30 days.
+//   who of them holds what is not the person's to choose (the owner, 1 Jan 2027). Each of their devices gets one shard of a piece, never the
+//   whole (others-place.mjs, SHARDS). Only they are called; one who is in no shared space any more is not used, and what they hold ends within 30 days.
 //   KEEPING WITH OTHERS is a place like any other (`others:devices`), added by the person, and used by each device only once its person has said yes on it: those devices see its network address.
 // Neither with "Use no outside services", nor when the browser is asked to save data, nor on mobile data. A phone holds only on Wi-Fi and while charging; where a phone cannot say so, only if the person asked for it by name.
 // One tab does it for the device. It holds only while Foldbase is open.
@@ -95,7 +96,7 @@ export function makeOthers({ relays, ice, outside = () => true, backendFor, keep
       refused.delete(space); if (!on(space)) { refused.add(space); throw new Error('refused: not turned on on this device'); }
       const no = await whyNot({ nav, outside: outside(), holding: false }); if (no) throw new Error(`refused: ${no}`);
       await leaving.get(space)?.done; if (places.has(space)) return places.get(space); if (making.has(space)) return making.get(space);   // one for a space, however many ask at once
-      const m = (async () => { const p = othersPlace({ allowed: () => may(space), secret: async () => { await first(); return may(space) && !(await whyNot({ nav, outside: true, holding: false })) ? secret()  : null; }, ...(isPeople(space) ? { meet: chosen, wants: () => Math.min(3, people().size) } : { meet: M }), backend: await backendFor(name), own: () => (holding && shelf ? { id: holding.id, back: async (box) => { const at = holding.also(backKey(box)); await shelf.vouch(at, box); return at; } } : null), log: () => {} });
+      const m = (async () => { const p = othersPlace({ allowed: () => may(space), secret: async () => { await first(); return may(space) && !(await whyNot({ nav, outside: true, holding: false })) ? secret()  : null; }, ...(isPeople(space) ? { meet: chosen, shards: true } : { meet: M }), backend: await backendFor(name), own: () => (holding && shelf ? { id: holding.id, back: async (box) => { const at = holding.also(backKey(box)); await shelf.vouch(at, box); return at; } } : null), log: () => {} });
       places.set(space, p); return p; })().finally(() => making.delete(space)); making.set(space, m); return m;
     },
     /** does this device keep the space's copies with others: its person's own yes, on this device */
