@@ -4,6 +4,19 @@
 <script>/* an iPhone zooms the page when a field is tapped; this stops that there, and pinch still works. Elsewhere it is left alone, where it would take pinch away too */if(window.CSS&&CSS.supports('-webkit-touch-callout','none'))document.querySelector('meta[name=viewport]').content+=',maximum-scale=1';</script>
 <title>Foldbase</title>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="./brand/favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="./brand/favicon-32.png"><link rel="apple-touch-icon" href="./brand/icon-180.png"><meta name="theme-color" content="#17171a"><meta name="apple-mobile-web-app-capable" content="yes">
+<script>
+(function(){try{var t=localStorage.getItem('eodb-theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){}})();
+</script>
+</head><body>
+<!-- THE FIRST THING SEEN: the shape of the app, drawn before any of its files is here. It holds nothing of the person's and nothing to press; the app takes its place as soon as it stands (#side is filled) or asks something (bootScreen).
+     A link that lets a device in, or a file, has its own words and no frame. If the start takes long, it goes, and what is under it says so -->
+<style>#first{position:fixed;inset:0;z-index:5;background:#fff;--l:#e4e4e9;--f:#f1f1f4;overflow:hidden;animation:firstgone 0s 3s forwards}[data-theme=dark] #first{background:#17171a;--l:#2e2e34;--f:#26262b}@keyframes firstgone{to{visibility:hidden}}
+#first i{position:absolute;box-sizing:border-box;border-radius:10px;background:var(--f)}#first .o{background:none;border:1px solid var(--l)}#first .r{border-radius:99px}#first img{position:absolute;left:18px;top:20px;width:36px;height:36px}#first .d,[data-theme=dark] #first .l{display:none}[data-theme=dark] #first .d{display:block}
+#first .s{position:absolute;left:0;top:0;bottom:0;width:288px;box-sizing:border-box;border-right:1px solid var(--l)}#first .m{position:absolute;left:288px;right:0;top:0;bottom:0}#first .t{display:none}#first.w .s{display:none}#first.w .m{left:0}
+@media(max-width:800px),(max-height:500px) and (pointer:coarse){#first .s{width:auto;right:0;bottom:auto;height:52px;border-right:0;border-bottom:1px solid var(--l)}#first .s i,#first .m .c{display:none}#first img{left:10px;top:10px;width:30px;height:30px}#first .m{left:0;top:52px}#first .t{display:block;position:absolute;left:0;right:0;bottom:0;height:56px;border-top:1px solid var(--l)}}</style>
+<div id="first" aria-hidden="true"><div class="s"><img class="l" src="./brand/mark-light.svg" alt=""><img class="d" src="./brand/mark-dark.svg" alt=""><i class="r" style="left:16px;top:74px;width:255px;height:44px"></i><i style="left:16px;top:130px;width:255px;height:44px"></i><i style="left:12px;top:181px;width:263px;height:32px"></i><i style="left:56px;top:224px;width:50px;height:12px"></i><i style="left:56px;top:257px;width:52px;height:12px"></i><i style="left:56px;top:290px;width:72px;height:12px"></i><i style="left:56px;top:323px;width:59px;height:12px"></i><i style="left:56px;top:356px;width:43px;height:12px"></i></div>
+<div class="m"><i class="o c" style="left:32px;right:136px;top:10px;height:50px"></i><i class="o c" style="left:32px;top:167px;width:calc(50% - 38px);height:96px"></i><i class="o c" style="right:16px;top:167px;width:calc(50% - 38px);height:96px"></i><i class="o c" style="left:32px;top:275px;width:calc(50% - 38px);height:108px"></i><i class="o c" style="right:16px;top:275px;width:calc(50% - 38px);height:108px"></i></div><div class="t"></div></div>
+<script>{const f=document.getElementById('first');if(/[#&](p|join|beside|file|s)=/.test(location.hash)||/[?&](framed|state)=/.test(location.search))f.remove();else try{if(localStorage.getItem('eodb-side')==='hidden')f.className='w';}catch(e){}}</script>
 <script src="./traffic-page.js"></script>
 <script src="./flow-watch.js"></script>
 <script src="./accounts.js"></script>
@@ -253,9 +266,6 @@ window.Nodered=Nodered;
 window.Places=Places;
 window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own, which editors need to start theirs
 </script>
-<script>
-(function(){try{var t=localStorage.getItem('eodb-theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){}})();
-</script>
 <!-- all styling lives in styles/, in this order; see styles/README.md -->
 <link rel="stylesheet" href="./styles/00-tokens.css">
 <link rel="stylesheet" href="./styles/01-base.css">
@@ -277,8 +287,9 @@ window.AutoWorker=AutoWorker;   // not "Worker": that name is the browser's own,
 <link rel="stylesheet" href="./styles/41-design.css">
 <link rel="stylesheet" href="./styles/41-portals.css">
 <link rel="stylesheet" href="./styles/90-utilities.css">
-</head><body>
-<noscript><style>.app{display:none}</style><p style="padding:24px;font:16px/1.5 system-ui">Foldbase needs JavaScript: your data is opened and encrypted in your browser. In Tor Browser, choose Standard or Safer under the shield icon, then reload.</p></noscript><div class="app"><aside id="side"></aside><section class="main" id="main"><div class="bootwrap"><div class="bootcard"><span class="spin"></span><h2>Preparing…</h2></div></div></section><nav id="tabbar"></nav></div>
+<!-- the files of the page end here (tools/shell.mjs) -->
+<noscript><style>.app,#first{display:none}</style><p style="padding:24px;font:16px/1.5 system-ui">Foldbase needs JavaScript: your data is opened and encrypted in your browser. In Tor Browser, choose Standard or Safer under the shield icon, then reload.</p></noscript><div class="app"><aside id="side"></aside><section class="main" id="main"><div class="bootwrap"><div class="bootcard"><span class="spin"></span><h2>Preparing…</h2></div></div></section><nav id="tabbar"></nav></div>
+<script>{const f=document.getElementById('first');if(f)new MutationObserver((_,o)=>{o.disconnect();f.remove();}).observe(document.getElementById('side'),{childList:true});}</script>
 <script>{const sp=document.querySelector(".bootcard .spin");if(sp&&typeof loading==="function")sp.outerHTML=loading();}</script>
 <script>{const h2=document.querySelector(".bootcard h2");if(h2&&/[#&](p|join|beside)=/.test(location.hash)){h2.textContent="Connecting to your other device…";const p=document.createElement("p");p.className="sub";p.textContent="Keep Foldbase open on both devices.";h2.after(p);}}</script>
 <script>/* boot watchdog: no imports, no app code. If the module below never boots (a half-updated deploy, a cached mix of files), the spinner would spin forever with nothing said. After 30 seconds of no boot screen, say so and offer a clean reload. A slow-but-healthy boot overwrites this when it proceeds. */
@@ -2585,7 +2596,7 @@ function renderDoc(k,id){const d=DOC(id);if(!d)return '';return k==='docmd'?docM
 const BOOT_STEPS={setup:['Generating keys','Sealing your store','Folding your data'],unlock:['Opening your store','Verifying','Folding your data'],join:['Connecting','Receiving','Verifying']};
 const BOOT_TITLE={setup:'Setting up your Foldbase',unlock:'Unlocking your Foldbase',join:'Joining the shared Foldbase'};
 const waitBoot=()=>new Promise(r=>{(function w(){window.__EODB_BOOT?r(window.__EODB_BOOT):setTimeout(w,20);})();});
-function bootScreen(h){window.__EODB_BOOTED=true;const m=document.getElementById('main');if(m)m.innerHTML=h;}
+function bootScreen(h){window.__EODB_BOOTED=true;document.getElementById('first')?.remove();const m=document.getElementById('main');if(m)m.innerHTML=h;}
 /* For a shell that keeps its own copy of these pages (android/): it asks this window, which no frame can answer for. EODB_OPENED: true, this copy works; 'asks', it waits for the person. EODB_QUIET: starting over now would lose nothing. */
 function opened(){window.EODB_OPENED=true;}
 window.EODB_QUIET=()=>{const a=document.activeElement;

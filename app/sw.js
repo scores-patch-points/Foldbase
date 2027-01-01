@@ -1,5 +1,6 @@
 // sw.js: the app installs, opens without a network, updates itself, and can be held on an earlier version.
-// Normally: network first, so a deploy shows up on the next load; the cache is the fallback when the network fails or stalls. Everything the app
+// Normally: once all of a version is kept here and every file of it has been checked, the app opens from that, at once, and asks the host behind it whether there is a newer one
+// (versions.mjs takes that whole and reloads when it interrupts nothing). Until then, and on a host that does not say what its files are: network first; the cache is the fallback when the network fails or stalls. Everything the app
 // needs is taken when the worker is installed (SHELL, then LATER), so one visit is enough. Once one request has had to be given up on, the rest are
 // answered from what is kept without waiting: a half-dead network costs one wait, not one per file.
 // Held on a version (see versions.html): the page is served from the copy of that commit fetched from GitHub. This worker is always the
@@ -70,9 +71,23 @@ async function move() {
   const c = await caches.open(CACHE), of = await whole.text();
   for (const k of await next.keys()) { if (k.url === new URL(WHOLE, self.location.href).href) continue; const r = await next.match(k); if (r) { await c.put(k, r); await next.delete(k); } }
   if (of) await (await caches.open(PIN)).put('/__have', new Response(of));   // which version the kept copy is (versions.mjs)
+  let v = {}; try { v = JSON.parse(of); } catch (e) { /* a host that does not say */ } await setFirst(v.checked && v.sha || '');
   await caches.delete(NEXT);
 }
 let MOVING = (async () => move())().catch(() => {});
+/* OPENING FROM WHAT IS KEPT. FIRST is the version the kept copy is, written only when every file of it is here and is the one the host's list names. A start asks the host behind itself what is newest;
+   if the start after that still finds the same newer version untaken (the kept one may be too broken to take it), it goes to the network, as before. So nobody is held on an old version by this. */
+const FIRST_AT = '/__first', BEHIND_AT = '/__behind'; let FIRST;
+const noted = async (at) => { const r = await (await caches.open(PIN)).match(at); return r ? r.text() : ''; };
+const firstIs = () => (FIRST ??= noted(FIRST_AT).catch(() => ''));
+async function setFirst(sha) { const c = await caches.open(PIN); FIRST = Promise.resolve(sha); await c.delete(BEHIND_AT); if (sha) await c.put(FIRST_AT, new Response(sha)); else await c.delete(FIRST_AT); }
+async function startFrom(e) {
+  const mine = await firstIs(); if (!mine) return;
+  if (await noted(BEHIND_AT)) { await setFirst(''); return; }
+  e.waitUntil(hostSays().then(async (v) => { if (v && v.sha !== mine && await firstIs() === mine) await (await caches.open(PIN)).put(BEHIND_AT, new Response(v.sha)); }).catch(() => {}));
+}
+/** once the app is up: what is kept is held against the host's list, only what differs is fetched, and FIRST is written if all of it is right (take, below) */
+async function checkWhole() { if (!await firstIs() && await siteList()) await takeNew(); }
 const hostSays = async () => { try { const v = await (await fetch('./version.json', { cache: 'no-store' })).json(); return v && /^[0-9a-f]{40}$/.test(v.sha) ? v : null; } catch (e) { return null; } };   // regex-ok: commit id
 /** { sha, files: name -> hash }, null when the host has no list, false when it is cut short */
 async function siteList() {
@@ -97,7 +112,7 @@ async function take(sha) {
   };
   for (let i = 0; ok && i < all.length; i += 12) for (const x of await Promise.allSettled(all.slice(i, i + 12).map(one))) if (x.status === 'rejected') ok = false;
   const after = ok && await hostSays(); if (!ok || after && after.sha !== sha) return false;   // published again meanwhile: it may be half of each
-  await next.put(WHOLE, new Response(after ? JSON.stringify({ sha, at: after.at || '' }) : ''));
+  await next.put(WHOLE, new Response(after ? JSON.stringify({ sha, at: after.at || '', ...(list ? { checked: true } : {}) }) : ''));
   MOVING = move(); await MOVING; slowUntil = 0; return true;
 }
 // one at a time, whichever worker asks
@@ -105,7 +120,7 @@ const takeNew = async (sha) => { const go = () => take(sha), locks = self.naviga
 // asked by the page (versions.mjs): was I given kept files? and, when a newer version is out: take all of it
 self.addEventListener('message', (e) => { const p = e.ports && e.ports[0], t = p && e.data && e.data.type; if (t === 'served-kept') p.postMessage({ kept: GIVEN.has(e.source && e.source.id) }); else if (t === 'take-new') e.waitUntil(takeNew(e.data.sha).then((r) => p.postMessage(r))); });
 // the large files, once the app is up and asks (index.html): never in the way of a start
-self.addEventListener('message', (e) => { if (e.data && e.data.type === 'keep-later') e.waitUntil(keepAll(SHELL.concat(LATER)).then(() => keepAll(SHELL.concat(LATER))).then(async () => { const c = await caches.open(CACHE); let missing = 0; for (const p of SHELL.concat(LATER)) if (!(await c.match(p))) missing++; e.source && e.source.postMessage({ type: 'kept', missing }); })); });
+self.addEventListener('message', (e) => { if (e.data && e.data.type === 'keep-later') e.waitUntil(keepAll(SHELL.concat(LATER)).then(() => keepAll(SHELL.concat(LATER))).then(async () => { const c = await caches.open(CACHE); let missing = 0; for (const p of SHELL.concat(LATER)) if (!(await c.match(p))) missing++; e.source && e.source.postMessage({ type: 'kept', missing }); }).then(checkWhole).catch(() => {})); });
 self.addEventListener('activate', (e) => e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith('eodb-shell-') && k !== CACHE) await caches.delete(k); await self.clients.claim(); })()));
 const VERSIONS_PAGE = /^\/versions(\.html)?$/;   // regex-ok: path
 // is this request for the way back? On a step back: the versions page, and what that page itself loads. The same files asked for by the held app stay held.
@@ -133,10 +148,12 @@ async function fresh(r, e) {
   const ask = async (signal) => {
     const res = await fetch(r, { ...(ours ? { cache: 'no-cache' } : {}), ...(signal ? { signal } : {}) });
     if (ours && res.ok && wrongKind(r.url, res)) { if (cached) throw new Error('not that file'); return res; }
-    if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then(async (c) => save(c, r, await plain(copy)))); }
+    if (res.ok && !(ours && cached && await firstIs() && !new URL(r.url).pathname.endsWith('/config.js'))) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then(async (c) => save(c, r, await plain(copy)))); }
     return res;
   };
   const kept = () => { if (ours && cached) GIVEN.add(e.resultingClientId || e.clientId); return cached; };
+  if (ours && r.mode === 'navigate') await startFrom(e);
+  if (ours && cached && await firstIs() && !(await wayBack(e, new URL(r.url).pathname))) { if (new URL(r.url).pathname.endsWith('/config.js')) e.waitUntil(ask().catch(() => {})); return kept(); }   // config.js is the host's own and is in no list: what it says now is for the next start
   if (cached && (Date.now() < slowUntil || self.navigator && self.navigator.onLine === false)) return kept();
   const stop = new AbortController(), t = setTimeout(() => { if (cached) slowUntil = Date.now() + SLOW_FOR; stop.abort(); }, cached ? STALL_MS : UNKEPT_MS);
   try {
