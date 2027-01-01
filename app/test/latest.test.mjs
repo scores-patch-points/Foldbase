@@ -13,10 +13,10 @@ import { APP_KINDS } from '../kinds.mjs';
 const rules = latestRules(kindTable(HYPHAE_KINDS, APP_KINDS));
 const withRule = (r) => [...rules].filter(([, x]) => x.rule === r).map(([op]) => op);
 
-test('1. every one of the 149 kinds has a rule (124 derived as descent, 22 derived as all; the founder\'s rule and the Resealer\'s lock card declared descent; the writer\'s head declared `at`), and none is a gap', () => {
-  assert.equal(rules.size, 149);
+test('1. every one of the 150 kinds has a rule (125 derived as descent, 22 derived as all; the founder\'s rule and the Resealer\'s lock card declared descent; the writer\'s head declared `at`), and none is a gap', () => {
+  assert.equal(rules.size, 150);
   assert.deepEqual([...rules].filter(([, x]) => x.gap).map(([op, x]) => `${op}: ${x.why}`), []);
-  assert.equal(withRule('descent').length, 126); assert.equal(withRule('all').length, 22);
+  assert.equal(withRule('descent').length, 127); assert.equal(withRule('all').length, 22);
   assert.deepEqual(withRule('at'), ['head='], '`at` is never derived: it needs a declaration. One kind declares it, the Witness\'s head (hyphae/kinds.mjs), and the reader that honours it is witness.mjs `headsOf`: the greatest number, wherever the log places it');
   assert.equal(rules.get('head=').how, 'declared');
 });
