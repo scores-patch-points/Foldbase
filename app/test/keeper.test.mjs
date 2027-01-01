@@ -13,6 +13,7 @@ import { apiServer } from '../connect/api.mjs';
 import { run } from '../connect/cli.mjs';
 import { createTable, addRows } from '../connect/data.mjs';
 import { WORDS, ask } from './_words.mjs';
+import { shape } from './_eot.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), MCP = path.join(here, '..', 'connect', 'mcp.mjs'), CLI = path.join(here, '..', 'connect', 'cli.mjs');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'keep-'))), dir = path.join(tmp, 's'), closing = [];
@@ -47,13 +48,13 @@ test('no lease, a made-up one, an ended one and a tool it does not cover: refuse
   const { rows, problem } = await keeper.journal.check(); assert.equal(problem, ''); assert.equal(rows.length, 12); assert.ok(rows.every((r) => r.refused)); clean(rows);
 });
 const seen = async (askOne) => {
-  const o = await askOne('space_overview', {}); clean(o); const table = o.databases[0].tables[0].name;
-  const r = await askOne('query', { table }); clean(r); const [, name, notes, mail, age] = r.rows[0];
+  const o = await askOne('space_overview', {}); clean(o); const { name: table, fields } = shape(o).tables[0];
+  const r = await askOne('query', { table }); clean(r); const v = shape(r).rows[0].v, [name, notes, mail, age] = fields.map((f) => v[f.name]);
   assert.match(name, /^⟦word\.[0-9a-f]{12}⟧ ⟦word/); assert.match(notes, /was at the .* of ⟦word/); assert.ok(notes.includes('⟦secret⟧'), notes); assert.match(mail, /^⟦email\./); assert.equal(age, 41);
   return { table, name };
 };
 test('two leases share no stand-in: what one assistant was shown cannot be matched with what another was', async () => {
-  const at = doorOf(dir), shown = async (lease) => { const ask = (tool, args) => askKeeper(at, { op: 'ask', lease, tool, args }), o = await ask('space_overview', {}); return [o, await ask('query', { table: o.databases[0].tables[0].name })]; };
+  const at = doorOf(dir), shown = async (lease) => { const ask = (tool, args) => askKeeper(at, { op: 'ask', lease, tool, args }), o = await ask('space_overview', {}); return [o, await ask('query', { table: shape(o).tables[0].name })]; };
   const marks = (x) => new Set(JSON.stringify(x).match(/[0-9a-f]{12}/g)), other = await askKeeper(at, { op: 'lease', words: WORDS, agent: 'Second', expires: Date.now() + 3600e3 });
   const a = marks(await shown(token)), again = marks(await shown(token)), b = marks(await shown(other.lease));
   assert.ok(a.size > 5 && b.size === a.size); assert.deepEqual(again, a, 'within one lease they stay'); assert.deepEqual([...a].filter((x) => b.has(x)), []);
@@ -131,21 +132,11 @@ test('a row\'s id and a field\'s type are words somebody wrote: neither leaves a
   const at = path.join(tmp, 'ids'), one = new Session({ dir: at, words: WORDS, write: true, syncMs: 3_600_000 }), space = await one.create({ name: 'Quillon ids' }); createTable(space, { name: 'Patients', fields: [{ name: 'Age', type: 'number' }] }); await addRows(space, { table: 'Patients', rows: [{ Age: 41 }] });
   const mine = await makeKeeper(one, {}); closing.push(() => one.close(), () => mine.close()); const l = (await mine.lease({ agent: 'x', expires: Date.now() + 1e6 })).lease, tb = space.view().find((e) => e.op === 'tb+').body.id;
   space.append('row+', { tb, id: 'Ada.Quillon', v: {} }); space.append('fld+', { tb, id: 'f-odd', n: 'Odd', t: 'Vantreight' }); await space.settle();
-  const go = (tool, args) => mine.ask(l, tool, args, 'test'), o = await go('space_overview', {}), table = o.databases[0].tables[0].name;
-  clean(o); const r = await go('query', { table }); clean(r); assert.equal(r.rows.length, 2); assert.notEqual(r.rows[0][0], r.rows[1][0]); assert.deepEqual((await go('query', { table })).rows.map((x) => x[0]), r.rows.map((x) => x[0]), 'the same row, the same handle');
+  const go = (tool, args) => mine.ask(l, tool, args, 'test'), o = await go('space_overview', {}), table = shape(o).tables[0].name;
+  clean(o); const r = await go('query', { table }); clean(r); const ids = shape(r).rows.map((x) => x.id); assert.equal(ids.length, 2); assert.notEqual(ids[0], ids[1]); assert.deepEqual(shape(await go('query', { table })).rows.map((x) => x.id), ids, 'the same row, the same handle');
 });
 
-test('a field is opened only by a name that fits one field: a second one by that name, also a later one, closes it again', async () => {
-  const at = path.join(tmp, 'twice'), one = new Session({ dir: at, words: WORDS, write: true, syncMs: 3_600_000 }), space = await one.create({ name: 'Two shops' });
-  const make = async (database, text) => { createTable(space, { name: 'People', database, fields: [{ name: 'Notes', type: 'longtext' }] }); await addRows(space, { table: 'People', database, rows: [{ Notes: text }] }); };
-  await make('East', 'Vantreight');
-  const k = await makeKeeper(one, { judge: async (ts) => ts.map(() => []) }); await k.listen({ idleMs: 0 }); closing.push(() => one.close(), () => k.close());
-  const door = doorOf(at), lease = (fields) => askKeeper(door, { op: 'lease', words: WORDS, agent: 'Claude', expires: Date.now() + 3600e3, fields });
-  const cells = async (l) => { const ask = (tool, args) => askKeeper(door, { op: 'ask', lease: l.lease, tool, args }), out = []; for (const d of (await ask('space_overview', {})).databases) for (const t of d.tables) out.push((await ask('query', { table: t.name })).rows[0][1]); return out; };
-  const short = await lease(['People.Notes']); assert.deepEqual(await cells(short), ['Vantreight'], 'the one field the person opened');
-  await assert.rejects(lease(['People.Nothing']), /no field called/);
-  await make('West', 'Quillon');
-  await assert.rejects(lease(['People.Notes']), /more than one field.*East\.People\.Notes.*West\.People\.Notes/);
-  const none = await cells(short); assert.equal(none.length, 2); assert.ok(none.every((c) => !/Vantreight|Quillon/.test(c)), JSON.stringify(none));
-  const full = await cells(await lease(['East.People.Notes'])); assert.ok(full.includes('Vantreight') && !JSON.stringify(full).includes('Quillon'), JSON.stringify(full));
+test('no field is opened: a pass that asks for one is refused, by the door and by the command line', async () => {
+  await assert.rejects(askKeeper(doorOf(dir), { op: 'lease', words: WORDS, agent: 'Claude', expires: Date.now() + 3600e3, fields: ['Patients.Notes'] }), /no field goes to an AI as it stands/);
+  await assert.rejects(run(['lease', '--agent', 'Claude', '--for', '1h', '--open-field', 'Patients.Notes', '--dir', dir], { env: {}, out: () => {}, ask }), /no field goes to an AI as it stands/);
 });

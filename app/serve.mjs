@@ -239,8 +239,9 @@ function bridges(req, res, u) {
 }
 
 /** /ai-record: what was asked of a model in the page, handed to the Foldbase unlocked on this computer, for `foldbase audit`. Rows only go in; nothing comes back but how many.
- *  /ai-record/watch, /look and /end: Heimdall's screen. The words are handed on to that Foldbase, which checks them, and are kept nowhere here. */
-const HEIMDALL = { watch: ({ words }) => ({ words: String(words) }), look: ({ view, since }) => ({ view: String(view), since }), end: ({ view, which }) => ({ view: String(view), which: String(which) }) };
+ *  /ai-record/watch, /look and /end: Heimdall's screen. /lease: a pass made in Settings, AI. Each but /look and /end takes the person's words, every time. The words are handed on to that Foldbase, which checks them, and are kept nowhere here. */
+const PASS_MAX = 30 * 24;   // typed gap: hours
+const HEIMDALL = { lease: ({ words, agent, hours }) => { const h = Number(hours); if (!(h > 0 && h <= PASS_MAX)) throw new Error('hours'); return { words: String(words), agent: String(agent), purpose: 'made in Settings', expires: Date.now() + h * 3600e3 }; }, watch: ({ words }) => ({ words: String(words) }), look: ({ view, since }) => ({ view: String(view), since }), end: ({ view, which }) => ({ view: String(view), which: String(which) }) };
 async function aiRecord(req, res, what = '') {
   if (what && !Object.hasOwn(HEIMDALL, what)) return say(res, 404, { error: 'not found' });
   if (req.method !== 'POST') return say(res, 405, { error: 'method' });

@@ -12,6 +12,7 @@ import { ROUTES, apiServer } from '../connect/api.mjs';
 import { Session } from '../connect/session.mjs';
 import { run as cli } from '../connect/cli.mjs';
 import { ask } from './_words.mjs';
+import { shape } from './_eot.mjs';
 import { grant } from '../keys/def-pattern/agent-lease.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -39,10 +40,10 @@ test('every route applies the lease or is refused', async () => {
 
   const overview = await ask('GET', '/api/overview');
   assert.equal(overview.status, 200, overview.text);
-  const handle = JSON.parse(overview.text).databases[0].tables[0].name;
+  const handle = shape(JSON.parse(overview.text)).tables[0].name;
   const rows = await ask('GET', `/api/tables/${encodeURIComponent(handle)}`);
   assert.equal(rows.status, 200, rows.text);
-  assert.ok(!rows.text.includes(ANN) && JSON.parse(rows.text).mode === 'gated');
+  assert.ok(!rows.text.includes(ANN) && shape(JSON.parse(rows.text)).rows.length === 1);
 
   const answers = new Set(['GET /health', 'GET /openapi.json', 'GET /api/overview']);
   for (const r of ROUTES) {

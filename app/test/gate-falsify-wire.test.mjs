@@ -13,6 +13,7 @@ import { want } from '../keys/sig-ground/agent-want.mjs';
 import { grant } from '../keys/def-pattern/agent-lease.mjs';
 import { run } from '../agent.mjs';
 import { mcpClient, children } from './mcp-client.mjs';
+import { shape } from './_eot.mjs';
 import { CANARIES, canary as C, leaks } from './leak-oracle.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-falsify-'));
@@ -53,7 +54,7 @@ test('1. over real MCP stdio, in both modes: no canary in any answer or any erro
     const a = agent(mode, { fields: [] }); await a.open();
     const ov = JSON.parse((await ask(a, 'space_overview')).text);
     if (mode === 'gated') {
-      const handle = ov.databases[0].tables[0].name;
+      const handle = shape(ov).tables[0].name;
       for (const args of [{ table: handle }, { table: handle, limit: 1 }, { table: handle, limit: 1, offset: 1 }, { table: handle, limit: 100000, offset: -4 }]) assert.equal((await ask(a, 'query', args)).error, false);
       for (const [name, args] of [['query', { table: 'table-999' }], ['query', { table: table }], ['query', { sql: 'SELECT * FROM x' }], ['query', { table: {} }], ['query', { table: handle, limit: 'many' }], ['search', { text: 'a' }], ['read_file', { file: 'a' }], ['read_document', { document: 'a' }], ['list_documents', {}], ['get_link', {}], ['no_such_tool', {}]]) errors.push(await ask(a, name, args));
     } else for (const [name, args] of [['query', { table: 'table-1' }], ['search', { text: 'a' }]]) errors.push(await ask(a, name, args));
