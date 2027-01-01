@@ -440,7 +440,8 @@ button.hopen:hover { background: var(--sel); }
 .hms { width: 84px; padding: 3px 0; border-radius: var(--r-sm); background: var(--s2); color: var(--ink2); font-size: 13px; text-align: center; }
 .hms.sealed { background: var(--accbg); color: var(--ok); }
 .hms.plain { background: var(--warnbg); color: var(--warn); }
-.hms.refused { background: var(--badbg); color: var(--bad); }
+.hms.open { background: var(--warnbg); color: var(--warn); }
+.hms.refused,.hms.failed { background: var(--badbg); color: var(--bad); }
 .hmside { flex: 0 0 290px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); }
 .hmin { display: none; padding: 12px 14px 16px; border-top: 1px solid var(--line); }
 .hmside h2,.hmin h2 { margin: 0; overflow-wrap: anywhere; }

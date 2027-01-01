@@ -352,6 +352,8 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   /** `keep`: the name this person gave them stays, and what they call themselves is kept beside it */
   async function learn(id, text, { keep = false } = {}) { const p = find(id), o = parse(text), k = keysOf(p); if (!peerIn(o) || k.peer) return; await say(p, { ...(short(o.name) ? { [keep ? 'said' : 'name']: short(o.name) } : {}), k: JSON.stringify({ ...k, ...toldBoth(o) }) }); await wrote(); }
   /** 32 bytes only this side of this talk holds, the same on each of the person's devices */
+  /** a secret of this talk for another use (`info` names it), the same for both people: the radio's (mesh-seal.mjs). The talk's own secret stays here */
+  const sharedBits = async (id, info) => hex(await bits(find(id).s, `shared|${info}`));
   const ownBits = async (id, info) => { const k = keysOf(find(id)); return k.one ? hex(await bits(k.one, info)) : null; };
   const keysHere = async (p) => { if (!p.k) await say(p, { k: JSON.stringify(await newKeys()) }); };   // a talk from before both sides had keys of their own
 
@@ -398,5 +400,5 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
       return n;
     })());
   }
-  return { vouched, contact: (id, ct) => set(id, { ct: String(ct || '') }), takeBack, renew, propose, join, learn, ownBits, drop: (id) => set(id, { gone: true }), invite, look, accept, endInvite, linkOf, send, introduce, meet, rename: (id, name) => set(id, { name: short(name) }), checked: (id) => set(id, { checked: 1 }), block: (id, on = true) => set(id, { blocked: on }), tick, list, close() { shut = true; for (const id of [...watchers.keys()]) unwatch(id); } };
+  return { vouched, contact: (id, ct) => set(id, { ct: String(ct || '') }), takeBack, renew, propose, join, learn, ownBits, sharedBits, drop: (id) => set(id, { gone: true }), invite, look, accept, endInvite, linkOf, send, introduce, meet, rename: (id, name) => set(id, { name: short(name) }), checked: (id) => set(id, { checked: 1 }), block: (id, on = true) => set(id, { blocked: on }), tick, list, close() { shut = true; for (const id of [...watchers.keys()]) unwatch(id); } };
 }

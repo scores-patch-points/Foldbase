@@ -12,6 +12,9 @@
 // quarter of the processors' worth of jobs run already, each further one doubles that, so a short one still overtakes soon, a long one in the end, and many that wait never all start at once (they did: load 193 on 8 processors, 2026-12-30).
 // EACH ITS SHARE. A job is told how many processors it may use, a quarter: HYPHAE_SHARE, and the names some programs already read. tools/test.mjs keeps to it; a program that reads none of them still takes what it likes.
 //
+// MEMORY. A device short of memory is slow for the person however free its processors are, and each job started makes it worse. So nothing more starts while the system itself says it is short (memoryTight), but for one that has waited
+// its patience, which then doubles as on a crowded device. The line is the system's own, not ours. Where it does not say (Windows), only what is felt counts.
+//
 // SOMEBODY WAITING FOR A REPLY GOES FIRST (the owner, 2027-01-01: Elinor's replies take precedence). While a reply is being worked out on this device (`first`), nothing new from the line or the queue starts, not even the one that always runs.
 // It never waits in the line itself. What has waited its patience starts all the same, so nobody's job is stalled by talk; what runs already goes on; and a mark older than FIRST_MOST, or of a program that is gone, counts for nothing.
 //
@@ -28,7 +31,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
@@ -66,6 +69,13 @@ export function whatOf(command) {
   } return 'a command';
 }
 
+/** does the system itself say it is short of memory? macOS: its own warning level. Linux: every program at once stood still for memory in the last ten seconds (/proc/pressure). null: it does not say */
+export function memoryTight({ platform = process.platform, ask = (c, a) => execFileSync(c, a, { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }), file = (f) => fs.readFileSync(f, 'utf8') } = {}) {
+  try {
+    if (platform === 'darwin') { const n = Number(ask('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'])); return n ? n > 1 : null; }
+    if (platform === 'linux') { const l = file('/proc/pressure/memory').split('\n').find((x) => x.startsWith('full ')), v = l && l.split(' ').find((x) => x.startsWith('avg10=')); return v ? Number(v.slice(6)) > 0 : null; }
+  } catch { /* it does not say */ } return null;
+}
 export const lowest = (pid) => { try { os.setPriority(pid, os.constants.priority.PRIORITY_LOW); } catch { /* it ended */ } };
 /** WHAT GIVES WAY. While there is more to do than processors: scripts that serve nobody go to the lowest priority, the largest first and no more of them than make up what is waiting. NOTHING IS EVER STOPPED, however long it is crowded.
  * One left behind (what started it is gone) was paused here, up to nine seconds in ten, on the belief that it loses nothing. Others lose: such a one held the turn on a log that a chat's helper waited for, so the chat could not start for
@@ -84,7 +94,7 @@ export function makeEase({ load, lower = lowest, cores = os.cpus().length }) {
 
 export const homeOf = () => process.env.HYPHAE_LOAD_DIR || path.join(os.homedir(), '.hyphae', 'load');
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
-export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().length, pid = process.pid, now = Date.now, live = alive, wait = sleep, busy = () => os.loadavg()[0], make = true } = {}) {
+export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().length, pid = process.pid, now = Date.now, live = alive, wait = sleep, busy = () => os.loadavg()[0], tight = memoryTight, make = true } = {}) {
   const quarter = Math.max(1, Math.floor(cores / 4));
   const at = (...p) => path.join(dir, ...p); if (make) for (const d of ['line', 'running']) fs.mkdirSync(at(d), { recursive: true, mode: 0o700 });
   const read = (f, or) => { try { return JSON.parse(fs.readFileSync(at(f), 'utf8')); } catch { return or; } }, write = (f, v) => { const t = at(`${f}.${pid}~`); fs.writeFileSync(t, JSON.stringify(v), { mode: 0o600 }); fs.renameSync(t, at(f)); };
@@ -108,7 +118,7 @@ export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().lengt
     if (replying()) return false;
     const load = busy(), ms = await sense(), known = read('calm.json', []), usual = known.map((x) => x[1]), slower = noticed(ms, usual);
     if (!running || !slower) write('calm.json', [[Math.round(load * 100) / 100, Math.round(ms * 100) / 100], ...known].sort((a, b) => a[0] - b[0]).slice(0, KEPT));   // a slow moment while our own work runs is not learned as usual
-    if (!running) return true; if (running >= cores - 1) return false; const full = crowded();
+    if (!running) return true; if (running >= cores - 1 || tight()) return false; const full = crowded();
     if (usual.length < LEARNED) return !full && running < quarter; return !(full && running >= quarter) && !slower;
   }
   /** one looks at a time, or two would start in the same moment */
@@ -117,7 +127,7 @@ export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().lengt
     try { return await f(); } finally { fs.rmSync(g, { force: true }); }
   }
   /** the longest one may be kept: its own time or the usual one, whichever is less, and twice that for each that runs beyond a quarter of a crowded device */
-  const longest = (x, t) => { const n = names('running').length; return Math.min(expected(x, t), expected({}, t)) * (n >= quarter && crowded() ? 2 ** (n - quarter + 1) : 1); };
+  const longest = (x, t) => { const n = names('running').length; return Math.min(expected(x, t), expected({}, t)) * (n >= quarter && (crowded() || tight()) ? 2 ** (n - quarter + 1) : 1); };
   const waited = (x) => Math.max(now() - x.since, came.has(x.name) ? performance.now() - came.get(x.name) : 0), came = new Map();   // by a clock that is never set back, for one's own
   /** may `name` start now? */
   async function may(name) {
@@ -155,7 +165,9 @@ export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().lengt
   }
   /** a kind of work (queue.mjs) that holds a place here while it runs */
   const placed = (kind) => ({ ...kind, run: async (...a) => { let done = () => {}; try { done = begin(`${kind.name} (from a device)`); } catch { /* no place can be written down: it is done all the same */ } try { return await kind.run(...a); } finally { done(); } } });
-  return { turn, first, replying, show, jobs, jobsNow, room, spare, begin, placed };
+  /** how it is here just now, for a screen: is it slower than usual, is memory short, what runs and what waits. Nothing is learned from it or written */
+  const how = async () => { const ms = await sense(), usual = read('calm.json', []).map((x) => x[1]), s = fs.existsSync(at('line')) ? show() : { running: [], line: [] }, t = now(); return { slower: noticed(ms, usual), tight: tight(), running: s.running.map((x) => ({ what: String(x.what || 'a command'), for: Math.max(0, t - (x.began || t)) })), line: s.line.map((x) => ({ what: String(x.what || 'a command'), for: Math.max(0, t - (x.since || t)) })) }; };
+  return { turn, first, replying, show, how, jobs, jobsNow, room, spare, begin, placed };
 }
 const SHARED = ['HYPHAE_SHARE', 'OMP_NUM_THREADS', 'RAYON_NUM_THREADS', 'GOMAXPROCS', 'CARGO_BUILD_JOBS'];
 /** run a command in its turn, at the lowest priority: its exit code. Inside one that has its turn, at once */

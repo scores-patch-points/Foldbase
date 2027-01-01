@@ -18,6 +18,7 @@
 //
 // NOT MEASURED against any real service: this has run against stand-ins only (test/bulk-lane.test.mjs, test/bulk-places.test.mjs).
 import { LANES } from './limits.mjs';
+import { makeLineShare } from './hyphae/line-share.mjs'; import { beatsShuffleNull } from './commons-dmd.mjs';
 import * as SEAL from './keys/seg-figure/sealed.mjs';
 import { KINDS, isKind, openPlace } from './bulk-places.mjs';
 import { operatorOf } from './repack.mjs';
@@ -87,8 +88,9 @@ export const copiesOf = (at) => new Set(at.map((p) => (p.kind === 'device' || p.
  *   device                 { id, label, folder }: this device as a place; `folder` null where there is nowhere to keep one
  *   quiet()                is the small lane idle?
  *   net()                  { metered, slow }: what is known of the connection
+ *   line                   how much of the connection this lane may use (hyphae/line-share.mjs); the engine tells it how long its small requests take
  */
-export function makeBulkLane({ view, append, keys, secrets, own = () => [], device = { id: '', label: 'This device', folder: null }, quiet = () => true, net = connection, open = openPlace, changed = () => {}, limits = {},
+export function makeBulkLane({ view, append, keys, secrets, own = () => [], device = { id: '', label: 'This device', folder: null }, quiet = () => true, net = connection, line = makeLineShare({ beats: beatsShuffleNull }), open = openPlace, changed = () => {}, limits = {},
   sleep = (ms) => new Promise((r) => { const t = setTimeout(r, ms); t.unref?.(); }), now = () => Date.now() }) {
   const L = { ...LANES, ...limits }, index = bigIndex(view), jobs = new Map(), opened = new Map(), listeners = new Set([changed]);
   let mine = null, running = null, shut = false, anyNet = false, pause = 0, flying = null;
@@ -147,18 +149,18 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
   async function turn() {
     const n = net() || {}; if (n.metered && !anyNet) throw stop('Waiting for Wi-Fi.', { wait: 60_000, metered: true });
     if (pause) { const p = pause; pause = 0; await sleep(p); }
-    for (const until = now() + L.quietWait; !quiet() && now() < until && !shut;) await sleep(25);
+    for (const until = now() + L.quietWait; (reading > 0 || !quiet()) && now() < until && !shut;) await sleep(25);
     if (shut) throw stop('closed');
   }
-  const rest = (took) => { const n = net() || {}, s = n.slow || took > L.slowPiece ? L.slowShare : L.share; pause = Math.round(took * (1 - s) / s); };
-  let typical = 0;
+  const rest = (took, size) => { const n = net() || {}, s = n.slow || took > L.slowPiece ? L.slowShare : L.share; pause = line.ended(took, s, size); };
+  let typical = 0, reading = 0;   // reading: pieces a person is waiting for, of a file that is open. What is asked for goes first: a file is not there until it is read, and then only the part that is
   // one piece at a time in all: large files and big folders (big-folder.mjs) take turns
-  let line = Promise.resolve(); const send = (...a) => { const mine = line.then(() => sendNow(...a)); line = mine.catch(() => {}); return mine; };
+  let after = Promise.resolve(); const send = (...a) => { const mine = after.then(() => sendNow(...a)); after = mine.catch(() => {}); return mine; };
   async function sendNow(at, tag, i, bytes) {
     for (let again = false; ; again = true) {
-      const ctl = new AbortController(), t0 = now(); flying = again ? null : { ctl, t0 };
-      try { await at.put(tag, i, bytes, { signal: ctl.signal }); const took = now() - t0; typical = typical ? typical * 0.7 + took * 0.3 : took; rest(took); return; }
-      catch (e) { if (!ctl.signal.aborted || shut) throw e; flying = null; await turn(); }   // stopped for a small change: that has gone, and this goes again, to the end
+      const ctl = new AbortController(), t0 = now(); flying = again ? null : { ctl, t0 }; line.began(); let over = false;
+      try { await at.put(tag, i, bytes, { signal: ctl.signal }); const took = now() - t0; typical = typical ? typical * 0.7 + took * 0.3 : took; rest(took, bytes.length); over = true; return; }
+      catch (e) { if (!over) { line.ended(0, L.share); over = true; } if (!ctl.signal.aborted || shut) throw e; flying = null; await turn(); }   // stopped for a small change: that has gone, and this goes again, to the end
       finally { flying = null; }
     }
   }
@@ -322,7 +324,7 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
       const cache = new Map();
       const piece = (i) => {
         let p = cache.get(i); if (p) { cache.delete(i); cache.set(i, p); return p; }
-        p = fetchPiece(f, i, null, key).then((b) => { if (!b) throw gap('no-copy', whereItIs(f)); return b; });
+        reading++; small(); p = fetchPiece(f, i, null, key).finally(() => { reading--; }).then((b) => { if (!b) throw gap('no-copy', whereItIs(f)); return b; });
         cache.set(i, p); p.catch(() => cache.delete(i)); if (cache.size > L.heldPieces) cache.delete(cache.keys().next().value); return p;
       };
       return { name: f.name, type: f.type, size: f.size, pieces: f.pieces, async read(from, to) {
@@ -333,6 +335,8 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
       } };
     },
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
+    /** how much of the connection large files take just now, and whether they give way */
+    line: () => line.how(),
     async close() { shut = true; if (flying) flying.ctl.abort(); try { await running; } catch (e) { /* closing */ } },
   };
   const whereItIs = (f) => { const away = [...f.places.values()].filter((p) => !known().has(p.id)), folders = away.filter((p) => p.kind === 'folder'), clouds = away.filter((p) => p.kind !== 'device' && p.kind !== 'folder'); return clouds.length ? `It lives in ${list(clouds.map((p) => p.label))}. Sign in there on this device to open it.` : folders.length ? `It lives in ${list(folders.map((p) => p.label))} on another computer. If a cloud keeps that folder in step, choose the same folder on this device; otherwise add a copy somewhere else, from there.` : away.length ? `It is kept only on ${list(away.map((p) => p.label))}. Add a copy somewhere else, from there, to open it here.` : `${list([...f.places.values()].map((p) => p.label))} is not answering.`; };

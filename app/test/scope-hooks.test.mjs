@@ -28,5 +28,5 @@ test('a big folder is covered when its database is chosen and it has an id', () 
 });
 test('only a database names databases, and no other kind has a scope hook the engine would read by accident', () => {
   assert.deepEqual(APP_KINDS.filter((k) => k.scope && k.scope.database).map((k) => k.op), ['ws+']);
-  assert.deepEqual(APP_KINDS.filter((k) => k.scope).map((k) => k.op).sort(), ['bigfolder+', 'file+', 'tb+', 'ws+']);
+  assert.deepEqual(APP_KINDS.filter((k) => k.scope).map((k) => k.op).sort(), ['bigfolder+', 'dsg+', 'file+', 'tb+', 'ws+']);
 });

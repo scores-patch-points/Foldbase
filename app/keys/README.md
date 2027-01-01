@@ -297,7 +297,7 @@ Mapped where they stand, not moved:
 - `app/hyphae/`: the Hyphae library is its own boundary (hyphae/SEAM.md and its seam test); its modules carry their own cell in a header or a kind and are mapped where they stand
 - `app/vendor/pharos/`: vendored, never edited
 
-Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 51. 7 are placed by an act above and stay where they are; the other 44 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
+Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 52. 7 are placed by an act above and stay where they are; the other 45 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
 
 - `app/gmail-keep.mjs`: seals the mail kept on this device, so that Mail opens at once, with AES-GCM under a key held in this Foldbase's sealed settings; signing out removes the key and what was kept
 - `app/once.mjs`: not placed: sealed names and bytes for once-only job claims kept as write-once objects on a relay; it opens nothing of a space and signs nothing
@@ -313,6 +313,7 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/connect/api.mjs`: a space over HTTP behind `foldbase serve`; its tokens are not read here
 - `app/doc-link.mjs`: a document's link: one page sealed and signed for whoever holds the link; no cell chosen: reading needed (header read only)
 - `app/pairs.mjs`: talks between two people: invites, messages and receipts sealed under a secret only those two hold, agreed through a one-time key (pq-wrap.mjs); and a new secret when a device is taken out, sealed to a key each side made for that talk alone and signed with another (P-256); no cell chosen yet
+- `app/mesh-seal.mjs`: messages and changes between two Foldbases over a MeshCore radio: keys from HKDF over X25519 (classical only: a recorded copy opens later) or, for a known person, over the secret of their private talk; HMAC-SHA256 cut to 8 bytes and AES-256-CTR; no ratchet; the first key that comes by radio is believed; no cell chosen
 - `app/engine.mjs`: placed: see STAYS
 - `app/google-key.mjs`: the person's own Google app key on its way to their other devices: sealed on the device under a key the browser will not give out, and on the way as a pairing drop or a locked file in their own mailbox; no cell chosen
 - `app/passkey-door.mjs`: a passkey's secret, used in the person's browser and sealed (X-Wing, pq-wrap.mjs) to the desktop app that asked; no cell chosen: reading needed

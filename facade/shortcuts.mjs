@@ -55,8 +55,7 @@ function credits(qs) {
 //  1. Addresses with IDENTICAL read profiles in the training window (always read together, as the entries of one topic are when a read returns the
 //     whole topic) are ONE node. A pair inside a node is adjacency, not a connection, and is never a synapse.
 //  2. The threshold is a permutation null, not a spread rule: in each round every node keeps how often it was read but its reads are shuffled across the
-//     round's questions (seeded, NULL_DRAWS draws); a pair must beat the NULL_Q quantile of the best chance pair.
-export const NULL_DRAWS = 100, NULL_Q = 0.95;
+//     round's questions (seeded; one draw for each question, doubled until one more such doubling would change which pairs pass: none); a pair must beat the best chance pair of every draw.
 function nodesOf(train) {
   const prof = new Map(); train.forEach((q, i) => { for (const a of new Set(q)) { let l = prof.get(a); if (!l) prof.set(a, l = []); l.push(i); } });
   const groups = new Map(); for (const [a, l] of prof) { const k = l.join(','); let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(a); }
@@ -64,15 +63,15 @@ function nodesOf(train) {
   for (const g of groups.values()) { g.sort(); for (const a of g) of.set(a, g[0]); members.set(g[0], g); }
   return { of, members };
 }
-function nullThreshold(sets, seed) {
+function nullThreshold(sets, seed, seen) {   // seen: the credits the threshold is for
   const n = sets.length, memb = new Map(); sets.forEach((q, i) => { for (const x of q) { let l = memb.get(x); if (!l) memb.set(x, l = []); l.push(i); } });
-  const rand = rng(seed), maxima = [];
-  for (let d = 0; d < NULL_DRAWS; d++) {
+  const rand = rng(seed), passes = (t) => seen.filter((c) => c > t).length; let most = -Infinity, was = -Infinity;
+  for (let d = 0, to = n; ; d++) {
+    if (d === to) { if (d > n && passes(most) === passes(most + (most - was))) return most; was = most; to *= 2; }
     const draw = Array.from({ length: n }, () => []);
     for (const [node, l] of memb) { const idx = Array.from({ length: n }, (_, i) => i); for (let j = 0; j < l.length; j++) { const k = j + Math.floor(rand() * (n - j)); [idx[j], idx[k]] = [idx[k], idx[j]]; draw[idx[j]].push(node); } }
-    let mx = 0; for (const v of credits(draw).values()) if (v.n >= 2 && v.credit > mx) mx = v.credit; maxima.push(mx);
+    let mx = 0; for (const v of credits(draw).values()) if (v.n >= 2 && v.credit > mx) mx = v.credit; if (mx > most) most = mx;
   }
-  maxima.sort((x, y) => x - y); return maxima[Math.ceil(NULL_Q * NULL_DRAWS) - 1];
 }
 export function synapses(qs) {
   if (qs.length < MIN_Q) return { state: 'undecided', why: `${qs.length} of ${MIN_Q} questions`, pairs: [], captured: 0 };
@@ -81,7 +80,7 @@ export function synapses(qs) {
   const R = Math.max(2, Math.min(4, Math.floor(train.length / 12))), size = Math.ceil(train.length / R), tagged = new Map();   // rounds of at least ~12 questions, or a chance threshold has no power
   for (let r = 0; r < R; r++) {
     const part = train.slice(r * size, (r + 1) * size).map(asNodes); if (part.length < 6) continue;
-    const cr = credits(part), thr = nullThreshold(part, `synapse|${r}|${train.length}`);
+    const cr = credits(part), thr = nullThreshold(part, `synapse|${r}|${train.length}`, [...cr.values()].filter((v) => v.n >= 2).map((v) => v.credit));
     for (const [k, v] of cr) if (v.n >= 2 && v.credit > thr && v.credit > 0) { const t = tagged.get(k) || { rounds: 0, weight: 0 }; t.rounds++; t.weight += v.credit; tagged.set(k, t); }
   }
   const captured = [...tagged].filter(([, t]) => t.rounds >= 2);

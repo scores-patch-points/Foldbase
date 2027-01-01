@@ -59,11 +59,11 @@ export const PROJECTORS = {
   markdown: { label: 'Markdown', ext: 'md', mime: 'text/markdown', table: false },
 };
 
-/** render tables to the target format. Returns { name, mime, bytes, text, vfileId, sha256 }. */
-export function convert(space, { format = 'sqlite', table, ws } = {}) {
+/** tables of a log in the target format: nothing is written. Returns { name, mime, bytes, text, tables }. */
+export function render(log, project, { format = 'sqlite', table, ws } = {}) {
   const P = PROJECTORS[format];
   if (!P) throw new Error(`unknown format "${format}"`);
-  const db = materialize(space.view());
+  const db = materialize(log);
   let tables = db.tables;
   if (table) { const t = db.tables.find((x) => x.id === table || x.name === table); if (!t) throw new Error(`no table "${table}"`); tables = [t]; }
   else if (ws) tables = tables.filter((t) => t.ws === ws);
@@ -74,14 +74,22 @@ export function convert(space, { format = 'sqlite', table, ws } = {}) {
   else if (format === 'json') text = json(tables);
   else if (format === 'jsonl') text = tables.map(jsonl).join('');
   else if (TYPES[format]) text = sqlDump(tables, format);
-  else if (format === 'markdown') text = md(tables, space.name);
+  else if (format === 'markdown') text = md(tables, project);
   else throw new Error(`no renderer for "${format}"`);
 
-  const bytes = new TextEncoder().encode(text);
+  const name = (table ? tables[0].name : ws || 'database').replace(/[^\w.-]+/g, '-') + '.' + P.ext;   // regex-ok: a file name
+  return { name, mime: P.mime, bytes: new TextEncoder().encode(text), text, tables };
+}
+
+/** how each format is made again from a log (made.mjs) */
+export const MAKERS = Object.fromEntries(Object.keys(PROJECTORS).map((f) => [f, async (b, log) => render(log, b.project, { format: f, table: b.recipe.table || undefined, ws: b.recipe.ws || undefined }).bytes]));
+
+/** the same, recorded as a virtual file. Returns { name, mime, bytes, text, vfileId, sha256 }. */
+export function convert(space, { format = 'sqlite', table, ws } = {}) {
+  const { name, mime, bytes, text, tables } = render(space.view(), space.name, { format, table, ws });
   const sha256 = space.sha(bytes);
   const ofIds = space.view().filter((e) => e.op === 'tb+' && tables.some((t) => t.id === e.body.id)).map((e) => e.id);
   const sequence = space.view().filter((e) => e.op === 'vfile+').length + 1;
-  const name = (table ? tables[0].name : ws || 'database').replace(/[^\w.-]+/g, '-') + '.' + P.ext;
   const vf = space.append('vfile+', { project: space.name, sequence, projector: format, recipe: { format, table: table || null, ws: ws || null }, size: bytes.length, sha256, name }, ofIds);
-  return { name, mime: P.mime, bytes, text, vfileId: vf.id, sha256 };
+  return { name, mime, bytes, text, vfileId: vf.id, sha256 };
 }

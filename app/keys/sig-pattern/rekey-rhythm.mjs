@@ -5,7 +5,8 @@
 // changes are more alike than chance puts them. THE NULL is the founder acting at random times: the same number of changes thrown at random into the same span (given the count and the two ends, the rest fall
 // uniformly). THE TEST: the gaps' spread (standard deviation over mean) of the real changes against the same number for each of `draws` random schedules. A rhythm is EVIDENCED only if the real changes are more regular than
 // EVERY random schedule; then the proposed interval is the median gap. Otherwise: no rhythm is evidenced, and the honest answer is a typed gap that asks the owner.
-//   `draws` is a budget, not a line: the claim is "more regular than all of them", so a larger budget only makes it stricter (the smallest chance it can report is 1 in draws+1, given back as `floor`). The generator is
+//   How many are drawn is not typed (it was 999): it sets itself (commons-dmd.mjs `drawn`), as many as make a difference to the verdict. Few changes are tested by few schedules, and chance passes for a rhythm more often
+//   there: about 1 time in draws+1, given back as `floor`, for the owner to see beside the proposal. The generator is
 //   seeded from the times themselves (a hash of them), so the same log gives the same answer on every device and in every replay.
 //
 // WHAT IT DOES NOT CLAIM (typed gaps):
@@ -17,6 +18,7 @@
 //   - IT TRUSTS WHAT THE LOG ADMITTED. It does not check a signature: it reads the `rekey` entries it is handed (core.entries), and only the founder's can have come in (engine.mjs FOUNDER_ONLY at the gate). A learner of this kind
 //     is steered by whoever can write what it reads, so it must never read a kind a member can write.
 //   - IT TIGHTENS NOTHING BY ITSELF. Whether a proposed interval becomes a rule, and whether it may only shorten what the owner chose, is the owner's (OPEN: key-age-limit).
+import { drawn } from '../../commons-dmd.mjs';
 const ms = (t) => { const n = Date.parse(t); return Number.isFinite(n) ? n : null; };
 
 /** the times (ms) at which the founder changed the key, oldest first, one for each distinct moment */
@@ -36,20 +38,17 @@ const mulberry32 = (a) => () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Mat
  * -> { events, gaps, verdict: 'too-few' | 'no-rhythm-evidenced' | 'rhythm', spread, nullSpreads: { draws, floor, fewer }, intervalMs, why }
  * `fewer`: how many random schedules were AS regular as the real one or more (0 is what a rhythm needs).
  */
-export function rhythm(entries, { draws = 999 } = {}) {
-  if (!Number.isInteger(draws) || draws < 1) throw new RangeError('draws is a budget of at least 1');
+export function rhythm(entries, { draws: given } = {}) {
+  if (given !== undefined && (!Number.isInteger(given) || given < 1)) throw new RangeError('draws is at least 1');
   const ts = changes(entries), g = gaps(ts);
-  const out = { events: ts.length, gaps: g.length, verdict: 'too-few', spread: null, nullSpreads: { draws, floor: 1 / (draws + 1), fewer: null }, intervalMs: null, why: '' };
+  const out = { events: ts.length, gaps: g.length, verdict: 'too-few', spread: null, nullSpreads: { draws: 0, floor: null, fewer: null }, intervalMs: null, why: '' };
   if (g.length < 2) { out.why = `${ts.length} key change${ts.length === 1 ? '' : 's'} leave ${g.length} gap${g.length === 1 ? '' : 's'}: a rhythm needs two to compare`; return out; }
   const real = spread(g), rnd = mulberry32(seedOf(ts)), lo = ts[0], hi = ts[ts.length - 1];
   if (!(hi > lo)) { out.why = 'every change is at one moment'; return out; }
   let fewer = 0;
-  for (let d = 0; d < draws; d++) {
-    const mid = Array.from({ length: ts.length - 2 }, () => lo + rnd() * (hi - lo)).sort((a, b) => a - b);
-    if (spread(gaps([lo, ...mid, hi])) <= real) fewer++;
-  }
-  out.spread = real; out.nullSpreads.fewer = fewer;
-  if (fewer === 0) { out.verdict = 'rhythm'; out.intervalMs = median(g); out.why = `the real gaps are more regular than all ${draws} random schedules of the same number of changes in the same span`; }
-  else { out.verdict = 'no-rhythm-evidenced'; out.why = `${fewer} of ${draws} random schedules were as regular or more: a rhythm is not shown`; }
+  const { draws, beats } = drawn(ts.length, () => { const mid = Array.from({ length: ts.length - 2 }, () => lo + rnd() * (hi - lo)).sort((a, b) => a - b), x = spread(gaps([lo, ...mid, hi])); if (x <= real) fewer++; return -x; }, -real, { draws: given });
+  out.spread = real; out.nullSpreads = { draws, floor: 1 / (draws + 1), fewer };
+  if (beats) { out.verdict = 'rhythm'; out.intervalMs = median(g); out.why = `the real gaps are more regular than all ${draws} random schedules of the same number of changes in the same span`; }
+  else { out.verdict = 'no-rhythm-evidenced'; out.why = `${fewer} of ${draws} random schedules ${fewer === 1 ? 'was' : 'were'} as regular or more: a rhythm is not shown`; }
   return out;
 }

@@ -1,6 +1,6 @@
 // elinor-worker.mjs: one long-lived process that reads a page's text through Elinor's one reading door, for elinor-bridge.mjs. Nothing else starts it.
 //
-// A line on stdin is { id, text }; a line on stdout is { id, ok, read } or { id, ok: false, error }.
+// A line on stdin is { id, text, thread? } (thread: the language of the talk a message is part of); a line on stdout is { id, ok, read } or { id, ok: false, error }.
 // The log every read is written to is the one this process was started with (PHAROS), for all its life: the reader keeps hold of the first it opens.
 // The read is Elinor's own, whole: readDocument with every capacity on and its dictionary answering. No option here turns anything down; where the reader refuses, the refusal is the answer.
 //
@@ -58,8 +58,8 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     try { await seal(); } catch { say({ id: m.id, ok: false, code: 'UNSEALED', error: 'this Elinor cannot keep its working notes sealed, so nothing was read. A newer one can' }); return; }
     try {
       const { readDocument, placeLanguage, capacitiesOf, times } = await open(), text = String(m.text);
-      // which language it is, is the reader's own judgement of the text
-      const placed = await placeLanguage(text), language = placed.language || null;
+      // which language it is, is the reader's own judgement of the text. Only where a message has too little in it to tell is it the talk's (the rule of the reader's own readerFor)
+      const placed = await placeLanguage(text), language = placed.language || (typeof m.thread === 'string' && m.thread) || null;
       if (!language) { say({ id: m.id, ok: false, code: 'LANGUAGE', error: String(placed.detail || 'its language could not be told').slice(0, 300) }); return; }
       const began = Date.now(), w = await readDocument(text, language === 'eng' ? {} : { language });
       const cap = capacitiesOf(w);

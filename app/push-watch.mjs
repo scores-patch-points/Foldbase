@@ -4,8 +4,8 @@ import { passFor } from './keys/def-ground/box.mjs';
 
 const FIRST_MS = 2000, MOST_MS = 10 * 60 * 1000, SILENT_MS = 60_000;   // typed gaps: hand-set. The relay says "hb" every 25 s
 
-/** onNotice(): look now. onState(live): the socket became live or stopped being. */
-export function watchRelay(base, { spaceKey, onNotice = () => {}, onState = () => {}, WS = globalThis.WebSocket, firstMs = FIRST_MS, silentMs = SILENT_MS } = {}) {
+/** onLive(text): a live note another device sent (live-note.mjs); send(text) sends one, and is false when the socket is not open. onNotice(): look now. onState(live): the socket became live or stopped being. */
+export function watchRelay(base, { spaceKey, onNotice = () => {}, onState = () => {}, onLive = () => {}, WS = globalThis.WebSocket, firstMs = FIRST_MS, silentMs = SILENT_MS } = {}) {
   let ws = null, live = false, shut = false, wait = firstMs, again = null, silence = null;
   const url = base.replace(/\/+$/, '').replace(/^http/i, 'ws') + '/watch';   // regex-ok: an address
   const state = (is) => { if (is !== live) { live = is; onState(is); } };
@@ -28,9 +28,10 @@ export function watchRelay(base, { spaceKey, onNotice = () => {}, onState = () =
       heard(sock);
       if (e.data === 'ok') { wait = firstMs; state(true); onNotice(); }   // what arrived while nothing was open is looked for once
       else if (e.data === 'new') onNotice();
+      else if (typeof e.data === 'string' && e.data[0] === 'L') onLive(e.data.slice(1));
     };
     sock.onerror = () => end(sock); sock.onclose = () => end(sock);
   }
   open();
-  return { live: () => live, close() { shut = true; clearTimeout(again); if (ws) end(ws); } };
+  return { live: () => live, send(text) { if (!live || !ws) return false; try { ws.send('L' + text); return true; } catch { return false; } }, close() { shut = true; clearTimeout(again); if (ws) end(ws); } };
 }

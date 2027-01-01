@@ -30,6 +30,9 @@ test('an invite makes a talk both can write in, and each sees what arrived', asy
   assert.ok(a.P.list().pairs[0].messages[1].got); assert.ok(b.P.list().pairs[0].messages[0].got);
 });
 
+test('what a talk shares for another use is the same for both, differs by use, and is not the talk\'s own secret', async () => {
+  const { a, b, id } = await met(), x = await a.P.sharedBits(id, 'mesh'); assert.equal(x.length, 64); assert.equal(await b.P.sharedBits(id, 'mesh'), x); assert.notEqual(await a.P.sharedBits(id, 'other'), x); assert.notEqual(a.P.list().pairs[0].s, x); assert.notEqual(a.P.list().pairs[0].side, b.P.list().pairs[0].side);
+});
 test('the thing an invite is for is there for both, and only as something this app opens', async () => {
   const { a, b, id } = await met(DOC);
   const c = b.P.list().pairs[0].messages[0]; assert.deepEqual([c.mine, c.card.title, c.card.url], [false, 'Plan', 'view.html#l=abc']);
