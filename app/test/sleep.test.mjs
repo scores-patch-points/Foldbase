@@ -54,3 +54,12 @@ test('sleep writes its lessons into the same log, and the agent reads them as co
   const again = sleep(f);
   assert.equal(again.lessons.length, 1, 'a second sleep finds it again - strength counts, nothing is lost');
 });
+
+test('sleeping again with nothing new writes nothing and makes no lesson stronger; new experience of one concept writes that concept only', () => {
+  const f = file(), up = (s, t = 'Upload file') => line({ goal: `${s} :: File upload`, concept: 'file-upload', control: { text: t } }), no = (s) => line({ goal: `${s} :: open chat`, concept: 'open-chat', control: { text: 'Work' }, rejected: true });
+  fs.writeFileSync(f, up('a') + up('b') + no('a') + no('b'));
+  const first = sleep(f), size = fs.statSync(f).size, knew = JSON.stringify([...loadHints(f, fs)]); assert.equal(first.wrote, 2); assert.equal(first.lessons[0].strength, 4);
+  for (let i = 0; i < 20; i++) { const again = sleep(f); assert.equal(again.wrote, 0); assert.equal(again.lessons[0].strength, 4); }
+  assert.equal(fs.statSync(f).size, size); assert.equal(JSON.stringify([...loadHints(f, fs)]), knew);
+  fs.appendFileSync(f, up('c')); const next = sleep(f); assert.equal(next.wrote, 1); assert.equal(next.lessons[0].strength, 6);
+});

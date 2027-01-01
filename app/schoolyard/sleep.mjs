@@ -23,7 +23,7 @@ export function experiences(lines) {
   for (const x of lines) {
     if (!x || !x.control) continue;
     const concept = x.concept || conceptOf(String(x.goal || '').split(' :: ').pop()), site = siteOf(x.goal);
-    if (x.lesson) continue;
+    if (x.lesson || x.kind) continue;   // what sleep itself wrote is not a new experience
     add(x.rejected ? slot(concept).losses : slot(concept).wins, x.control, site);
   }
   return out;
@@ -51,8 +51,12 @@ export function sleep(file, fsLike = fs) {
   let raw = ''; try { raw = fsLike.readFileSync(file, 'utf8'); } catch { return { lessons: [], rejects: [], lines: 0 }; }
   const lines = raw.split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
   const found = induce(experiences(lines)), lessons = found.filter((x) => x.kind === 'lesson'), rejects = found.filter((x) => x.kind === 'reject');
-  for (const x of found) fsLike.appendFileSync(file, JSON.stringify({ ...x, goal: `${x.sites[0] || ''} :: ${x.concept}`, rejected: x.kind === 'reject', at: new Date().toISOString() }) + '\n');
-  return { lessons, rejects, lines: lines.length };
+  // said once: what an earlier sleep wrote is not written again while nothing has been tried on that concept since (slept twice over one log, the second adds nothing)
+  const told = (x) => JSON.stringify([x.kind, x.control, x.strength, x.sites]), since = new Map();
+  for (const l of lines) { if (!l?.control) continue; const c = l.concept || conceptOf(String(l.goal || '').split(' :: ').pop()); if (l.lesson || l.kind) (since.get(c) ?? since.set(c, new Set()).get(c)).add(told(l)); else since.delete(c); }
+  const fresh = found.filter((x) => !since.get(x.concept)?.has(told(x)));
+  for (const x of fresh) fsLike.appendFileSync(file, JSON.stringify({ ...x, goal: `${x.sites[0] || ''} :: ${x.concept}`, rejected: x.kind === 'reject', at: new Date().toISOString() }) + '\n');
+  return { lessons, rejects, lines: lines.length, wrote: fresh.length };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
