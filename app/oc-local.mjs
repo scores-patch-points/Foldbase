@@ -24,6 +24,7 @@ import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { place } from './oc-find.mjs';
+import { boxed } from './project-box.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tidy = (u) => String(u || '').replace(/\/+$/, '');
@@ -101,7 +102,11 @@ export async function startBundled({ env = process.env, home = os.homedir(), fet
   // env is what this process has plus what was asked: a bundled copy still needs PATH and HOME to run at all
   // its own process group: the copy starts a server of its own, and stopping the one we launched has to stop that one too
   const own = process.platform !== 'win32';
-  const child = spawnImpl(bin, ['serve', '--hostname', '127.0.0.1', '--port', String(at)], { cwd: work, env: { ...process.env, ...env, OPENCODE_SERVER_PASSWORD: password }, stdio: ['ignore', 'pipe', 'pipe'], detached: own });
+  // it is a coding agent with its own model: it gets its own folder, and any named in EODB_OPENCODE_DIRS, never Foldbase's data
+  const state = ['.config', '.local/share', '.local/state', '.cache'].map((d) => path.join(home, d, 'opencode'));
+  for (const d of state) fs.mkdirSync(d, { recursive: true });   // it cannot make them itself: their parents are outside its box
+  const more = String(env.EODB_OPENCODE_DIRS || '').split(path.delimiter).filter(Boolean);
+  const child = spawnImpl(...boxed(bin, ['serve', '--hostname', '127.0.0.1', '--port', String(at)], { keep: [work, ...state, ...more], see: [path.dirname(bin)], home, env: { ...process.env, ...env } }), { cwd: work, env: { ...process.env, ...env, OPENCODE_SERVER_PASSWORD: password }, stdio: ['ignore', 'pipe', 'pipe'], detached: own });
   let last = '';   // the last thing it said, for the error if it never comes up
   const note = (b) => { last = String(b).trim().split('\n').pop() || last; };
   child.stdout?.on('data', note); child.stderr?.on('data', note);

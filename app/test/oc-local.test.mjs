@@ -146,7 +146,7 @@ test('stopping the bundled copy stops the server it started, not just the launch
   const dir = tmp('oc-tree-');
   const live = await serve('pw-tree');
   t.after(() => shut(live.s));
-  const pidFile = path.join(dir, 'forked.pid');
+  const pidFile = path.join(dir, '.foldbase', 'opencode', 'forked.pid');   // its own folder: it may write nowhere else (project-box.mjs)
   // a stand-in that forks a child of its own (as the real one does), writes its service.json, and then just waits
   const body = [
     '#!/usr/bin/env node',

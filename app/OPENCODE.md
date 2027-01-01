@@ -30,6 +30,10 @@ unencrypted ones, and `resolveOc()` in `oc-local.mjs` throws rather than use one
    this server picks and with a password it makes — not left to write a `service.json` of its own, which a copy started with
    `--service` in a fresh folder may never do — and stopped, with the server it starts, when this server stops (`oc-local.mjs`).
 
+The copy Foldbase starts is kept to that folder by the system (`project-box.mjs`, macOS only so far): it cannot open your notes, tables,
+keys or the rest of your home folder. `EODB_OPENCODE_DIRS` names more folders for it. Where the system has no box it is not started. An
+OpenCode you started yourself is not in the box.
+
 Put a copy there once with `node app/vendor/opencode/install.mjs --from <path or https url>`; `--check` says which one is there.
 
 The page then uses `/oc`: same origin, the password kept on the server, no CORS at all. Open `/pair/bridge` once in each browser

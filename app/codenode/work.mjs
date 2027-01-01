@@ -7,6 +7,7 @@ import os from 'node:os';
 import { createHash, randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { seal, open } from '../keys/seg-figure/sealed.mjs';
+import { boxed, canBox } from '../project-box.mjs';
 
 export const LIMIT = 1_000_000;   // typed gap: bytes of one file versioned, shown or read
 const OUT = 30_000;               // typed gap: characters of command output kept
@@ -53,6 +54,12 @@ export function makeWork({ dir = process.env.EODB_CODE_DIR || path.join(os.homed
   };
   const isLink = (p) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } };
 
+  /** a program run for a project, kept to that project's files (project-box.mjs). Git runs here too: a project's own settings can name
+   *  programs for it to start. Where there is no box a command is refused; git still runs, since no command could have changed them. */
+  const box = (project, cmd, args) => boxed(cmd, args, { keep: [rootOf(project)], hide: [dir] });
+  const runIn = async (project, cmd, args) => run(...box(project, cmd, args), rootOf(project));
+  const git = (project, args) => (canBox() ? box(project, 'git', args) : ['git', args]);
+
   const list = () => fs.readdirSync(projects, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
 
   /** a new empty project, or a clone of a GitHub repository named owner/name */
@@ -72,7 +79,7 @@ export function makeWork({ dir = process.env.EODB_CODE_DIR || path.join(os.homed
 
   async function files(project) {
     const root = rootOf(project);
-    const r = await new Promise((res) => execFile('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, env: childEnv(), maxBuffer: 16 << 20 }, (e, so) => res(e ? '' : so)));
+    const r = await new Promise((res) => execFile(...git(project, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']), { cwd: root, env: childEnv(), maxBuffer: 16 << 20 }, (e, so) => res(e ? '' : so)));
     return [...new Set(r.split('\0').filter(Boolean))].filter((f) => fs.existsSync(path.join(root, f))).sort();
   }
   const read = (project, rel) => {
@@ -91,7 +98,7 @@ export function makeWork({ dir = process.env.EODB_CODE_DIR || path.join(os.homed
   };
   const changed = async (project) => {
     const root = rootOf(project);
-    const out = await new Promise((res) => execFile('git', ['status', '--porcelain', '-z', '-uall', '--no-renames'], { cwd: root, env: childEnv(), maxBuffer: 16 << 20 }, (e, so) => res(e ? '' : so)));
+    const out = await new Promise((res) => execFile(...git(project, ['status', '--porcelain', '-z', '-uall', '--no-renames']), { cwd: root, env: childEnv(), maxBuffer: 16 << 20 }, (e, so) => res(e ? '' : so)));
     return out.split('\0').filter(Boolean).map((l) => l.slice(3));
   };
   /** record every changed file whose bytes are not its newest version. `also`: paths to record as they are now (before a first edit) */
@@ -126,9 +133,9 @@ export function makeWork({ dir = process.env.EODB_CODE_DIR || path.join(os.homed
   }
 
   /** a file's lines holding a fixed string, across the project */
-  const search = async (project, pattern) => (await run('git', ['grep', '-n', '-I', '--untracked', '-F', '-e', String(pattern)], rootOf(project))).text.split('\n').slice(0, 80).map((l) => l.slice(0, 240)).join('\n') || 'no matches';
+  const search = async (project, pattern) => (await run(...git(project, ['grep', '-n', '-I', '--untracked', '-F', '-e', String(pattern)]), rootOf(project))).text.split('\n').slice(0, 80).map((l) => l.slice(0, 240)).join('\n') || 'no matches';
   /** the file as last committed, or null */
-  const committed = (project, rel) => new Promise((res) => execFile('git', ['show', `HEAD:${path.relative(rootOf(project), inside(project, rel))}`], { cwd: rootOf(project), env: childEnv(), encoding: 'buffer', maxBuffer: 8 << 20 }, (e, so) => res(e ? null : so)));
+  const committed = (project, rel) => new Promise((res) => execFile(...git(project, ['show', `HEAD:${path.relative(rootOf(project), inside(project, rel))}`]), { cwd: rootOf(project), env: childEnv(), encoding: 'buffer', maxBuffer: 8 << 20 }, (e, so) => res(e ? null : so)));
   /** what a turn's change to a file started from: a kept version, else the commit, else nothing (a new file) */
   const before = async (project, rel, n) => (n ? bytesOf(project, rel, n) : committed(project, rel));
   async function undo(project, changes) {
@@ -155,5 +162,5 @@ export function makeWork({ dir = process.env.EODB_CODE_DIR || path.join(os.homed
   const notes = (project) => entries(project, 'note');   // the latest note is the one that holds
   const note = (project, text) => enter(project, 'note', text);
 
-  return { note, notes, entries, enter, search, before, undo, dir, kept, list, create, rootOf, inside, files, read, write, versions, record, bytesOf, restore, sealTo, openFrom };
+  return { note, notes, entries, enter, search, before, undo, dir, kept, list, create, rootOf, inside, files, read, write, versions, record, bytesOf, restore, sealTo, openFrom, runIn, git };
 }

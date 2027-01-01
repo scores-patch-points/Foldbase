@@ -3029,7 +3029,7 @@ function codeUse(){const oc=ocConfig();let s=null;try{s=JSON.parse(localStorage.
 function codePanel(){const c=agentCfg(),oc=ocConfig();
  let h='<div class="fh"><h2>Code</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>';
  h+='<p class="note">Ask for changes the way you ask anything else. Code picks how: OpenCode on your computer when it is connected, otherwise the agent here in this browser.</p>';
- h+=oc?'<p class="note">Using OpenCode'+(oc.url?' at '+esc(oc.url):'')+'. It works where your files are and can use a shell.'+(!isDev()?' (Found on the computer running Foldbase, from the terminal.)':'')+'</p>'
+ h+=oc?'<p class="note">Using OpenCode'+(oc.url?' at '+esc(oc.url):'')+'. If you started it, it can open any file on that computer; the one Foldbase starts is kept to its project.'+(!isDev()?' (Found on the computer running Foldbase, from the terminal.)':'')+'</p>'
   :'<p class="note">No OpenCode connected, so Code works here in this browser: it reads, searches, writes and edits text (agent v'+esc(window.Agent?window.Agent.VERSION:'?')+'), and it cannot run a shell, a test or git — a browser has no process.</p>';
  if(isDev()&&!oc)h+='<div class="fh"><button class="b" onclick="openOcPanel()">'+ic('code')+' Connect OpenCode</button></div>';
  h+='<div class="gt">Terminal on the computer running Foldbase</div>';

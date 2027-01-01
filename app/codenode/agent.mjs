@@ -1,13 +1,13 @@
 // agent.mjs: the coding loop on this node. What Claude is given each step is folded (fold.mjs), then sealed by the frontier
 // door's sealer (agent-egress.mjs); a stand-in is turned back only here, as a tool runs or as a reply is shown. File edits
-// run and are versioned; commands and anything that writes to GitHub wait for a yes.
+// run and are versioned; commands and anything that writes to GitHub wait for a yes, and run in a box that holds only the project.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { makeEgress, TOKEN } from '../agent-egress.mjs';
 import { refuseOffDevice } from '../ai-doors.mjs';
-import { run, LIMIT } from './work.mjs';
+import { LIMIT } from './work.mjs';
 import { compose, newView } from './fold.mjs';
 import { makeSender, since } from './send.mjs';
 import { predict } from './predict.mjs';
@@ -26,7 +26,7 @@ export const TOOLS = [
   tool('note', 'Leave a short plan on the project log when the work needs more than this step. It replaces the last one, later steps are given it, and the files and names in it are surfaced. An empty text closes the plan.', { text: str }),
   tool('write_file', 'Create or overwrite one file of the project with its full new content.', { path: str, content: str }),
   tool('edit_file', 'Replace one exact piece of a file that occurs once. Prefer this to write_file for a change to an existing file.', { path: str, old: str, new: str }),
-  tool('bash', 'Run a shell command in the project folder. The person is asked first.', { command: str }),
+  tool('bash', 'Run a shell command in the project folder. The person is asked first. It reaches the project\'s files and the installed tools, nothing else of theirs.', { command: str }),
   tool('gh', 'Run the GitHub CLI in the project, one argument per item, without the leading "gh". Reading a pull request, issue, run or repository runs at once; anything else asks the person first.', { args: { type: 'array', items: str } }),
 ];
 
@@ -108,7 +108,7 @@ export function makeSession({ work, project, engine, onEvent = () => {}, roots =
       seenWhole.add(real.path);
       return 'written';
     }
-    const r = name === 'bash' ? await run('/bin/sh', ['-c', real.command], work.rootOf(project)) : await run('gh', real.args, work.rootOf(project));
+    const r = name === 'bash' ? await work.runIn(project, '/bin/sh', ['-c', real.command]) : await work.runIn(project, 'gh', real.args);
     if (signal.aborted) throw new Error('stopped');
     if (!r.ok) throw new Error(r.text || 'failed');
     return r.text || '(no output)';
