@@ -259,6 +259,51 @@ const GOLDEN = {
    "thin": "doc:v_id"
   }
  },
+ "dsg+": {
+  "kind": "dsg",
+  "cell": "INS·Figure",
+  "addr": {
+   "full": "dsg:v_id",
+   "empty": "dsg:undefined",
+   "thin": "dsg:v_id"
+  }
+ },
+ "dsg=": {
+  "kind": "dsg-set",
+  "cell": "DEF·Figure",
+  "addr": {
+   "full": "dsg:v_id:v_k",
+   "empty": "dsg:undefined:undefined",
+   "thin": "dsg:v_id:v_k"
+  }
+ },
+ "elm+": {
+  "kind": "elm",
+  "cell": "INS·Figure",
+  "addr": {
+   "full": "elm:undefined:v_id",
+   "empty": "elm:undefined:undefined",
+   "thin": "elm:undefined:v_id"
+  }
+ },
+ "elm=": {
+  "kind": "elm-set",
+  "cell": "DEF·Figure",
+  "addr": {
+   "full": "elm:undefined:v_id:v_k",
+   "empty": "elm:undefined:undefined:undefined",
+   "thin": "elm:undefined:v_id:v_k"
+  }
+ },
+ "elt+": {
+  "kind": "elm-text",
+  "cell": "INS·Figure",
+  "addr": {
+   "full": "elm:undefined:v_id:text:undefined",
+   "empty": "elm:undefined:undefined:text:undefined",
+   "thin": "elm:undefined:v_id:text:undefined"
+  }
+ },
  "doc=": {
   "kind": "doc-set",
   "cell": "DEF·Figure",
@@ -1275,16 +1320,43 @@ const GOLDEN = {
    "empty": "step:<n>",
    "thin": "step:<n>"
   }
+ },
+ "at=": {
+  "kind": "at",
+  "cell": "SIG·Figure",
+  "addr": {
+   "full": "at:v_by",
+   "empty": "at:undefined",
+   "thin": "at:v_by"
+  }
+ },
+ "vfile-check+": {
+  "kind": "vfile-check",
+  "cell": "EVA·Pattern",
+  "addr": {
+   "full": "vfile-check:undefined:v_by",
+   "empty": "vfile-check:undefined:undefined",
+   "thin": "vfile-check:undefined:v_by"
+  }
+ },
+ "app=": {
+  "kind": "app-run",
+  "cell": "SIG·Figure",
+  "addr": {
+   "full": "app:v_by:undefined:v_k",
+   "empty": "app:undefined:undefined:undefined",
+   "thin": "app:v_by:undefined:v_k"
+  }
  }
 };
-const KEYS = ['id', 'pair', 'st', 'tb', 'rid', 'fid', 'hash', 'name', 'doc', 'ws', 'of', 'src', 'col', 'auto', 'trigger', 'event', 'run', 'node', 'device', 'kid', 'to', 'w', 'req', 'dev', 'project', 'sequence', 'chat', 'ref', 'key', 'k', 'fp', 'sponsor', 'younger', 'elder', 'sigElder', 'textHash', 'label', 'rule', 'writer', 'addr', 'slot'];
+const KEYS = ['id', 'pair', 'st', 'tb', 'rid', 'fid', 'hash', 'name', 'doc', 'ws', 'of', 'src', 'col', 'auto', 'trigger', 'event', 'run', 'node', 'device', 'kid', 'to', 'w', 'req', 'dev', 'project', 'sequence', 'chat', 'ref', 'key', 'k', 'fp', 'sponsor', 'younger', 'elder', 'sigElder', 'textHash', 'label', 'rule', 'writer', 'addr', 'slot', 'by'];
 const full = Object.fromEntries(KEYS.map((k) => [k, `v_${k}`]));
 const without = (...ks) => Object.fromEntries(Object.entries(full).filter(([k]) => !ks.includes(k)));
 const VARIANTS = { full, empty: {}, thin: without('event', 'sigElder', 'nodes') };
 const table = kindTable(HYPHAE_KINDS, APP_KINDS);
 const norm = (a, again) => (a === again ? a : a.replace(/:[0-9a-z]+$/, ':<n>'));   // regex-ok: a nonce at the end of an address
 
-test('1. the table has the same 137 operations (one for the keys radio messages are locked with, one for where one\'s own computer is reached, one for what a person has hidden, two for the devices of one person: the sealed list and a step on a link, one for what an AI was shown, seven for talks between two people, one for a podcast place, four for messages and radio, two since for feeds, two for saved table views, two for big folders, the one-file app\'s version note) (the 86 it had, the three for sharing a login, the public website\'s two, the document link\'s one and the portals\' four, the Splicer\'s agreement and the key it then hands to each of the other pocket\'s devices, the founder\'s rule, the writer\'s head, what a person says is the same referent, the Resealer\'s lock card, the remote drive\'s ask and tell, and the account\'s access journal, what a device lends, a document\'s forks, minus the removed script link), each weaving the kind and cell it did before the cut', () => {
+test('1. the table has the same 148 operations (four for a MeshCore radio: a message, one to send, one sent, and the keys they are locked with, one for whether a made file came out as it was, one for what an app run here did, one for what a device has in hand, five for designs, one for where one\'s own computer is reached, one for what a person has hidden, two for the devices of one person: the sealed list and a step on a link, one for what an AI was shown, seven for talks between two people, one for a podcast place, four for messages and radio, two since for feeds, two for saved table views, two for big folders, the one-file app\'s version note) (the 86 it had, the three for sharing a login, the public website\'s two, the document link\'s one and the portals\' four, the Splicer\'s agreement and the key it then hands to each of the other pocket\'s devices, the founder\'s rule, the writer\'s head, what a person says is the same referent, the Resealer\'s lock card, the remote drive\'s ask and tell, and the account\'s access journal, what a device lends, a document\'s forks, minus the removed script link), each weaving the kind and cell it did before the cut', () => {
   assert.deepEqual(Object.keys(table.ops).sort(), Object.keys(GOLDEN).sort());
   for (const [op, g] of Object.entries(GOLDEN)) assert.deepEqual(table.ops[op], [g.kind, g.cell], op);
   assert.deepEqual(Object.keys(OPS).sort(), Object.keys(GOLDEN).sort(), 'and the default OPS the catalog reads is the same table');
@@ -1295,7 +1367,7 @@ test('2. every operation gives an entry the address it gave before the cut, for 
   for (const [op, g] of Object.entries(GOLDEN)) for (const [vn, body] of Object.entries(VARIANTS)) {
     assert.equal(norm(table.addr(op, body), table.addr(op, body)), g.addr[vn], `${op} (${vn})`); n++;
   }
-  assert.equal(n, 140 * 3);
+  assert.equal(n, 148 * 3);
 });
 
 test('3. the operations that are always new end in a nonce and the rest do not', () => {
@@ -1309,7 +1381,7 @@ test('4. Hyphae writes twenty kinds of its own (the sealed list of own devices a
   assert.deepEqual(HYPHAE_KINDS.map((k) => k.op).sort(), ['acct-ai+', 'acct-ask+', 'acct-join+', 'acct-journal+', 'acct-pair+', 'acct-rec+', 'acct-way+', 'dev=', 'head=', 'keep=', 'lock=', 'own=', 'retract', 'rule=', 'sinv+', 'space=', 'splice+', 'splice-key+', 'step+', 'tomb+'].sort());
   const app = new Set(APP_KINDS.map((k) => k.op));
   for (const k of HYPHAE_KINDS) assert.equal(app.has(k.op), false, k.op);
-  assert.equal(HYPHAE_KINDS.length + APP_KINDS.length, 140);
+  assert.equal(HYPHAE_KINDS.length + APP_KINDS.length, 148);
 });
 
 test('5. a table refuses what would make two entries mean one thing', () => {

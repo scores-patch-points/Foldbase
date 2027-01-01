@@ -23,7 +23,7 @@
     P.open = function (m, url) { at.set(this, String(url)); return open.apply(this, arguments); };
     P.send = function (b) { safe(() => { const r = to(at.get(this), 'Web'); moved(r, 'out', size(b)); this.addEventListener('load', (e) => moved(r, 'in', e.loaded)); this.addEventListener('error', () => { if (r) r.stopped++; }); }); return send.apply(this, arguments); }; }
   if (navigator.sendBeacon) { const was = navigator.sendBeacon; navigator.sendBeacon = function (url, b) { safe(() => moved(to(url, 'Web'), 'out', size(b))); return was.apply(navigator, arguments); }; }
-  const wrap = (name, made) => { const C = window[name]; if (typeof C === 'function') window[name] = new Proxy(C, { construct(T, a, N) { const x = Reflect.construct(T, a, N === window[name] ? T : N); safe(() => made(x, a)); return x; } }); };
+  const wrap = (name, made) => { const C = window[name]; if (typeof C !== 'function') return; const P = new Proxy(C, { construct(T, a, N) { const x = Reflect.construct(T, a, N === P ? T : N); safe(() => made(x, a)); return x; } }); window[name] = P; };   // P, not window[name]: another script may wrap it again (flow-watch.js)
   wrap('WebSocket', (w, [url]) => { const r = to(url, 'WebSocket'), send = w.send; w.send = function (b) { safe(() => moved(r, 'out', size(b))); return send.apply(w, arguments); }; w.addEventListener('message', (e) => moved(r, 'in', size(e.data))); w.addEventListener('error', () => { if (r) r.stopped++; }); });
   wrap('EventSource', (_s, [url]) => to(url, 'Web'));
   wrap('RTCPeerConnection', (pc, [config]) => {

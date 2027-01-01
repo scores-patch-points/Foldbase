@@ -9,11 +9,11 @@
 // Calls are never cut short here (each carrier has its own timeout), and no miss is kept past a restart: a device that has just opened tries every route once.
 //
 // HOW LONG TO WAIT is worked out from this device's own record of the route, once there is enough of one (`waits`):
-//   whether to wait at all   only if its misses come closer together than chance: more misses following a miss than the most any of 499 shuffles of the same record gives (commons-dmd.mjs). Misses that
+//   whether to wait at all   only if its misses come closer together than chance: more misses following a miss than the most any shuffle of the same record gives, as many as make a difference (commons-dmd.mjs). Misses that
 //                            do not clump are noise, and the route is asked again at the pass interval however many there have been.
 //   the first wait           the median of how long its outages have lasted (first miss to last failed call, so a wait already served is not counted as outage).
 //   the longest wait         the 95th percentile of the same.
-// Both only while the outages are of one kind: if the newer half of them differs from the older half by more than the most any of 499 shuffles of them gives, the route has changed and nothing is concluded.
+// Both only while the outages are of one kind: if the newer half of them differs from the older half by more than the most any shuffle of them gives, the route has changed and nothing is concluded.
 // Until the record can support that (fewer outages than commons-dmd's ladder needs, or a change), the declared fallback below is used, and `waits` says so. Given `keep`, the record survives a restart, under a hash of the address.
 //
 // TYPED GAPS (ours, not measured): two misses in a row start the wait. THE FALLBACK: the first wait is the longer of the pass interval and the route's own timeout, and the wait doubles at most 6 times

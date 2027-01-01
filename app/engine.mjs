@@ -74,6 +74,7 @@ import { pinStatus } from './keys/eva-pattern/pin-head.mjs';
 import { makePacer as makeIdlePacer } from './pacing.mjs';
 import { makePulse } from './pulse.mjs';
 import { watchRelay } from './push-watch.mjs';
+import { liveNotes } from './live-note.mjs';
 import * as Delta from './delta.mjs';
 import { webdavCarrier } from './webdav-carrier.mjs';
 import { deviceCode, sameCode, stillVerified } from './keys/ins-figure/welcome.mjs';
@@ -81,6 +82,8 @@ import { kindTable, HYPHAE_KINDS } from './hyphae/kinds.mjs';
 import { bulkOf, piecesOf, partsIn } from './hyphae/bulk.mjs';
 import { piecedBlobs, gearFor, packRecipe, unpackRecipe, PIECE_TYPE } from './pieced.mjs';
 import { makeBulkLane } from './bulk-lane.mjs';
+import { beatsShuffleNull } from './commons-dmd.mjs';
+import { makeLineShare } from './hyphae/line-share.mjs';
 import { makeBigFolders } from './big-folder.mjs';
 import { privateFolder, ownStorage, isShared } from './bulk-places.mjs';
 import { LANES } from './limits.mjs';
@@ -741,7 +744,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const at = chosenAt; let on = false;
     try { await choiceSaved; const v = await store.getSecret('direct'); on = !!v && (td.decode(v) === 'on' || td.decode(v) === 'auto'); directAuto = !!v && td.decode(v) === 'auto'; } catch (e) { /* unreadable: off */ }
     if (at !== chosenAt) return;   // chosen here meanwhile: that word stands
-    chosen = on && !saidOff; if (!chosen) hangUp();
+    chosen = on && !saidOff; if (!chosen) hubDown();
   }
   // where this device stands against the pin its link carried (PQ-FOLD-2026-12-22.md): looked at again only when the log has changed, and kept once verified. The id is whatever the link's maker gave; a link from an attacker pins the attacker's history.
   let pinMemo = { n: -1, st: null };
@@ -752,6 +755,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const why = { pending: 'The history this link was made from has not arrived here yet', incomplete: 'Part of the history this link was made from is missing here', damaged: 'Part of the history this link was made from is not what it says it is' }[p.state] || 'The history this link was made from has not been confirmed';
     throw Object.assign(new core.PharosError('PIN_UNVERIFIED', `${why}, so this device will not change anything or share this space on until it has been confirmed. Let it finish syncing. If it stays like this, the link or a place it reads from may not be genuine.`), { state: p.state, pin: p.id });
   };
+  // live notes by a relay's open socket, for devices that are not connected straight (live-note.mjs)
+  const byRelay = liveNotes({ pub: dev.pub, tab: tabId, sealer: N.liveSealer(async () => N.importKey(await spaceKeyHexOf())), sign: (b) => I.signBytes(dev.priv, b), verify: (pub, b, sig) => HEX(64)(pub) && HEX(128)(sig) && I.verifyBytes(pub, b, sig), member: (pub) => (members().find((m) => m.pub === pub) || {}).id || null });
+  const sayByRelay = async (note) => { const L = [...watchers.values()].filter((w) => w.live()); if (!L.length) return; const text = await byRelay.pack(note); if (text) for (const w of L) w.send(text); };
   const direct = () => (directOn() ? hub || (hub = peerLinks({
     self: { pub: dev.pub, tab: tabId, sign: (text) => I.signBytes(dev.priv, te.encode(text)) },
     verify: (pub, text, sig) => HEX(128)(sig) && I.verifyBytes(pub, te.encode(text), sig),
@@ -761,7 +767,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   })) : null);
   const watchers = new Map(), askedAt = new Map();   // push-watch.mjs (watchPlaces below): uri and key -> watcher;  uri -> when a pass last asked it
   const unwatchPlaces = () => { for (const w of watchers.values()) w.close(); watchers.clear(); };
-  const hangUp = () => { unwatchPlaces(); if (hub) { hub.close(); hub = null; } };
+  const hubDown = () => { if (hub) { hub.close(); hub = null; } };   // only the straight connections: a relay's socket has nothing to do with whether those are on (closing it here dropped it at every quiet look, 2026-12-31)
+  const hangUp = () => { unwatchPlaces(); hubDown(); };
   // the other devices that hold a grant here
   const members = () => {
     const found = new Map();
@@ -1014,9 +1021,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   };
   // What the page is told of a route: whether it answered, and why not. It counts what goes through the sealed carrier, as it always has: one file that will not go is told of as that file
   // (`stuck`), not as a route that is down.
+  /** is the person at this page? It is in front, and was touched in the last minute (typed gap: a minute) */
+  let touched = -Infinity; const personHere = () => !!globalThis.document && document.visibilityState === 'visible' && performance.now() - touched < 60_000; if (globalThis.document && globalThis.addEventListener) for (const k of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(k, () => { touched = performance.now(); }, { passive: true, capture: true });
+  let frameIs = 0; if (globalThis.requestAnimationFrame) { const at = []; const tick = (t) => { at.push(t); if (at.length < 32) return requestAnimationFrame(tick); const gaps = at.slice(1).map((x, i) => x - at[i]).sort((x, y) => x - y); frameIs = gaps[gaps.length >> 1]; }; requestAnimationFrame(tick); }   // how long this screen shows one picture, measured
+  const lineShare = makeLineShare({ beats: beatsShuffleNull, someone: () => personHere(), frame: () => frameIs });   // how the connection feels, from these same looks: large files give way by it (hyphae/line-share.mjs)
   const track = (uri, c) => { const mark = (ok, err) => { if (err && err.status === 409) return;   // "that name is taken" is an answer, not a place that is down
     if (err && err.status === 403 && boxedBase(uri) !== null) needsKey.add(uri); if (routeHealth.get(uri)?.ok !== ok) stir++; routeHealth.set(uri, { ok, error: ok ? null : String(err && err.message || err), ...(!ok && err && err.code === 'signed-out' ? { signedOut: true } : {}), at: Date.now() }); };
-    return { ...(c.verify === false ? { verify: false } : {}), version: (n) => (c.version ? c.version(n) : undefined), list: async () => { const t0 = shadow ? tnow() : 0; try { const r = await c.list(); mark(true); if (listFailed.delete(uri)) clearWaits(uri); if (shadow) shadow.listed(uri, r, tnow() - t0); if (pacer) pacer.listed(uri, Array.isArray(r) ? r.length : 0); if (ladder) ladder.listed(uri, Array.isArray(r) ? r : []); return r; } catch (e) { mark(false, e); listFailed.add(uri); if (shadow) shadow.failed(uri, e); throw e; } }, get: async (n) => { try { const r = await c.get(n); mark(true); if (r) saw(uri, n, r); if (shadow) shadow.answered(uri); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); throw e; } }, putNew: async (n, b) => { try { const r = await c.putNew(n, b); needsKey.delete(uri); mark(true); if (shadow) { shadow.answered(uri); shadow.pushed(uri, n); } if (pacer) pacer.put(uri, n); if (ladder) ladder.pushed(uri, n); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); if (ladder && e && e.status === 409) ladder.pushed(uri, n); /* the route holds another version under this name and does not list it: a send that did not show */ throw e; } } }; };
+    return { ...(c.verify === false ? { verify: false } : {}), version: (n) => (c.version ? c.version(n) : undefined), list: async () => { const t0 = shadow ? tnow() : 0, t1 = performance.now(), large = lineShare.moving; try { const r = await c.list(); lineShare.heard(uri, performance.now() - t1, large); mark(true); if (listFailed.delete(uri)) clearWaits(uri); if (shadow) shadow.listed(uri, r, tnow() - t0); if (pacer) pacer.listed(uri, Array.isArray(r) ? r.length : 0); if (ladder) ladder.listed(uri, Array.isArray(r) ? r : []); return r; } catch (e) { mark(false, e); listFailed.add(uri); if (shadow) shadow.failed(uri, e); throw e; } }, get: async (n) => { try { const r = await c.get(n); mark(true); if (r) saw(uri, n, r); if (shadow) shadow.answered(uri); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); throw e; } }, putNew: async (n, b) => { try { const r = await c.putNew(n, b); needsKey.delete(uri); mark(true); if (shadow) { shadow.answered(uri); shadow.pushed(uri, n); } if (pacer) pacer.put(uri, n); if (ladder) ladder.pushed(uri, n); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); if (ladder && e && e.status === 409) ladder.pushed(uri, n); /* the route holds another version under this name and does not list it: a send that did not show */ throw e; } } }; };
   // the same carrier with its calls counted, for the connections that are not guarded (a device connected straight, a phone beside this one)
   const watched = (uri, c) => { const w = Object.create(c); for (const k of ['list', 'get', 'putNew']) if (typeof c[k] === 'function') w[k] = (...a) => activity.run(uri, k, () => c[k](...a)); return w; };
   const resetKeys = () => { cutKey = null; spaceKey = null; spaceKeyHex = null; nameKey = null; blobNames.clear(); if (hub) hub.reset(); for (const uri of [...made.keys()]) if (keyed(uri)) made.delete(uri); };   // a new key opens a new box, and connected devices meet again under it
@@ -1975,7 +1986,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     const uris = share && !share.removed && !shut && syncState.loop ? [...new Set([...share.routes, ...learnedVetted(), ...localRoutes])].filter((u) => !(share.dropped || []).includes(u) && watchable(u)) : [];
     const want = new Map(uris.map((u) => [watchKey(u), u]));
     for (const [k, w] of [...watchers]) if (!want.has(k)) { watchers.delete(k); w.close(); }
-    for (const [k, uri] of want) if (!watchers.has(k)) watchers.set(k, watchRelay(boxedBase(uri), { spaceKey: share.key, onNotice: () => { askedAt.delete(uri); if (lane && laneOpen()) lane.ask([uri]).catch(() => {}); else wake(); } }));
+    for (const [k, uri] of want) if (!watchers.has(k)) watchers.set(k, watchRelay(boxedBase(uri), { spaceKey: share.key, onLive: (text) => { byRelay.open(text).then((m) => { if (m) liveIn(m.peer, m.tab, m.note); }); }, onNotice: () => { askedAt.delete(uri); if (lane && laneOpen()) lane.ask([uri]).catch(() => {}); else wake(); } }));
   }
   const quietPushed = (uri) => watchable(uri) && !!watchers.get(watchKey(uri))?.live() && Date.now() - (askedAt.get(uri) ?? 0) < PUSH_SAFETY_MS;
   /* The loop that looks at the routes. The device's own syncMs is how often it looks at most; pacing.mjs (opt-in: `idlePace`) may make it look less often while this device finds nothing, and
@@ -2631,7 +2642,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     directPeers() { return hub ? [...new Set(hub.links().map((l) => l.peer))] : []; },
     /** live notes between devices connected directly: `send(note)` puts a small object on every link and returns how many (0 when direct connections are off or nobody is connected: nothing is kept for later);
      *  `on(cb)` hears `{ peer, tab, note }` from the others and returns how to stop */
-    live: { send: (note) => (hub ? hub.live(note) : 0), on: (cb) => { liveListeners.add(cb); return () => liveListeners.delete(cb); } },
+    live: { send: (note) => { sayByRelay(note).catch(() => {}); return hub ? hub.live(note) : 0; }, /** how many relays would pass a note on now */ relays: () => [...watchers.values()].filter((w) => w.live()).length, on: (cb) => { liveListeners.add(cb); return () => liveListeners.delete(cb); } },
     /** what every way of reaching the space is doing now, from the attempts made (route-activity.mjs): for the Devices page's map (devmap.mjs). Read only; nothing here dials. */
     linkMap() {
       const dropped = new Set((share && share.dropped) || []), listed = space.routeList().filter((r) => r.uri !== DIRECT && !r.uri.startsWith('nearby:'));
@@ -2746,7 +2757,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     async setDirect(on, { sync = true } = {}) {
       if (!share) return;
       if (on && torOnly) throw new core.PharosError('TOR_ONLY', 'Tor only: browser to browser connections are refused, because they show each side the other\'s network address');
-      chosenAt++; chosen = !!on; saidOff = false; directAuto = false; if (!on) hangUp();   // off takes effect at once, before it is saved
+      chosenAt++; chosen = !!on; saidOff = false; directAuto = false; if (!on) hubDown();   // off takes effect at once, before it is saved
       const saved = choiceSaved.then(() => store.putSecret('direct', te.encode(on ? 'on' : 'off')));
       choiceSaved = saved.catch(() => { saidOff = !on; });   // an "off" that could not be saved still holds in this window
       await saved; if (on && sync) await syncOnce(); else if (on) syncOnce().catch(() => {});
@@ -2765,7 +2776,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         await choiceSaved;
         const v = await store.getSecret('direct'), said = v ? td.decode(v) : '', want = !!mayDirect && space.audience() === 'me';
         if (!said && want) { chosenAt++; chosen = true; directAuto = true; await store.putSecret('direct', te.encode('auto')); turned = true; }
-        else if (said === 'auto' && !want) { chosenAt++; chosen = false; directAuto = false; hangUp(); await store.putSecret('direct', te.encode('')); }
+        else if (said === 'auto' && !want) { chosenAt++; chosen = false; directAuto = false; hubDown(); await store.putSecret('direct', te.encode('')); }
       }
       if (!guest && !mirror && !share.stopped && !handOnly()) {
         for (const uri of new Set(await forThisSpace([...candidates].filter((u) => !(share.dropped || []).includes(u))))) {
@@ -4401,7 +4412,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     secrets: { get: (n) => store.getSecret(n), put: (n, b) => store.putSecret(n, b) },
     own: () => (!share ? [] : [...new Set([...share.routes, ...localRoutes])].flatMap((uri) => { const p = ownStorage(uri); return p ? [{ id: routeNode(uri), label: placeName(uri), ...p }] : []; })),
     device: { id: selfNode, label: deviceName || 'a device', folder: privateFolder(name) },
-    quiet: () => !syncState.busy && !wakeTimer && !timer,
+    quiet: () => !syncState.busy && !wakeTimer && !timer, line: lineShare,
     ...bulk,
   });
   // BIG FOLDERS (big-folder.mjs): one entry here, the list of what is in it beside the data. It goes by the lane above, to the same places

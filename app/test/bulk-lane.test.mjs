@@ -179,3 +179,12 @@ test('the private folder of this device is given to no other place', async () =>
   const id = await A.big.addPlace({ kind: 'folder', config: { ref: 'x' } }), { finished } = await A.big.add(madeFile('d.bin', 3 * 64 * 1024), { ws: 'w', to: id }); await finished;
   assert.ok(given.length && given.every(([kind, has]) => kind === 'device' || !has), JSON.stringify(given));
 });
+
+test('what a person opens goes before what is being copied', async () => {
+  const dropbox = account(), A = await space({ dropbox }, {}, { ...small, sleep: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 5))) }), id = await A.big.addPlace({ kind: 'dropbox', config: { account: 'dropbox' } });
+  const f = madeFile('film.mp4', 20 * 64 * 1024, 3, 'video/mp4'), first = await A.big.add(f, { ws: 'w', to: id }); await first.finished;
+  const order = []; let give; dropbox.rule.get = () => { order.push('asked'); return new Promise((r) => { give = () => { order.push('given'); r(); }; }); }; dropbox.rule.put = () => { order.push('put'); return null; };
+  const open = await A.openRemoteFile(first.hash), read = open.read(10 * 64 * 1024, 10 * 64 * 1024 + 100); while (!give) await new Promise((r) => setTimeout(r, 1));
+  const second = await A.big.add(madeFile('other.bin', 8 * 64 * 1024, 5), { ws: 'w', to: id }); await new Promise((r) => setTimeout(r, 60)); assert.deepEqual(order, ['asked'], 'the copy waits while somebody waits to read');
+  dropbox.rule.get = null; give(); const got = await read; assert.ok(same(got, f, 10 * 64 * 1024)); await second.finished; assert.equal(order[1], 'given'); assert.ok(order.includes('put'));
+});
