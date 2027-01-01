@@ -34,7 +34,8 @@ const privSaid = (t) => { const e = document.getElementById('pvsaid'); if (e) e.
 const privHas = () => !!(ENGINE && window.EODB_PASSKEY && EODB_PASSKEY.record(ENGINE.logName + '~private'));
 const privPw = (id, word, auto) => '<input class="txt" id="' + id + '" type="password" placeholder="' + word + '" aria-label="' + word + '" autocomplete="' + auto + '">';
 const privForm = (run, body, go) => '<form class="msg-form stack" autocomplete="off" onsubmit="event.preventDefault();' + run + '">' + body + '<div class="note" id="pvsaid" role="status"></div><button class="b p wide" id="pvgo" type="submit">' + go + '</button></form>';
-const privDo = async (f) => { const b = document.getElementById('pvgo'); if (b) b.disabled = true; try { await f(); } catch (e) { privSaid(e && e.code === 'WRONG_PASSPHRASE' ? 'That password is not right.' : String((e && e.message) || e)); if (b) b.disabled = false; } };
+const privWhy = (e) => (e && e.code === 'WRONG_PASSPHRASE' ? 'That password is not right.' : e && e.name === 'NotAllowedError' ? 'The passkey was not used. Nothing changed.' : String((e && e.message) || e));
+const privDo = async (f) => { const all = ['pvgo', 'pvkey'].map((id) => document.getElementById(id)).filter(Boolean); for (const b of all) b.disabled = true; privSaid(''); try { await f(); } catch (e) { privSaid(privWhy(e)); for (const b of all) b.disabled = false; } };
 
 /* ---- in Messages ---- */
 /** what Messages shows in place of the talks, or '' */
@@ -52,21 +53,22 @@ const privBar = () => (UNSAVED || FRAMED || !ENGINE || ENGINE.mirror ? '' : PRIV
 /* ---- making and opening ---- */
 async function privMake() {
   const locked = (await (await waitBoot()).keymodeFor(ENGINE.logName)) === 'passphrase';
-  msgSheet('Their own lock', privForm('privMade()', (locked ? privPw('pv1', 'Foldbase password', 'current-password') : '') + privPw('pv2', 'New password', 'new-password') + privPw('pv3', 'Again', 'new-password') + '<p class="note">Different from your Foldbase password. If you lose it, nobody can open your messages.</p>', 'Make') + (EODB_PASSKEY.supported() ? '<button class="b wide u-mt8" onclick="privMadeKey()">Use a passkey instead</button>' : ''));
+  msgSheet('Their own lock', privForm('privMade()', (locked ? privPw('pv1', 'Foldbase password', 'current-password') : '') + privPw('pv2', 'New password', 'new-password') + privPw('pv3', 'Again', 'new-password') + '<p class="note">Different from your Foldbase password. If you lose it, nobody can open your messages.</p>', 'Make') + (EODB_PASSKEY.supported() ? '<button class="b wide u-mt8" id="pvkey" onclick="privMadeKey()">Use a passkey instead</button>' : ''));
 }
 const privFirst = async () => { const el = document.getElementById('pv1'); if (!el) return ''; if (!await EODB_CHECKPW(el.value)) throw new Error('That is not your Foldbase password.'); return el.value; };
 const privMade = () => privDo(async () => { const second = document.getElementById('pv2').value, again = document.getElementById('pv3').value, first = await privFirst(); if (second !== again) throw new Error('The two are not the same.'); await privStart(first, second); });
 /** under a passkey: its key is random, and is shown once as the recovery key */
 const privMadeKey = () => privDo(async () => {
   const first = await privFirst(), second = [...crypto.getRandomValues(new Uint8Array(20))].map((b) => b.toString(16).padStart(2, '0')).join('').match(/.{1,8}/g).join('-'), space = ENGINE.logName + '~private';   // regex-ok: groups of eight
-  const id = await EODB_PASSKEY.add({ space, password: second, label: 'Messages', only: true }); await EODB_PASSKEY.prove({ space, password: second, id }); try { await privStart(first, second); } catch (e) { EODB_PASSKEY.remove(space, id); throw e; }
-  PRIV.show = second; privKeySheet();
+  const id = await EODB_PASSKEY.add({ space, password: second, label: 'Messages', only: true }); await EODB_PASSKEY.prove({ space, password: second, id }); PRIV.show = second;   // before the area opens: nothing may come over the sheet that shows it
+  try { await privStart(first, second); } catch (e) { PRIV.show = null; EODB_PASSKEY.remove(space, id); throw e; }
+  privKeySheet();
 });
 const privKeySheet = () => msgSheet('Recovery key', '<p class="note">Keep it somewhere safe. It opens your messages if the passkey is lost. It is shown once.</p><p><code class="u-wrap">' + esc(PRIV.show) + '</code></p><button class="b wide" onclick="navigator.clipboard.writeText(PRIV.show)">Copy</button><button class="b p wide u-mt8" onclick="PRIV.show=null;closeM();privMove()">I kept it</button>');
 async function privStart(first, second) { const { P, kept, o } = await privAt(); if (!kept) throw new Error('This browser cannot save, so it cannot keep private messages.'); await privIn(await P.make({ ...o, first, second })); if (!PRIV.show) privMove(); }
 const privOpen = () => { msgSheet('Messages', privForm('privOpened()', privPw('pv2', privHas() ? 'Password or recovery key' : 'Messages password', 'current-password'), 'Open')); focusId('pv2'); };
 const privOpened = () => privDo(async () => { const { P, o } = await privAt(); await privIn(await P.unlock({ ...o, second: document.getElementById('pv2').value })); });
-const privKey = () => msgTry(async () => { const second = await EODB_PASSKEY.open({ space: ENGINE.logName + '~private' }), { P, o } = await privAt(); await privIn(await P.unlock({ ...o, second })); });
+const privKey = () => msgTry(async () => { let second; try { second = await EODB_PASSKEY.open({ space: ENGINE.logName + '~private' }); } catch (e) { throw new Error(privWhy(e)); } const { P, o } = await privAt(); await privIn(await P.unlock({ ...o, second })); });
 
 /* ---- what was in the Foldbase ---- */
 async function privMove() {
