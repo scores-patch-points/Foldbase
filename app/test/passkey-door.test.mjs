@@ -34,6 +34,9 @@ test('the answer goes to this computer and nowhere else', () => {
   assert.equal(new URL(Door.backTo(Door.readAsk(Door.askText(a)), 'x')).origin, 'http://127.0.0.1:4000');
   for (const port of ['4000@evil.example', '80', '4000/x', '', '99999']) assert.equal(Door.readAsk(Door.askText({ ...a, port })), null, port);
   for (const bad of [{ op: 'steal' }, { state: '' }, { box: 'xw1.00' }, { salt: 'zz' }, { ids: ['../x'] }]) assert.equal(Door.readAsk(Door.askText({ ...a, ...bad })), null, JSON.stringify(bad));
+  assert.deepEqual(Door.readAsk(Door.askText({ ...a, largeBlob: { read: true } })).largeBlob, { read: true });
+  assert.deepEqual(Door.readAsk(Door.askText({ ...a, largeBlob: { write: 'cc' } })).largeBlob, { write: 'cc' });
+  assert.equal(Door.readAsk(Door.askText({ ...a, largeBlob: { write: 'zz' } })), null);
 });
 test('an answer sealed for another ask, or with another mark, opens nothing', async () => {
   let old = null; const r = rig({ change: async (to) => { const u = new URL(to); if (!old) { old = u.searchParams.get('sealed'); return fetch(to); } u.searchParams.set('sealed', old); return fetch(u); } });
@@ -51,6 +54,19 @@ test('only the app\'s own page may ask', async () => {
   let handle; const opened = [], win = { webContents: {} }; createPasskeyDoor({ openExternal: async (u) => { opened.push(u); } }).register({ handle: (c, f) => { assert.equal(c, CHANNEL); handle = f; } }, { from: () => win, own: (u) => u === 'mine' });
   assert.equal(await handle({ sender: win.webContents, senderFrame: { url: 'other' } }, 'ask', {}), null); assert.equal(await handle({ sender: {}, senderFrame: { url: 'mine' } }, 'ask', {}), null); assert.deepEqual(opened, []);
   assert.ok((await handle({ sender: win.webContents, senderFrame: { url: 'mine' } }, 'ask', { op: 'steal' })).error); assert.deepEqual(opened, []);
+});
+test('a passkey without PRF signs in on the device through the door, and one carrying a blob signs in anywhere', async () => {
+  let id = '', blob = '';
+  const said = (a) => {
+    if (a.op === 'create') { id = hex(crypto.randomBytes(16)); return { id, prf: '', prfEnabled: false, largeBlobSupported: true }; }
+    if (a.largeBlob?.write) { blob = a.largeBlob.write; return { id, prf: '', prfEnabled: false, written: true }; }
+    if (a.largeBlob?.read && blob) return { id, prf: '', prfEnabled: false, blob };
+    return { id, prf: '', prfEnabled: false };
+  };
+  const r = rig({ said }); const s1 = store(), s2 = store();
+  const secret = await K.passkeyCreate({ ...r.o, storage: s1 });
+  assert.deepEqual([...await K.passkeyGet({ ...r.o, storage: s1 })], [...secret]);
+  assert.deepEqual([...await K.passkeyGet({ ...r.o, storage: s2 })], [...secret], 'the blob travels with the passkey');
 });
 test('a copy with the door has passkeys, a page at a bare address without it has none', () => {
   const g = { location: { hostname: '127.0.0.1' }, isSecureContext: true, PublicKeyCredential: class {}, navigator: { credentials: {} } };

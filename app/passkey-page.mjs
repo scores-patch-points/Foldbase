@@ -14,10 +14,12 @@ if (window.top !== window) say('This page does not open inside another.');
 else if (!asked) say('Open this from the Foldbase app.');
 else if (!window.PublicKeyCredential || !navigator.credentials) say('This browser has no passkeys. Use your password in Foldbase.');
 else {
-  const prf = { prf: { eval: { first: unhex(asked.salt) } } }; let made = null;
-  const get = (ids) => navigator.credentials.get({ publicKey: { challenge: random(32), rpId: name, allowCredentials: keys(ids), userVerification: 'required', extensions: prf } });
+  const prf = asked.salt ? { prf: { eval: { first: unhex(asked.salt) } } } : {};
+  const lb = asked.largeBlob ? { largeBlob: asked.largeBlob.read ? { read: true } : { write: unhex(asked.largeBlob.write) } } : {};
+  const exts = { ...prf, ...lb }; let made = null;
+  const get = (ids) => navigator.credentials.get({ publicKey: { challenge: random(32), rpId: name, allowCredentials: keys(ids), userVerification: 'required', extensions: exts } });
   const create = () => navigator.credentials.create({ publicKey: { challenge: random(32), rp: { id: name, name: 'Foldbase' }, user: { id: random(16), name: asked.name || 'Foldbase', displayName: asked.name || 'Foldbase' },
-    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' }, excludeCredentials: keys(asked.not), extensions: prf } });
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' }, excludeCredentials: keys(asked.not), extensions: { ...prf, largeBlob: { support: 'preferred' } } } });
   $('what').textContent = asked.op === 'create' ? 'Make a passkey' : 'Use your passkey';
   say('Go on only if Foldbase on this computer shows:'); $('fig').textContent = await figuresOf(asked.box, asked.state); $('fig').hidden = false; $('acts').hidden = false;
   $('no').onclick = () => back({ no: 'You stopped it in the browser.' });
@@ -25,8 +27,12 @@ else {
     $('go').disabled = true;
     try {
       let c = asked.op === 'create' && !made ? await create() : await get(made ? [made] : asked.ids);
-      if (asked.op === 'create' && !made && !prfOf(c) && c.getClientExtensionResults()?.prf?.enabled) { made = hex(c.rawId); say('Once more, to check it.'); $('go').disabled = false; return; }   // some give the secret only on a later use
-      await back({ id: hex(c.rawId), prf: prfOf(c) ? hex(prfOf(c)) : '' });
+      const ex = c.getClientExtensionResults?.() || {};
+      if (asked.op === 'create' && !made && !prfOf(c) && ex.prf?.enabled) { made = hex(c.rawId); say('Once more, to check it.'); $('go').disabled = false; return; }   // some give the secret only on a later use
+      const said = { id: hex(c.rawId), prf: prfOf(c) ? hex(prfOf(c)) : '', prfEnabled: ex.prf?.enabled, largeBlobSupported: ex.largeBlob?.supported === true };
+      if (ex.largeBlob?.blob) said.blob = hex(new Uint8Array(ex.largeBlob.blob));
+      if (ex.largeBlob?.written === true) said.written = true;
+      await back(said);
     } catch (e) { say(e && e.name === 'NotAllowedError' ? 'No passkey was used. Try again, or use your password in Foldbase.' : String((e && e.message) || e)); $('go').disabled = false; }
   };
 }
