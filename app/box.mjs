@@ -2,7 +2,9 @@
 //
 // SETTING UP. Docker that is here already is used, and started if it is asleep, if it can see Foldbase's folder (an app keeps its data there). With none that can, on a Mac, Foldbase brings its own (TOOLS below, each checked against its sha256) into its own folder: no administrator, nothing
 // put in the system, and its virtual machine is Foldbase's own. Elsewhere a missing Docker is said (typed gap: Windows and Linux without Docker).
-// SHUT IN. No Docker socket, no rights over the computer, one folder of its own. Its private network has no way out, so it reaches nothing, until the person lets that app use the internet.
+// SHUT IN. No Docker socket, no rights over the computer, one folder of its own. Its private network has no way out, so it reaches nothing, until the person lets that app use the internet. In Foldbase's own machine that is the internet alone:
+// this computer's own programs and the home network stay out of reach (fence).
+// Typed gap: in a Docker that was here already there is no such fence, and an app given the internet may reach them.
 // ITS PAGE. A small relay container (DOOR) is on that network and on one port of this computer alone; the gate here stands before it: it lets in only a page that came with the key Foldbase gave it, and lets the app be shown in
 // Foldbase's own window. Each app is at a name of its own (<app>.localhost), so it never shares cookies or storage with Foldbase or another app.
 // Typed gaps: another program of the same person on this computer can reach DOOR's port directly; an app's memory is bounded by the virtual machine, not by app.
@@ -69,7 +71,10 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
     if (woke) { await sh(woke, ['stop'], { ms: 120_000 }).catch(() => {}); woke = null; } if (!fs.existsSync(oursBin('colima'))) await bringTools(say); await ready(say); await bring(DOOR, (_, p) => say('Downloading', p)); if (!await sees()) throw new Error('Docker here cannot use Foldbase\u2019s folder.');
   }
   const oursBin = (n) => path.join(own, 'bin', n), oursSock = () => 'unix://' + path.join(ours.COLIMA_HOME, 'default', 'docker.sock');
-  async function wakeOurs(say) { say('Starting Docker'); for (const f of Object.values(ours)) fs.mkdirSync(f, { recursive: true, mode: 0o700 }); /* Colima passes over a home that is not there, and would write in the person's own */ await new Promise((res, rej) => { let last = ''; const p = spawn(oursBin('colima'), ['start', '--activate=false', '--ssh-config=false', '--mount', dir + ':w'], { env: { ...env(), ...ours }, stdio: ['ignore', 'pipe', 'pipe'] }); for (const s of [p.stdout, p.stderr]) s.on('data', (x) => { last = String(x).trim().split('\n').pop() || last; }); p.on('error', rej); p.on('exit', (c) => (c ? rej(new Error('Docker did not start: ' + last)) : res())); }); }
+  async function wakeOurs(say) { say('Starting Docker'); for (const f of Object.values(ours)) fs.mkdirSync(f, { recursive: true, mode: 0o700 }); /* Colima passes over a home that is not there, and would write in the person's own */ await new Promise((res, rej) => { let last = ''; const p = spawn(oursBin('colima'), ['start', '--activate=false', '--ssh-config=false', '--mount', dir + ':w'], { env: { ...env(), ...ours }, stdio: ['ignore', 'pipe', 'pipe'] }); for (const s of [p.stdout, p.stderr]) s.on('data', (x) => { last = String(x).trim().split('\n').pop() || last; }); p.on('error', rej); p.on('exit', (c) => (c ? rej(new Error('Docker did not start: ' + last)) : res())); }); await fence(); }
+  /** the networks that are not the internet, shut to every app. Said again at each start, since the machine forgets it; not said twice. It fails rather than leave them open */
+  const HOME_NETS = ['10.0.0.0/8', '100.64.0.0/10', '169.254.0.0/16', '172.16.0.0/12', '192.168.0.0/16'];
+  const fence = () => new Promise((res, rej) => execFile(oursBin('colima'), ['ssh', '--', 'sudo', 'sh', '-c', HOME_NETS.map((n) => `{ iptables -C DOCKER-USER -o eth0 -d ${n} -j DROP 2>/dev/null || iptables -I DOCKER-USER -o eth0 -d ${n} -j DROP; }`).join(' && ')], { env: { ...env(), ...ours }, timeout: 60_000 }, (e, _, err) => { if (!e) return res(); console.error('apps: ' + whyOf(err || e.message)); rej(new Error('The home network could not be shut to apps, so the internet stays off.')); }));
   /** brought into a folder beside, checked, and only then put in its place whole */
   async function bringTools(say) {
     const list = TOOLS[process.arch]; if (!list) throw new Error('This computer has no Docker. Install it, then try again.'); const to = own + '~', put = path.join(to, 'bin'); fs.rmSync(to, { recursive: true, force: true }); fs.mkdirSync(put, { recursive: true, mode: 0o700 });
@@ -134,7 +139,7 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
     for (let i = 0; ; i++) { if (await answers(port)) break; const all = await Promise.all(plan.services.map((s) => state(box(id, s.name)))); if (all.some((x, k) => !x || (x.st === 'exited' && !plan.services.some((o) => o.after.some((w) => w.done && w.name === plan.services[k].name))))) throw new Error('It started and then stopped.'); if (i > 300) throw new Error('It did not answer.'); await sleep(1000); }
     return { url: g.url, path: plan.path, name: plan.name, login: plan.login.user || plan.login.password || plan.login.made ? { user: plan.login.user, password: plan.login.made ? varsOf(id).APP_PASSWORD : plan.login.password } : null };
   }
-  const outNet = async (id) => { const n = wire(id) + '-out'; await d(['network', 'inspect', n]).catch(() => d(['network', 'create', '--label', 'foldbase.app=' + id, n])); return n; };
+  const outNet = async (id) => { if (docker.host === oursSock()) await fence(); const n = wire(id) + '-out'; await d(['network', 'inspect', n]).catch(() => d(['network', 'create', '--label', 'foldbase.app=' + id, n])); return n; };
   const answers = (port) => new Promise((res) => { const r = http.get({ host: '127.0.0.1', port, path: '/', timeout: 5000 }, (m) => { m.resume(); res(true); }); r.on('error', () => res(false)); r.on('timeout', () => { r.destroy(); res(false); }); });
 
   // ---- the gate before an app's page ----
@@ -166,7 +171,7 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
     job: (id) => jobs.get(id) || null,
     async stop(id) { if (!ID.test(id)) throw new Error('not an app'); shut(id); jobs.delete(id); if (!await awake()) return; const L = await boxesOf(id); if (L.length) { await d(['stop', ...L], { ms: 180_000 }); await d(['rm', '--force', ...L]); } for (const n of [wire(id), wire(id) + '-out']) await d(['network', 'rm', n]).catch(() => {}); },
     /** may this app use the internet. What it reaches then is not seen here (typed gap) */
-    async internet(id, on) { if (!ID.test(id) || !fs.existsSync(at(id))) throw new Error('not an app'); if (on) fs.writeFileSync(at(id, 'internet'), ''); else fs.rmSync(at(id, 'internet'), { force: true }); if (!await awake()) return; const p = JSON.parse(fs.readFileSync(at(id, 'plan.json'), 'utf8')); if (on) await outNet(id); for (const s of p.services) await d(['network', on ? 'connect' : 'disconnect', wire(id) + '-out', box(id, s.name)]).catch(() => {}); },
+    async internet(id, on) { if (!ID.test(id) || !fs.existsSync(at(id))) throw new Error('not an app'); const up = await awake(); if (on && up) await outNet(id); if (on) fs.writeFileSync(at(id, 'internet'), ''); else fs.rmSync(at(id, 'internet'), { force: true }); if (!up) return; const p = JSON.parse(fs.readFileSync(at(id, 'plan.json'), 'utf8')); for (const s of p.services) await d(['network', on ? 'connect' : 'disconnect', wire(id) + '-out', box(id, s.name)]).catch(() => {}); },
     /** what this device says to this person's others. How free it is: processors nobody is using (Windows does not say: then all of them) */
     async facts() { return { can: await this.can(), ready: !!(await awake().catch(() => false)), room: Math.round((os.cpus().length - os.loadavg()[0]) * 10) / 10, apps: await this.list() }; },
     /** could an app be run here: Docker is here, or Foldbase can bring it */
