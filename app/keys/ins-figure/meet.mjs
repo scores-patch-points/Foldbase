@@ -23,11 +23,25 @@ const SAID = { WRONG: 'That number is not right.', TRIES: 'Too many wrong tries.
 const fail = (code) => Object.assign(new Error(SAID[code]), { code });
 const only = (text) => [...String(text ?? '')].filter((c) => c >= '0' && c <= '9').join('');
 const word = (way, figures) => `foldbase-meet/1/${way}/${figures}`;
-/** left at the relay, again where the line was cut. A message that had arrived after all is `taken` the second time, and is the same one */
-async function put(M, step, value) {
-  for (let i = 0, cut = false; ; i++) try { return await M.say(step, value); } catch (e) {
-    if (cut && e.status === 409) return; if (i >= 4) throw e; if (e.code !== 'RELAY') cut = true; await new Promise((r) => setTimeout(r, 500 * (i + 1)));
-  }
+const AGAIN = [5_000, 15_000, 35_000, 75_000];   // typed gap: when a message nobody has answered is left again
+/**
+ * What one side sends and hears. A relay gives a message out once: where the line drops just then (a phone that changes networks) it is gone, and both would wait. So a message is left again until something
+ * the other side says shows that it came. Each has a name of its own, so one that comes twice changes nothing.
+ */
+function line({ again = AGAIN } = {}) {
+  const waiting = new Set(), pause = (ms) => new Promise((r) => { const t = setTimeout(r, ms); if (t.unref) t.unref(); });
+  return {
+    async put(M, step, value) {
+      const mine = {}; for (const ms of again) (async () => { await pause(ms); if (waiting.has(mine)) await M.say(step, value).catch(() => {}); })();
+      waiting.add(mine);
+      for (let i = 0, cut = false; ; i++) try { return await M.say(step, value); } catch (e) {
+        if (cut && e.status === 409) return; if (i >= 4) { waiting.delete(mine); throw e; } if (e.code !== 'RELAY') cut = true; await new Promise((r) => setTimeout(r, 500 * (i + 1)));   // cut off, it may have arrived after all: then it is `taken` the second time
+      }
+    },
+    /** something only somebody who had the last messages could say */
+    async heard(p) { const had = [...waiting], v = await p; for (const m of had) waiting.delete(m); return v; },
+    stop() { waiting.clear(); },
+  };
 }
 const late = (e) => { throw e.code === 'LATE' || e.code === 'LEFT' ? fail('LATE') : e; };
 
@@ -42,7 +56,7 @@ export const spoken = (figures) => figures.match(/.{1,3}/g).join(' ');   // rege
  * -> what the other sent back
  */
 export async function host(number, relays, { typed, way, stage = () => {}, numberMs = NUMBER_MS, ...o }) {
-  const P = number.slice(0, 6), record = await makeRecord(word('there', number.slice(6))), end = Date.now() + numberMs, seen = new Set(), opts = { lookMs: 1500, soonMs: SOON, ...o };
+  const { put, heard, stop } = line(o), P = number.slice(0, 6), record = await makeRecord(word('there', number.slice(6))), end = Date.now() + numberMs, seen = new Set(), opts = { lookMs: 1500, soonMs: SOON, ...o };
   const door = await meeting(`meet|${P}`, relays, opts); let first = null;
   for (let tries = 0; !first;) {
     if (tries >= TRIES) throw fail('TRIES');
@@ -51,37 +65,37 @@ export async function host(number, relays, { typed, way, stage = () => {}, numbe
     const M = await meeting(`meet|${P}|${k.n}`, relays, opts), keeper = random(32); let mine;
     try { mine = await answer(record, k.msg, { link: M.link, asker: k.n, keeper }); } catch { continue; }   // not a step of this check: nothing was told
     tries++; await put(M, 'answer', { keeper, msg: mine.msg, left: TRIES - tries });
-    try { const p = await M.hear('proof', Math.min(PROOF, opts.soonMs)); if (p.msg) first = await accept(mine, p.msg); } catch (e) { if (e.code === 'GONE') throw e; }
+    try { const p = await heard(M.hear('proof', Math.min(PROOF, opts.soonMs))); if (p.msg) first = await accept(mine, p.msg); } catch (e) { stop(); if (e.code === 'GONE') throw e; }
   }
   stage('there');
   const L = await meeting(first, relays, opts); let key = null;
   for (let i = 0; !key; i++) {
     if (i >= TRIES) throw fail('TRIES');
     const figures = await typed({ wrong: i > 0, left: TRIES - i }); if (figures == null) { await put(L, `ask-${i}`, { stop: true }).catch(() => {}); throw fail('GONE'); }
-    const at = { link: L.link, asker: random(32), keeper: '' }, { keeper } = i ? { keeper: L.keeper } : await L.soon('ready').catch(late); L.keeper = at.keeper = keeper;
+    const at = { link: L.link, asker: random(32), keeper: '' }, { keeper } = i ? { keeper: L.keeper } : await heard(L.soon('ready')).catch(late); L.keeper = at.keeper = keeper;
     const a = await ask(word('back', only(figures)), at); await put(L, `ask-${i}`, { asker: at.asker, msg: a.msg });
-    const p = await prove(a, (await L.soon(`answer-${i}`).catch(late)).msg); await put(L, `proof-${i}`, { msg: p ? p.msg : null }); if (p) key = p.key;
+    const p = await prove(a, (await heard(L.soon(`answer-${i}`)).catch(late)).msg); await put(L, `proof-${i}`, { msg: p ? p.msg : null }); if (p) key = p.key;
   }
   const W = await meeting(key, relays, opts); await put(W, 'way', { way: await way() });
-  return (await W.soon('done').catch(late)).back;
+  return (await heard(W.soon('done')).catch(late)).back;
 }
 
 /** The other side. `show(figures)`: to be read out. `take(way)`: uses what came, and gives what goes back. -> what `take` gave as `result` */
 export async function guest(number, relays, { show, take, waitMs = WAIT, ...o }) {
-  const P = number.slice(0, 6), n = random(32), opts = { lookMs: 700, soonMs: SOON, ...o, waitMs };
+  const { put, heard } = line(o), P = number.slice(0, 6), n = random(32), opts = { lookMs: 700, soonMs: SOON, ...o, waitMs };
   const door = await meeting(`meet|${P}`, relays, opts), M = await meeting(`meet|${P}|${n}`, relays, opts), at = { link: M.link, asker: n, keeper: n };   // the other's key is put in when it is known, before anything is proved
   const a = await ask(word('there', number.slice(6)), at); await put(door, 'knock', { n, msg: a.msg });
-  const got = await M.hear('answer', Math.min(FIRST, opts.soonMs)).catch(late); at.keeper = got.keeper;
+  const got = await heard(M.hear('answer', Math.min(FIRST, opts.soonMs))).catch(late); at.keeper = got.keeper;
   const p = await prove(a, got.msg); await put(M, 'proof', { msg: p ? p.msg : null }); if (!p) throw fail(got.left > 0 ? 'WRONG' : 'TRIES');
   const L = await meeting(p.key, relays, opts), figures = six(), record = await makeRecord(word('back', figures)), keeper = random(32); let key = null;
   await put(L, 'ready', { keeper }); show(figures);
   for (let i = 0; !key; i++) {
     if (i >= TRIES) throw fail('TRIES');
-    const asked = await L.hear(`ask-${i}`).catch(late); if (asked.stop) throw fail('GONE');
+    const asked = await heard(L.hear(`ask-${i}`)).catch(late); if (asked.stop) throw fail('GONE');
     const mine = await answer(record, asked.msg, { link: L.link, asker: asked.asker, keeper }); await put(L, `answer-${i}`, { msg: mine.msg });
-    const said = await L.soon(`proof-${i}`).catch(late); if (said.msg) key = await accept(mine, said.msg);
+    const said = await heard(L.soon(`proof-${i}`)).catch(late); if (said.msg) key = await accept(mine, said.msg);
   }
-  const W = await meeting(key, relays, opts), { back, result } = await take((await W.soon('way').catch(late)).way);
+  const W = await meeting(key, relays, opts), { back, result } = await take((await heard(W.soon('way')).catch(late)).way);
   await put(W, 'done', { back }); return result;
 }
 
@@ -90,15 +104,15 @@ export const newCode = () => random(16);
 export const isCode = (t) => typeof t === 'string' && t.length === 32 && [...t].every((c) => '0123456789abcdef'.includes(c));
 /** my side of a code on my screen: one device, once. `way()` as above -> what came back */
 export async function hostScan(code, relays, { way, stage = () => {}, numberMs = NUMBER_MS, ...o }) {
-  const opts = { lookMs: 400, soonMs: SOON, ...o }, D = await meeting(`scan|${code}`, relays, opts), k = await D.hear('knock', numberMs).catch(late), r = random(32);
+  const { put, heard } = line(o), opts = { lookMs: 400, soonMs: SOON, ...o }, D = await meeting(`scan|${code}`, relays, opts), k = await D.hear('knock', numberMs).catch(late), r = random(32);
   stage('there'); const wrap = await wrapKey(k.box, r, { aad: `foldbase-scan/1|${code}|${k.box}` }), W = await meeting(`scan|${code}|${r}`, relays, opts);
   await Promise.all([put(D, 'wrap', { wrap }), way().then((w) => put(W, 'way', { way: w }))]);
-  return (await W.soon('done').catch(late)).back;
+  return (await heard(W.soon('done')).catch(late)).back;
 }
 /** the device that scanned it. `take` as above */
 export async function guestScan(code, relays, { take, ...o }) {
-  const opts = { lookMs: 400, soonMs: SOON, ...o }, D = await meeting(`scan|${code}`, relays, opts), box = newBox();
-  await put(D, 'knock', { box: box.pub }); const { wrap } = await D.hear('wrap', Math.min(FIRST, opts.soonMs)).catch(late), r = await unwrapKey(box.secret, wrap, { aad: `foldbase-scan/1|${code}|${box.pub}` }); if (!r) throw fail('LATE');   // made for another device
-  const W = await meeting(`scan|${code}|${r}`, relays, opts), { back, result } = await take((await W.soon('way').catch(late)).way);
+  const { put, heard } = line(o), opts = { lookMs: 400, soonMs: SOON, ...o }, D = await meeting(`scan|${code}`, relays, opts), box = newBox();
+  await put(D, 'knock', { box: box.pub }); const { wrap } = await heard(D.hear('wrap', Math.min(FIRST, opts.soonMs))).catch(late), r = await unwrapKey(box.secret, wrap, { aad: `foldbase-scan/1|${code}|${box.pub}` }); if (!r) throw fail('LATE');   // made for another device
+  const W = await meeting(`scan|${code}|${r}`, relays, opts), { back, result } = await take((await heard(W.soon('way')).catch(late)).way);
   await put(W, 'done', { back }); return result;
 }

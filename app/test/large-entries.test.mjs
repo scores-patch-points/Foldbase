@@ -3,12 +3,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import * as N from '../net.mjs';
+import { PASS_HEADER, passFor } from '../keys/def-ground/box.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
@@ -108,4 +110,45 @@ test('7. the carrier itself: a taken name is still refused, and a missing piece 
   const piece = [...held.keys()].find((n) => n.startsWith('blob/')), kept = held.get(piece); held.delete(piece);
   assert.equal(await c.get('w/000002-1-bbbbbbbb.seg'), null);
   held.set(piece, kept); assert.deepEqual(await c.get('w/000002-1-bbbbbbbb.seg'), big);
+});
+
+// A refusal can be lost: the other end answers and hangs up while the body is still being sent, and the sender sees only a broken line.
+// `keyed`: only what carries the pass is cut off, so the same request sent again without it does get an answer (401).
+const hangsUp = async (most, keyed = false) => {
+  const r = await relay(), at = new URL(r.url);
+  const door = http.createServer((req, res) => {
+    if (Number(req.headers['content-length'] || 0) > most && (!keyed || req.headers[PASS_HEADER])) return req.socket.destroy();   // no answer at all
+    const on = http.request({ host: at.hostname, port: at.port, path: req.url, method: req.method, headers: req.headers }, (a) => { res.writeHead(a.statusCode, a.headers); a.pipe(res); });
+    req.pipe(on);
+  });
+  await new Promise((ok) => door.listen(0, '127.0.0.1', ok)); relays.push({ close: () => { door.closeAllConnections(); return new Promise((ok) => door.close(ok)); } });
+  return { url: `http://127.0.0.1:${door.address().port}`, store: r.store };
+};
+
+for (const keyed of [false, true]) test(`8. a relay whose refusal never arrives still gets a large entry, in smaller pieces${keyed ? ' (asked again without the pass, it says 401)' : ''}`, async () => {
+  const r = await hangsUp(600 * 1024, keyed);
+  const [A, J] = await pair(r);
+  imported(A, 'big', 2 * 1024 * 1024); later(A, 'after');
+  const [a] = await rounds(A, J);
+  assert.equal(a.error, undefined); assert.ok(hasRows(J, 'big', 2 * 1024 * 1024) && has(J, 'after'));
+});
+
+test('9. a put whose answer is lost is told as a broken line, never as a wrong key', async () => {
+  const r = await hangsUp(600 * 1024, true), c = N.httpCarrier(r.url, { spaceKey: '11'.repeat(32) });
+  await assert.rejects(c.putNew('blob/' + 'a'.repeat(64), new Uint8Array(700 * 1024)), (e) => e.name === 'TypeError' && e.status === undefined);
+});
+
+test('10. the relay reads a little past its limit, so the sender hears that it was too large; one that goes on and on is cut off', async () => {
+  const r = await relay({ maxBytes: 64 * 1024 }), at = new URL(r.url), pass = await passFor('11'.repeat(32), r.url);
+  // sent a part at a time with no length given, and never finished by itself: what is counted is what the relay took before it hung up
+  const send = (total) => new Promise((ok) => {
+    let status = null, sent = 0, over = false; const part = Buffer.alloc(16 * 1024);
+    const q = http.request({ host: at.hostname, port: at.port, path: '/o/blob%2F' + 'b'.repeat(64), method: 'PUT', headers: { [PASS_HEADER]: pass } }, (a) => { status = a.statusCode; a.resume(); });
+    const end = () => { if (!over) { over = true; ok({ status, sent }); } };
+    q.on('error', end); q.on('close', end);
+    const more = () => { if (over || q.destroyed) return; if (sent >= total) return q.end(); sent += part.length; q.write(part, () => setImmediate(more)); }; more();
+  });
+  const near = await send(512 * 1024); assert.equal(near.status, 413); assert.equal(near.sent, 512 * 1024, 'all of it was let in');
+  const far = await send(64 * 1024 * 1024); assert.ok(far.sent < 16 * 1024 * 1024, `cut off after ${far.sent}`);
+  assert.equal(r.store.size, 0);
 });

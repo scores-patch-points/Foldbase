@@ -26,15 +26,21 @@ export async function meeting(secret, relays, { waitMs = 600_000, soonMs = 30_00
     /** what the other device sends by itself, with nobody typing: where it does not come soon, that device was closed or reloaded */
     async soon(step) { try { return await this.hear(step, soonMs); } catch (e) { throw e.code === 'LATE' ? fail('LEFT', 'The other device has gone. Make a new code.') : e; } },
     link: await sha(`foldbase-typed/1|link|${secret}`),
-    async say(step, value) { await leave(relays, await id(step), await seal(key, value), {}, (status) => Object.assign(fail('RELAY', `The relay would not take it (${status})`), { status })); },
+    // said once ONE relay has it: the slower ones get their copy behind
+    async say(step, value, last = false) {
+      const at = await id(step), body = await seal(key, value), to = (at_) => leave(at_, at, body, {}, (status) => Object.assign(fail('RELAY', `The relay would not take it (${status})`), { status }), last);
+      try { await Promise.any([relays].flat().map((r) => to([r]))); } catch (e) { throw e.errors ? e.errors[0] : e; }
+    },
     async hear(step, ms = waitMs) {
       // a relay gives a message once and then has it no more: so a look that is slow is not given up, only no longer waited for before the next one, and what it brings still counts
-      const at = await id(step); let came = null;
-      for (const began = Date.now(), end = began + ms; !stopped();) {
-        await Promise.race([collect(relays, at, (body) => open(key, body), LATE_MS).then((v) => { came = { v }; }, () => { /* not there yet */ }), new Promise((r) => setTimeout(r, LOOK_MS))]); if (came) return came.v;
-        if (Date.now() > end) throw fail('LATE', 'The other device did not answer.');
-        await new Promise((r) => setTimeout(r, Date.now() - began < QUICK_MS ? Math.min(QUICK_LOOK, lookMs) : lookMs)); if (came) return came.v;
-      }
+      // Each relay is looked at by itself, so that a slow one does not hold up the looks at a quick one.
+      const at = await id(step), began = Date.now(), end = began + ms; let came = null, tell; const here = new Promise((r) => { tell = r; }), wait = (t) => Promise.race([here, new Promise((r) => setTimeout(r, t))]);
+      const look = async (relay) => { while (!came && !stopped() && Date.now() <= end) {
+        await Promise.race([collect([relay], at, (body) => open(key, body), LATE_MS).then((v) => { came ||= { v }; tell(); }, () => { /* not there yet */ }), wait(LOOK_MS)]); if (came) return;
+        await wait(Date.now() - began < QUICK_MS ? Math.min(QUICK_LOOK, lookMs) : lookMs);
+      } };
+      const looks = Promise.all([...new Set([relays].flat())].map(look)); while (!came && !stopped() && Date.now() <= end) await Promise.race([here, looks, new Promise((r) => setTimeout(r, 250))]);
+      if (came) return came.v; if (!stopped()) throw fail('LATE', 'The other device did not answer.');
       throw fail('GONE', 'Stopped.');
     },
   };
@@ -69,7 +75,7 @@ export async function arrive(secret, relays, { show, join, login, ...o }) {
   const whole = list && (async (entries) => { try { const need = await list, has = new Set((await marksOf(entries)).map(short)); return [...need].every((m) => has.has(m)); } catch (e) { return false; } });
   try { marks = await marksOf(await join(way.link, whole)); const need = list && await list.catch(() => null); if (need) { const had = marks.filter((m) => need.has(short(m))), has = new Set(had.map(short)); missing = [...need].filter((m) => !has.has(m)).length; sum = await sumOf(had); marks = []; } } catch (e) { why = String((e && e.message) || e).slice(0, 200); marks = []; }
   const pieces = Math.max(1, Math.ceil(marks.length / PIECE)), back = await aes(key, 'done');
-  for (let i = 0; i < pieces; i++) await M.say(`done-${i}`, { sealed: b64(await seal(back, { why, pieces, ...(sum ? { sum, missing } : {}), marks: marks.slice(i * PIECE, (i + 1) * PIECE) })) });
+  for (let i = 0; i < pieces; i++) await M.say(`done-${i}`, { sealed: b64(await seal(back, { why, pieces, ...(sum ? { sum, missing } : {}), marks: marks.slice(i * PIECE, (i + 1) * PIECE) })) }, i === pieces - 1);
   if (why) throw fail('JOIN', why);
 }
 

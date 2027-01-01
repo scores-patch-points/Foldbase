@@ -3,6 +3,7 @@
 //
 // LIMITS come before everything: the room the person gave and what the device can spare; one box's share; bytes a day; lines at once; a day on which each piece ends unless it is asked to stay. When the room shrinks,
 // the oldest go first: the person's own use wins. A new box costs its sender some computing (relay-work.mjs). An answer is made only when the one before it has been taken, so a stranger who does not read costs nothing.
+// PEOPLE THE PERSON KNOWS (others.mjs) call it by a key only they were told. They have the same limits as anyone, and when the room shrinks what strangers left goes before what they left.
 // WHO MAY DELETE. Only the device that left a piece: it left the hash of a word with it, and says the word. The others with the pass (every device of the space) read, add and ask it to stay, and cannot take it away.
 // GIVING BACK. A box may name a key its owner holds for others under. Pieces are left there and read back, one more each time, and the box has room here for GIVES times what has been seen to be kept there.
 // WHAT IT CANNOT KNOW: whether what it holds is good. It is random bytes to anyone without the key.
@@ -35,12 +36,14 @@ export async function makeShelf({ backend, room, limits = {}, now = Date.now } =
   for (const k of await backend.metaKeys()) if (k.startsWith('o|')) { const x = await backend.getMeta(k); if (x && Number.isFinite(x.s)) { add(k.slice(2, 66), k.slice(67), x); known.add(stream(k.slice(2))); } }
   for (const s of await backend.streams()) if (!known.has(s)) await backend.deleteStream(s);   // bytes nothing counts: a write that was cut off
   const backs = new Map(Object.entries((await backend.getMeta('backs')) || {})), vouched = new Map(Object.entries((await backend.getMeta('vouched')) || {}));   // box -> { id, kept: [{ n, h, s }], fails, skip }; and key of this device -> the one box, elsewhere, it was made for
+  const near = new Set((await backend.getMeta('near')) || []);   // boxes of people the person knows
   const saveBacks = () => backend.putMeta('backs', Object.fromEntries(backs));
   const drop = (box, n) => alone(key(box, n), async () => { const was = lose(box, n), k = key(box, n); await backend.deleteStream(stream(k)); await backend.deleteMeta(`o|${k}`); return was; });
   const most = (box) => L.box + L.gives * (backs.get(box)?.kept || []).reduce((a, x) => a + x.s, 0);
   const newDay = (d = Math.floor(now() / DAY)) => { if (d !== day) { day = d; moved = 0; movedNew = 0; probed = 0; today.clear(); } }, probe = (n) => { newDay(); if (probed + n > L.probeDay) return false; probed += n; return true; };
   const shelf = {
     limits: L, held: () => held, count: () => count, boxes: () => boxes.size, isNew: (box) => !boxes.has(box), dump: () => [...boxes].flatMap(([box, u]) => [...u.at].map(([n, x]) => ({ box, n, size: x.s }))),
+    async known(box) { if (near.has(box)) return; near.add(box); await backend.putMeta('near', [...near].slice(-5000)); }, isKnown: (box) => near.has(box),
     async free() { return count >= L.objects ? 0 : Math.max(0, await room() - held); },
     /** may `n` more bytes be moved today for this box? Those who have been here less than a day have half of the day between them, so that newcomers cannot use up what the others need; and no box has more than its share: three times what it holds, for what comes and for what goes apart, and `lists` readings of its names. The count is of this run and this day */
     spend(n, box, kind = 'get') {
@@ -67,9 +70,10 @@ export async function makeShelf({ backend, room, limits = {}, now = Date.now } =
     stay: (box, n) => alone(key(box, n), async () => { const x = boxes.get(box)?.at.get(n); if (!x) return false; if (now() - x.at > DAY) { x.at = now(); await backend.putMeta(`o|${key(box, n)}`, x); } return true; }),
     /** what has had its days ends; and while more is held than there is room for, the oldest */
     async sweep() {
-      const all = [...boxes].flatMap(([box, u]) => [...u.at].map(([n, x]) => ({ box, n, at: x.at }))).sort((a, b) => a.at - b.at), top = await room();
+      const all = [...boxes].flatMap(([box, u]) => [...u.at].map(([n, x]) => ({ box, n, at: x.at }))).sort((a, b) => near.has(a.box) - near.has(b.box) || a.at - b.at), top = await room();
       for (const x of all) if (x.at + L.days * DAY <= now() || held > top) await drop(x.box, x.n);
       for (const b of backs.keys()) if (!boxes.has(b)) backs.delete(b);
+      const gone = [...near].filter((b) => !boxes.has(b)); if (gone.length) { for (const b of gone) near.delete(b); await backend.putMeta('near', [...near]); }
     },
     /** everything held for others is let go */
     async clear() { for (const x of shelf.dump()) await drop(x.box, x.n); await Promise.all(busy.values()); backs.clear(); await saveBacks(); },
@@ -102,8 +106,8 @@ export async function makeShelf({ backend, room, limits = {}, now = Date.now } =
   return shelf;
 }
 
-/** answer one stranger over one line, until it goes, is quiet for too long, or asks for too much. `at`: the key it called. -> { last(), holds() }: when it last asked, and whether it has anything here */
-export function serveStranger(channel, shelf, { at = '', now = Date.now } = {}) {
+/** answer one stranger over one line, until it goes, is quiet for too long, or asks for too much. `at`: the key it called; `known`: that key is the one people the person knows were told. -> { last(), holds() }: when it last asked, and whether it has anything here */
+export function serveStranger(channel, shelf, { at = '', known = false, now = Date.now } = {}) {
   const L = shelf.limits; let box = null, back = null, paid = false, waiting = 0, bytes = 0, work = Promise.resolve(), over = false, last = now(), idle = null, minute = 0, asked = 0;
   const close = () => { over = true; clearTimeout(idle); channel.close(); }, holds = () => !!box && !shelf.isNew(box);
   const until = (ms) => { clearTimeout(idle); idle = setTimeout(close, ms); idle.unref?.(); }; until(L.hiMs);
@@ -124,7 +128,7 @@ export function serveStranger(channel, shelf, { at = '', now = Date.now } = {}) 
     if (m.t === 'stay') return { v: await shelf.stay(box, m.n) };
     if (m.t === 'put') {
       if (shelf.isNew(box) && !paid) throw err('WORK', 'a new box costs some work'); if (!isHex(m.k) || typeof m.b !== 'string') throw err('BAD', 'that is no piece'); let b; try { b = unb64(m.b); } catch { throw err('BAD', 'that is no piece'); }
-      moves(b.length, 'put'); await shelf.put(box, m.n, b, m.k); if (back) shelf.claim(box, back); return {};
+      moves(b.length, 'put'); await shelf.put(box, m.n, b, m.k); if (known) await shelf.known(box); if (back) shelf.claim(box, back); return {};
     }
     throw err('BAD', 'not understood');
   }

@@ -7,36 +7,31 @@ exports.createOwnWay = function createOwnWay({ load, ipfs, log = () => {} }) {
   const own = () => (now ? now.own : []), sign = (t) => now.sign(t);
   const servingEnd = async () => { const s = serving; serving = null; if (s) { s.end.stop(); await s.H.stop(); } };
   const awayEnd = async () => { const a = away; away = null; if (a) await a.stop(); };
-  /** have the two computers met only through a stranger's relay? Those carry a greeting and not a page, so it is said at once, and they are asked to find a straight way for next time */
-  const roundabout = async (call, peer) => {
-    const all = (JSON.parse((await call('swarm/peers', [], { ms: 3000 })).toString()).Peers || []).filter((x) => x.Peer === peer), only = all.length > 0 && all.every((x) => x.Addr.includes('/p2p-circuit'));
-    if (only) call('swarm/connect', [['arg', `/p2p/${peer}`]]).catch(() => {}); return only;
-  };
   const speaker = async () => { const n = await ipfs(); return (await load('ipfs-carrier.mjs')).speak(n.api, n.word); };
   async function apply(cfg) {
     (await load('vendor/pharos/identity-pure.mjs')).usePure();   // this process checks signatures itself: with nothing to check them by, everyone is refused
     now = cfg; const who = `${cfg.acct} ${cfg.me}`, to = cfg.via && cfg.via !== cfg.me && cfg.own.includes(cfg.via) ? cfg.via : '';
     if (serving && (!cfg.serve || serving.who !== who)) await servingEnd();
     if (cfg.serve && cfg.own.includes(cfg.me) && !serving) {
-      const [call, { ipfsHome }, { homeEnd }, { siteDial }] = await Promise.all([speaker(), load('ipfs-line.mjs'), load('home-line.mjs'), load('home-exit.mjs')]);
-      const H = await ipfsHome(call), peer = JSON.parse((await call('id')).toString()).ID;
+      const [call, { ipfsHome }, { homeEnd, homeTag }, { siteDial }] = await Promise.all([speaker(), load('ipfs-line.mjs'), load('home-line.mjs'), load('home-exit.mjs')]);
+      const H = await ipfsHome(call, { tag: await homeTag(cfg.acct, cfg.me) }), peer = JSON.parse((await call('id')).toString()).ID;
       serving = { who, H, peer, end: homeEnd({ relay: '', acct: cfg.acct, me: cfg.me, sign, own, WS: H.WS, dial: siteDial() }) };
     }
     if (away && (!to || away.peer !== cfg.peer)) await awayEnd();
-    const { homeThrough } = await load('home-line.mjs'), { eitherLine } = await load('own-way.mjs');
+    const { homeThrough, homeTag } = await load('home-line.mjs'), { eitherLine } = await load('own-way.mjs');
     relay ||= (await load('relays.mjs')).RELAYS.find((r) => r.only === 'first')?.at || '';
     if (line && line.id !== `${who} ${to}`) line = null;
     if (to && !line) line = { id: `${who} ${to}`, Hop: homeThrough({ relay, acct: cfg.acct, home: to, me: cfg.me, sign, own, ms: 30_000, WS: eitherLine(globalThis.WebSocket, () => (away && away.WS) || null, { took: (by) => { if (line && line.by !== by) { line.by = by; log(`through the other computer by ${by}`); } } }) }) };
     if (to && cfg.peer && !away) {
-      const { ipfsAway } = await load('ipfs-line.mjs'), call = await speaker(), at = [['arg', `/p2p/${cfg.peer}`]]; away = Object.assign(await ipfsAway(call, cfg.peer, { no: () => roundabout(call, cfg.peer) }), { peer: cfg.peer });
-      // finding the other computer can take a while: it is found now and held on to, not when a page is waiting for it
-      call('swarm/peering/add', at).catch((e) => log(e.message)); call('swarm/connect', at).catch((e) => log(e.message));
+      const { ipfsAway } = await load('ipfs-line.mjs'), call = await speaker(); away = Object.assign(await ipfsAway(call, cfg.peer, { tag: await homeTag(cfg.acct, to) }), { peer: cfg.peer });
     }
     return { peer: serving ? serving.peer : '', way: !!line };
   }
   return {
     /** cfg: { acct, me, own: [keys], serve, via, peer, sign(text) -> hex }. -> { peer (this computer's, while it waits), way } or { error } */
     set(cfg) { const p = turn.then(() => apply(cfg)).catch((e) => { log(e.message); return { error: e.message }; }); turn = p; return p; },
+    /** the IPFS program was started again: what it was asked to carry is asked for anew */
+    again() { const p = turn.then(async () => { if (!now || !(serving || away)) return; await servingEnd(); await awayEnd(); await apply(now); }).catch((e) => log(e.message)); turn = p; return p; },
     get ready() { return !!line; },
     /** new tabs go that way without being asked: only where the person chose it */
     get always() { return !!(line && now && now.always); },

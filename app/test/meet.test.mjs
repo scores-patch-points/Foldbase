@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startRelay } from '../relay.mjs';
@@ -65,5 +66,18 @@ test('a code scanned connects with nothing typed, at once, and only one device',
 test('another code gets nothing, and two that scan at once do not both get in', async (t) => {
   const w = await scan(t); assert.equal(await scans(w, newCode(), { soonMs: 500 }), 'LATE'); assert.equal(w.ways.length, 0);
   const both = await Promise.all([scans(w, w.c, { soonMs: 4000 }), scans(w, w.c, { soonMs: 4000 })]); assert.ok(both.filter((x) => x === 'THE WAY IN').length <= 1, String(both)); assert.ok(w.ways.length <= 1);
+});
+/** a line that loses what the relay gave out, the first time each message is asked for: the relay has it no more */
+async function losing(t, relay) {
+  const lost = new Set(), s = http.createServer(async (q, a) => {
+    const parts = []; for await (const c of q) parts.push(c); const r = await fetch(relay.url + q.url, { method: q.method, ...(parts.length ? { body: Buffer.concat(parts) } : {}) }), body = Buffer.from(await r.arrayBuffer());
+    if (q.method === 'GET' && r.ok && !lost.has(q.url)) { lost.add(q.url); return a.destroy(); } a.writeHead(r.status); a.end(body);
+  });
+  await new Promise((ok) => s.listen(0, '127.0.0.1', ok)); t.after(() => { s.closeAllConnections(); s.close(); }); return { url: `http://127.0.0.1:${s.address().port}`, lost };
+}
+test('a line that loses every message once: both ways of meeting still end well', { timeout: 80_000 }, async (t) => {
+  const relay = await startRelay({ port: 0 }); t.after(() => relay.close()); const L = await losing(t, relay), R = [L.url], x = { ...o, again: [200, 600, 1500, 4000] };
+  const number = newNumber(), s = later(), mine = code(host(number, R, { ...x, typed: () => s.p, way: async () => 'W' })), his = code(guest(number, R, { ...x, show: s.go, take: async (w) => ({ back: 'b', result: w }) })); assert.deepEqual(await Promise.all([mine, his]), ['b', 'W']);
+  const c = newCode(), a = code(hostScan(c, R, { ...x, way: async () => 'W' })), b = code(guestScan(c, R, { ...x, take: async (w) => ({ back: 'b', result: w }) })); assert.deepEqual(await Promise.all([a, b]), ['b', 'W']); assert.ok(L.lost.size >= 10, `${L.lost.size} lost`);
 });
 test('twelve figures, however they are written', () => { assert.equal(readNumber('123 456-789.012'), '123456789012'); assert.equal(readNumber('12345'), null); assert.equal(spoken('123456789012'), '123 456 789 012'); });

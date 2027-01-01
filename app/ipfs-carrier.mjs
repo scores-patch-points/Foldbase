@@ -7,16 +7,18 @@
 // WHAT IT CANNOT PROMISE. A piece is there only while some device that has it is on (every device that looks keeps a copy). Finding a name takes seconds, sometimes a minute. What was put can not be taken back from
 // others who hold it. Anyone who learns the name can copy the folder and see how many pieces there are, their sizes, and which addresses offer them. The pieces are sealed before they get here.
 import crypto from 'node:crypto';
+import http from 'node:http';
 import { fileFor, pack, unpack } from './folder-carrier.mjs';
 
 // typed gaps: hand-set
-const CALL_MS = 60_000, FIND_MS = 25_000, LOOK_MS = 60_000, SAY_AGAIN_MS = 6 * 3600_000, SOON_MS = 1500;
+const CALL_MS = 60_000, SAY_MS = 180_000, FIND_MS = 25_000, LOOK_MS = 60_000, SAY_AGAIN_MS = 6 * 3600_000, SOON_MS = 1500;
 const LIFETIME = '72h';   // how long a name stands with nobody saying it again
-const MOST = 65 * 1024 * 1024;   // as folder-carrier.mjs
+const MOST = 65 * 1024 * 1024, ANSWER = MOST + 1024 * 1024;   // as folder-carrier.mjs
 const OURS = /^[0-9a-f]{64}\.fbp$/, LOCAL = /^(127\.0\.0\.1|localhost|\[::1\])$/;   // regex-ok: file and host names
 
 /* YOUR OWN COMPUTERS CONNECT TO EACH OTHER. Each leaves its IPFS identity in the folder, sealed under the space's secret so that the name alone does not tell it, and the others ask their IPFS program to hold a
-   connection to it (peering), by whatever way it can be reached: TCP, QUIC, WebTransport, WebRTC, or through a stranger's relay that only introduces them. Pieces then pass straight between them. */
+   connection to it (peering), by whatever way it can be reached: TCP, QUIC, WebTransport, WebRTC, or through a stranger's relay that only introduces them. Pieces then pass straight between them.
+   So it is with a program the person runs themselves (local-bridge.mjs), on the public network. The desktop app's own (kubo.mjs) is connected to chosen devices only, and is told of them another way: `circle`. */
 const HELLO = /^[0-9a-f]{64}\.fbn$/, MOST_PEERS = 16;   // regex-ok: file names. typed gap: the number, hand-set
 const helloKey = (secret) => crypto.createHash('sha256').update(`foldbase-ipfs-peer/1|${secret}`).digest();
 export const helloName = (secret, peer) => `${crypto.createHash('sha256').update(`foldbase-ipfs-peer-name/1|${secret}|${peer}`).digest('hex')}.fbn`;
@@ -33,17 +35,22 @@ export function keyFrom(secret) {
   return crypto.createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seed]), format: 'der', type: 'pkcs8' }).export({ format: 'pem', type: 'pkcs8' });
 }
 
-/** the program's own calls, at this computer's address and with its word -> call(cmd, args, { body, ms }) */
+/** the program's own calls, at its file (unix:<path>, kubo.mjs) or this computer's address, and with its word -> call(cmd, args, { body, ms }). An answer larger than any piece is not taken: what is in it came from the network */
 export const speak = (at, word = '') => async (cmd, args = [], { body, ms = CALL_MS } = {}) => {
   const q = new URLSearchParams(args), form = body && new FormData(); if (form) form.append('file', new Blob([body]));
-  const r = await fetch(new URL(`/api/v0/${cmd}?${q}`, at), { method: 'POST', body: form, ...(word ? { headers: { authorization: `Bearer ${word}` } } : {}), signal: AbortSignal.timeout(ms) });
-  if (!r.ok) { const e = await r.json().catch(() => ({})); throw Object.assign(new Error(`ipfs ${cmd}: ${e.Message || r.status}`), { ipfs: e.Message || '' }); }
-  return Buffer.from(await r.arrayBuffer());
+  const made = form && new Response(form), sent = made ? Buffer.from(await made.arrayBuffer()) : Buffer.alloc(0), to = String(at), file = to.startsWith('unix:') ? to.slice(5) : '', path = `/api/v0/${cmd}?${q}`;
+  const headers = { 'content-length': sent.length, ...(made ? { 'content-type': made.headers.get('content-type') } : {}), ...(word ? { authorization: `Bearer ${word}` } : {}) }, how = { method: 'POST', headers, signal: AbortSignal.timeout(ms) };
+  const { code, bytes } = await new Promise((yes, no) => {
+    const took = (res) => { const parts = []; let n = 0; res.on('data', (d) => { n += d.length; if (n > ANSWER) { no(new Error(`ipfs ${cmd}: the answer is too large`)); res.destroy(); } else parts.push(d); }); res.on('end', () => yes({ code: res.statusCode, bytes: Buffer.concat(parts) })); res.on('error', no); res.on('aborted', () => no(new Error(`ipfs ${cmd}: cut off`))); };
+    const r = file ? http.request({ socketPath: file, path, ...how }, took) : http.request(new URL(path, to), how, took); r.on('error', no); r.end(sent);
+  });
+  if (code < 200 || code > 299) { let e = {}; try { e = JSON.parse(bytes) || {}; } catch { /* not its own words */ } throw Object.assign(new Error(`ipfs ${cmd}: ${e.Message || code}`), { ipfs: e.Message || '' }); }
+  return bytes;
 };
 
-export function ipfsCarrier({ secret, api = 'http://127.0.0.1:5001', word = '', lookMs = LOOK_MS, findMs = FIND_MS, offline = false, log = () => {} } = {}) {
+export function ipfsCarrier({ secret, api = 'http://127.0.0.1:5001', word = '', lookMs = LOOK_MS, findMs = FIND_MS, offline = false, circle = false, log = () => {} } = {}) {
   if (!/^[0-9a-f]{64}$/.test(secret || '')) throw new Error('the secret is 64 hex characters: the app gives it');   // regex-ok: hex format
-  const at = new URL(api); if (!LOCAL.test(at.hostname)) throw new Error('the IPFS program must be on this computer: its controls have no lock');
+  const at = String(api); if (!at.startsWith('unix:/') && !LOCAL.test(new URL(at).hostname)) throw new Error('the IPFS program must be on this computer: its controls have no lock');
   const id = crypto.createHash('sha256').update(`foldbase-ipfs-folder/1|${secret}`).digest('hex').slice(0, 24), dir = `/foldbase/${id}`, keyName = `foldbase-${id}`;
   const call = speak(at, word);
   const json = async (...a) => JSON.parse((await call(...a)).toString() || 'null');
@@ -67,6 +74,7 @@ export function ipfsCarrier({ secret, api = 'http://127.0.0.1:5001', word = '', 
   const met = new Set();
   /** leave this computer's identity, and hold a connection to each of the others'. A failure here only means the pieces come the slower way */
   async function meet() {
+    if (circle) return;   // the app says who is connected to whom (ipfs-circle.mjs), and no identity is left in the folder
     try {
       const own = (await json('id')).ID; if (!own) return;
       const files = await listed(dir), name = helloName(secret, own);
@@ -88,7 +96,7 @@ export function ipfsCarrier({ secret, api = 'http://127.0.0.1:5001', word = '', 
   }
   async function say() {
     await takeIn(); await meet(); const now = `/ipfs/${await root()}`; if (now === last && Date.now() - saidAt < SAY_AGAIN_MS) return;
-    await call('name/publish', [['arg', now], ['key', keyName], ['lifetime', LIFETIME], ['ttl', '1m'], ['allow-offline', 'true'], ['resolve', 'false']]); last = now; saidAt = Date.now();
+    await call('name/publish', [['arg', now], ['key', keyName], ['lifetime', LIFETIME], ['ttl', '1m'], ['allow-offline', 'true'], ['resolve', 'false']], { ms: SAY_MS }); last = now; saidAt = Date.now();
   }
   const sayable = () => { clearTimeout(timer); timer = setTimeout(() => abroad(say).catch((e) => log(e.message)), SOON_MS); timer.unref?.(); };   // several changes together are said once
   const read = async (file) => { try { return unpack(await call('files/read', [['arg', `${dir}/${file}`]])); } catch (e) { if (absent(e)) return null; throw e; } };
