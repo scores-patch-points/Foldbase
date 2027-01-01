@@ -218,8 +218,8 @@ export const APPS = [
     install: ['nothing: it is part of the page'],
     run: ['Settings > Connected apps > Mesh radio > Connect a radio, then type the PIN on the radio\'s screen'],
     speaks: [], serves: [],
-    writes: 'mesh+ (heard), mesh-out+ (to send), mesh-done+ (what the radio did)', joins: 'n/a (it carries messages, not a space)',
-    files: ['app/meshcore.mjs', 'app/mesh-chat.mjs', 'app/mesh-ui.js', 'app/few-bytes.mjs', 'app/mesh-referents.mjs', 'app/few-bytes-worker.mjs', 'app/few-bytes-en1.json', 'app/small-lm.mjs', 'desktop/mesh-pick.cjs'], tests: ['app/test/meshcore.test.mjs', 'app/test/few-bytes.test.mjs'],
+    writes: 'mesh+ (heard), mesh-out+ (to send), mesh-done+ (what the radio did), mesh-key+ (the keys messages between Foldbases are locked with)', joins: 'n/a (it carries messages, not a space)',
+    files: ['app/meshcore.mjs', 'app/mesh-chat.mjs', 'app/mesh-seal.mjs', 'app/mesh-ui.js', 'app/few-bytes.mjs', 'app/mesh-referents.mjs', 'app/few-bytes-worker.mjs', 'app/few-bytes-en1.json', 'app/small-lm.mjs', 'desktop/mesh-pick.cjs'], tests: ['app/test/meshcore.test.mjs', 'app/test/few-bytes.test.mjs'],
     limits: ['messages only: a space does not sync over it', 'direct messages between two Foldbases are packed small by a reader taught English: in other languages less is saved', 'with a 145 MB download from huggingface.co (SmolLM2-135M, Apache 2.0; asked for by a press, its sum checked) they are about a third smaller again; packing then takes about a tenth of a second a word on a Mac, and phones were not measured', 'the radio talks to one app at a time, and a message read here is no longer in the radio for another app', 'after the page is reloaded the radio is connected again by hand', 'the network (who was heard) is shown where the radio is, and is not kept in the log', 'a channel gives no receipt: "sent" means the radio took it', 'two devices with a radio each could both send a waiting message'],
   },
   {

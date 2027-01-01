@@ -26,8 +26,8 @@ document.addEventListener('input', (e) => {
   setTimeout(async () => { if (mine !== meshSized) return; const r = await meshSize(o.id, x).catch(() => null), el = document.getElementById('meshroom'); if (el && mine === meshSized) el.textContent = !x || !r ? '' : r.used > r.most ? 'Too long for one radio message' : Math.floor(100 * (r.most - r.used) / r.most) + '% left'; }, 150);
 });
 async function meshSize(peer, x) {
-  const M = await import('./meshcore.mjs'), C = await import('./mesh-chat.mjs'), air = await C.onAir(peer, M.carried(x), { words: meshWords(), level: C.packers(LOG).get(peer), more: C.horizon(LOG, peer).more });
-  return { used: M.bytesOf(air), most: M.roomFor(peer, MESH.radio ? MESH.radio.info.name : 'x'.repeat(31)) };   // another device's radio: room is left for the longest name
+  const M = await import('./meshcore.mjs'), C = await import('./mesh-chat.mjs'), { bytes } = await C.dressed(LOG, peer, M.carried(x), { words: meshWords() });
+  return { used: bytes, most: M.roomFor(peer, MESH.radio ? MESH.radio.info.name : 'x'.repeat(31)) };   // another device's radio: room is left for the longest name
 }
 
 /* ---- the radio ---- */
@@ -116,7 +116,7 @@ function meshDraw(all) {
 const meshRows = () => { const out = new Map(), done = new Map(), off = new Set(LOG.filter((e) => e.op === 'retract').map((e) => e.body.of)); for (const e of LOG) if (e.op === 'mesh-done+') done.set(e.body.of, e.body);
   for (const e of LOG) if ((e.op === 'mesh+' || e.op === 'mesh-out+') && !off.has(e.id)) { const b = e.body, mine = e.op === 'mesh-out+', d = mine ? done.get(b.id) : null, peer = String(b.peer);
     (out.get(peer) || out.set(peer, []).get(peer)).push({ eid: e.id, mine, x: String((b.wire && MESH.late && MESH.late.get(b.wire)) || b.x), at: e.ts, name: mine || peer.startsWith('n:') ? '' : String(b.who || 'No name'), who: peer.startsWith('n:') ? b.who : '',
-      state: mine ? (!d ? (MESH.radio ? 'sending' : 'waiting for a radio') : !d.ok ? String(d.why) : (d.got === true ? 'delivered' : d.got === false ? 'sent, no receipt' : 'sent') + (d.b ? ', ' + Number(d.b) + ' bytes' : '')) : b.cut && !b.wire ? 'the end may be missing' : b.hops ? 'passed on ' + Number(b.hops) + '×' : '' }); }
+      state: mine ? (!d ? (MESH.radio ? 'sending' : 'waiting for a radio') : !d.ok ? String(d.why) : (d.got === true ? 'delivered' : d.got === false ? 'sent, no receipt' : 'sent') + (d.b ? ', ' + Number(d.b) + ' bytes' : '')) : b.cut && !b.wire ? 'the end may be missing' : b.rekeyed ? 'their lock changed: a new device, or someone else' : b.bare ? 'without Foldbase’s encryption' : b.hops ? 'passed on ' + Number(b.hops) + '×' : '' }); }
   return out; };
 function meshTalks() {
   const out = [];
@@ -134,5 +134,5 @@ async function meshSay(o, x) {
   if (MESH.radio && o.id.startsWith('c:#')) await MESH.radio.joinChannel(o.id.slice(2));   // written to by name: joined first
   await appendQ('mesh-out+', { id: newId(), peer: o.id, x, ...(o.id.startsWith('n:') ? { who: meshName(o.id, o.name) } : {}) }); meshTick();
 }
-const meshNote = (c) => '<p class="note iday">' + (c.id.startsWith('c:#') || c.id === 'c:Public' ? 'Anyone on the mesh can read this channel, and use any name on it.' : c.id.startsWith('c:') ? 'Everyone with this channel’s key can read it, and use any name on it.' : 'Encrypted by the radio for this person.' + (LOG.some((e) => e.op === 'mesh+' && e.body.fb && e.body.peer === c.id) ? ' They use Foldbase too, so more fits in each message.' : '')) + '</p><p class="note iday" id="meshroom" role="status"></p>';
+const meshNote = (c) => '<p class="note iday">' + (c.id.startsWith('c:#') || c.id === 'c:Public' ? 'Anyone on the mesh can read this channel, and use any name on it.' : c.id.startsWith('c:') ? 'Everyone with this channel’s key can read it, and use any name on it.' : (LOG.some((e) => e.op === 'mesh-key+' && e.body.peer === c.id) ? 'Encrypted for this person by Foldbase, and again by the radio.' : 'Encrypted by the radio for this person.') + (LOG.some((e) => e.op === 'mesh+' && e.body.fb && e.body.peer === c.id) ? ' They use Foldbase too, so more fits in each message.' : '')) + '</p><p class="note iday" id="meshroom" role="status"></p>';
 const meshBar = () => (MESH.radio ? '<button class="b g" onclick="goSection(\'logins\')">' + ic('broadcast') + ' ' + esc(meshNet() || 'Mesh radio') + ' connected</button>' : '');

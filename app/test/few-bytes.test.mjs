@@ -7,8 +7,9 @@ import fs from 'node:fs';
 import * as F from '../few-bytes.mjs';
 import { openModel, kernel, exp, MODEL } from '../small-lm.mjs';
 import * as R from '../mesh-referents.mjs';
-import { meshChat, onAir, horizon } from '../mesh-chat.mjs';
+import { meshChat, onAir, horizon, locks } from '../mesh-chat.mjs';
 import { bytesOf, roomFor } from '../meshcore.mjs';
+import { SEAL, open as unseal } from '../mesh-seal.mjs';
 import { openSpace } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 
@@ -48,8 +49,9 @@ const SAID = ['It is 4127 Old Tasker Mill Road I think', 'I talked to Priyanka D
 const ANN = 'n:' + 'a1'.repeat(32), BOB = 'n:' + 'b2'.repeat(32);
 /** two Foldbases, each with a radio that hands the other what it is given */
 async function pair({ annWords = words } = {}) {
-  const air = [], side = async (me, w) => { const s = await open(), box = [], radio = { info: { name: 'R' }, closed: false, next: async () => box.shift() || null, sendNode: async (key, x) => { assert.ok(bytesOf(x) <= roomFor(BOB)); assert.ok(firmwareTakes(Buffer.from(x))); air.push(x); radio.to.push({ peer: me, who: '', text: x, hops: 0 }); return { got: true }; }, sendChannel: async (n, x) => { air.push(x); return { got: null }; } }; return { s, box, radio, chat: meshChat(s, radio, { words: w }), say: async (peer, x) => { s.append('mesh-out+', { id: String(rnd(1e9)), peer, x }); await s.settle(); } }; };
-  const ann = await side(ANN, annWords), bob = await side(BOB, words); ann.radio.to = bob.box; bob.radio.to = ann.box; return { ann, bob, air };
+  const air = [], side = async (me, w) => { const s = await open(), box = [], radio = { info: { name: 'R' }, closed: false, next: async () => box.shift() || null, sendNode: async (key, x, at) => { assert.ok(bytesOf(x) <= roomFor(BOB)); assert.ok(firmwareTakes(Buffer.from(x))); const l = locks(radio.other().s.view(), me); air.push(x[0] === SEAL ? (await unseal(x, { mine: l.mine, theirs: l.theirs, at, mark: F.MARK })).air : x);      // what is inside Foldbase's lock (mesh-seal.test.mjs tests the lock)
+    radio.to.push({ peer: me, who: '', text: x, hops: 0, sentAt: at * 1000 }); return { got: true }; }, sendChannel: async (n, x) => { air.push(x); return { got: null }; } }; return { s, box, radio, chat: meshChat(s, radio, { words: w }), say: async (peer, x) => { s.append('mesh-out+', { id: String(rnd(1e9)), peer, x }); await s.settle(); } }; };
+  const ann = await side(ANN, annWords), bob = await side(BOB, words); ann.radio.other = () => bob; bob.radio.other = () => ann; ann.radio.to = bob.box; bob.radio.to = ann.box; return { ann, bob, air };
 }
 const got = (x) => x.s.view().filter((e) => e.op === 'mesh+').map((e) => e.body.x);
 

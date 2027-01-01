@@ -1,0 +1,52 @@
+// mesh-seal.mjs: Foldbase's own lock on a message between two Foldbases over a MeshCore radio, inside the radio's. The radio's lock has a check of two bytes and a key that cannot be changed.
+// Each Foldbase has a key pair of its own (X25519). The public half rides on messages until the other side shows that it has it; from then on every message is sealed, and none goes unsealed again.
+//   keys    HKDF-SHA256 of the X25519 secret, salted with both public keys, one pair of keys for each direction
+//   sealing the tag is HMAC-SHA256 over the head, the time and the words, cut to TAG bytes; the same tag starts AES-256-CTR (the SIV construction: nothing random has to be sent, and the
+//           same words in another second look different)
+// What it does not do: a key that is stolen opens what was sent before (no ratchet: on a radio messages are lost, and there is no room); that something was sent, when and how long, is still seen;
+// the first key that comes is believed, since it comes inside the radio's own encryption. Made here of standard parts; nobody outside has checked it.
+import { x25519 } from './vendor/pharos/vendor/noble-curves/ed25519.js';
+import { toText, fromText } from './few-bytes.mjs';
+
+export const SEAL = '\x7f';                  // a sealed message, or one that carries a key, begins with it. Nobody types it, the radio passes it on
+export const TAG = 8, KEY = 32;
+const C = () => globalThis.crypto.subtle, enc = new TextEncoder(), dec = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join(''), unhex = (s) => Uint8Array.from(s.match(/../g) || [], (x) => parseInt(x, 16));   // regex-ok: hex digits
+const join = (...p) => { const o = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of p) { o.set(x, i); i += x.length; } return o; };
+export const isKey = (k) => typeof k === 'string' && k.length === 64 && [...k].every((c) => '0123456789abcdef'.includes(c));
+export function newKey() { const s = x25519.utils.randomSecretKey(); return { s: hex(s), k: hex(x25519.getPublicKey(s)) }; }
+
+/** the keys for what `from` writes to `to` (public halves), made from my secret and their public half */
+async function keysFor(s, theirs, from, to) {
+  const ikm = await C().importKey('raw', x25519.getSharedSecret(unhex(s), unhex(theirs)), 'HKDF', false, ['deriveBits']);      // noble refuses a public half that makes the secret zero
+  const b = new Uint8Array(await C().deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: join(unhex(from), unhex(to)), info: enc.encode('foldbase mesh message 1') }, ikm, 512));
+  return { mac: await C().importKey('raw', b.slice(0, 32), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), key: await C().importKey('raw', b.slice(32), 'AES-CTR', false, ['encrypt', 'decrypt']) };
+}
+const tagOf = async (mac, head, at, words) => new Uint8Array(await C().sign('HMAC', mac, join(Uint8Array.from([head, at & 255, (at >>> 8) & 255, (at >>> 16) & 255, (at >>> 24) & 255]), words))).slice(0, TAG);
+const ctr = (tag) => ({ name: 'AES-CTR', counter: join(tag, new Uint8Array(16 - TAG)), length: 64 });
+const same = (a, b) => { let d = a.length ^ b.length; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i]; return d === 0; };
+
+/* the head, one of 6: packed words or plain ones (0, 1), and sealed (0), sealed with the writer's key before it (2), or a key and words that are not sealed (4) */
+const inside = (air, mark) => (air[0] === mark ? [0, fromText(air.slice(1)).bytes()] : [1, enc.encode(air)]);
+const outside = (plain, bytes, mark) => (plain ? dec.decode(bytes) : mark + toText(bytes));
+/** `air`: as onAir gives it; mark: what a packed one begins with. mine: { s, k }; theirs: their public half, or null; give: put my public half on it; at: the second it is sent, which the radio sends along */
+export async function seal(air, { mine, theirs, give, at, mark }) {
+  const [plain, words] = inside(air, mark), key = give ? unhex(mine.k) : new Uint8Array(0);
+  if (!theirs) return SEAL + toText(join(unhex(mine.k), words), [[4 + plain, 6]]);
+  const head = plain + (give ? 2 : 0), K = await keysFor(mine.s, theirs, mine.k, theirs), tag = await tagOf(K.mac, head, at, words);
+  return SEAL + toText(join(key, tag, new Uint8Array(await C().encrypt(ctr(tag), K.key, words))), [[head, 6]]);
+}
+/** the most bytes `seal` can make of it: which bytes come out is chance, and it is a byte more for some */
+export const most = (air, { theirs, give, mark }) => enc.encode(SEAL + toText(new Uint8Array(inside(air, mark)[1].length + (theirs ? TAG + (give ? KEY : 0) : KEY)).fill(255), [[5, 6]])).length;
+/** -> { air, k: the key that came with it, tag, by: if it was sealed, and to which of my keys } or { k, shut: true } when none of my keys opens it. mine: all of mine; theirs: the one they gave before */
+export async function open(wire, { mine, theirs, at, mark }) {
+  let f, head, b; try { f = fromText(wire.slice(1)); head = f.take(6); b = f.bytes(); } catch { return { shut: true }; }
+  const plain = head & 1, kind = head >> 1; let k = null;
+  if (kind) { if (b.length < KEY) return { shut: true }; k = hex(b.subarray(0, KEY)); b = b.subarray(KEY); }
+  if (kind === 2) try { return { air: outside(plain, b, mark), k }; } catch { return { shut: true }; }
+  if (b.length >= TAG && (k || theirs)) for (const m of mine) try {
+    const K = await keysFor(m.s, k || theirs, k || theirs, m.k), tag = b.slice(0, TAG), words = new Uint8Array(await C().decrypt(ctr(tag), K.key, b.subarray(TAG)));
+    if (same(tag, await tagOf(K.mac, head, at, words))) return { air: outside(plain, words, mark), k, tag: hex(tag), by: m.k };
+  } catch { /* not this one */ }
+  return { shut: true };      // a key that came with something that does not open is not believed
+}

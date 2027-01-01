@@ -116,11 +116,11 @@ export async function openRadio(link, { wait = 8000, firstWait = 75_000, now = D
       if (bytesOf(text) > roomFor('c:', info.name)) throw new Error('Too long for one radio message.');
       await ask([3, 0, i, ...u32(Math.floor(now() / 1000)), ...enc.encode(text)], ['ok']); return { got: null };
     },
-    /** to one person, encrypted for them by the radio. `got`: their radio said it came */
-    async sendNode(key, text) {
+    /** to one person, encrypted for them by the radio. `at`: the second it is sent, which goes along. `got`: their radio said it came */
+    async sendNode(key, text, at = Math.floor(now() / 1000)) {
       if (!nodes.has(key)) throw new Error('The radio has not heard of them yet.');
       if (bytesOf(text) > roomFor('n:')) throw new Error('Too long for one radio message.');
-      const s = await ask([2, 0, 0, ...u32(Math.floor(now() / 1000)), ...unhex(key.slice(0, 12)), ...enc.encode(text)], ['sent']);
+      const s = await ask([2, 0, 0, ...u32(at), ...unhex(key.slice(0, 12)), ...enc.encode(text)], ['sent']);
       if (early.delete(s.ack)) return { got: true };
       const got = await new Promise((ok) => { const t = setTimeout(() => ok(false), Math.min(Math.max(s.wait, 1000), 60_000)); acks.set(s.ack, (x) => { clearTimeout(t); ok(x); }); });
       acks.delete(s.ack); return { got };
