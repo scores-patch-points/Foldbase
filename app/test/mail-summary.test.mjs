@@ -33,6 +33,6 @@ test('the page asks only the model on this device, writes nothing but a to-do th
   assert.ok(part.includes("import('./infer.mjs')") && part.includes('I.ollama('), 'the local runtime');
   assert.ok(!part.includes('.ask(') && !part.includes("'infer+'") && !part.includes('AgentDoor'), 'no other device is asked: the log would keep the mail');
   assert.equal((part.match(/appendQ\(|act\(/g) || []).length, 2, 'the list and its line: the only writes, both in addTodo');   // regex-ok: counting calls in our own source
-  assert.ok(page.includes('h += summaryCard(t);'), 'on the conversation');
+  assert.ok(fs.readFileSync(new URL('../mail-talk.js', import.meta.url), 'utf8').includes('summaryCard(t)'), 'on the conversation');
   assert.ok(!part.includes('compose('), 'it never opens a reply');
 });

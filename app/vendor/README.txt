@@ -123,3 +123,5 @@ Also vendored, never edited: Gary, the keeper of what a model is handed, with Ko
 the-fold commit: a8f486d180200fb1fec8379cf5b57033edc44cc1
 konva/ is Konva 10.14.0 (MIT, LICENSE beside it, konvajs.org), its konva.min.js, never edited: it draws a design (app/design-ui.js).
 fonts/ are the designs' typefaces, latin letters only, from Fontsource (SIL Open Font License 1.1, fonts/LICENSE.txt names each and its version). They are here so that a design looks the same on every device.
+
+js-yaml/ is js-yaml 4.3.3 (MIT, LICENSE beside it), its dist/js-yaml.mjs, never edited: it reads what a container app says it needs (app/box-plan.mjs).

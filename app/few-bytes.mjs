@@ -101,13 +101,16 @@ const headOf = (f) => { const by = f.take(5); if (by < 3) return { by }; if (by 
 export const levelOf = (wire) => (wire[0] === MARK ? (headOf(fromText(wire.slice(1))).by ? 2 : 1) : wire.endsWith(MARK2) ? 2 : wire.endsWith(MARK) ? 1 : 0);
 /** what a wire says besides its text: { talk, name, points, lost } */
 export const saysOf = (wire) => (wire[0] === MARK ? headOf(fromText(wire.slice(1))) : {});
+const PROBE = 'Are you home? I am at the church on Main St, 12:45';      // any words would do
 export const GONE = 'what it points at is not here';
-export function taught(lessons) { const r = makeReader(), e = new TextEncoder(), d = new TextDecoder('utf-8', { ignoreBOM: true }), long = (s) => e.encode(s).length; let model = null; for (const l of lessons) r.learn(e.encode(l));
+export function taught(lessons) { const r = makeReader(), e = new TextEncoder(), d = new TextDecoder('utf-8', { ignoreBOM: true }), long = (s) => e.encode(s).length; let model = null, printed = null; for (const l of lessons) r.learn(e.encode(l));
   const by = (bytes, who, more) => MARK + toText(bytes, more ? [[3, 5], [who, 3], ...more] : [[who, 5]]);
   /** as short as the other side (`level`) can read. more(text): the numbers that go before it */
   const small = (text, level, more) => { const a = by(r.pack(e.encode(text)), model ? 1 : 0, more); if (model && level > 1) try { const z = by(model.pack(text), 2, more); if (long(z) < long(a)) return z; } catch { /* longer than the model takes, or odd letters: the reader has it */ } return a; };
   const self = {
-    use(m) { model = m; }, get level() { return model ? 2 : 1; },
+    use(m) { model = m; printed = null; }, get level() { return model ? 2 : 1; },
+    /** what this device packs with, for the handshake (mesh-shake.mjs): a sum of what comes out of it, not a number somebody must remember to raise. model: 0 for none */
+    engines() { const sum = (b) => (R.link(R.START, toText(b)) >>> 0) % 65535 + 1; return printed || (printed = { reader: sum(r.pack(e.encode(PROBE))), model: model ? sum(model.pack(PROBE)) : 0 }); },
     /** shared: texts the other side is known to hold; name: a text of theirs to say it came; talk: the texts the model may read first, newest last, all held by both; lost: to say that something they pointed at is not here */
     pack(text, level = 1, { shared = [], name = null, lost = false, talk = null } = {}) {
       const more = (points) => (lost ? [[0, 4]] : name === null && !points.length ? null : [[(name === null ? 0 : 1) + (points.length ? 2 : 0), 4], ...(name === null ? [] : [[R.tagOf(name), 256]]), ...(points.length ? R.write(text, points) : [])]);

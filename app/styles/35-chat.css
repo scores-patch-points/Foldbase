@@ -754,7 +754,7 @@ body.inchat .cinput {
 .irow small { color: var(--mut); font-size: 13.5px; }
 .irow.new b, .irow.new small { font-weight: 650; color: var(--ink); }
 .irow em { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; align-self: flex-start; padding-top: 4px; font-style: normal; font-size: 12px; color: var(--mut); }
-.ivia { margin-left: 6px; opacity: .55; font-size: 12px; }
+.ivia { margin-left: 6px; padding: 1px 7px; border: 1px solid var(--line2); border-radius: 9px; font-size: 11px; font-style: normal; font-weight: 500; white-space: nowrap; }
 .inbox .ipane { display: none; }
 .inbox.open .ilist { display: none; }
 .inbox.open .ipane { display: flex; flex-direction: column; height: calc(100dvh - 170px); min-height: 200px; }
@@ -774,7 +774,9 @@ button.icard { cursor: pointer; }
 .msg-foot { display: flex; gap: 8px; align-items: flex-end; padding: 8px 0; }
 .msg-foot > .cicon:first-child:not(.isend) { width: 44px; height: 44px; flex: none; }
 .msg-foot textarea { flex: 1; min-height: 44px; max-height: 140px; padding: 10px 14px; border: 1px solid var(--line2); border-radius: 22px; background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; resize: none; }
-.isend { width: 44px; height: 44px; border-radius: 50%; background: var(--acc); color: var(--bg); }
+.isend { min-height: 44px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3px 14px; border: 0; border-radius: 22px; background: var(--acc); color: var(--bg); font: inherit; font-weight: 600; cursor: pointer; }
+.isend small { font-size: 11px; font-weight: 500; }
+.isays { margin: 0 0 6px; text-align: center; }
 .iask { display: flex; flex-direction: column; gap: 12px; align-items: center; max-width: 340px; margin: 12vh auto 0; text-align: center; }
 .iask h1 { font-size: 22px; margin: 0; }
 .iask input, .iask .b { width: 100%; min-height: 44px; justify-content: center; }

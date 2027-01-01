@@ -34,7 +34,7 @@ import { relayCalls } from './relay.mjs';
 import { claimsFileFrom } from './relay-claims.mjs';
 import { fromVars } from './limits.mjs';
 import { fromVars as workFromVars } from './relay-work.mjs';
-import { piping } from './pipe/server.mjs';
+import { pageLine, piping } from './pipe/server.mjs';
 import { parseAllow, allows, clientAddress } from './gate.mjs';
 import { execFile } from 'node:child_process';
 import os from 'node:os';
@@ -158,6 +158,9 @@ const watchPublic = async () => (WATCH ||= import('./watch-serve.mjs').then((m) 
 /** VLC as the player (the file is copied once to a private cache and VLC is started on it, then controlled through its remote-control socket); made when first asked for, so a copy installed without it still starts */
 let VLC = null;
 const vlc = async () => (VLC ||= import('./vlc-bridge.mjs').then((m) => ({ ...m, one: m.makeVlc() })));
+/** other people's apps in containers, set up and run on this computer (box-run.mjs); made when first asked for. FOLDBASE_DOCKER: the docker program to use, where it is not in a usual place */
+let BOXES = null;
+const boxes = async () => (BOXES ||= import('./box-run.mjs').then((m) => ({ ...m, one: m.makeBox({ bin: process.env.FOLDBASE_DOCKER || null }) })));
 /** reading a scanned page: a local service that runs pdftoppm and tesseract and Alhazen's looks (scan-bridge.mjs); made when first asked for, so a copy installed without the tools still starts */
 let SCAN = null;
 const scan = async () => (SCAN ||= import('./scan-bridge.mjs').then((m) => ({ ...m, one: m.makeScan() })));
@@ -197,7 +200,7 @@ function bridges(req, res, u) {
   if (u.pathname === '/pair/bridge') {
     if (req.method !== 'POST') return say(res, 405, { error: 'method' });
     // sent only with the bridges' own addresses
-    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/tts', '/panini', '/elinor', '/reader', '/search', '/canon', '/prepare', '/scan', '/vlc', '/ai-record', '/term', ...(process.env.EODB_CODE === '1' ? ['/code'] : [])]) });
+    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/tts', '/panini', '/elinor', '/reader', '/search', '/canon', '/prepare', '/scan', '/vlc', '/box', '/ai-record', '/term', ...(process.env.EODB_CODE === '1' ? ['/code'] : [])]) });
     return res.end();
   }
   if (u.pathname === '/ai-record' || u.pathname.startsWith('/ai-record/')) return aiRecord(req, res, u.pathname.slice('/ai-record/'.length));
@@ -209,6 +212,7 @@ function bridges(req, res, u) {
   if (u.pathname.startsWith('/prepare/')) return prepareRoutes().then((route) => route(req, res, u, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no video preparing' }));
   if (u.pathname.startsWith('/scan/')) return scan().then((m) => m.scanRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no scan bridge' }));
   if (u.pathname.startsWith('/vlc/')) return vlc().then((m) => m.vlcRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no VLC bridge' }));
+  if (u.pathname.startsWith('/box/')) return boxes().then((m) => m.boxRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server cannot run apps' }));
   if (u.pathname.startsWith('/canon/')) return canon().then((m) => m.canonRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no canon bridge' }));
   if (u.pathname.startsWith('/search/')) return search().then((m) => m.searchRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no search bridge' }));
   if (u.pathname.startsWith('/reader/')) return talk().then((m) => m.readerRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no Elinor chat' }));
@@ -304,7 +308,8 @@ export const signInBack = { take: null };
 const server = http.createServer((req, res) => {
   if (!allows(GATE, clientAddress(req, { trustProxy: TRUST_PROXY }))) return send(res, 403, 'This copy answers only on its own network.');
   let u; try { u = new URL(req.url, 'http://x'); decodeURIComponent(u.pathname); } catch { return send(res, 400, 'bad address'); }
-  if (u.pathname === '/pair/bridge' || u.pathname === '/ai-record' || u.pathname.startsWith('/ai-record/') || u.pathname === '/term' || u.pathname.startsWith('/term/') || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/tts/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/elinor/') || u.pathname.startsWith('/reader/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/') || u.pathname.startsWith('/code/')) return bridges(req, res, u);
+  if (ownDoor(req, res, u)) return;
+  if (u.pathname === '/pair/bridge' || u.pathname === '/ai-record' || u.pathname.startsWith('/ai-record/') || u.pathname === '/term' || u.pathname.startsWith('/term/') || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/tts/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/elinor/') || u.pathname.startsWith('/reader/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/box/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/') || u.pathname.startsWith('/code/')) return bridges(req, res, u);
   if (u.pathname.startsWith('/view/') && process.env.EODB_CODE === '1') return code().then((c) => c.view(req, res, u)).catch(() => send(res, 404, 'not found'));
   if (u.pathname.startsWith('/w/')) return watchPublic().then((handle) => handle(req, res, u)).then((done) => { if (!done) send(res, 404, 'not found'); }, () => send(res, 404, 'not found'));
   if (req.method === 'OPTIONS') return send(res, 204, '');
@@ -370,13 +375,26 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => {
 
 // The page's own sealed lines (Gmail by app password, feeds from sites that refuse a browser) leave from this computer, not through anybody's pipe: only for a page opened on this computer, from this address.
 const LINES = piping({ sites: true });
+/** the address of an app that runs on another of the person's devices, for this computer's own pages: <app>.localhost. Only the three files of appdoor/ are here; the worker answers for the rest */
+function ownDoor(req, res, u) {
+  const name = String(req.headers.host || '').split(':')[0]; if (!/^[a-z0-9-]+\.localhost$/.test(name)) return false;   // regex-ok: a host name
+  const f = { '/__foldbase/': ['index.html', 'text/html'], '/__foldbase/door.js': ['door.js', 'text/javascript'], '/__foldbase/worker.js': ['worker.js', 'text/javascript'], '/__foldbase/in.js': ['in.js', 'text/javascript'] }[u.pathname];
+  if (!f || req.method !== 'GET') { res.writeHead(f ? 405 : 503, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); res.end('Open this app from Foldbase.'); return true; }
+  res.writeHead(200, { 'content-type': f[1] + '; charset=utf-8', 'cache-control': 'no-cache', 'service-worker-allowed': '/', 'x-content-type-options': 'nosniff' }); res.end(fs.readFileSync(path.join(dir, 'appdoor', f[0]))); return true;
+}
+/** the apps here, asked for by this computer's own page for another of the person's devices (box-host.mjs): the page holds the account's key, so it holds the line and checks who asks */
+export function ownBoxLine(req, socket) {
+  if (String(req.url || '').split('?')[0] !== '/box/line') return false; let no; try { no = bridgeRefusal(req); } catch { no = [500]; }
+  if (no || !req.headers['sec-websocket-key'] || req.headers.origin !== `http://${req.headers.host}`) { socket.destroy(); return true; }
+  Promise.all([boxes(), import('./box-host.mjs')]).then(([m, { boxHost }]) => { let H = null; const line = pageLine(req, socket, (b) => H.take(b), () => H?.close()); H = boxHost(m.one, line.send); }).catch(() => socket.destroy()); return true;
+}
 export function ownLine(req, socket, lines = LINES) {
   const where = String(req.url || '').split('?')[0]; if (!where.startsWith('/pipe/')) return false;
   const host = String(req.headers.host || ''), name = host.replace(/:\d+$/, ''), near = /^(::1|127\.|::ffff:127\.)/.test(req.socket?.remoteAddress || '');   // regex-ok: a port, a loopback address
   if (!near || req.headers['x-forwarded-for'] || !['localhost', '127.0.0.1', '[::1]'].includes(name) || req.headers.origin !== `http://${host}`) socket.destroy(); else lines.upgrade(req, socket, where.slice('/pipe/'.length));
   return true;
 }
-relay.push.attach(server, { gate: GATE, trustProxy: TRUST_PROXY, other: ownLine });
+relay.push.attach(server, { gate: GATE, trustProxy: TRUST_PROXY, other: (req, socket, ...more) => ownBoxLine(req, socket) || ownLine(req, socket, ...more) });
 
 server.on('close', () => OC?.stop());
 

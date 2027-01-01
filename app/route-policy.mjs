@@ -83,6 +83,7 @@ const OVER_TOR = new Set(['relay', 'http', 'mailbox', 'lora', 'ap', 'atproto', '
 export function unreachableHere(uri, reach) {
   if (!reach) return null;
   const scheme = String(uri).split(':')[0];
+  if (reach.directOnly && uri !== 'webrtc:peers') return 'Direct only: this goes from one of your devices straight to another, and is kept nowhere else';
   if (reach.torOnly) {
     if (Object.hasOwn(NOT_OVER_TOR, scheme)) return `Tor only: ${NOT_OVER_TOR[scheme]}`;
     if (!OVER_TOR.has(scheme)) return `Tor only: "${scheme}" is not known to go through Tor`;

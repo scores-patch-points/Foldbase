@@ -17,7 +17,7 @@
 //                It can be read there by nobody else, the device that was taken out included. What went before stays readable to whoever had the old secret.
 //   two things   one person, one way: a talk also carries the way into a link (connect.mjs), over which things are shared; and a link made by a code gives a talk (`propose`, `join`).
 //
-// typed gap: one secret between two renewals. Whoever gets it (a device of either person) can read what the relay still holds, up to 90 days of it, and until the renewal is heard can write as this person.
+// typed gap: one secret between two renewals. Whoever gets it (a device of either person) can read what the relay still holds, up to 90 days of it where the other side's app is too old to have it taken off, and until the renewal is heard can write as this person.
 import { deadSet } from './history.mjs';
 import { httpCarrier } from './net.mjs';
 import { watchRelay } from './push-watch.mjs';
@@ -38,8 +38,9 @@ const unb64u = (t) => Uint8Array.from(atob(t.replaceAll('-', '+').replaceAll('_'
 const CURVE = { name: 'ECDSA', namedCurve: 'P-256' }, SIGN = { name: 'ECDSA', hash: 'SHA-256' };
 /** this side's own keys in one talk, made for it: a box others can seal to, and one that signs. `pub` is what the other side is told */
 async function newKeys(one = newBox()) { const g = await subtle().generateKey(CURVE, true, ['sign', 'verify']); return { one: hex(one.secret), sign: await subtle().exportKey('jwk', g.privateKey), g: hex(new Uint8Array(await subtle().exportKey('raw', g.publicKey))) }; }
-const pubOf = (k) => ({ b: boxPublic(unhex(k.one)), g: k.g });
-const peerIn = (a) => (a && isWrapKey(a.b) && isHex(a.g, 130) ? { b: a.b, g: a.g } : null);
+/** `d`: this copy of the app looks for messages under names a relay lets go of. It is told with the keys, so that nobody is left a message where an older copy does not look */
+const pubOf = (k) => ({ b: boxPublic(unhex(k.one)), g: k.g, d: 1 });
+const peerIn = (a) => (a && isWrapKey(a.b) && isHex(a.g, 130) ? { b: a.b, g: a.g, ...(a.d === 1 ? { d: 1 } : {}) } : null);
 /** both sides have told each other their keys. Without it (a talk begun by an older copy) they go with every message */
 const toldBoth = (a) => { const peer = peerIn(a); return peer ? { peer, both: 1 } : {}; };
 const parse = (t) => { try { return JSON.parse(t) || null; } catch { return null; } };
@@ -161,6 +162,9 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   const keyOf = async (p) => keys.get(p.s) || keys.set(p.s, await keyFrom(p.s)).get(p.s);
   const other = (side) => (side === 'a' ? 'b' : 'a');
   const nameFor = async (p, what, n, side, id) => { const k = `${p.s}|${what}|${n}|${side}|${id}`; return names.get(k) || names.set(k, 'm/' + hex(await bits(p.s, `${what}|${n}|${side}|${id}`))).get(k); };
+  /* A relay lets go of a name that begins key/ and of no other (relay.mjs), so a message is left under one and taken off once it has arrived; its receipt goes after it. */
+  const loose = (name) => 'key/' + name.slice(name.indexOf('/') + 1), lies = (names, name) => (names.has(loose(name)) ? loose(name) : names.has(name) ? name : null), easy = (p) => !!(keysOf(p).peer || {}).d;
+  const off = (box, name) => box.del(loose(name)).catch(() => {});
   const boxAt = async (relay, p, n) => httpCarrier(relay, { spaceKey: hex(await bits(p.s, 'box|' + n)) });
   /** put, where the same name already being there is as good */
   const put = async (box, name, bytes) => { try { await box.putNew(name, bytes); } catch (e) { if (e.status !== 409) throw e; } };
@@ -169,7 +173,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     mine();
     const relays = relaysOf(places || routes()); if (!relays.length) throw new PairError('place');   // `places`: for somebody found on the list, who goes only where their own copy already goes
     const secret = hex(random(32)), k = await newKeys(), until = now() + INVITE_MS, id = newId();
-    const offer = await seal(await keyFrom(secret), 'offer', { v: 1, name: short(me), x: String(x || '').slice(0, TEXT_MAX), card: cleanCard(card), box: pubOf(k).b, g: k.g, until });
+    const offer = await seal(await keyFrom(secret), 'offer', { v: 1, name: short(me), x: String(x || '').slice(0, TEXT_MAX), card: cleanCard(card), box: pubOf(k).b, g: k.g, d: 1, until });
     let at = null;
     at = await Promise.any(relays.map(async (r) => { await (await inviteBox(r, secret)).putNew('key/offer', offer); return r; })).catch(() => null);   // the first that takes it; a slow one is not waited for
     if (!at) throw new PairError('offline');
@@ -188,7 +192,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     if (!bytes) throw new PairError(names.includes('accept') ? 'used' : 'ended');
     const o = await unseal(await keyFrom(i.secret), 'offer', bytes); if (!o || o.v !== 1) throw new PairError('bad');
     if (!(o.until > now())) throw new PairError('ended');
-    return { ...i, name: short(o.name) || 'Someone', x: String(o.x || '').slice(0, TEXT_MAX), card: cleanCard(o.card), box: o.box, g: o.g, until: o.until };
+    return { ...i, name: short(o.name) || 'Someone', x: String(o.x || '').slice(0, TEXT_MAX), card: cleanCard(o.card), box: o.box, g: o.g, d: o.d, until: o.until };
   }
   /** `seen`: what look() gave. Asked again after a broken connection, the same answer is sent, so it is not taken for somebody else's */
   async function accept(seen, { me, name, via, found }) {
@@ -197,7 +201,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     const box = await inviteBox(seen.relays[0], seen.secret);
     try { await box.putNew('accept', seen.answer); } catch (e) { throw new PairError(e.status === 409 ? 'used' : 'offline'); }
     const s = await pairSecret(seen.secret, seen.r), id = await pairId(s);
-    await putPair({ id, name: short(name) || seen.name, me: short(me), side: 'b', relays: seen.relays, at: now(), inv: await fromInvite(seen.secret), ...(via ? { via } : {}), ...(found ? { found: 1 } : {}), s, k: JSON.stringify({ ...seen.k, ...toldBoth({ b: seen.box, g: seen.g }) }) });
+    await putPair({ id, name: short(name) || seen.name, me: short(me), side: 'b', relays: seen.relays, at: now(), inv: await fromInvite(seen.secret), ...(via ? { via } : {}), ...(found ? { found: 1 } : {}), s, k: JSON.stringify({ ...seen.k, ...toldBoth({ b: seen.box, g: seen.g, d: seen.d }) }) });
     if (seen.card || seen.x) await space.append('dm-in+', { id: id, pair: id, x: seen.x || '', at: now(), ...(seen.card ? { card: seen.card } : {}) });
     await box.del('key/offer').catch(() => {});   // read once: the inviter's device removes it too
     await wrote(); return id;
@@ -218,7 +222,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   async function takeBack(pair, of) {
     mine(); const p = find(pair), m = p.all.find((x) => x.mine && x.id === of); if (!m || m.taken || !isHex(of, 24)) return;
     await space.append('dm-out+', { id: newId(), pair, x: '', back: of, at: Math.max(now(), ((p.all.at(-1) || {}).at || 0) + 1) }); await wrote();
-    if (m.n >= 0 && !m.got) { const name = await nameFor(p, 'msg', m.n, p.side, of); await Promise.all(p.relays.map(async (r) => (await boxAt(r, p, m.n)).del(name).catch(() => {}))); }
+    if (m.n >= 0) { const name = await nameFor(p, 'msg', m.n, p.side, of); await Promise.all(p.relays.map(async (r) => off(await boxAt(r, p, m.n), name))); }
     post(pair).catch(() => {}); tick();
   }
   const set = async (pair, change) => { mine(); const p = find(pair); await space.appendSealed('dm-pair=', hideWho({ id: pair, name: p.name, ct: p.ct || '', blocked: p.blocked, ...(p.checked ? { checked: 1 } : {}), ...change })); if (change.blocked) unwatch(pair); await wrote(); };
@@ -262,27 +266,28 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
       const mark = relay + p.id + k, last = looked.get(mark) || 0; if (k < at && last && (k < at - 1 || now() - last < 600_000)) continue;
       const box = await boxAt(relay, p, k); let names; if (isDown(relay) && p.relays.some((r) => !isDown(r))) break; try { names = new Set(await box.list()); } catch { down.set(relay, Date.now() + 60_000); break; }
       looked.set(mark, now());
-      for (const m of waiting) if (!m.got && names.has(await nameFor(p, 'got', k, other(p.side), m.id))) { m.got = true; await space.append('dm-done+', { of: m.id, pair: p.id, st: 'got' }); n++; }
-      const skip = new Set(); for (const m of p.all) { skip.add(await nameFor(p, 'msg', k, m.mine ? p.side : other(p.side), m.id)); skip.add(await nameFor(p, 'got', k, m.mine ? other(p.side) : p.side, m.id)); }
-      const receipt = async (id) => { const name = await nameFor(p, 'got', k, p.side, id); if (!names.has(name)) (async () => put(box, name, await seal(key, name, {})))().catch(() => {}); };   // not waited for: it may cost work at a full place
-      for (const id of known) if (names.has(await nameFor(p, 'msg', k, other(p.side), id))) { heard = true; await receipt(id); }
+      for (const m of waiting) if (!m.got && lies(names, await nameFor(p, 'got', k, other(p.side), m.id))) { m.got = true; await space.append('dm-done+', { of: m.id, pair: p.id, st: 'got' }); n++; }
+      const gone = p.all.filter((m) => m.mine && m.got); if (gone.length) await settle(); for (const m of gone) { const l = lies(names, await nameFor(p, 'msg', k, p.side, m.id)); if (l && l === loose(l)) off(box, l); }   // it has arrived: taken off, once that is written down here
+      const skip = new Set(); const aside = (name) => skip.add(name).add(loose(name)); for (const m of p.all) { aside(await nameFor(p, 'msg', k, m.mine ? p.side : other(p.side), m.id)); aside(await nameFor(p, 'got', k, m.mine ? other(p.side) : p.side, m.id)); }
+      const receipt = async (id) => { const had = await nameFor(p, 'got', k, p.side, id), name = easy(p) ? loose(had) : had; if (!lies(names, had)) (async () => put(box, name, await seal(key, name, {})))().catch(() => {}); };   // not waited for: it may cost work at a full place
+      for (const id of known) { if (lies(names, await nameFor(p, 'msg', k, other(p.side), id))) { heard = true; await receipt(id); } else { const l = lies(names, await nameFor(p, 'got', k, p.side, id)); if (l && l === loose(l)) off(box, l); } }
       let took = 0; const fresh = [];
       for (const name of names) {
         if (skip.has(name) || opened.has(relay + name)) continue; if (took++ >= PER_LOOK) break;
         let bytes; try { bytes = await box.get(name); } catch { break; }
         const m = bytes && await unseal(key, name, bytes); opened.set(relay + name, 1);
-        if (!m || !isHex(m.id, 24) || name !== await nameFor(p, 'msg', k, other(p.side), m.id)) continue;   // a receipt, or not theirs to say
+        if (!m || !isHex(m.id, 24) || loose(name) !== loose(await nameFor(p, 'msg', k, other(p.side), m.id))) continue;   // a receipt, or not theirs to say
         heard = true; if (m.key) { if (await newSecret(p, m.key)) return; continue; } if (peerIn(m)) await meet_(p, m);
         fresh.push(m);
       }
       // in the order they were written, after what is already here: a reply never stands above what it answers, whatever the two clocks say
       for (const m of fresh.sort((x, y) => (Number(x.at) || 0) - (Number(y.at) || 0))) {
         if (!known.has(m.id)) {
-          known.add(m.id); const card = cleanCard(m.card); if (card && card.k === 'member') { if (await vouch(p, card)) n++; await receipt(m.id); continue; } end = Math.max(Math.min(Number(m.at) || now(), now()), end + 1);
+          known.add(m.id); const card = cleanCard(m.card); if (card && card.k === 'member') { if (await vouch(p, card)) n++; continue; } end = Math.max(Math.min(Number(m.at) || now(), now()), end + 1);
           await space.append('dm-in+', { id: m.id, pair: p.id, x: String(m.x || '').slice(0, TEXT_MAX), at: end, ...(card ? { card } : {}), ...(isHex(m.back, 24) ? { back: m.back } : {}) }); n++;
         }
-        await receipt(m.id);
       }
+      if (fresh.length) await settle(); for (const m of fresh) await receipt(m.id);   // kept here first: the receipt is what has it taken off there
       if (n > told) { told = n; await settle(); onChange(); }   // shown as soon as one place has it, not when the slowest has answered
     } }));
     if (heard || n) await forgetOld(p);
@@ -299,7 +304,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   const keysOf = (p) => parse(p.k) || {};
   const say = async (p, more) => { await putPair({ id: p.id, name: p.name, ...(p.said ? { said: p.said } : {}), me: p.me, side: p.side, relays: p.relays, at: p.at, ...(p.via ? { via: p.via } : {}), ...(p.ct ? { ct: p.ct } : {}), ...(p.inv ? { inv: p.inv } : {}), ...(p.found ? { found: 1 } : {}), ...(p.e ? { e: p.e } : {}), s: p.s, ...(p.k ? { k: p.k } : {}), ...more }); await settle(); };
   /** what the other side says its keys are, in a talk begun before both told each other */
-  async function meet_(p, m) { const now_ = list().pairs.find((x) => x.id === p.id) || p, k = keysOf(now_), peer = peerIn(m); if (!k.one || (k.peer && k.peer.b === peer.b && k.peer.g === peer.g)) return; await say(now_, { k: JSON.stringify({ ...k, peer }) }); }
+  async function meet_(p, m) { const now_ = list().pairs.find((x) => x.id === p.id) || p, k = keysOf(now_), peer = peerIn(m); if (!k.one || (k.peer && k.peer.b === peer.b && k.peer.g === peer.g && (k.peer.d || !peer.d))) return; await say(now_, { k: JSON.stringify({ ...k, peer }) }); }
   /** the old secret goes once the other side was heard under the new one */
   async function forgetOld(p) { const now_ = list().pairs.find((x) => x.id === p.id), k = now_ && keysOf(now_); if (k && k.was && now_.s === p.s) { delete k.was; await say(now_, { k: JSON.stringify(k) }); } }
   /** the other side took a device out: take the talk's new secret, if that side signed it. Both at once: the one who invited is followed */
@@ -358,10 +363,10 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   const keysHere = async (p) => { if (!p.k) await say(p, { k: JSON.stringify(await newKeys()) }); };   // a talk from before both sides had keys of their own
 
   async function flush(p) {
-    const key = await keyOf(p), at = period(); let n = 0; const k = keysOf(p), tell = k.one && !k.both ? pubOf(k) : {};
+    const key = await keyOf(p), at = period(); let n = 0; const k = keysOf(p), tell = k.one && (!k.both || !(k.peer || {}).d) ? pubOf(k) : {};
     for (const m of p.all) {
       if (!m.mine || m.taken || m.got || (m.n >= 0 && m.n > at - 2)) continue;   // left where they no longer look, and never collected: left again
-      const name = await nameFor(p, 'msg', at, p.side, m.id), bytes = await seal(key, name, { id: m.id, x: m.x, at: m.at, ...(m.card ? { card: m.card } : {}), ...(m.back ? { back: m.back } : {}), ...tell });
+      const plain = await nameFor(p, 'msg', at, p.side, m.id), name = easy(p) ? loose(plain) : plain, bytes = await seal(key, name, { id: m.id, x: m.x, at: m.at, ...(m.card ? { card: m.card } : {}), ...(m.back ? { back: m.back } : {}), ...tell });
       const ok = await Promise.any(p.relays.map(async (relay) => put(await boxAt(relay, p, at), name, bytes))).then(() => true, () => false);   // sent once one has it; the others go on taking it
       if (!ok) break;   // in order
       await space.append('dm-done+', { of: m.id, pair: p.id, st: 'sent', n: at, ...(p.e ? { e: p.e } : {}) }); n++;
@@ -377,7 +382,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   /** answer, collect and send. One at a time; asked for meanwhile, it runs once more */
   // what waits for one person goes out in its own turn: not behind a look at every talk and place
   const posting = new Map();
-  const post = (pair) => { const next = (posting.get(pair) || Promise.resolve()).then(async () => { const p = list().pairs.find((x) => x.id === pair); if (shut || !p || p.blocked || !p.s) return 0; const n = await flush(p); if (n) { await settle(); onChange(); } return n; }); posting.set(pair, next.catch(() => 0)); return next; };
+  const post = (pair) => { const next = (posting.get(pair) || Promise.resolve()).then(async () => { if (shut) return 0; const p = list().pairs.find((x) => x.id === pair); if (!p || p.blocked || !p.s) return 0; const n = await flush(p); if (n) { await settle(); onChange(); } return n; }).catch((e) => { if (shut) return 0; throw e; }); /* closed meanwhile, as when the private area locks: it goes when it is open again */ posting.set(pair, next.catch(() => 0)); return next; };
   function tick() {
     if (busy) { again = true; return busy; }
     return (busy = (async () => {
@@ -396,7 +401,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
           await each((p) => post(p.id));
           n += got; await settle(); if (!shut) await watch(list().pairs.filter((p) => !p.blocked && p.s));
         } while (again && !shut);
-      } finally { busy = null; if (n) onChange(); }
+      } catch (e) { if (!shut) throw e; } finally { busy = null; if (n && !shut) onChange(); }
       return n;
     })());
   }

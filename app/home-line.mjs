@@ -23,6 +23,7 @@ const subtle = () => globalThis.crypto.subtle;
 export const FOR = {
   browsing: { tag: '', waits: 'home', comes: 'via', opens: /^open ([a-z0-9.-]+:443) *$/i, says: (where) => `open ${where}` },   // regex-ok: a host and port, padded
   control: { tag: '\ncontrol', waits: 'desk', comes: 'to', opens: /^control ((?:ssh|screen|term)(?: [A-Za-z0-9_][A-Za-z0-9_.-]{0,63})?) *$/, says: (what) => `control ${what}` },   // regex-ok: a way in and a login name, padded
+  apps: { tag: '\napps', waits: 'desk', comes: 'to', opens: /^(apps) *$/, says: () => 'apps' },   // the apps that run on it (box-host.mjs). It waits where control does, at a tag of its own
 };
 /** where one person's computer waits: from their account and that computer's device key. Not secret: anyone who knows both can stand there too (the phone then refuses them) */
 export async function homeTag(acct, homePub, use = 'browsing') { return hex(await subtle().digest('SHA-256', enc(`${V}\n${acct}\n${homePub}${FOR[use].tag}`))).slice(0, 32); }
