@@ -295,7 +295,7 @@ Mapped where they stand, not moved:
 - `app/hyphae/`: the Hyphae library is its own boundary (hyphae/SEAM.md and its seam test); its modules carry their own cell in a header or a kind and are mapped where they stand
 - `app/vendor/pharos/`: vendored, never edited
 
-Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 49. 7 are placed by an act above and stay where they are; the other 42 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
+Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 50. 7 are placed by an act above and stay where they are; the other 43 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
 
 - `app/gmail-keep.mjs`: seals the mail kept on this device, so that Mail opens at once, with AES-GCM under a key held in this Foldbase's sealed settings; signing out removes the key and what was kept
 - `app/once.mjs`: not placed: sealed names and bytes for once-only job claims kept as write-once objects on a relay; it opens nothing of a space and signs nothing
@@ -318,6 +318,7 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/forms.mjs`: placed: see STAYS
 - `app/immune-bench.mjs`: a bench that signs with real keys; not a key act
 - `app/ipfs-carrier.mjs`: a transport (IPFS): it seals only which IPFS program each of a space's own computers runs, under a key made from the space's secret, and makes the key of the space's IPNS name; the pieces are sealed before they get here; no cell chosen
+- `app/ipfs-circle.mjs`: what the devices of a shared space tell each other (where their IPFS program is, the key they hold locked pieces under): signed and checked with the device key through engine.mjs signStatement and videoAuth, no cipher or key of its own; no cell chosen
 - `app/locked-page.mjs`: a public page whose key can be withdrawn: the page sealed under a key of its own, which the person's own server hands out only while they allow it; no cell chosen: reading needed
 - `app/work-net.mjs`: the messages of the work queue between the person's own devices: sealed by net.mjs under a key made from the space's, signed by the device; no cipher of its own; no cell chosen
 - `app/work-keep.mjs`: the jobs a device holds, on its own disk while they last: AES-256-GCM from node:crypto under a key made from the device's own (engine.jobKey); no cell chosen
