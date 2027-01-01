@@ -38,16 +38,20 @@ export function makeOthers({ relays, ice, outside = () => true, backendFor, keep
   /** the keys of devices of people the person knows, told in the spaces they share */
   const gone = () => { const l = read('eodb-drop'); return new Set(Array.isArray(l) ? l : []); };   // spaces being given up
   const people = () => new Set(Object.entries(read('eodb-hold-people')).filter(([k]) => !gone().has(k)).flatMap(([, x]) => Object.values(x || {})).filter((x) => /^[0-9a-f]{64}$/.test(x)));   // regex-ok: a key's hex format
-  const peopleKey = () => { const k = keep.getItem('eodb-hold-key'); return /^[0-9a-f]{64}$/.test(k || '') ? sha256(new TextEncoder().encode(`foldbase-others-people/1|${k}`)) : null; };   // regex-ok: a key's hex format
+  // A KEY OF ITS OWN FOR EACH SHARED SPACE, made from this device's and the space's (`salt`, which is a new one when somebody is taken out). So one who was taken out can call no longer and is told no address, and people of two
+  // spaces cannot see that it is one device. Kept: space -> salt, so that it is answered also before that space has been opened again
+  const SPACES = 16, salts = () => Object.entries(read('eodb-hold-salts')).filter(([k, x]) => !gone().has(k) && typeof x === 'string').slice(-SPACES), told2 = new Map();   // SPACES: how many at most; typed gap, hand-set
+  const peopleKey = (space, salt) => sha256(new TextEncoder().encode(`foldbase-others-people/2|${keep.getItem('eodb-hold-key')}|${space}|${salt}`));
+  /** what is answered under now is what `salts` says, no more and no less */
+  const answer = () => { if (!holding) return; const now = new Map(salts().map(([k, x]) => [k, peopleKey(k, x)])); const ids = new Map([...now].map(([k, key]) => [k, holding.also(key, true)])); for (const [k, id] of told2) if (ids.get(k) !== id) { holding.not(id); for (const [c, x] of lines) if (x.at === id) c.close(); } told2.clear(); for (const [k, id] of ids) told2.set(k, id); };
   const chosen = { find: async () => [...people()].map((id) => ({ id, room: 1 })), may: (id) => people().has(id), call: (id) => (people().has(id) ? M.call(id) : Promise.reject(new Error('not one of the people chosen'))) };
-  let peopleId = '';
   const keeping = () => { try { return JSON.parse(keep.getItem('eodb-others-on') || '{}') || {}; } catch { return {}; } }, on = (k) => (isPeople(k) ? read('eodb-people-on')[spaceOf(k)] === 1 : keeping()[k] === 1), refused = new Set(), leaving = new Map();   // leaving: space -> what it left is being asked back
   const may = (space) => outside() && (on(space) || leaving.has(space));
   /** one tab for the device; another takes over when it closes */
   const alone = (name) => { if (!nav.locks) return Promise.resolve(true); let st = held.get(name); if (!st) { st = { got: false }; held.set(name, st); nav.locks.request(name, () => { st.got = true; return new Promise((r) => { st.end = r; }); }).catch(() => {}); st.first = new Promise((r) => setTimeout(r, 200)); } return st.first.then(() => st.got); };
-  const open = async () => (shelf ||= await makeShelf({ backend: await backendFor('eodb-holding'), room }));
+  const open = async () => (shelf ||= await makeShelf({ backend: await backendFor('eodb-holding'), room, kin: () => [...told2.values()] }));
   async function stop(clear) {
-    const h = holding; holding = null; peopleId = ''; clearInterval(rounds); if (h) h.stop(!outside()); for (const c of [...lines.keys()]) c.close(); lines.clear();
+    const h = holding; holding = null; told2.clear(); clearInterval(rounds); if (h) h.stop(!outside()); for (const c of [...lines.keys()]) c.close(); lines.clear();
     if (clear && await alone('eodb-others-hold')) { const s = await open(); if (s.held()) await s.clear(); }
   }
   async function step() {
@@ -61,9 +65,9 @@ export function makeOthers({ relays, ice, outside = () => true, backendFor, keep
         holding = M.hold({ sk: key, room: () => s.free(), took: (c, at) => {
           // when all lines are taken, the one that has been quiet longest makes way, one with nothing here first
           if (lines.size >= s.limits.lines) { const [old] = [...lines].sort((a, b) => a[1].holds() - b[1].holds() || a[1].last() - b[1].last())[0]; lines.delete(old); old.close(); }
-          lines.set(c, serveStranger(c, s, { at, known: !!peopleId && at === peopleId })); c.onClose(() => lines.delete(c));
+          lines.set(c, { at, ...serveStranger(c, s, { at, known: [...told2.values()].includes(at) }) }); c.onClose(() => lines.delete(c));
         } });
-        peopleId = holding.also(peopleKey(), true);
+        answer();
         for (const b of s.vouchedFor().slice(-12)) holding.also(backKey(b));
         rounds = setInterval(() => holding && s.tryBacks(M.call, holding.id, 8, () => !!holding && outside()).catch((e) => log(e.message)), ROUND_MS);
       } }
@@ -73,7 +77,7 @@ export function makeOthers({ relays, ice, outside = () => true, backendFor, keep
   /** what may not go on is ended now, not when its line happens to be quiet */
   async function rest() { if (await whyNot({ nav, outside: outside(), holding: false })) for (const p of places.values()) p.rest(); if (!outside()) M.close(); }
   /** the switch "Use no outside services" does not wait for its turn */
-  function endNow() { const h = holding; holding = null; peopleId = ''; clearInterval(rounds); if (h) h.stop(true); for (const c of [...lines.keys()]) c.close(); lines.clear(); for (const p of places.values()) p.rest(); for (const x of leaving.values()) x.p.rest(); M.close(); }
+  function endNow() { const h = holding; holding = null; told2.clear(); clearInterval(rounds); if (h) h.stop(true); for (const c of [...lines.keys()]) c.close(); lines.clear(); for (const p of places.values()) p.rest(); for (const x of leaving.values()) x.p.rest(); M.close(); }
   const tick = () => { if (!outside()) endNow(); return turn(); }, turn = () => (busy ||= step().then(rest).catch((e) => { log(e.message); }).finally(() => { busy = null; }));
   return {
     /** is there something to tell: it may hold, now or when it is charging */
@@ -99,8 +103,13 @@ export function makeOthers({ relays, ice, outside = () => true, backendFor, keep
     withPeople: (space) => `${PREFIX}${space}`,
     /** has the person said yes or no to it for this space? undefined while they have not */
     saidPeople: (space) => read('eodb-people-on')[space],
-    /** this device's key for them, while it holds; '' while it does not */
-    get peopleId() { return holding ? peopleId : ''; },
+    /** this device's key for the people of one shared space, while it holds; '' while it does not. `secret`: one of the space's that changes when somebody is taken out */
+    peopleId(space, secret) {
+      if (!secret) return ''; const all = read('eodb-hold-salts'), salt = hex(sha256(new TextEncoder().encode(`foldbase-others-salt/1|${secret}`))); if (all[space] !== salt) { delete all[space]; all[space] = salt; keep.setItem('eodb-hold-salts', JSON.stringify(all)); }
+      if (!holding || !keep.getItem('eodb-hold-key')) return ''; answer(); return told2.get(space) || '';
+    },
+    /** a space that is shared with nobody any more, or that this device was taken out of: nobody of it is answered */
+    notPeople(space) { const all = read('eodb-hold-salts'); if (!(space in all)) return; delete all[space]; keep.setItem('eodb-hold-salts', JSON.stringify(all)); answer(); },
     /** in one shared space: `heard` (Map device -> its key for holding), and `there`, the devices of other people in it now. One that was heard before and is still there stays; one that is not there any more is not used from now on.
      *  What was heard in a space this device is giving up is forgotten (index.html, and `gone` above) */
     setPeople(space, heard, there) {

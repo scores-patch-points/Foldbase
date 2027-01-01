@@ -10,3 +10,21 @@
 What it holds is in memory too, so `EODB_RELAY_MB` stays well under the service's `MemoryMax`.
 
 Tests and trials must not fill it: a browser a program drives never uses our relays unless it sets `window.EODB_LIVE=true` (`TRIAL` in `app/index.html`).
+
+## The one at hyphae.social
+
+The same relay, behind nginx. Since 2027-01-01 its code and what it keeps are in `/mnt/work/foldbase-relay` (that server's root disk is for the system only), set by `hyphae.conf`, which is `/etc/systemd/system/foldbase-relay.service.d/new-code.conf` there. To update it, copy the `FILES` into `app/` there and restart `foldbase-relay`.
+
+nginx needs a place of its own for the notices ("something new"), or devices ask again and again instead:
+
+```
+location = /relay/watch {
+    proxy_pass http://127.0.0.1:8853/watch;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_read_timeout 90s;
+    access_log off;
+}
+```

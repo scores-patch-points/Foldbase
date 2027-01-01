@@ -3,7 +3,31 @@
 import { installed } from './native/store.mjs';
 
 const AGAIN_MS = 60_000;
-export function withElinorHere(far) {
+/** the computer's Elinor, heard as she speaks: a fetch for reader-client.mjs that asks for lines, tells `on` of each, and hands the client the whole reply it waits for */
+export function heardLive(f = (...a) => fetch(...a)) {
+  const now = { on: null, signal: null, last: null };
+  const live = async (url, o) => {
+    if (!now.on || !String(url).endsWith('/api/chat') || JSON.parse(o.body).attached) return f(url, o);
+    const none = () => new Response('{"handled":false,"text":""}', { headers: { 'content-type': 'application/json' } });   // let go of: no reply is waited for, and what she was told stays told
+    if (now.signal?.aborted) return none();
+    try {
+    const r = await f(url, { ...o, signal: now.signal ?? undefined, headers: { ...o.headers, accept: 'application/x-ndjson' } });
+    now.last = r.ok ? await wholeOf(r, now.on) : null;
+    return r.ok ? new Response(JSON.stringify(now.last), { status: 200, headers: { 'content-type': 'application/json' } }) : r;
+    } catch (e) { if (now.signal?.aborted) return none(); throw e; }
+  };
+  return Object.assign(live, { now });
+}
+/** lines as they come, each told to `on`; the last says the whole. An older server answers once, and that is the whole */
+export async function wholeOf(r, on = () => {}) {
+  if (!String(r.headers.get('content-type')).includes('ndjson')) return r.json();
+  const rd = r.body.pipeThrough(new TextDecoderStream()).getReader(); let buf = '', whole = null;
+  for (;;) { const { value, done } = await rd.read(); if (done) break; buf += value; const L = buf.split('\n'); buf = L.pop(); for (const l of L) if (l) { const x = JSON.parse(l); if (x.done) whole = x.done; else on(x); } }
+  if (!whole) throw new Error('Elinor stopped before she had answered.');
+  return whole;
+}
+export function withElinorHere(far, live = null) {
+  let asked = 0;
   let computer = null, have = null, own = null, getting = null, said = '', tried = 0, redraw = () => {};
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const look = async () => { computer = await far.available(); have = computer ? false : !!(await installed()); };
@@ -35,15 +59,21 @@ export function withElinorHere(far) {
     available: async () => { await look(); return computer || have || getting !== null; },
     ask: async (q, view, at, opts) => {
       await look();
-      if (computer) return far.ask(q, view, at, opts);
+      if (computer) {
+        if (!live) return far.ask(q, view, at, opts);
+        Object.assign(live.now, { on: opts?.on ?? (() => {}), signal: opts?.signal ?? null, last: null });
+        try { const r = await far.ask(q, view, at, opts); return { ...r, later: !!live.now.last?.later, none: !!live.now.last?.none }; } finally { live.now.on = null; }
+      }
       if (!have) return getting !== null ? { answered: false, text: `Elinor is still downloading (${percent()}).`, cites: [] } : far.ask(q, view, at, opts);
-      const r = await (await mine()).ask(q, view, at);
+      const r = await (await mine()).ask(q, view, at, opts);
       if (r.answered && view?.docs?.length) r.text += '\n\nElinor cannot read your space here yet.';
       return r;
     },
     /** the line under the chat: how her download stands; `changed` is called when it should be drawn again */
     getHtml(changed) {
       redraw = changed;
+      // asking whether she is here also starts her, so she is asked again while the chat is being used: let go of after a quiet while, she is back before the next question
+      if (computer && Date.now() - asked > AGAIN_MS) { asked = Date.now(); far.available().catch(() => {}); }
       if (computer === null) { look().then(redraw, () => {}); return ''; }
       if (computer || have) return '';
       fetchHer();

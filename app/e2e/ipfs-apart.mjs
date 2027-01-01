@@ -1,0 +1,24 @@
+// ipfs-apart.mjs: somebody chosen in one space gets nothing of another of the person's spaces over IPFS, over real programs (desktop/reach.cjs). Until 1 Jan 2027 one program held all spaces, and this attack fetched a sealed piece of the
+// private one. The same steps against the space they were chosen in must succeed, or the attack proves nothing.
+//   IPFS_BIN=<kubo-vX/ipfs> node app/e2e/ipfs-apart.mjs       takes two or three minutes; nothing leaves this computer
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import crypto from 'node:crypto'; import { createRequire } from 'node:module';
+import { mailboxCarrier, parseMailboxRoute } from '../net.mjs'; import { speak, keyFrom } from '../ipfs-carrier.mjs'; import { startKubo } from '../kubo.mjs';
+const BIN = process.env.IPFS_BIN; if (!BIN) { console.log('skipped: no IPFS_BIN'); process.exit(0); }
+const { createReachHost } = createRequire(import.meta.url)('../../desktop/reach.cjs'), root = fs.mkdtempSync(path.join(os.tmpdir(), 'ia-')), sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let failed = 0;
+const ok = (n, p, d = '') => { if (!p) failed++; console.log((p ? 'PASS ' : 'FAIL ') + n + (d ? ' — ' + d : '')); }, hex32 = () => crypto.randomBytes(32).toString('hex');
+const safeStorage = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(s), decryptString: (b) => b.toString() };
+const dir = path.join(root, 'me'); fs.mkdirSync(path.join(dir, 'ipfs'), { recursive: true }); fs.symlinkSync(path.dirname(BIN), path.join(dir, 'ipfs', path.basename(path.dirname(BIN))));
+const me = createReachHost({ dir, safeStorage, dialog: {}, origin: () => 'http://127.0.0.1:1' }); let x = null;
+try {
+  const A = hex32(), B = hex32(), R = {}, at = {}; for (const [n, s] of [['A', A], ['B', B]]) { const r = await me.add(null, 'ipfs', s); if (r.error) throw new Error(r.error); R[n] = r.route; const p = await me.people(s, null); if (p.error) throw new Error(p.error); at[n] = p; }
+  ok('each space has an identity of its own', at.A.peer !== at.B.peer); const own = await me.people('own', null); ok('and the person\'s own computers another', !own.error && own.peer !== at.A.peer && own.peer !== at.B.peer);
+  x = await startKubo(path.join(root, 'x'), BIN, { only: [at.A.peer, at.B.peer, own.peer], word: 'w' }); const call = speak(x.api, x.word), id = JSON.parse(await call('id'));
+  const r = await me.people(A, [{ dev: 'c'.repeat(64), peer: id.ID, at: id.Addresses.map((a) => a.split('/p2p/')[0]) }]); if (r.error) throw new Error(r.error);   // x is chosen in A only
+  for (const n of ['A', 'B']) { const { base, token } = parseMailboxRoute(R[n]); await mailboxCarrier(base, token).putNew('w1/one.seg', Buffer.from(`sealed piece of ${n}`)); } await sleep(12_000);
+  for (const t of [r, at.B, own]) for (const a of t.at.slice(0, 3)) await call('swarm/connect', [['arg', a.includes('/p2p/') ? a : `${a}/p2p/${t.peer}`]], { ms: 6000 }).catch(() => {});   // x knows every address
+  const peers = (JSON.parse(await call('swarm/peers')).Peers || []).map((p) => p.Peer); ok('x is connected to the program of the space they were chosen in, and to no other', peers.join() === at.A.peer, `${peers.length}`);
+  const nameOf = async (secret) => { const k = JSON.parse(await call('key/import', [['arg', 'k'], ['format', 'pem-pkcs8-cleartext'], ['allow-any-key-type', 'false']], { body: keyFrom(secret) })).Id; await call('key/rm', [['arg', 'k']]); return k; };
+  let why = ''; const fetchAll = async (secret, tries) => { const k = await nameOf(secret); for (let i = 0; i < tries; i++) { try { const at_ = JSON.parse(await call('name/resolve', [['arg', `/ipns/${k}`], ['nocache', 'true'], ['dht-timeout', '8s']], { ms: 12_000 })).Path, l = JSON.parse(await call('ls', [['arg', at_]], { ms: 12_000 })).Objects[0].Links; return Buffer.concat(await Promise.all(l.map((e) => call('cat', [['arg', `/ipfs/${e.Hash}`]], { ms: 12_000 })))).toString('latin1'); } catch (e) { why = e.message; await sleep(1000); } } return ''; };
+  ok('x gets what is shared with them (so the attack works)', (await fetchAll(A, 12)).includes('sealed piece of A'), why.slice(0, 200)); ok('x gets nothing of the other space, knowing its name', (await fetchAll(B, 12)) === '', 'as many tries');
+  const folders = fs.readdirSync(path.join(dir, 'ipfs', 's')); ok('two folders of their own', folders.length === 2); await me.drop(R.B); await sleep(4000); ok('a place disconnected has its program stopped', folders.filter((f) => fs.existsSync(path.join(dir, 'ipfs', 's', f, 'pid'))).length === 1);
+} catch (e) { failed++; console.log('FAIL ' + (e.stack || e)); } finally { me.end(); if (x) x.stop(); await sleep(5000); fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }); console.log(failed ? failed + ' failed' : 'all passed'); process.exit(failed ? 1 : 0); }
