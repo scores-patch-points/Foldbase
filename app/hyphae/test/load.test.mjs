@@ -77,6 +77,7 @@ test('SHORT OF MEMORY: nothing more starts beside what runs, one still runs when
 test('whether memory is short is the system\'s own word, and not known where it says nothing', () => {
   const mac = (v) => memoryTight({ platform: 'darwin', ask: () => v }), linux = (v) => memoryTight({ platform: 'linux', file: () => `some avg10=9.00 avg60=0\nfull avg10=${v} avg60=0\n` });
   assert.deepEqual([mac('1\n'), mac('2\n'), mac('4\n'), linux('0.00'), linux('1.20'), memoryTight({ platform: 'win32' }), memoryTight({ platform: 'darwin', ask: () => { throw new Error('no'); } })], [false, true, true, false, true, null, null]);
+});
 test('a reply somebody waits for goes first: nothing new starts beside it, one that has waited its patience still does, and a program that is gone holds nobody', async () => {
   const dir = temp(); usual(dir, calm); const o = { dir, sense: async () => 30, cores: 8, wait, busy: () => 0 }, l = makeLoad(o);
   assert.equal(await l.room(0), true); const done = l.first(); assert.equal(await l.room(0), false);

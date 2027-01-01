@@ -26,7 +26,7 @@
 // another word of the command, which can be a password, and eight
 // figures of the whole command's hash, to know it again: too few to find the command by.
 //
-// Typed gaps, hand-set: ODDS, LEARNED, KEPT, the quarter, OWN, MOST_PAUSED and that a second late costs a second of looking (gapOf), a minute expected when nothing is known, the doubling, that a job begun in the last minute is counted as its share because the count of waiting programs lags, and a minute after which a look is taken to have died. Memory is not weighed. Windows gives no count of waiting programs, so there it never passes for crowded. What does not ask here is only made to give way. A number of a gone program that another
+// Typed gaps, hand-set: ODDS, LEARNED, KEPT, the quarter, OWN and that a second late costs a second of looking (gapOf), a minute expected when nothing is known, the doubling, that a job begun in the last minute is counted as its share because the count of waiting programs lags, and a minute after which a look is taken to have died. Memory is not weighed. Windows gives no count of waiting programs, so there it never passes for crowded. What does not ask here is only made to give way. A number of a gone program that another
 // program was given keeps its place until that one ends.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -36,7 +36,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const HOUR = 3600_000, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const ODDS = 20, LEARNED = 20, KEPT = 200, OWN = 0.01, MOST_PAUSED = 0.9, FIRST_MOST = 10 * 60_000;
+export const ODDS = 20, LEARNED = 20, KEPT = 200, OWN = 0.01, FIRST_MOST = 10 * 60_000;
 export const RUNS_OTHERS = new Set(['node', 'python', 'python3', 'Python', 'ruby', 'perl', 'sh', 'bash', 'zsh', 'deno', 'bun', 'java']);
 /** ms until the next look: where what looking costs equals what being late costs, sqrt(2 x cost of a look x usual time between finds) (J. W. Young, 1974), and never more than OWN of a processor */
 export const gapOf = ({ cost, usual }) => Math.min(HOUR, Math.max(cost / OWN, Math.sqrt(2 * cost * Math.max(cost, usual))));
@@ -77,28 +77,17 @@ export function memoryTight({ platform = process.platform, ask = (c, a) => execF
   } catch { /* it does not say */ } return null;
 }
 export const lowest = (pid) => { try { os.setPriority(pid, os.constants.priority.PRIORITY_LOW); } catch { /* it ended */ } };
-/** hold a program for some seconds. What lets it go on is a program of its own, started first: it does so even if this one ends */
-export function pause(pid, secs) {
-  if (!Number.isInteger(pid) || pid <= 1 || !(secs > 0)) return;
-  const c = spawn('/bin/sh', ['-c', 'sleep "$1"; kill -CONT "$2"', 'goes-on', String(secs), String(pid)], { detached: true, stdio: 'ignore' });
-  c.on('error', () => {}); if (!c.pid) return; c.unref(); try { process.kill(pid, 'SIGSTOP'); } catch { /* it ended */ }
-}
-
-/** WHAT GIVES WAY. While there is more to do than processors: scripts that serve nobody go to the lowest priority, the largest first and no more of them than make up what is waiting; one LEFT BEHIND (what started it is gone) is also
- * paused, a second at the next look, then two, four, up to most of the time between looks (Somayaji and Forrest, "Automated Response Using System-Call Delays", 2000: a delay that doubles stops a runaway, and a false alarm costs
- * little). It always goes on again and loses nothing. When there is room again, shorter. -> ease(scripts: [{ pid, now, left }]): did anything change? Which scripts those are, the caller says (running.mjs). */
-export function makeEase({ load, lower = lowest, hold = pause, gap, cores = os.cpus().length }) {
-  const eased = new Set(), paused = new Map(); let crowded = null;
+/** WHAT GIVES WAY. While there is more to do than processors: scripts that serve nobody go to the lowest priority, the largest first and no more of them than make up what is waiting. NOTHING IS EVER STOPPED, however long it is crowded.
+ * One left behind (what started it is gone) was paused here, up to nine seconds in ten, on the belief that it loses nothing. Others lose: such a one held the turn on a log that a chat's helper waited for, so the chat could not start for
+ * as long as the device was crowded (2027-01-01). What waits for a program cannot be seen from here. -> ease(scripts: [{ pid, now }]): did anything change? Which scripts those are, the caller says (running.mjs). */
+export function makeEase({ load, lower = lowest, cores = os.cpus().length }) {
+  const eased = new Set(); let crowded = null;
   return (scripts) => {
     const much = load(), is = much > 1; let acted = crowded !== null && is !== crowded; crowded = is;   // it became crowded, or stopped being
-    if (!is) { for (const [pid, n] of paused) if (n > 1) paused.set(pid, n - 1); else paused.delete(pid); return acted; }
+    if (!is) return acted;
     const all = [...scripts].sort((a, b) => b.now - a.now), here = new Set(all.map((x) => x.pid)); let over = (much - 1) * cores;   // how many processors' worth of work is waiting
-    for (const x of all) {
-      if (over <= 0 || !(x.now > 0)) break; over -= x.now;
-      if (!eased.has(x.pid)) { eased.add(x.pid); lower(x.pid); acted = true; continue; }   // the gentlest first
-      if (x.left) { const n = (paused.get(x.pid) || 0) + 1; paused.set(x.pid, n); hold(x.pid, Math.min(2 ** (n - 1), MOST_PAUSED * gap() / 1000)); acted = true; }
-    }
-    for (const m of [eased, paused]) for (const pid of m.keys()) if (!here.has(pid)) m.delete(pid);   // it ended, and its number may be another's
+    for (const x of all) { if (over <= 0 || !(x.now > 0)) break; over -= x.now; if (!eased.has(x.pid)) { eased.add(x.pid); lower(x.pid); acted = true; } }
+    for (const pid of eased) if (!here.has(pid)) eased.delete(pid);   // it ended, and its number may be another's
     return acted;
   };
 }

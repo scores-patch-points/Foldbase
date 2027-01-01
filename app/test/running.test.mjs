@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { makeRunning, gapOf, programOf, normalOf, judge, unusual, rowsOf, between, pause, HOUR } from '../running.mjs';
+import { makeRunning, gapOf, programOf, normalOf, judge, unusual, rowsOf, between, HOUR } from '../running.mjs';
 import { runningKind, runningOn, askRunning, mayAsk } from '../running-ask.mjs';
 import { screenHtml, orderFor, COPY } from '../running-ui.mjs';
 import { openSpace } from '../engine.mjs';
@@ -80,31 +80,34 @@ test('the watcher writes what is unusual apart from what is normal', async () =>
   assert.deepEqual(w.entries().at(-1).odd.thing[0], 0.9); assert.equal(w.entries().at(-1).seen.thing[0], 0.2);
 });
 
-test('only while the computer is crowded: scripts give way, and one left behind is paused longer each time; what serves, is held by a job, or is said to be fine is not touched', async () => {
+test('only while the computer is crowded: scripts give way, and nothing is ever stopped, one left behind neither; what serves, is held by a job, or is said to be fine is not touched', async () => {
   let t = 0, cpu = 0, crowd = 2; const did = [], rows = () => [row({ pid: 1, ppid: 0, program: 'init', system: true }), row({ pid: 10, ppid: 1, program: 'Editor' }), row({ pid: 50, ppid: 1, program: 'node old.mjs' }), row({ pid: 51, ppid: 10, program: 'node work.mjs' }), row({ pid: 52, ppid: 1, program: 'node door.mjs' }), row({ pid: 53, ppid: 1, program: 'node held.mjs' }), row({ pid: 54, ppid: 1, program: 'node fine.mjs' })].map((r) => ({ ...r, cpu }));
-  const w = makeRunning({ dir: temp(), lookMs: 0, uid: 7, now: () => t, see: () => ({ at: t, rows: rows() }), load: () => crowd, lower: (p) => did.push(p), hold: (p, s) => did.push([p, s]), jobsOf: async () => [{ job: 'j', pid: 53, tries: 1, failed: false }], offersOf: async () => new Set([52]) });
+  const w = makeRunning({ dir: temp(), lookMs: 0, uid: 7, now: () => t, see: () => ({ at: t, rows: rows() }), load: () => crowd, lower: (p) => did.push(p), jobsOf: async () => [{ job: 'j', pid: 53, tries: 1, failed: false }], offersOf: async () => new Set([52]) });
   await w.ask({ do: 'keep', of: 'node fine.mjs' }); const look = async () => { did.length = 0; t += 60_000; cpu += 30; await w.tick(); return did.slice(); };
   await look(); crowd = 0.5; assert.deepEqual(await look(), []); crowd = 2;
-  await look(); const next = await look(); assert.deepEqual(next.map((x) => x[0]), [50], 'only the one left behind is paused'); assert.ok(!next.some((x) => typeof x === 'number'));
+  assert.deepEqual((await look()).sort(), [50, 51], 'each is lowered'); for (let i = 0; i < 20; i++) assert.deepEqual(await look(), [], 'lowered once, and nothing more is done to it');
 });
 
 test('only as many give way as make up what is too much, the largest first; a shell somebody types in never does', async () => {
   let t = 0, cpu = 0; const did = [], cores = os.cpus().length, use = { 50: 60, 51: 30, 52: 6, 53: 60 };
-  const w = makeRunning({ dir: temp(), lookMs: 0, uid: 7, now: () => t, see: () => ({ at: t, rows: [row({ pid: 10, ppid: 2, program: 'Terminal' }), row({ pid: 50, ppid: 10, program: 'node a.mjs' }), row({ pid: 51, ppid: 10, program: 'node b.mjs' }), row({ pid: 52, ppid: 10, program: 'node c.mjs' }), row({ pid: 53, ppid: 10, program: 'zsh' })].map((r) => ({ ...r, cpu: cpu * (use[r.pid] || 0) })) }), load: () => 1 + 1.2 / cores, lower: (p) => did.push(p), hold: () => assert.fail(), jobsOf: async () => [], offersOf: async () => new Set() });
+  const w = makeRunning({ dir: temp(), lookMs: 0, uid: 7, now: () => t, see: () => ({ at: t, rows: [row({ pid: 10, ppid: 2, program: 'Terminal' }), row({ pid: 50, ppid: 10, program: 'node a.mjs' }), row({ pid: 51, ppid: 10, program: 'node b.mjs' }), row({ pid: 52, ppid: 10, program: 'node c.mjs' }), row({ pid: 53, ppid: 10, program: 'zsh' })].map((r) => ({ ...r, cpu: cpu * (use[r.pid] || 0) })) }), load: () => 1 + 1.2 / cores, lower: (p) => did.push(p), jobsOf: async () => [], offersOf: async () => new Set() });
   for (let i = 0; i < 3; i++) { t += 60_000; cpu += 1; await w.tick(); } assert.deepEqual(did, [50, 51]);
 });
 
-test('a pause doubles up to most of the time between looks, and is let go again when there is room', async () => {
-  let t = 0, cpu = 0, crowd = 2; const secs = [], w = makeRunning({ dir: temp(), lookMs: 60_000, uid: 7, now: () => t, see: () => { t += 60_000; cpu += 30; return { at: t, rows: [{ ...row({ ppid: 1, program: 'node old.mjs' }), cpu }] }; }, load: () => crowd, lower: () => {}, hold: (p, s) => secs.push(s), jobsOf: async () => [], offersOf: async () => new Set() }); ends.push(() => w.stop());
-  for (let i = 0; i < 11; i++) await w.tick(); assert.deepEqual(secs.slice(0, 8), [1, 2, 4, 8, 16, 32, 54, 54]);
-  crowd = 0.5; const had = secs.length; for (let i = 0; i < 20; i++) await w.tick(); assert.equal(secs.length, had); crowd = 2; await w.tick(); assert.equal(secs.at(-1), 1);
-});
-
-test('a paused program really waits, goes on by itself, and one still paused can be stopped', async () => {
+test('one left behind goes on working while the computer is crowded: others may be waiting for what it holds', async () => {
   const f = path.join(temp(), 'count.mjs'); fs.writeFileSync(f, 'let n = 0; setInterval(() => process.stdout.write(`${++n}\\n`), 50)'); const c = spawn(process.execPath, [f]); ends.push(() => c.kill('SIGKILL'));
   let n = 0; c.stdout.on('data', () => { n++; }); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); while (!n) await wait(50);
-  pause(c.pid, 2); await wait(300); const at = n; await wait(700); assert.equal(n, at, 'it waits'); for (let i = 0; i < 100 && n === at; i++) await wait(100); assert.ok(n > at, 'it goes on');
-  const end = new Promise((r) => c.on('exit', (_, s) => r(s))); pause(c.pid, 30); const { stop } = await import('../running.mjs'); await stop([{ pid: c.pid }], { graceMs: 5000 }); assert.equal(await end, 'SIGTERM', 'asked, not killed');
+  let t = 0, cpu = 0; const real = process.kill, sent = []; process.kill = (p, s) => { if (s) sent.push(s); return real.call(process, p, s); };
+  try {
+    const w = makeRunning({ dir: temp(), lookMs: 0, uid: 7, now: () => t, see: () => { t += 60_000; cpu += 30; return { at: t, rows: [{ ...row({ pid: c.pid, ppid: 1, program: 'node count.mjs' }), cpu }] }; }, load: () => 2, jobsOf: async () => [], offersOf: async () => new Set() });
+    for (let i = 0; i < 8; i++) await w.tick();
+  } finally { process.kill = real; }
+  assert.deepEqual(sent, [], 'no signal at all'); assert.ok(os.getPriority(c.pid) >= os.constants.priority.PRIORITY_LOW, 'it did give way'); const at = n; for (let i = 0; i < 100 && n === at; i++) await wait(100); assert.ok(n > at, 'it goes on');
+});
+
+test('one that is stopped can still be ended', async () => {
+  const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000); process.stdout.write("x")']); ends.push(() => c.kill('SIGKILL')); await new Promise((r) => c.stdout.once('data', r));
+  const end = new Promise((r) => c.on('exit', (_, s) => r(s))); c.kill('SIGSTOP'); const { stop } = await import('../running.mjs'); await stop([{ pid: c.pid }], { graceMs: 5000 }); assert.equal(await end, 'SIGTERM', 'asked, not killed');
 });
 
 test('a program a job starts again can be turned off where it is said to be back', () => {
@@ -179,8 +182,8 @@ test('how often it looks is worked out: seldom when nothing happens, soon when s
 });
 test('the line of heavy work is shown, with what runs and what waits; an older device that says nothing of it shows none; and the line itself is not made to give way', async () => {
   const { makeLoad } = await import('../hyphae/load.mjs'), line = temp(), done = await makeLoad({ dir: line, sense: async () => 1 }).turn('node --test a.test.mjs --key secret'); let t = 0, cpu = 0; const did = [];
-  const w = makeRunning({ dir: temp(), line, lookMs: 0, uid: 7, now: () => t, see: () => { t += 60_000; cpu += 60; return { at: t, rows: [row({ pid: process.pid, ppid: 1, program: 'node load.mjs', cpu }), row({ pid: 51, ppid: 1, program: 'node b.mjs', cpu })] }; }, load: () => 9, lower: (p) => did.push(p), hold: (p) => did.push(p), jobsOf: async () => [], offersOf: async () => new Set() });
-  const a = await w.ask({ do: 'list' }); assert.deepEqual([a.line.running.map((x) => x.what), a.line.waiting], [['node a.test.mjs'], []]); await w.tick(); await w.tick(); assert.deepEqual(did, [51, 51]); w.stop();
+  const w = makeRunning({ dir: temp(), line, lookMs: 0, uid: 7, now: () => t, see: () => { t += 60_000; cpu += 60; return { at: t, rows: [row({ pid: process.pid, ppid: 1, program: 'node load.mjs', cpu }), row({ pid: 51, ppid: 1, program: 'node b.mjs', cpu })] }; }, load: () => 9, lower: (p) => did.push(p), jobsOf: async () => [], offersOf: async () => new Set() });
+  const a = await w.ask({ do: 'list' }); assert.deepEqual([a.line.running.map((x) => x.what), a.line.waiting], [['node a.test.mjs'], []]); await w.tick(); await w.tick(); assert.deepEqual(did, [51]); w.stop();
   const html = (x) => screenHtml({ devices: [{ id: 'a', name: 'A' }], at: 'a', answer: x }, { esc: String, ic: () => '' }); assert.ok(html(a).includes(COPY.LINE)); const { line: _, ...old } = a; assert.equal(html(old).includes(COPY.LINE), false); done();
 });
 
