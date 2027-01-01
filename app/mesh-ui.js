@@ -19,11 +19,11 @@ function meshWords() {
 }
 /** messages that came packed with the model before it was here: read now */
 async function meshReopen() { const C = await import('./mesh-chat.mjs'), F = await import('./few-bytes.mjs'); MESH.late = MESH.late || new Map(); for (const e of LOG) if (e.op === 'mesh+' && e.body.wire && !MESH.late.has(e.body.wire)) await meshWords().read(e.body.wire, C.heldWith(LOG, e.body.peer, F.saysOf(e.body.wire).talk)).then((r) => MESH.late.set(e.body.wire, r.text), () => {}); if (MESH.late.size) meshDraw(true); }
-/** how much of one radio message the text on the screen takes */
+/** how much of one radio message is left, packed again at every change: a share, never letters, as how many fit depends on the words still to come */
 let meshSized = 0;
 document.addEventListener('input', (e) => {
   const o = MSG.open; if (e.target.id !== 'msgq' || !o || o.via !== 'mesh') return; const mine = ++meshSized, x = e.target.value.trim();
-  setTimeout(async () => { if (mine !== meshSized) return; const r = await meshSize(o.id, x).catch(() => null), el = document.getElementById('meshroom'); if (el && r && mine === meshSized) el.textContent = !x ? '' : r.used > r.most ? 'Too long for one radio message' : Math.ceil(100 * r.used / r.most) + '% of one radio message'; }, 150);
+  setTimeout(async () => { if (mine !== meshSized) return; const r = await meshSize(o.id, x).catch(() => null), el = document.getElementById('meshroom'); if (el && r && mine === meshSized) el.textContent = !x ? '' : r.used > r.most ? 'Too long for one radio message' : Math.floor(100 * (r.most - r.used) / r.most) + '% left'; }, 150);
 });
 async function meshSize(peer, x) {
   const M = await import('./meshcore.mjs'), C = await import('./mesh-chat.mjs'), air = await C.onAir(peer, x, { words: meshWords(), level: C.packers(LOG).get(peer), more: C.horizon(LOG, peer).more });
