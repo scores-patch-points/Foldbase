@@ -196,6 +196,8 @@ export function makeElinorChat({ front = frontOf(process.env.FOLDBASE_ELINOR_FRO
         if (again && !job.stopped) return one(message, job, on, false);
         return { handled: false, text: 'Elinor stopped while working on that. Your next message starts her again.' };
       }
+      // a part that failed once (the dictionary late on a busy computer) is asked once more, before the person is told to
+      if (again && !job.stopped && lines.some((l) => l.error) && lines.every((l) => l.error || l.free || doingOf(l) !== null)) { on({ doing: 'Trying again…' }); return one(message, job, on, false); }
       touch();
       const out = replied(lines);
       if (handed.size && !deskDir) out.text += '\n\nThis Elinor cannot read your space yet.';

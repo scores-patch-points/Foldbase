@@ -164,3 +164,12 @@ test('a talk with nothing of the space goes to the quickest node; one with a not
   assert.equal(frontOf('http://example.org:80'), null); assert.equal(frontOf('http://127.0.0.1:8797/'), 'http://127.0.0.1:8797');
   chat.close();
 });
+
+test('a part that fails once is asked again by itself; twice, and it is said', async () => {
+  const spawn = () => Object.assign(new EventEmitter(), { stderr: new EventEmitter(), kill() {} }); let n = 0, fails = 1;
+  const get = async (url, o) => (url.includes('/v1/hyperlexicon') ? res({ schema: 'HyperlexiconDoor@1' }) : o?.method === 'POST' ? res(n++ < fails ? '{"looking":"x"}\n{"error":"late"}\n' : '{"note":"yes"}\n') : res('page'));
+  const chat = makeElinorChat({ find: () => inst, spawn, get });
+  assert.equal((await chat.say('a')).text, 'yes'); assert.equal(n, 2);
+  n = 0; fails = 9; assert.match((await chat.say('b')).text, /could not finish/); assert.equal(n, 2);
+  chat.close();
+});
