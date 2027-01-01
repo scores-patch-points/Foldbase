@@ -27,7 +27,7 @@ EXPLORATORY, commit subjects standing in for asks, recall@10, each set of commit
 ## Learning from the frontier
 
 Elinor is the chat agent; Audrey is the coding agent. She lives in `app/audrey/` (where her files came from is in its
-`SOURCES.json`); `EODB_CODE_AUDREY` names another copy, or `off`. She needs macOS (`sandbox-exec`) and the `typescript` package
+`copies.json` at the top of the repo, which keeps every copy here in step with GitHub); `EODB_CODE_AUDREY` names another copy, or `off`. She needs macOS (`sandbox-exec`) and the `typescript` package
 (`AUDREY_TS` names it). A turn that
 wrote a test also gives Audrey the files as they were plus that test, and records whether she made every test pass in her
 sandbox. She takes no words, so turns with no test have no Audrey arm.
