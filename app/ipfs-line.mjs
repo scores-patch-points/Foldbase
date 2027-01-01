@@ -2,8 +2,8 @@
 // the same fresh keys, the same two signatures, the same sealing. So a stranger who reaches this protocol gets no further than at the relay: the computer opens nothing for anyone but its own account's devices.
 // And it is told apart before that: the way in has a name of its own for each computer, made from the tag of home-line.mjs, and whoever comes says first a word made from it. A stranger who finds the port is not answered,
 // learns nothing of what is there, and keeps no line: until 31 Dec 2026 one fixed name told every node on IPFS which computers were Foldbase's, and forty silent greetings shut the person out.
-// The IPFS program carries the stream to a port on this computer only. It finds the other computer by its IPFS identity (told between own devices, sealed: ipfs-carrier.mjs), directly or through a stranger's relay that sees sealed bytes.
-// What it does not hide: that these two addresses talk, when, and how much. Who runs a libp2p relay in between sees that too.
+// The IPFS program carries the stream to a port on this computer only. It finds the other computer by its IPFS identity (told between own devices: ipfs-circle.mjs, and only those are let in), directly: no stranger's relay is in between.
+// What it does not hide: that these two addresses talk, when, and how much.
 // Typed gaps, hand-set: MOST_LINES, MOST_DOOR, DOOR_MS, FIRST_MS, MOST_PIECE.
 import net from 'node:net';
 import crypto from 'node:crypto';

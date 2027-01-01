@@ -1,4 +1,5 @@
 // ipfs.mjs: two of the built-in IPFS programs on this computer, on the PUBLIC IPFS network, passing a sealed piece by the space's name and connecting to each other.   node app/e2e/ipfs.mjs <folder to keep them in>
+// This is how it is with a program the person runs themselves (local-bridge.mjs). The desktop app's own is not on that network: ipfs-circle.mjs, beside this file.
 // Downloads Kubo the first time. Run by hand: it needs the internet and takes minutes.
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -11,7 +12,7 @@ const t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(0) + 's';
 const nodes = [], carriers = [], log = (t) => console.log('  log:', t);
 try {
   const bin = await getKubo(root); ok('the pinned IPFS program is fetched and checked', true, at());
-  for (const n of ['a', 'b']) nodes.push(await startKubo(path.join(root, n), bin, { log }));
+  for (const n of ['a', 'b']) nodes.push(await startKubo(path.join(root, n), bin, { log, open: true }));
   ok('two of them start, each with its own folder and ports', nodes[0].api !== nodes[1].api, at());
   const secret = crypto.randomBytes(32).toString('hex');
   const [a, b] = nodes.map((k) => ipfsCarrier({ secret, api: k.api, word: k.word, lookMs: 5000, log })); carriers.push(a, b);

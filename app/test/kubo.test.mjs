@@ -27,7 +27,8 @@ test('only the pinned archive is unpacked, and it is fetched once', async () => 
 test('its controls are on this computer and locked, it serves no gateway, and every pinned file has a whole checksum', () => {
   const s = Object.fromEntries(settings('w'));
   assert.equal(s['Addresses.API'], '/ip4/127.0.0.1/tcp/0'); assert.deepEqual(s['Addresses.Gateway'], []); assert.equal(s['API.Authorizations'].foldbase.AuthSecret, 'bearer:w');
-  assert.equal(s['Routing.Type'], 'dhtclient', 'no company\'s directory is asked for sealed pieces'); assert.equal(s['AutoTLS.Enabled'], false); assert.equal(Object.fromEntries(settings('w', { open: true }))['Routing.Type'], 'autoclient');
+  assert.equal(s['Routing.Type'], 'none', 'no directory is asked, or told'); assert.deepEqual([s.Bootstrap, s['Swarm.ResourceMgr.Allowlist'], s['Discovery.MDNS.Enabled'], s['Swarm.RelayService.Enabled'], s['Swarm.RelayClient.Enabled'], s['AutoConf.Enabled']], [[], [], false, false, false, false]);
+  assert.deepEqual(Object.fromEntries(settings('w', { only: ['P'] }))['Swarm.ResourceMgr.Allowlist'], ['/ip4/0.0.0.0/ipcidr/0/p2p/P', '/ip6/::/ipcidr/0/p2p/P']); assert.equal(Object.fromEntries(settings('w', { open: true }))['Swarm.RelayService.Enabled'], false); assert.equal(s['AutoTLS.Enabled'], false); assert.equal(Object.fromEntries(settings('w', { open: true }))['Routing.Type'], 'autoclient');
   assert.equal(Object.fromEntries(settings('w', { sock: '/a b/api.sock' }))['Addresses.API'], '/unix/a b/api.sock');
   for (const f of Object.values(KUBO.files)) assert.match(f.sha512, /^[0-9a-f]{128}$/);
 });
@@ -36,7 +37,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'k-'));
 test('its word is written into a file only this login can read, and never said on a command line', () => {
   const d = tmp(), f = path.join(d, 'config'); try {
     fs.writeFileSync(f, JSON.stringify({ Identity: { PeerID: 'p' }, Swarm: { ConnMgr: { a: 1 } } }), { mode: 0o644 }); configure(f, settings('the-word', { sock: '/x/api.sock' }));
-    const c = JSON.parse(fs.readFileSync(f)); assert.equal(c.API.Authorizations.foldbase.AuthSecret, 'bearer:the-word'); assert.equal(c.Identity.PeerID, 'p'); assert.deepEqual(c.Swarm.ConnMgr, { a: 1 }); assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+    const c = JSON.parse(fs.readFileSync(f)); assert.equal(c.API.Authorizations.foldbase.AuthSecret, 'bearer:the-word'); assert.equal(c.Identity.PeerID, 'p'); assert.equal(c.Swarm.ConnMgr.a, 1, 'what else is set there stays'); assert.equal(fs.statSync(f).mode & 0o777, 0o600);
     assert.ok(!/'config', '--json'/.test(fs.readFileSync(new URL('../kubo.mjs', import.meta.url), 'utf8')));   // regex-ok: our own source
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });

@@ -22,7 +22,7 @@ function storageCard() {
   // IPFS
   let ipfs;
   const on = stoLocal('ipfs');
-  if (on.length) ipfs = on.map(({ r, i }) => stoRow('broadcast', 'IPFS', stoState(r), stoBtn('Disconnect', 'stoDrop(' + i + ')'))).join('') + '<div class="note">Others with the name see sizes and times. Copies cannot be recalled.</div>';
+  if (on.length) ipfs = on.map(({ r, i }) => stoRow('broadcast', 'IPFS', stoState(r), stoBtn('Disconnect', 'stoDrop(' + i + ')'))).join('') + '<div class="note">Only with devices this space is shared with. Copies they hold cannot be recalled.</div>';
   else if (!app) ipfs = stoRow('broadcast', 'IPFS', 'Desktop app only.', '');
   else if (alone) ipfs = stoRow('broadcast', 'IPFS', '\u201cUse no outside services\u201d is on.', '');
   else if (!ENGINE.report().share) ipfs = stoRow('broadcast', 'IPFS', 'Add a second device first.', '');
@@ -91,9 +91,17 @@ function netDav(i) {
   closeM(); nasAdd('https://' + s.host.replace(/\.$/, '') + ':' + o.port + '/');
 }
 /* IPFS connects by itself in the desktop app once there is a second device to meet (the owner, 30 Dec 2026), until it is disconnected here or "Use no outside services" is on.
+   It is connected to the devices this space is shared with and to nobody else (the owner, 31 Dec 2026): what is shared with them goes to them this way by itself (ipfs-circle.mjs).
    The program is fetched the first time. A failure is said on the card, not in a box, and tried again later. */
 const IPFS = { busy: false, error: '', failed: 0 };
 const IPFS_AGAIN_MS = 10 * 60_000;   // typed gap: how long after a failure, hand-set
+let IPFS_CIRCLE = null;
+/** the devices of this space tell each other where their IPFS programs are, and this computer's is told whom to know */
+async function ipfsPeople(host, secret) {
+  if (!host.people) return;   // an older desktop app
+  if (!IPFS_CIRCLE || IPFS_CIRCLE.secret !== secret || IPFS_CIRCLE.space !== ENGINE) { if (IPFS_CIRCLE) IPFS_CIRCLE.stop(); IPFS_CIRCLE = null; const M = await import('./ipfs-circle.mjs'); IPFS_CIRCLE = { secret, space: ENGINE, ...M.circle(ENGINE, (l) => host.people(secret, l)) }; }
+  await IPFS_CIRCLE.tick().catch((e) => console.warn('IPFS:', e.message));
+}
 async function ipfsKeep() {
   const host = window.foldbaseHost && window.foldbaseHost.places;
   if (IPFS.busy || !host || !host.drop || !window.ENGINE || UNSAVED || ENGINE.mirror || !ENGINE.report().share || guard('private') || !navigator.onLine) return;
@@ -103,10 +111,10 @@ async function ipfsKeep() {
     const secret = await ENGINE.meetingSecret('ipfs'); if (!secret) return;
     // a removed device changes the secret: the place under the old one is left, and the new one taken
     const mark = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('eodb-ipfs-mark|' + secret)))].slice(0, 8).join('.'), key = 'eodb-ipfs-at:' + ENGINE.name, had = stoLocal('ipfs');
-    if (had.length && (localStorage.getItem(key) || mark) === mark) { localStorage.setItem(key, mark); return; }
+    if (had.length && (localStorage.getItem(key) || mark) === mark) { localStorage.setItem(key, mark); await ipfsPeople(host, secret); return; }
     const r = await host.add('ipfs', secret); if (!r || r.error) throw new Error((r && r.error) || 'it did not start');
     for (const old of had) if (old.r.uri !== r.route) { await ENGINE.removeRoute(old.r.uri); await host.drop(old.r.uri); }
-    await ENGINE.addLocalRoute(r.route, DEFAULT_ROUTES); localStorage.setItem(key, mark); IPFS.error = ''; refreshLog(); D = fold();
+    await ENGINE.addLocalRoute(r.route, DEFAULT_ROUTES); localStorage.setItem(key, mark); IPFS.error = ''; refreshLog(); D = fold(); await ipfsPeople(host, secret);
   } catch (e) { IPFS.failed = Date.now(); IPFS.error = String((e && e.message) || e); console.warn('IPFS:', IPFS.error); }
   finally { IPFS.busy = false; if (U.setsec === 'backup') render(); }
 }

@@ -65,7 +65,9 @@ test('only an IPFS identity is dialled', async () => { for (const bad of ['', '.
 
 test('with two real IPFS programs', { skip: process.env.IPFS_BIN ? false : 'IPFS_BIN not set', timeout: 180000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-line-')); closers.push(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const [a, b] = await Promise.all(['a', 'b'].map((n) => startKubo(path.join(dir, n), process.env.IPFS_BIN))); closers.push(() => { a.stop(); b.stop(); return wait(1500); });
+  const go = (only) => Promise.all(['a', 'b'].map((n, i) => startKubo(path.join(dir, n), process.env.IPFS_BIN, { only: only[i] }))), first = await go([[], []]), ids = await Promise.all(first.map(async (n) => JSON.parse(await speak(n.api, n.word)('id')).ID)); await Promise.all(first.map((n) => n.stop()));
+  const [a, b] = await go([[ids[1]], [ids[0]]]); closers.push(() => { a.stop(); b.stop(); return wait(1500); });
+  // who they are is known once they have run; they are started again knowing each other, as the app does
   const ca = speak(a.api, a.word), cb = speak(b.api, b.word), id = JSON.parse(await ca('id'));
   await cb('swarm/connect', [['arg', id.Addresses.find((x) => x.startsWith('/ip4/127.0.0.1/tcp/'))]]);
   const H = await ipfsHome(ca, { tag: TAG }), A = await ipfsAway(cb, id.ID, { tag: TAG }); closers.push(() => H.stop(), () => A.stop());

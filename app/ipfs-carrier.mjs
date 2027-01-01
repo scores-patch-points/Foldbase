@@ -17,7 +17,8 @@ const MOST = 65 * 1024 * 1024, ANSWER = MOST + 1024 * 1024;   // as folder-carri
 const OURS = /^[0-9a-f]{64}\.fbp$/, LOCAL = /^(127\.0\.0\.1|localhost|\[::1\])$/;   // regex-ok: file and host names
 
 /* YOUR OWN COMPUTERS CONNECT TO EACH OTHER. Each leaves its IPFS identity in the folder, sealed under the space's secret so that the name alone does not tell it, and the others ask their IPFS program to hold a
-   connection to it (peering), by whatever way it can be reached: TCP, QUIC, WebTransport, WebRTC, or through a stranger's relay that only introduces them. Pieces then pass straight between them. */
+   connection to it (peering), by whatever way it can be reached: TCP, QUIC, WebTransport, WebRTC, or through a stranger's relay that only introduces them. Pieces then pass straight between them.
+   So it is with a program the person runs themselves (local-bridge.mjs), on the public network. The desktop app's own (kubo.mjs) is connected to chosen devices only, and is told of them another way: `circle`. */
 const HELLO = /^[0-9a-f]{64}\.fbn$/, MOST_PEERS = 16;   // regex-ok: file names. typed gap: the number, hand-set
 const helloKey = (secret) => crypto.createHash('sha256').update(`foldbase-ipfs-peer/1|${secret}`).digest();
 export const helloName = (secret, peer) => `${crypto.createHash('sha256').update(`foldbase-ipfs-peer-name/1|${secret}|${peer}`).digest('hex')}.fbn`;
@@ -47,7 +48,7 @@ export const speak = (at, word = '') => async (cmd, args = [], { body, ms = CALL
   return bytes;
 };
 
-export function ipfsCarrier({ secret, api = 'http://127.0.0.1:5001', word = '', lookMs = LOOK_MS, findMs = FIND_MS, offline = false, log = () => {} } = {}) {
+export function ipfsCarrier({ secret, api = 'http://127.0.0.1:5001', word = '', lookMs = LOOK_MS, findMs = FIND_MS, offline = false, circle = false, log = () => {} } = {}) {
   if (!/^[0-9a-f]{64}$/.test(secret || '')) throw new Error('the secret is 64 hex characters: the app gives it');   // regex-ok: hex format
   const at = String(api); if (!at.startsWith('unix:/') && !LOCAL.test(new URL(at).hostname)) throw new Error('the IPFS program must be on this computer: its controls have no lock');
   const id = crypto.createHash('sha256').update(`foldbase-ipfs-folder/1|${secret}`).digest('hex').slice(0, 24), dir = `/foldbase/${id}`, keyName = `foldbase-${id}`;
@@ -73,6 +74,7 @@ export function ipfsCarrier({ secret, api = 'http://127.0.0.1:5001', word = '', 
   const met = new Set();
   /** leave this computer's identity, and hold a connection to each of the others'. A failure here only means the pieces come the slower way */
   async function meet() {
+    if (circle) return;   // the app says who is connected to whom (ipfs-circle.mjs), and no identity is left in the folder
     try {
       const own = (await json('id')).ID; if (!own) return;
       const files = await listed(dir), name = helloName(secret, own);
