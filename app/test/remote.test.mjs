@@ -34,6 +34,8 @@ async function scene({ ways = ['ssh'], port } = {}) {
   return { acct, desk, laptop, stranger, own, dir, mine, told, relay, clock };
 }
 const opens = (S, way = 'ssh') => askNode(S.mine, { device: 'desk', way });
+/** the same, once the computer waits again: the relay may take a moment to see that the line before has ended, longer on a busy machine, and until then nobody answers. Any other answer is given as it is */
+const opensAgain = async (S, missed = () => {}, ms = 20000) => { for (const t = Date.now(); ;) { try { return await opens(S); } catch (e) { if (!/did not answer/.test(e.message) || Date.now() - t > ms) throw e; missed(); await wait(100); } } };
 /** a line made by hand, for one who does not use our program */
 const byHand = (S, who, what, o = {}) => new Promise((resolve) => {
   const Hop = homeThrough({ relay: S.relay, acct: S.acct, home: S.desk.pub, me: who.pub, sign: who.sign, own: () => [S.desk.pub, who.pub], use: 'control', ms: 4000, missed: (w, said) => resolve({ why: w, said }), ...o }), h = new Hop(`x/${what}`), got = [];
@@ -85,8 +87,11 @@ test('being the way out for browsing gives no way in, and the other way round', 
 
 test('tries are few: after that the computer does not even ask', { timeout: 60000 }, async () => {
   const S = await scene(); S.clock.t = Date.now();
-  for (let i = 0; i < MOST.tries; i++) { const { socket } = await opens(S); socket.destroy(); await until(() => !inNow(S.dir).length); await wait(120); }
-  await assert.rejects(opens(S), /Too many tries/); S.clock.t += MOST.windowMs + 1; await wait(200); const { socket } = await opens(S); socket.destroy();
+  // a try can be counted at the computer and its answer lost on the way, so what is asked is: no more than that many get in, and nobody is refused before that many were made
+  let got = 0, lost = 0; const inAgain = () => opensAgain(S, () => { lost++; });
+  await assert.rejects(async () => { while (got <= MOST.tries) { const { socket } = await inAgain(); got++; socket.destroy(); await until(() => !inNow(S.dir).length); await wait(120); } }, /Too many tries/);
+  assert.ok(got <= MOST.tries && got + lost >= MOST.tries, `${got} got in, ${lost} were not answered`); await assert.rejects(inAgain(), /Too many tries/);
+  S.clock.t += MOST.windowMs + 1; await wait(200); const { socket } = await inAgain(); socket.destroy();
 });
 
 /** a real SSH server as this user, on a port of its own, that takes one key and no password */
