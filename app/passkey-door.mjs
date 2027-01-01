@@ -19,12 +19,17 @@ const aad = (state) => `${NS}|${state}`;
 export async function figuresOf(box, state) { const d = await crypto.subtle.digest('SHA-256', te.encode(`${NS}|figures|${state}|${box}`)); return String(new DataView(d).getUint32(0) % 10000).padStart(4, '0'); }
 
 /** what is asked, as the part of the address after the #, which no server is sent */
-export const askText = (a) => new URLSearchParams({ op: a.op, state: a.state, box: a.box, salt: a.salt, name: a.name || '', ids: (a.ids || []).join('.'), not: (a.not || []).join('.'), port: String(a.port) }).toString();
+export const askText = (a) => new URLSearchParams({ op: a.op, state: a.state, box: a.box, salt: a.salt || '', name: a.name || '', ids: (a.ids || []).join('.'), not: (a.not || []).join('.'), port: String(a.port), ...(a.largeBlob ? { lb: a.largeBlob.read ? 'r' : 'w', ...(a.largeBlob.write ? { lbw: a.largeBlob.write } : {}) } : {}) }).toString();
 /** the same, read on the page: null where anything is not what an app would ask */
 export function readAsk(text) {
   const q = new URLSearchParams(String(text).replace(/^#/, '')), get = (k) => q.get(k) || '', list = (k) => (get(k) ? get(k).split('.') : []), port = Number(get('port'));   // regex-ok: address
-  const a = { op: get('op'), state: get('state'), box: get('box'), salt: get('salt'), name: get('name').slice(0, 80), ids: list('ids'), not: list('not'), port };
-  const good = ['get', 'create'].includes(a.op) && isHex(a.state, 32, 32) && a.box.startsWith('xw1.') && isHex(a.box.slice(4), 2432, 2432) && isHex(a.salt, 2, 128) && Number.isInteger(port) && port >= 1024 && port <= 65535 && [...a.ids, ...a.not].every((x) => isHex(x, 2, 2046)) && a.ids.length <= 20 && a.not.length <= 20;
+  const lb = get('lb'), lbw = get('lbw');
+  let largeBlob;
+  if (lb === 'r') largeBlob = { read: true };
+  else if (lb === 'w' && isHex(lbw, 2, 2048)) largeBlob = { write: lbw };
+  else if (lb) return null;
+  const a = { op: get('op'), state: get('state'), box: get('box'), salt: get('salt'), name: get('name').slice(0, 80), ids: list('ids'), not: list('not'), port, ...(largeBlob ? { largeBlob } : {}) };
+  const good = ['get', 'create'].includes(a.op) && isHex(a.state, 32, 32) && a.box.startsWith('xw1.') && isHex(a.box.slice(4), 2432, 2432) && (a.salt === '' || isHex(a.salt, 2, 128)) && Number.isInteger(port) && port >= 1024 && port <= 65535 && [...a.ids, ...a.not].every((x) => isHex(x, 2, 2046)) && a.ids.length <= 20 && a.not.length <= 20;
   return good ? a : null;
 }
 /** the only place an answer is ever sent: this computer */
@@ -37,7 +42,10 @@ export const sealAnswer = async (a, said) => JSON.stringify(await wrapKey(a.box,
 export function doorCredentials({ host, show = shown }) {
   async function through(op, publicKey) {
     const key = newBox(), state = hex(random(16)), ids = (l) => (l || []).map((x) => hex(x.id));
-    const asked = { op, state, box: key.pub, salt: hex(publicKey.extensions.prf.eval.first), name: publicKey.user ? publicKey.user.name : '', ids: ids(publicKey.allowCredentials), not: ids(publicKey.excludeCredentials) };
+    const salt = publicKey.extensions?.prf?.eval?.first ? hex(publicKey.extensions.prf.eval.first) : '';
+    const want = publicKey.extensions?.largeBlob;
+    const largeBlob = want?.read ? { read: true } : want?.write ? { write: hex(new Uint8Array(want.write)) } : undefined;
+    const asked = { op, state, box: key.pub, salt, name: publicKey.user ? publicKey.user.name : '', ids: ids(publicKey.allowCredentials), not: ids(publicKey.excludeCredentials), ...(largeBlob ? { largeBlob } : {}) };
     const none = (m = 'No passkey was used.') => Object.assign(new Error(m), { name: 'NotAllowedError' }), off = show(await figuresOf(key.pub, state), () => host.cancel());
     let sealed; try { sealed = await host.ask(asked); } finally { off(); }
     if (sealed && sealed.error) throw new Error(sealed.error);
@@ -45,8 +53,14 @@ export function doorCredentials({ host, show = shown }) {
     let wrap = null; try { wrap = JSON.parse(sealed); } catch (e) { /* refused below */ }
     const open = await unwrapKey(key.secret, wrap, { aad: aad(state) }); if (!open) throw new Error('What came back was not made for this ask. Try again.');
     const said = JSON.parse(td.decode(unhex(open))); if (said.no) throw none(said.no);
-    const first = said.prf ? unhex(said.prf) : null;
-    return { rawId: unhex(said.id), getClientExtensionResults: () => ({ prf: first ? { enabled: true, results: { first } } : { enabled: false } }) };
+    const first = said.prf ? unhex(said.prf) : null, blob = said.blob ? unhex(said.blob) : null;
+    const ext = {};
+    if (first) ext.prf = { enabled: true, results: { first } };
+    else if (said.prfEnabled === false) ext.prf = { enabled: false };
+    if (said.largeBlobSupported === true) ext.largeBlob = { supported: true };
+    if (blob) ext.largeBlob = { ...(ext.largeBlob || {}), blob };
+    if (said.written === true) ext.largeBlob = { ...(ext.largeBlob || {}), written: true };
+    return { rawId: unhex(said.id), getClientExtensionResults: () => ext };
   }
   return { create: ({ publicKey }) => through('create', publicKey), get: ({ publicKey }) => through('get', publicKey) };
 }
