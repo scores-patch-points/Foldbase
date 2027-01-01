@@ -34,7 +34,8 @@ function appHave(repo, name, on = true) { const E = (typeof acctEngine === 'func
 
 function appClose() { const a = APP_ON; if (!a) return; APP_ON = null; a.stop.abort(); if (a.end) a.end(); a.write(true); a.box.remove(); render(); }
 async function appRun(repo, name) {
-  if (APP_ON) return; closeM(); const box = document.createElement('div'), stop = new AbortController(), engine = ENGINE; const kept = appKeeps(repo); let rows = [], timer = 0, data = null;
+  if (APP_ON) return; closeM(); if (!await keepNow() || APP_ON) return;   // a space not kept yet is kept first: what the app saves would go to the one that is about to be put away
+  const box = document.createElement('div'), stop = new AbortController(), engine = ENGINE; const kept = appKeeps(repo); let rows = [], timer = 0, data = null;
   const write = (now) => { clearTimeout(timer); timer = 0; if (ENGINE !== engine) return; if (rows.length) { flowKeep(repo, name, rows); rows = []; } if (data) { for (const [k, v] of Made.changedKeeps(kept, data)) if (appWrite(repo, 'keep:' + k, { v })) { if (v == null) delete kept[k]; else kept[k] = v; } data = null; } if (!now && U.sel === 'heimdall') render(); };
   const soon = () => { if (!timer) timer = setTimeout(write, APP_SETTLE); }, me = APP_ON = { box, stop, end: null, write };
   box.id = 'appbox'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', name); box.innerHTML = '<header><b>' + esc(name) + '</b><span class="note" role="status"></span><button class="b g" type="button" data-do="seen" hidden></button><button class="b" type="button" data-do="close">Close</button></header><main></main>'; document.body.append(box);
