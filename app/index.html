@@ -5401,12 +5401,14 @@ function nameControls(root){for(const e of root.querySelectorAll('button,a[href]
  for(const e of root.querySelectorAll('input:not([type=hidden]),textarea,select')){if(e.getAttribute('aria-label')||e.closest('label')||(e.id&&root.querySelector('label[for="'+e.id+'"]')))continue;e.setAttribute('aria-label',e.placeholder||e.title||(e.classList.contains('dtitle')?'Title':e.id==='setname'?'Name of this Foldbase':e.id==='myname'?'Your name':e.type==='color'?'Colour':'Value'));}}
 /* ---- the phone's back gesture closes a sheet before it leaves the app ---- */
 // an open note's history entry is also its sheet's entry: nothing is pushed above it
-function wireBack(){const m=document.getElementById('modal');let was=false;
+function wireBack(){const m=document.getElementById('modal');let was=false,own=false;const leave=()=>{if(!own){own=true;sheetBack();}};   // own: a step back the app itself took for a sheet it closed, not landed yet
  new MutationObserver(()=>{const on=m.classList.contains('on');if(on)nameControls(m);if(on===was)return;was=on;const at=history.state;
-  if(!phone()){if(!on&&at&&at.note)sheetBack();return;}   // a laptop keeps no entry for a sheet, but a closed note leaves its address too, or a reload reopens it
-  const mine=!!(at&&(at.sheet||at.note));if(on){if(!mine)history.pushState({sheet:1},'');}else if(mine)sheetBack();}).observe(m,{attributes:true,attributeFilter:['class'],subtree:false});
+  if(!phone()){if(!on&&at&&at.note)leave();return;}   // a laptop keeps no entry for a sheet, but a closed note leaves its address too, or a reload reopens it
+  const mine=!!(at&&(at.sheet||at.note));if(on){if(!mine)history.pushState({sheet:1},'');}else if(mine)leave();}).observe(m,{attributes:true,attributeFilter:['class'],subtree:false});
  new MutationObserver(()=>{if(m.classList.contains('on'))nameControls(m);}).observe(document.getElementById('sheet'),{childList:true});
- addEventListener('popstate',()=>{const h=new URLSearchParams(location.hash.slice(1));if((h.has('doc')||h.has('note'))&&!m.classList.contains('on'))laterOpenAddress();if(m.classList.contains('on'))closeM();else if(NAVOPEN){NAVOPEN=false;render();}});}
+ addEventListener('popstate',()=>{const h=new URLSearchParams(location.hash.slice(1));if((h.has('doc')||h.has('note'))&&!m.classList.contains('on'))laterOpenAddress();const mine=own;own=false;
+  if(mine&&m.classList.contains('on')){const at=history.state;if(phone()&&!(at&&(at.sheet||at.note)))history.pushState({sheet:1},'');return;}   // opened since: it stays, with an entry of its own
+  if(m.classList.contains('on'))closeM();else if(NAVOPEN){NAVOPEN=false;render();}});}
 /* ---- Audio: every recording and sound file, playable where it is listed ---- */
 const isAudio=f=>/^audio\//.test(f.type||'')||/\.(mp3|m4a|wav|ogg|oga|flac|aac)$/i.test(f.name||'');   // regex-ok: file format
 function audioItems(){if(!D)return [];const used=new Set(),out=[];for(const d of D.docs)for(const v of d.voice){used.add(v.hash);out.push({hash:v.hash,mime:v.mime,secs:v.secs,title:d.title,doc:d.id,eid:d.eid});}

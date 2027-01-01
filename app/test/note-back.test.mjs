@@ -42,6 +42,7 @@ function world(hash = '', phone = true) {
   const act = (f) => () => { f(); settle(); };
   return {
     open: (id) => { open(id); settle(); }, arrow: act(() => set(false)), gesture: act(() => history.back()), reload: load,
+    sheet: act(() => set(true)), next: act(() => { set(false); later.push(() => { on = true; watch(); }); }), on: () => on,   // next: one sheet closes and another opens before the browser has gone back
     follow: (h) => act(() => { history.pushState(null, '', '/' + h); popped.forEach((f) => f()); if (h.includes('note=')) later.push(() => { open(h.split('=')[1]); }); })(),
     note: () => (on ? note : null), hash: () => location.hash, atStart: () => i === 0,
   };
@@ -86,4 +87,11 @@ test('a note link followed inside the app closes and stays closed', () => {
   w.follow('#note=d1'); assert.equal(w.note(), 'd1');
   w.arrow(); closed(w, 'closed');
   backOut(w);
+});
+
+for (const phone of [true, false]) test(`${phone ? 'phone' : 'laptop'}: a sheet opened straight after another closed stays open, and Back closes only it`, () => {
+  const w = world('', phone);
+  w.sheet(); for (let n = 0; n < 3; n++) { w.next(); assert.equal(w.on(), true, 'sheet ' + (n + 2)); }
+  if (phone) w.gesture(); else w.arrow();
+  assert.equal(w.on(), false); assert.ok(w.atStart(), 'nothing is left behind');
 });
