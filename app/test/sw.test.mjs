@@ -14,7 +14,7 @@ test('a device held on a version still reaches the versions page, including as /
 const heldApp = (pin) => {
   const handlers = {}, kept = { '/index.html': 'held app', '/versions.html': 'held versions page', '/versions.mjs': 'held code', '/release.mjs': 'held code' };
   const self = { location: { origin: 'https://app.test' }, clients: { get: async (id) => ({ url: `https://app.test${id}` }) }, addEventListener: (type, f) => { handlers[type] = f; } };
-  const caches = { open: async (n) => ({ match: async (k) => (n === 'eodb-pin' ? new Response(JSON.stringify(pin)) : k in kept ? new Response(kept[k]) : undefined), put: async () => {} }), match: async () => undefined };
+  const caches = { open: async (n) => ({ match: async (k) => (n === 'eodb-pin' ? k === '/__pin' && new Response(JSON.stringify(pin)) : k in kept ? new Response(kept[k]) : undefined), put: async () => {} }), match: async () => undefined };
   vm.runInNewContext(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), { self, caches, URL, Response, Headers, AbortController, setTimeout, clearTimeout, fetch: async () => new Response('from the host') });
   return async (path, clientId = '', mode = 'no-cors') => { let answer; handlers.fetch({ clientId, waitUntil: () => {}, request: { method: 'GET', url: `https://app.test${path}`, mode }, respondWith: (p) => { answer = p; } }); return (await (await answer).text()).split('\n')[0]; };
 };
