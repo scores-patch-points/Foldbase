@@ -62,12 +62,12 @@ test('1. it is removed where the place allows it, pieces and all; kept where it 
   await sp.settle(); await sp.syncOnce();
   assert.ok(w.at('good').files().length >= 3, `at the place that takes only small objects it is a list and its pieces: ${w.at('good').files().length}`);
   const keptBefore = w.at('fixed').files().length; assert.ok(keptBefore >= 1);
-  const keys = w.at('good').records().length; assert.ok(keys >= 1 && keys <= keptBefore, `and the record of its key, one for each part it was cut in (the space's own key says where): ${keys} of ${keptBefore}`);
+  const keys = w.at('good').records().length; assert.equal(keys, keptBefore, `and the record of its key, one for each part it was cut in (the space's own key says where): ${keys} of ${keptBefore}`);
   assert.deepEqual(w.at('fixed').records(), [], 'a place that could never remove a record is given none');
   await foreverly(sp, f);
   assert.equal(w.at('good').records().length, keys, 'the record stays until the file is taken away: it is what finds the pieces');
   const r = await sp.deleteAtPlaces([f.id]);
-  assert.equal(r.files, keptBefore, 'every part of it');
+  assert.equal(r.files, keys === 1 ? 1 : keys + 1, 'the file, and each part where it was cut');
   assert.deepEqual(w.at('good').files(), [], 'nothing of it is left there: not the list and not one piece');
   assert.deepEqual(w.at('good').records(), [], 'and not its key');
   assert.equal(w.at('fixed').files().length, keptBefore);
