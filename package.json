@@ -14,6 +14,7 @@
   "files": [
     "app/setup/",
     "app/elinor/chat/",
+    "app/hyphae/line-share.mjs",
     "app/keys/def-ground/box.mjs",
     "app/keys/def-pattern/agent-lease.mjs",
     "app/keys/ins-figure/agent-seal.mjs",
@@ -23,6 +24,9 @@
     "app/keys/sig-ground/agent-want.mjs",
     "app/inbox-storage.mjs",
     "app/ai-doors.mjs",
+    "app/live-note.mjs",
+    "app/mesh-guess.mjs",
+    "app/mesh-seal.mjs",
     "app/release.mjs",
     "app/readings.mjs",
     "app/commons-ledger.mjs",
