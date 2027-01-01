@@ -43,7 +43,7 @@ export function sealsFor(secret, id) {
   };
 }
 
-/** `secret()`: the space's, 64 hex characters, or null while there is none. `meet`: others-meet.mjs. `backend`: a store of this place's own. `own()`: this device's own holding, { id, back(box) }, or null; `back` gives the key it answers under for that box alone. `allowed()`: may a stranger be called now. `meet.may(id)`, where there is one: may this holder be used (others.mjs: only devices of people the person knows); `meet.back(id)`: may one that is used no more still be called, to ask back what was left there; `wants()`: how many copies, when that depends on how many there are */
+/** `secret()`: the space's, 64 hex characters, or null while there is none. `meet`: others-meet.mjs. `backend`: a store of this place's own. `own()`: this device's own holding, { id, back(box) }, or null; `back` gives the key it answers under for that box alone. `allowed()`: may a stranger be called now. `meet.may(id)`, where there is one: may this holder be used (others.mjs: only devices of people the person knows); `wants()`: how many copies, when that depends on how many there are */
 export function othersPlace({ secret, meet, backend, own = () => null, want = WANT, wants = null, most = HOLDERS, lookMs = LOOK_MS, restMs = REST_MS, soonMs = SOON_MS, soonerMs = SOONER_MS, goneMs = GONE_MS, eachMs = EACH_MS, auditMs = AUDIT_MS, upDay = UP_DAY, allowed = () => true, now = Date.now, log = () => {} } = {}) {
   let S = null, loading = null, saving = Promise.resolve(), looking = null, timer = null, over = false, foundAt = -Infinity, boxed = 0, said = '', paused = false, wiping = false, olding = null, idle = 0;
   const loose = new Set(), spent = new Map();   // lines that are not kept in `lines`; and holder -> how long this look has waited for it
@@ -143,11 +143,7 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
 
   async function look() {
     if (wiping) return null; await ready(); spent.clear(); const st = S, T = now(), same = () => { if (S !== st || halt() || wiping) throw err(503, 'the key changed meanwhile'); };
-    // no longer one to be used: what is there is asked back where it may be, and ends by itself where it may not
-    if (meet.may) for (const [id, h] of alive()) if (!meet.may(id)) {
-      if (meet.back?.(id) && isId(S.passes[id]) && (h.put.size || h.has.size) && !S.old.some((o) => o.id === id && o.pass === S.passes[id])) { S.old.push({ id, pass: S.passes[id], until: T + 31 * DAY }); await backend.putMeta('old', S.old); same(); }
-      h.dropped = T; h.has.clear(); h.put.clear(); h.ok.clear(); lines.get(id)?.line.close(); lines.delete(id);
-    }
+    if (meet.may) for (const [id, h] of alive()) if (!meet.may(id)) { h.dropped = T; h.has.clear(); lines.get(id)?.line.close(); lines.delete(id); }   // no longer one to be used: what is there ends by itself
     let heard = false; for (const [id, h] of S.holders) if (h.dropped && T - h.dropped > 30 * DAY) S.holders.delete(id);
     if (alive().length < most && T - foundAt >= Math.min(restMs, lookMs * 5)) {
       foundAt = T; const got = await meet.find().catch((e) => { said = e.message; return []; }); same(); heard = got.length > 0;
@@ -209,11 +205,10 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
   const oldRun = () => (olding ||= (async () => {
     const st = S;
     await each([...st.old], async (o) => {
-      const again = () => !!meet.may && o.pass === st.passes[o.id] && meet.may(o.id);   // used again meanwhile: what is there stays
-      if (halt() || S !== st) return; let all = o.until <= now() || again(), line = null; if (!all && o.next > now()) return;
+      if (halt() || S !== st) return; let all = o.until <= now(), line = null; if (!all && o.next > now()) return;
       if (!all) {
         const end = Date.now() + eachMs; let t = null; all = true;
-        try { line = holderClient(await meet.call(o.id)); if (halt()) throw err(503, 'stopped'); loose.add(line); t = setTimeout(() => line.close(), eachMs); t.unref?.(); await line.hi(o.pass); for (const w of (await line.list()).keys()) { if (again()) break; if (Date.now() > end) throw err(503, 'too slow'); if (await line.del(w, wordFor(o.id, w))) all = false; } } catch { all = false; } finally { clearTimeout(t); loose.delete(line); line?.close(); }
+        try { line = holderClient(await meet.call(o.id)); if (halt()) throw err(503, 'stopped'); loose.add(line); t = setTimeout(() => line.close(), eachMs); t.unref?.(); await line.hi(o.pass); for (const w of (await line.list()).keys()) { if (Date.now() > end) throw err(503, 'too slow'); if (await line.del(w, wordFor(o.id, w))) all = false; } } catch { all = false; } finally { clearTimeout(t); loose.delete(line); line?.close(); }
       }
       if (S !== st) return; if (all) st.old.splice(st.old.indexOf(o), 1); else if (!halt()) { o.tries = (o.tries || 0) + 1; o.next = o.tries < 4 ? 0 : now() + Math.min(3600_000, 60_000 * 2 ** o.tries); }
       await backend.putMeta('old', st.old);
@@ -252,8 +247,6 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
       return { holders: alive().filter(([, h]) => h.seen).length, pieces: names.length, safe: names.filter((n) => seen(n) >= want).length, once: names.filter((n) => seen(n)).length, want, old: S.old.length, said }; },
     /** look now, and wait for it (tests) */
     look: async () => { if (looking) await looking; const r = await run(); await olding; return r; },
-    /** who may be used has changed: looked for now, not when the next search is due */
-    async anew() { if (looking) await looking; foundAt = -Infinity; return this.look(); },
     /** everything this device left is asked back from every holder, for so long and no longer: what is not taken away by then ends by itself */
     async wipe(ms = WIPE_MS) {
       await ready(); wiping = true; const end = Date.now() + ms, t = setTimeout(() => { for (const l of [...loose, ...[...lines.values()].map((x) => x.line)]) l.close(); }, ms); t.unref?.();
