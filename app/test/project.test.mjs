@@ -62,3 +62,30 @@ test('every conversion is recorded as a vfile entry with a content hash and cite
   assert.equal(sp.view().filter((e) => e.op === 'vfile+').length, 2);
   sp.close();
 });
+
+test('an exported file is made again as it was, and nothing of it is stored', async () => {
+  const { makeAgain, madeFiles } = await import('../made.mjs'), { MAKERS } = await import('../project.mjs'), sp = await open();
+  const first = Object.keys(PROJECTORS).map((format) => sp.convert({ format })), t = sp.materialize().tables[0];
+  sp.append('cell=', { tb: t.id, rid: t.rows[0].id, fid: t.columns[0].id, v: 'Changed since' }); sp.append('tb=', { id: t.id, name: 'Renamed' });
+  assert.match(sp.convert({ format: 'csv' }).text, /Changed since/, 'the change is in an export made now');
+  for (const f of first) { const r = await makeAgain(sp, f.vfileId, MAKERS); assert.equal(r.result, 'identical', f.name); assert.deepEqual(r.bytes, f.bytes); assert.equal(sp.blobs.has(f.sha256), false, 'no bytes are kept'); }
+  await makeAgain(sp, first[0].vfileId, MAKERS); assert.equal(sp.view().filter((e) => e.op === 'vfile-check+').length, first.length, 'the same answer is not written twice');
+  const n = madeFiles(sp.view()).length; sp.convert({ format: 'csv' }); assert.equal(madeFiles(sp.view()).length, n, 'made twice with nothing changed is one'); sp.close();
+});
+
+test('a made file that cannot come out the same says so', async () => {
+  const { makeAgain } = await import('../made.mjs'), sp = await open(), f = sp.convert({ format: 'csv' }), last = () => sp.view().filter((e) => e.op === 'vfile-check+').at(-1);
+  assert.equal((await makeAgain(sp, f.vfileId, { csv: async () => new Uint8Array([1]) })).result, 'differs'); assert.equal(last().body.result, 'differs');
+  const r = await makeAgain(sp, f.vfileId, {}); assert.equal(r.bytes, null); assert.equal(last().body.result, 'unavailable'); assert.equal(last().of.length, 2, 'an update of the check before it'); sp.close();
+});
+
+test('an app saves only what changed', async () => {
+  const { changedKeeps } = await import('../made.mjs');
+  assert.deepEqual(changedKeeps({ a: '1', b: '2' }, { a: '1', b: '3', c: '4' }), [['b', '3'], ['c', '4']]); assert.deepEqual(changedKeeps({ a: '1' }, {}), [['a', null]]); assert.deepEqual(changedKeeps({ a: '1' }, { a: '1' }), []);
+});
+
+test('the log is taken back through entries a screen is not shown, and never further than was seen', async () => {
+  const { logAt } = await import('../made.mjs'), e = (id, writer, seq, seen) => ({ id, writer, seq, seen, of: [] }), ids = (l) => l.map((x) => x.id).join('');
+  const all = [e('a', 'A', 1, []), e('h', 'A', 2, ['a']), e('b', 'B', 1, ['h']), e('x', 'B', 2, ['b']), e('c', 'A', 3, ['b']), e('v', 'A', 4, ['c']), e('z', 'A', 5, ['v'])], shown = all.filter((x) => x.id !== 'h'), v = all[5];
+  assert.equal(ids(logAt(shown, v, all)), 'abc', 'not x, which A had not seen, nor z, which came after'); assert.equal(ids(logAt(shown, v)), 'abc', 'and where the hidden one is not held at all');
+});

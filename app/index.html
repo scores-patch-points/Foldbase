@@ -4,6 +4,7 @@
 <script>/* an iPhone zooms the page when a field is tapped; this stops that there, and pinch still works. Elsewhere it is left alone, where it would take pinch away too */if(window.CSS&&CSS.supports('-webkit-touch-callout','none'))document.querySelector('meta[name=viewport]').content+=',maximum-scale=1';</script>
 <title>Foldbase</title>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="./brand/favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="./brand/favicon-32.png"><link rel="apple-touch-icon" href="./brand/icon-180.png"><meta name="theme-color" content="#17171a"><meta name="apple-mobile-web-app-capable" content="yes">
+<script src="./flow-watch.js"></script>
 <script src="./accounts.js"></script>
 <script>if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js').catch(()=>{});
 /* once the app is up, the large files are kept too, so documents and sheets open with no network. Not on a connection the person asked to be sparing with. */
@@ -43,6 +44,8 @@ navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data
 <script src="./tableviews.js"></script>
 <script src="./presence.js"></script>
 <script src="./apps.js"></script>
+<script src="./stores-ui.js"></script>
+<script src="./apprun-ui.js"></script>
 <script src="./contextmenu.js"></script>
 <script src="./spacetint.js"></script>
 <script src="./sidehide.js"></script>
@@ -214,6 +217,7 @@ window.__EODB_BOOT={codeSaid,openLink,dropLink,joinWhole,findPhone:beside?(space
 import * as Automation from './automation.mjs';
 import * as Relational from './relational.mjs';
 import * as Project from './project.mjs';
+import * as Made from './made.mjs';
 import * as Opencode from './opencode.mjs';
 import * as OcFind from './oc-find.mjs';
 import * as OcSession from './oc-session.mjs';
@@ -230,7 +234,7 @@ import * as Places from './places.mjs';
 import * as AutoWorker from './worker.mjs';
 window.Automation=Automation;
 window.Relational=Relational;
-window.Project=Project;
+window.Project=Project;window.Made=Made;
 window.Opencode=Opencode;
 window.OcFind=OcFind;
 window.OcSession=OcSession;
@@ -821,6 +825,8 @@ function runSql(){const el=document.getElementById('sql-res');const q=(document.
  try{const r=ENGINE.sql(q);const cols=r.columns&&r.columns.length?r.columns:Object.keys(r.rows[0]||{});
   let h='<div class="note">'+r.rows.length+' row'+(r.rows.length===1?'':'s')+'</div><div class="wrap u-mt6"><table><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr>'+r.rows.map(row=>'<tr>'+cols.map(c=>'<td>'+esc(row[c]==null?'':row[c])+'</td>').join('')+'</tr>').join('')+'</table></div>';
   el.innerHTML=h;}catch(e){el.innerHTML='<div class="alert">'+esc(e.message)+'</div>';}}
+/* a file Foldbase made: made again from the log as it was then, and compared with what it was */
+async function madeGet(id){try{const r=await Made.makeAgain(ENGINE,id,{...Project.MAKERS,'design-png':dzMakeAgain});if(!r.bytes)return alert('This file cannot be made again: '+r.why);dl(r.name,r.bytes,/\.png$/.test(r.name)?'image/png':'text/plain');if(r.result==='differs')snack('Made again, but not byte for byte the same');}catch(e){alert(String(e&&e.message||e));}}   // regex-ok: a file ending
 function dl(name,text,type){const b=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},0);}
 function convertDl(format,table){try{const r=ENGINE.convert({format,table:table||null});dl(r.name,r.text,r.mime);return r;}catch(e){alert(String(e&&e.message||e));return null;}}
 function convertMenu(id,table){return '<details class="exp" id="'+id+'"><summary class="b">'+ic('download-simple')+' Export</summary><div class="expmenu">'+Object.keys(window.Project.PROJECTORS).map(f=>'<button onclick="this.closest(\'details\').open=false;convertDl(\''+f+'\','+(table?'\''+table+'\'':'null')+')">'+esc(window.Project.PROJECTORS[f].label)+'</button>').join('')+'</div></details>';}
@@ -1221,7 +1227,7 @@ function render0(){
  if(U.sel.startsWith('doc:')){if(U.lastSel&&!U.lastSel.startsWith('doc:'))U.docFrom=U.lastSel;}U.lastSel=U.sel;   // back from a document returns to where it was opened from
  if(U.full&&U.sel!=='doc:'+U.full)U.full=null;document.body.classList.toggle('immersive',!!U.full||!!(U.view&&(U.vfull===U.view||U.vedit===U.view)));
  document.body.dataset.at=U.sel.startsWith('doc:')?'doc':TB(U.sel)?'table':U.sel;cacheLabel();side();tabbar();const m=document.getElementById('main');
- const view=drawn(()=>U.sel==='browser'?'<h1>Browse</h1>':U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?(typeof hypFilesHtml==='function'?hypFilesHtml():'')+vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='heimdall'?vHeimdall():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='shared'?vShared():U.sel==='storage'?vStorage():U.sel==='running'?vRunning():String(U.sel).startsWith('fork:')?vFork():U.sel==='project'?vProject():U.sel==='chat'?vChat():U.sel==='messages'?vMessages():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='feeds'?vFeeds():U.sel==='games'?vGames():U.sel==='apps'?vApps():U.sel==='design'?vDesigns():U.sel==='cloud'?vCloud():/^(portals|seat)(:|$)/.test(U.sel)?vPortals():/^site(:|$)/.test(U.sel)?vSite():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='branches'?vBranches():U.sel==='home'?vHome():vTable());
+ const view=drawn(()=>U.sel==='browser'?'<h1>Browse</h1>':U.sel==='docs'?vDocs('doc'):U.sel==='notes'?vKeep():/^doc:/.test(U.sel)?vDoc(U.sel.slice(4)):U.sel==='ws'?vWs():U.sel==='files'?(typeof hypFilesHtml==='function'?hypFilesHtml():'')+vFiles():U.sel==='compare'?vCompare():U.sel==='log'?vLog():U.sel==='heimdall'?vHeimdall():U.sel==='match'?vMatch():U.sel==='profile'?vProfile():U.sel==='shared'?vShared():U.sel==='storage'?vStorage():U.sel==='running'?vRunning():String(U.sel).startsWith('fork:')?vFork():U.sel==='project'?vProject():U.sel==='chat'?vChat():U.sel==='messages'?vMessages():U.sel==='auto'?vAuto():U.sel==='where'?vWhere():U.sel==='net'?vNetwork():U.sel==='sql'?vSql():U.sel==='videos'?vVideos():U.sel==='audio'?vAudio():U.sel==='sheets'?vSheets():U.sel==='mail'?vMail():U.sel==='calendar'?vCalendar():U.sel==='contacts'?vContacts():U.sel==='feeds'?vFeeds():U.sel==='games'?vGames():U.sel==='apps'?vApps():U.sel==='stores'?vStores():U.sel==='design'?vDesigns():U.sel==='cloud'?vCloud():/^(portals|seat)(:|$)/.test(U.sel)?vPortals():/^site(:|$)/.test(U.sel)?vSite():U.sel==='bin'?vBin():U.sel==='actions'?vActions():U.sel==='branches'?vBranches():U.sel==='home'?vHome():vTable());
  m.innerHTML=U.view?view:shell(view);document.body.classList.toggle('indoc',/^doc:/.test(U.sel));topH();
  document.body.classList.toggle('viewing',!!U.view);
  if(U.sel==='files')wireDrop();
@@ -1234,7 +1240,7 @@ function fab(){if(!D)return;let f=document.getElementById('fab');if(!f){f=docume
  const on=['home','notes','files','docs','ws','videos','audio','sheets','mail','calendar','contacts','feeds'].includes(U.sel)&&!(U.sel==='feeds'&&U.feed);f.style.display=on&&!NAVOPEN&&!U.view&&ENGINE&&!ENGINE.mirror?'':'none';f.setAttribute('aria-label',TB(U.sel)?'New record':'New');}
 function tabbar(){const t=document.getElementById('tabbar');if(!t)return;try{refreshInvites();}catch(e){}
  const P=placesNow(),app=!P.some(([k])=>placeHere(k))&&isNativeApp(U.sel);if(shows('apps'))P.push(['apps','squares-four','Apps',"goSection('apps')"]);
- t.innerHTML=P.map(([k,i,n,go])=>{const on=!NAVOPEN&&(k==='apps'?U.sel==='apps'||app:placeHere(k)),ask=k==='shared'&&NETINV.length>0?'a private conversation is waiting':k==='messages'&&window.msgUnread&&msgUnread()?'new messages':'';
+ t.innerHTML=P.map(([k,i,n,go])=>{const on=!NAVOPEN&&(k==='apps'?U.sel==='apps'||U.sel==='stores'||app:placeHere(k)),ask=k==='shared'&&NETINV.length>0?'a private conversation is waiting':k==='messages'&&window.msgUnread&&msgUnread()?'new messages':'';
   return '<button class="t'+(on?' on':'')+'"'+(on?' aria-current="page"':'')+(ask?' aria-label="'+n+', '+ask+'"':'')+' onclick="'+go+'">'+ic(i)+(ask?'<i class="tdot" aria-hidden="true"></i>':'')+'<span>'+n+'</span></button>';}).join('');}
 function listSpaces(){try{return JSON.parse(localStorage.getItem('eodb-spaces')||'[]');}catch{return [];}}
 // the space THIS tab has open: never another tab's, or removing and renaming would act on a space the person is not looking at
@@ -1349,7 +1355,7 @@ function crumbSegs(){
  else if(U.sel==='where'){push('Automations');push('What goes where');}
  else if(U.sel==='videos')push('Videos');
  else if(U.sel==='audio')push('Audio');
- else if(U.sel==='sheets')push('Spreadsheets');else if(U.sel==='mail')push('Mail');else if(U.sel==='calendar')push('Calendar');else if(U.sel==='contacts')push('Contacts');else if(U.sel==='games')push('Games');else if(U.sel==='apps')push('Apps');else if(U.sel==='design'){push('Apps',"goSection('apps')");push('Design');}else if(U.sel==='feeds')push('Feeds');
+ else if(U.sel==='sheets')push('Spreadsheets');else if(U.sel==='mail')push('Mail');else if(U.sel==='calendar')push('Calendar');else if(U.sel==='contacts')push('Contacts');else if(U.sel==='games')push('Games');else if(U.sel==='apps')push('Apps');else if(U.sel==='stores'){push('Apps',"goSection('apps')");push('App stores');}else if(U.sel==='design'){push('Apps',"goSection('apps')");push('Design');}else if(U.sel==='feeds')push('Feeds');
  else if(U.sel==='net'){push('Settings',"openSettings()");push('Devices',"U.setsec='devices';goSection('profile')");push('Connection details');}
  else if(U.sel==='profile')push('Settings');
  else if({storage:1,log:1,heimdall:1,cloud:1,bin:1,branches:1,actions:1,auto:1,sql:1}[U.sel]){push('Settings',"openSettings()");push('Tools and history',"U.setsec='tools';goSection('profile')");push({storage:'Storage and resources',log:'Activity log',heimdall:'Heimdall',cloud:'My cloud',bin:'Recycle bin',branches:'Branches',actions:'Actions',auto:'Automations',sql:'SQL'}[U.sel]);}
@@ -1717,13 +1723,15 @@ function vFiles(){
  const live=new Set([...files.map(f=>f.eid),...docs.map(d=>d.eid)]);
  const retBy=new Map(LOG.filter(e=>e.op==='retract').map(e=>[e.body.of,e.id]));
  const older=superseded(),trash=LOG.filter(e=>(e.op==='file+'||e.op==='doc+')&&!live.has(e.id)&&!older.has(e.id)).map(e=>({...e.body,t:e.op==='doc+'?(e.body.kind==='note'?'note':'doc'):'file',name:e.body.name||e.body.title||'',eid:e.id,retractId:retBy.get(e.id)||''}));
- const TABS=[['all','hard-drives','All',all.length],['recents','clock','Recents',recents.length],['trash','trash','Trash',trash.length]];
+ const TABS=[['all','hard-drives','All',all.length],['recents','clock','Recents',recents.length],['trash','trash','Trash',trash.length]],made=Made.madeFiles(LOG);
+ if(made.length)TABS.splice(2,0,['made','download-simple','Made',made.length]);
  const list=tab==='recents'?recents:tab==='trash'?trash:all;
  let h='<h1 style="margin:0 0 6px">Files</h1>'+driveBar('files',(ENGINE.mirror?'':'<button class="ibtn solid" title="Add" aria-label="Add to Files" onclick="addToFiles()">'+ic('plus')+'</button>'),true);
  h+='<div class="dtabs">'+TABS.map(([k,i,n,c])=>'<button class="dtab'+(tab===k?' on':'')+'" onclick="U.ftab=\''+k+'\';render()">'+ic(i)+' '+n+' <span class="dc">'+c+'</span></button>').join('')+'</div>';
  if(U.drop)h+='<div class="note u-mb10">'+esc(U.drop)+'</div>';
  h+=stuckList();FSTATES=ENGINE.fileStates();
- if(tab==='trash'){
+ if(tab==='made'){h+='<div class="dlist">'+made.map(e=>'<div class="drow" role="button" tabindex="0" onclick="madeGet(\''+e.id+'\')" onkeydown="if(event.key===\'Enter\')madeGet(\''+e.id+'\')"><span class="dic">'+ic(e.body.projector==='design-png'?'file-image':'file-text')+'</span><div class="dnm">'+esc(e.body.name)+'</div><div class="dmeta">'+esc(new Date(e.ts).toLocaleDateString())+' · '+fmtSize(e.body.size||0)+'</div></div>').join('')+'</div>';
+ }else if(tab==='trash'){
   h+=trash.length?'<div class="dlist">'+trash.map(x=>'<div class="drow"><span class="dic">'+(x.t==='file'?ic(iconFor(fileKind(x))):ic(x.t==='note'?'note-pencil':'file-text'))+'</span><div class="dnm">'+esc(x.name)+'</div><div class="dmeta">'+esc((D.ws.find(w=>w.id===x.ws)||{}).name||'')+' · '+fmtSize(x.size||0)+'</div><div class="dact"><button class="b" onclick="restoreFile(\''+x.retractId+'\')">'+ic('arrow-counter-clockwise')+' Restore</button></div></div>').join('')+'</div>':'<p class="note">Trash is empty. Deleting a file or document retracts it here, where it can be restored.</p>';
  }else{
   if(tab==='all')h+=bfRows();

@@ -83,3 +83,47 @@ body:has(#dzbox) #openinapp { display: none !important; }
 .appicon i { display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid var(--line); border-radius: 14px; background: var(--s1); }
 .appicon i svg { width: 26px; height: 26px; }
 .appicon:hover i, .appicon:focus-visible i { border-color: var(--ink); }
+
+/* ---- app stores ---- */
+.sttabs { display: flex; gap: 4px; margin: 0 0 12px; overflow-x: auto; }
+.sttabs button { flex: none; min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: none; color: var(--ink2); font: inherit; font-weight: 600; cursor: pointer; }
+.sttabs button[aria-selected="true"] { background: var(--s2); color: var(--ink); }
+.stbar { display: flex; gap: 8px; margin-bottom: 12px; }
+.stbar .txt { min-height: 44px; margin: 0; }
+.stbar input { flex: 1; min-width: 0; }
+.stbar select { flex: none; width: auto; }
+.stlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 4px 16px; }
+.stlist > .b, .stlist > .note { grid-column: 1 / -1; min-height: 44px; }
+.strow { display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 10px 8px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.strow:hover, .strow:focus-visible { background: var(--s1); }
+.sticon { display: grid; flex: none; place-items: center; width: 48px; height: 48px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--s1); }
+.sticon img { width: 100%; height: 100%; object-fit: cover; }
+.stmain { display: grid; gap: 3px; min-width: 0; }
+.stmain b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stmain small { display: -webkit-box; overflow: hidden; color: var(--ink2); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.stchips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.stwhy { display: grid; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
+.stwhy li { display: grid; }
+.stwhy small { overflow-wrap: anywhere; color: var(--ink2); }
+.stfile { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--ink); }
+.stfile span { overflow-wrap: anywhere; }
+.stgo { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.stgo .b { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* ---- an app that is running ---- */
+#appbox { position: fixed; inset: 0; z-index: 2400; display: flex; flex-direction: column; background: var(--card); color: var(--ink); }
+#appbox header { display: flex; align-items: center; gap: 12px; padding: 6px 14px; border-bottom: 1px solid var(--line); }
+#appbox header .note { flex: 1; }
+#appbox header .b { min-height: 44px; }
+#appbox main { flex: 1; min-height: 0; background: #fff; }
+#appbox iframe { display: block; width: 100%; height: 100%; border: 0; }
+.hms.stopped { background: var(--badbg); color: var(--bad); }
+.hms.allowed, .hms.encrypted { background: var(--accbg); color: var(--ok); }
+.hms.faked { background: var(--accbg); color: var(--ok); }
+.hms.read { background: var(--warnbg); color: var(--warn); }
+.hmseen summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.hmseen pre { max-height: 220px; margin: 0 0 8px; padding: 8px; overflow: auto; border-radius: 8px; background: var(--s2); font-size: 12px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.hmmac { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.hmmac .b { min-height: 44px; }
+.hmhow { margin: 8px 0; }
+.hmline summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }

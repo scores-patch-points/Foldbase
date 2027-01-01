@@ -2,7 +2,7 @@
 let DZM = null, DZ = null, DZ_KEPT = { log: null, n: -1, last: null, all: [] };   // DZ: the open design { id, stage, page, sel, undo, redo, ... }
 const DZ_THUMBS = new Map(), DZ_PICS = new Map(); let DZ_LIB = null, DZ_GONE = null;
 import('./design.mjs').then((m) => { DZM = m; if (typeof U !== 'undefined' && U.sel === 'design') render(); }).catch((e) => console.warn('design:', (e && e.message) || e));
-const dzLib = () => (DZ_LIB ||= new Promise((y, n) => { const s = document.createElement('script'); s.src = './vendor/konva/konva.min.js'; s.onload = () => { Konva.autoDrawEnabled = true; y(); }; s.onerror = () => { DZ_LIB = null; n(new Error('The editor could not be opened.')); }; document.head.append(s); }).then(() => Promise.all(DZM.FONTS.flatMap((f) => [document.fonts.load(`400 20px '${f}'`), document.fonts.load(`700 20px '${f}'`)]))));
+const dzLib = () => (DZ_LIB ||= new Promise((y, n) => { const s = document.createElement('script'); s.src = './vendor/konva/konva.min.js'; s.onload = () => { Konva.autoDrawEnabled = true; y(); }; s.onerror = () => { DZ_LIB = null; n(new Error('The editor could not be opened.')); }; document.head.append(s); }).then(() => Promise.allSettled(DZM.FONTS.flatMap((f) => [document.fonts.load(`400 20px '${f}'`), document.fonts.load(`700 20px '${f}'`)]))));
 /** every design in the log, folded once for each state of it */
 function dzAll() { const n = LOG.length, last = LOG[n - 1]; if (DZ_KEPT.n !== n || DZ_KEPT.last !== last) DZ_KEPT = { n, last, all: DZM.designsOf(LOG) }; return DZ_KEPT.all; }
 const dzOf = (id) => dzAll().find((d) => d.id === id);
@@ -169,7 +169,21 @@ async function dzAddPics(files) {
   }
 }
 async function dzPicAdd(h) { if (!DZ_PICS.has(h)) await dzPics({ els: [{ t: 'pic', hash: h }] }); const im = DZ_PICS.get(h), d = dzOf(DZ.id); if (!im) return; const k = Math.min(d.w * 0.7 / im.width, d.h * 0.7 / im.height), w = im.width * k, hh = im.height * k; await dzAdd([{ t: 'pic', p: { hash: h, size: dzR([w, hh]), pos: dzR([(d.w - w) / 2, (d.h - hh) / 2]) } }]); }
-async function dzPng() { const d = dzOf(DZ.id); await dzWordsEnd(); await dzPics(d); const c = dzPicture(dzOf(DZ.id), Math.max(d.w, d.h)); c.toBlob((b) => { const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = d.title.replace(/[\\/:*?"<>|]/g, '-') + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); }, 'image/png'); }   // regex-ok: a file name
+/** the picture as a file: drawn by the processor and not the graphics chip, which gives a few colours one step off from one time to the next (measured: 5 of 5.8 million) */
+async function dzBytes(d) {
+  const make = Konva.Util.createCanvasElement; let c; Konva.Util.createCanvasElement = (...a) => { const el = make.apply(Konva.Util, a); el.getContext('2d', { willReadFrequently: true }); return el; };
+  try { c = dzPicture(d, Math.max(d.w, d.h)); } finally { Konva.Util.createCanvasElement = make; } return new Uint8Array(await (await new Promise((y) => c.toBlob(y, 'image/png'))).arrayBuffer());
+}
+async function dzPng() {   // saved by the person, and here only as how it is made (made.mjs)
+  await dzWordsEnd(); await dzPics(dzOf(DZ.id)); const d = dzOf(DZ.id), name = d.title.replace(/[\\/:*?"<>|]/g, '-') + '.png', bytes = await dzBytes(d), log = ENGINE.view();   // regex-ok: a file name
+  dl(name, bytes, 'image/png'); if (ENGINE.mirror) return; const from = log.find((e) => e.op === 'dsg+' && e.body.id === d.id);
+  ENGINE.append('vfile+', { project: ENGINE.name || 'eodb', sequence: log.filter((e) => e.op === 'vfile+').length + 1, projector: 'design-png', recipe: { design: d.id }, size: bytes.length, sha256: ENGINE.sha(bytes), name }, from ? [from.id] : undefined);
+}
+/** a design's picture as it was: from the log as it was then */
+async function dzMakeAgain(b, log) {
+  await dzLib(); const d = DZM.designsOf(log).find((x) => x.id === b.recipe.design); if (!d) throw new Error('the design is gone'); await dzPics(d);
+  if (d.els.some((x) => x.t === 'pic' && x.hash && !DZ_PICS.has(x.hash))) throw new Error('a picture in it is not on this device'); return dzBytes(d);
+}
 function dzKey(e) {
   const me = DZ; if (!me || me.ro || document.getElementById('modal').classList.contains('on')) return; const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName), cmd = e.metaKey || e.ctrlKey, k = e.key;   // regex-ok: tag names
   if (typing) return; const go = (f) => { e.preventDefault(); e.stopPropagation(); f(); };

@@ -13,7 +13,23 @@ async function heimAsk(what, body) {
 function heimToday() {
   const own = [], E = acctEngine(); if (E) own.push(...EODB_AI_LOG(E.view())); try { own.push(...JSON.parse(localStorage.getItem(AI_ROWS) || '[]')); } catch (e) { /* none */ }
   const names = new Map(ENGINE.people().map((p) => [p.id, personName(p)])), me = HM.deviceOf(ENGINE.writer);
-  return HM.today({ ai: own, kept: HEIM.far && HEIM.far.rows, log: LOG, me, nameOf: (d) => names.get(d) });
+  const T = HM.today({ ai: own, kept: HEIM.far && HEIM.far.rows, log: [...LOG.filter((e) => e.op !== 'app='), ...flowEntries()], me, nameOf: (d) => names.get(d) });
+  if (MAC.it) T.rows = [...T.rows, ...HM.macRows(MAC.it.rows, MAC.names)].sort((a, b) => b.at - a.at); return T;
+}
+/* the programs on this Mac (hyphae/flows.mjs, and hyphae/load.mjs for how it is here): asked of this computer's own server, held in this page's memory only */
+const MAC = { it: null, names: {}, busy: false }, heimMacHas = () => !!(MAC.it && MAC.it.can);
+async function heimMac(what = 'look', body = {}) {
+  if (!heimHere() || MAC.busy) return; MAC.busy = true; const was = JSON.stringify(MAC.it);
+  try { const r = await heimAsk('mac-' + what, body); if (r.names) Object.assign(MAC.names, r.names); else MAC.it = r; } catch (e) { MAC.it = null; if (what !== 'look') alert('Not done: ' + ((e && e.message) || e)); }
+  MAC.busy = false; if ((what !== 'look' || was !== JSON.stringify(MAC.it)) && U.sel === 'heimdall') render();
+}
+/* how this Mac is just now, as hyphae feels it, and the heavy work it keeps in line */
+function heimMacHow() {
+  const d = MAC.it.device; if (!d) return ''; const mins = (ms) => (ms < 6e4 ? 'under a minute' : Math.round(ms / 6e4) + ' min'), part = (t, l) => (l.length ? '<details class="hmline"><summary>' + l.length + ' ' + t + '</summary>' + l.map((x) => '<div class="hmfact"><span>' + esc(x.what) + '</span><b>' + mins(x.for) + '</b></div>').join('') + '</details>' : '');
+  return '<div class="hmtile hmhow' + (d.slower || d.tight ? ' stop' : '') + '"><b>' + (d.tight ? 'Short of memory' : d.slower ? 'Slower than usual' : d.slower === false ? 'As quick as usual' : 'Still learning what is usual') + '</b><span>Heavy work</span>' + (part('running', d.running) + part('waiting', d.line) || '<span>none</span>') + '</div>';
+}
+function heimMacBar() {
+  const on = MAC.it.on, kept = MAC.it.rows.length; return '<div class="hmmac">' + (MAC.it.problem ? '<span class="note" role="alert">' + esc(MAC.it.problem) + '</span>' : '') + '<button class="b' + (on ? '' : ' p') + '" onclick="heimMac(\'' + (on ? 'off' : 'on') + '\')">' + (on ? 'Stop watching' : 'Watch this Mac') + '</button>' + (kept ? '<button class="b" onclick="if(confirm(\'Delete the record of this Mac, every day of it?\'))heimMac(\'forget\')">Delete record</button>' : '') + '</div>';
 }
 function vHeimdall() {
   if (!HM) return '<h1>Heimdall</h1>';
@@ -27,11 +43,13 @@ function vHeimdall() {
     + (far || T.stopped ? tile('stop', T.stopped + ' stopped', T.reasons.map(([w, c]) => c + ' ' + w).join(' \u00b7 ')) : '') + '</div>';
   if (!far) h += heimHere() ? '<form class="card hmwords" onsubmit="heimOpen(event)"><label for="hmwords">See AIs that use a pass</label><input id="hmwords" type="password" autocomplete="off" placeholder="Your words"><button class="b p"' + (HEIM.busy ? ' disabled' : '') + '>Show</button>' + (HEIM.say ? '<span class="note" role="alert">' + esc(HEIM.say) + '</span>' : '') + '</form>'
     : '<p class="note">AIs that use a pass are shown on the computer where Foldbase is unlocked for them.</p>';
-  h += '<nav class="kindbar" aria-label="What to show">' + HM.FILTERS.map((f) => '<button aria-pressed="' + (f === HEIM.f) + '"' + (f === HEIM.f ? ' class="on"' : '') + ' onclick="heimFilter(\'' + f + '\')">' + f + '</button>').join('') + '</nav>';
-  if (!rows.length) h += '<p class="note">Nothing today.</p>';
+  const moving = ENGINE.big && ENGINE.big.jobs().filter((j) => j.moving), line = moving && moving.length ? ENGINE.big.line() : null; if (line && line.share) h += '<div class="hmtile hmhow"><b>' + (line.gaveWay ? 'Large files are giving way' : 'Large files at full speed') + '</b><span>' + esc(moving.map((j) => j.name + ', ' + Math.floor(100 * j.done) + '%').join(' \u00b7 ')) + '</span></div>';
+  h += '<nav class="kindbar" aria-label="What to show">' + HM.FILTERS.concat(heimMacHas() ? ['This Mac'] : []).map((f) => '<button aria-pressed="' + (f === HEIM.f) + '"' + (f === HEIM.f ? ' class="on"' : '') + ' onclick="heimFilter(\'' + f + '\')">' + f + '</button>').join('') + '</nav>';
+  if (HEIM.f === 'This Mac' && heimMacHas()) h += heimMacHow() + heimMacBar();
+  if (!rows.length) h += HEIM.f === 'This Mac' && !(MAC.it && MAC.it.on) ? '' : '<p class="note">Nothing today.</p>';
   else h += '<div class="hmgrid"><div class="hmlist">' + rows.map((r, i) => '<button class="hmrow' + (r === sel ? ' on' : '') + '" aria-expanded="' + (r === sel) + '" onclick="heimPick(' + i + ')"><span class="hmt">' + heimTime(r.at) + '</span><span class="hmd">' + r.dir + '</span><span class="hmw"><b>' + esc(r.who) + '</b><small>' + esc(heimWhat(r)) + '</small></span><span class="hmo">' + r.door + '</span><span class="hms ' + r.status.toLowerCase() + '">' + r.status + '</span></button>'
     + (r === sel ? '<div class="hmin">' + heimDetail(r, passes) + '</div>' : '')).join('') + '</div><aside class="hmside">' + heimDetail(sel, passes) + '</aside></div>';
-  return h + '<p class="note">Heimdall sees what passes through Foldbase. It cannot see an AI that reads your screen or your disk.</p>';
+  return h + '<p class="note">Heimdall sees what passes through Foldbase. It cannot see an AI that reads your screen or your disk, a call an app makes straight to another browser' + (MAC.it && MAC.it.on ? ', or what other programs send, only how much and where. That record stays on this Mac.' : ', or what other programs do.') + '</p>';
 }
 const heimWhat = (r) => r.what + (r.count > 1 ? ', ' + r.count + ' times' : '');
 const heimEnds = (at) => (at - Date.now() < 864e5 ? heimTime(at) : new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' }));
@@ -39,7 +57,10 @@ function heimDetail(r, passes) {
   const all = HEIM.far ? HEIM.far.leases : [], pass = r.lease ? all.find((l) => l.id === r.lease) : null, open = pass && passes.includes(pass);
   const facts = r.facts.concat(pass ? [['Pass', open ? 'until ' + heimEnds(pass.until) : 'ended']] : []);
   return '<h2>' + esc(r.who) + '</h2><div class="note">' + heimTime(r.at) + ' \u00b7 ' + r.door + ' \u00b7 ' + esc(heimWhat(r)) + '</div>' + facts.map(([k, v]) => '<div class="hmfact"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>').join('')
-    + (open ? heimEndButton(pass) : '');
+    + (open ? heimEndButton(pass) : '') + (r.app && r.g === 'Stopped' && r.asks && !appMay(r.app, r.host) ? '<button class="b hmend" data-app="' + esc(r.app) + '" data-host="' + esc(r.host) + '" onclick="appAllow(this.dataset.app,this.dataset.host)">Allow ' + esc(r.host) + '</button>' : '')
+    + (r.mac && r.far ? '<button class="b hmend" data-who="' + esc(r.mac) + '" onclick="heimMac(\'name\',{who:this.dataset.who})">Look up names</button>' : '')
+    + (r.app ? appSeenHtml(r.app, r.host) : '')
+    + (r.app && appMay(r.app, r.host) ? '<button class="b hmend" data-app="' + esc(r.app) + '" data-host="' + esc(r.host) + '" onclick="appAllow(this.dataset.app,this.dataset.host,false)">Stop ' + esc(r.host) + '</button>' : '');
 }
 const heimEndButton = (p) => '<button class="b hmend" data-lease="' + esc(p.id) + '" onclick="heimEnd(this.dataset.lease)">End ' + esc(p.agent) + '\u2019s access</button>';
 function heimFilter(f) { HEIM.f = f; HEIM.pick = null; render(); }
@@ -54,8 +75,9 @@ async function heimEnd(which) {
   try { await heimAsk('end', { view: HEIM.key, which }); await heimLook(); snack('Pass ended'); } catch (e) { alert('Not ended: ' + ((e && e.message) || e)); }
   render();
 }
+if (typeof setInterval === 'function') setInterval(() => { if (typeof U !== 'undefined' && U.sel === 'heimdall' && document.visibilityState === 'visible' && typeof ENGINE !== 'undefined' && ENGINE && (!MAC.it || MAC.it.can) && Date.now() - (MAC.at || 0) > (MAC.it ? 5000 : 30000)) { MAC.at = Date.now(); heimMac(); } }, 500);
 if (typeof setInterval === 'function') setInterval(async () => {
-  if (U.sel !== 'heimdall' || !HEIM.key || HEIM.busy || document.visibilityState !== 'visible') return; const was = JSON.stringify(HEIM.far);
+  if (typeof U === 'undefined' || U.sel !== 'heimdall' || !HEIM.key || HEIM.busy || document.visibilityState !== 'visible') return; const was = JSON.stringify(HEIM.far);
   try { await heimLook(); } catch (e) { HEIM.key = HEIM.far = null; HEIM.say = String(e.message || e); }   // locked, or gone: what was shown is no longer known to be current
   if (was !== JSON.stringify(HEIM.far) && U.sel === 'heimdall') render();
 }, 10_000);

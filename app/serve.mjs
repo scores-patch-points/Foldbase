@@ -242,6 +242,7 @@ function bridges(req, res, u) {
  *  /ai-record/watch, /look and /end: Heimdall's screen. The words are handed on to that Foldbase, which checks them, and are kept nowhere here. */
 const HEIMDALL = { watch: ({ words }) => ({ words: String(words) }), look: ({ view, since }) => ({ view: String(view), since }), end: ({ view, which }) => ({ view: String(view), which: String(which) }) };
 async function aiRecord(req, res, what = '') {
+  if (what.startsWith('mac-')) return import('./hyphae/flows.mjs').then((m) => m.macRoute(req, res, what, say)).catch((e) => say(res, 503, { error: 'This Mac could not be watched: ' + e.message }));   // other programs' traffic, for Heimdall
   if (what && !Object.hasOwn(HEIMDALL, what)) return say(res, 404, { error: 'not found' });
   if (req.method !== 'POST') return say(res, 405, { error: 'method' });
   let body; try { let all = ''; for await (const c of req) { all += c; if (all.length > 512 * 1024) return say(res, 413, { error: 'too many at once' }); } const j = JSON.parse(all); body = what ? { op: what, ...HEIMDALL[what](j) } : { op: 'app', rows: j.rows }; } catch { return say(res, 400, { error: 'need rows as JSON' }); }   // typed gap: 512 KB
@@ -396,6 +397,7 @@ export function ownLine(req, socket, lines = LINES) {
 relay.push.attach(server, { gate: GATE, trustProxy: TRUST_PROXY, other: ownLine });
 
 export { server };
+if (process.platform === 'darwin') server.once('listening', () => { if (fs.existsSync(path.join(os.homedir(), '.hyphae', 'traffic', 'on'))) import('./hyphae/flows.mjs').then((m) => m.theWatch().resume()).catch((e) => console.error('flows: ' + e.message)); });   // only if the person had turned it on
 
 if (process.argv[1] && process.argv[1].endsWith('serve.mjs')) helped('usage: node serve.mjs [port 8852]   (EODB_HOST=0.0.0.0 opens it to the network)');
 if (process.argv[1] && process.argv[1].endsWith('serve.mjs') && !(await stay({ script: 'serve.mjs', root: path.join(dir, '..'), dir: process.env.FOLDBASE_CODE || '' }))) {

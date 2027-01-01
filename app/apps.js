@@ -4,7 +4,8 @@ const nativeApps = () => [...SECTIONS.filter(([k]) => k !== 'apps' && shows(k)),
 const isNativeApp = (id) => nativeApps().some((a) => a.id === id);
 function openApp(id) { if (id === 'browser') return openBrowser(); if (id === 'mail') U.mid = null; goSection(id); }
 function vApps() {
-  return '<h1>Apps</h1><div class="appgrid">' + nativeApps().map((a) => '<button type="button" class="appicon" data-app="' + a.id + '" data-kind="' + a.kind + '" onclick="openApp(\'' + a.id + '\')"><i aria-hidden="true">' + ic(a.icon) + '</i><span>' + a.name + '</span></button>').join('') + '</div>';
+  return '<h1>Apps</h1><div class="appgrid">' + nativeApps().map((a) => '<button type="button" class="appicon" data-app="' + a.id + '" data-kind="' + a.kind + '" onclick="openApp(\'' + a.id + '\')"><i aria-hidden="true">' + ic(a.icon) + '</i><span>' + a.name + '</span></button>').join('')
+    + '<button type="button" class="appicon" data-app="stores" onclick="goSection(\'stores\')"><i aria-hidden="true">' + ic('plus') + '</i><span>App stores</span></button></div>';
 }
 /* the folder of them in the menu at the side: open until it is shut, on each device */
 const appsShut = () => { try { return localStorage.getItem('eodb-apps') === 'shut'; } catch (e) { return false; } };
