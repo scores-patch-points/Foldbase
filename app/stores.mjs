@@ -14,6 +14,7 @@
 export const PLACES = [
   { id: 'browser', name: 'Browser' }, { id: 'android', name: 'Android' }, { id: 'iphone', name: 'iPhone' },
   { id: 'mac', name: 'Mac' }, { id: 'windows', name: 'Windows' }, { id: 'linux', name: 'Linux' }, { id: 'server', name: 'Needs a computer' },
+  { id: 'desktop', name: 'Needs the desktop app' }, { id: 'none', name: 'Not in Foldbase yet' },
 ];
 export const placeName = (id) => (PLACES.find((p) => p.id === id) || {}).name || id;
 
@@ -56,7 +57,7 @@ function yamlUnder(text, key, depth = 0) {
 const web = (u) => { try { const x = new URL(u); return x.protocol === 'https:' ? x.href : ''; } catch { return ''; } };
 
 export const READ = {
-  umbrel: { path: (p) => { const [a, f, more] = p.split('/'); return f === 'umbrel-app.yml' && !more ? a : null; }, file: (id) => id + '/umbrel-app.yml',
+  umbrel: { path: (p) => { const [a, f, more] = p.split('/'); return f === 'umbrel-app.yml' && !more ? a : null; }, file: (id) => id + '/umbrel-app.yml', compose: (id) => id + '/docker-compose.yml',
     app: (id, t) => ({ id, name: yamlValue(t, 'name') || id, line: yamlValue(t, 'tagline'), icon: 'https://getumbrel.github.io/umbrel-apps-gallery/' + encodeURIComponent(id) + '/icon.svg',
       site: web(yamlValue(t, 'website')), source: web(yamlValue(t, 'repo')), version: yamlValue(t, 'version'), page: 'https://apps.umbrel.com/app/' + encodeURIComponent(id), runs: ON_A_SERVER('Umbrel') }) },
   casaos: { path: (p) => { const [a, id, f, more] = p.split('/'); return a === 'Apps' && f === 'docker-compose.yml' && !more ? id : null; }, file: (id) => 'Apps/' + id + '/docker-compose.yml',
@@ -123,7 +124,7 @@ export const LISTS = { run: TOOLS, here: HERE };
 
 // ---- fetching ----
 /** `get` is fetch, handed in. A refusal says what to do about it. */
-export function reader(get, { now = Date.now } = {}) {
+export function reader(get, { now = Date.now, plan = null } = {}) {
   const kept = new Map();
   const ask = async (url, as) => {
     if (kept.has(url)) return kept.get(url);
@@ -138,7 +139,9 @@ export function reader(get, { now = Date.now } = {}) {
   const api = {
     /** the ids in a store of kind `list` */
     async ids(store) { const s = storeOf(store), t = await ask(API + 'repos/' + s.repo + '/git/trees/' + s.branch + '?recursive=1', 'json'); return ((t && t.tree) || []).map((x) => READ[store].path(x.path)).filter(Boolean); },
-    async app(store, id) { const s = storeOf(store), R = READ[store], t = await ask(RAW + s.repo + '/' + s.branch + '/' + R.file(id).split('/').map(encodeURIComponent).join('/'), 'text'); return t == null ? null : { store, ...R.app(id, t) }; },
+    async app(store, id) { const s = storeOf(store), R = READ[store], file = (f) => ask(RAW + s.repo + '/' + s.branch + '/' + f.split('/').map(encodeURIComponent).join('/'), 'text'), [t, c] = await Promise.all([file(R.file(id)), R.compose ? file(R.compose(id)) : null]); if (t == null) return null;
+      const a = { store, ...R.app(id, t) }; if (!c || !plan) return a; const tree = await ask(API + 'repos/' + s.repo + '/git/trees/' + s.branch + '?recursive=1', 'json'), beside = ((tree && tree.tree) || []).filter((x) => x.path.startsWith(id + '/')).map((x) => x.path.slice(id.length + 1).split('/')[0]), r = plan(id, c, t, { beside });
+      return r.plan ? { ...a, box: true, runs: [on('desktop', true, 'Foldbase on a computer sets it up and runs it, shut in')] } : { ...a, runs: [on('none', true, 'Foldbase cannot run it: ' + r.why)] }; },
     async search(store, words = '', place = '') {
       const s = storeOf(store), q = [words.trim(), s.topic && 'topic:' + s.topic, s.places && 'topic:' + (SAID_BY[place] || 'android'), 'archived:false'].filter(Boolean).join(' ');
       const r = await ask(API + 'search/repositories?per_page=50&sort=stars&q=' + encodeURIComponent(q), 'json'); return ((r && r.items) || []).map((x) => ({ store, ...fromRepo(x) }));

@@ -64,7 +64,7 @@ function wireFoldbaseTraffic(ses) {
 }
 
 const PORT = 8893;   // typed gap: the first port of this app's own server. The page's data is kept per address, so after the first launch it is the one kept (server-port.cjs).
-const PATHS = ['/oc', '/mail', '/panini', '/elinor', '/reader', '/search', '/canon', '/prepare', '/vlc', '/ai-record'];   // the bridges' own addresses: the key is sent only with these
+const PATHS = ['/oc', '/mail', '/panini', '/elinor', '/reader', '/search', '/canon', '/prepare', '/vlc', '/box', '/ai-record'];   // the bridges' own addresses: the key is sent only with these
 if (process.env.FOLDBASE_DEBUG_PORT) app.commandLine.appendSwitch('remote-debugging-port', String(Number(process.env.FOLDBASE_DEBUG_PORT)));   // a developer's aid; loopback only
 
 let origin = '', win = null, appServer = null, bridgeKey = '';   // bridgeKey: only when Foldbase is kept in the Mac's vault

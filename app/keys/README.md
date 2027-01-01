@@ -297,7 +297,7 @@ Mapped where they stand, not moved:
 - `app/hyphae/`: the Hyphae library is its own boundary (hyphae/SEAM.md and its seam test); its modules carry their own cell in a header or a kind and are mapped where they stand
 - `app/vendor/pharos/`: vendored, never edited
 
-Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 54. 7 are placed by an act above and stay where they are; the other 47 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
+Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 55. 7 are placed by an act above and stay where they are; the other 48 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
 
 - `app/gmail-keep.mjs`: seals the mail kept on this device, so that Mail opens at once, with AES-GCM under a key held in this Foldbase's sealed settings; signing out removes the key and what was kept
 - `app/once.mjs`: not placed: sealed names and bytes for once-only job claims kept as write-once objects on a relay; it opens nothing of a space and signs nothing
@@ -306,6 +306,7 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/commons-immune.mjs`: the commons security family (commons-*.mjs); the commons is mapped as one act (map-membership), its suite is not read here
 - `app/commons-security.mjs`: the commons security family; not read here
 - `app/connect.mjs`: the link between two nodes, the steps to merge them, and the keys one person's devices share in it (HMAC of a secret they all hold), made from keys/ins-figure/merge-auth.mjs and keys/con-figure/own-list.mjs, no cipher of its own; no cell chosen
+- `app/box-run.mjs`: apps in containers: an app’s own password and seed are made from one random secret of this computer and the app’s name (HMAC-SHA256). Nothing of a person’s is locked or signed by it
 - `app/find.mjs`: the public list of people who asked to be found: a key made for one entry signs it, and a request is sealed to the key beside it by pq-wrap.mjs. The signature is ECDSA P-256, so a quantum attacker could change an entry, and not read a request
 - `app/folders.mjs`: shared folders: each a small Foldbase with a key of its own, opened through the engine; the keys one person's devices share in it are an HMAC of a secret they all hold; no cipher of its own; no cell chosen
 - `app/connect-copy.mjs`: hands one table, page or file across a link, and re-seals a file for the other end through the engine; no cipher of its own; no cell chosen
