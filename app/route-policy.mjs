@@ -105,7 +105,7 @@ export function vetRoute(uri, { origin = 'log', trusted = [], onion } = {}) {
   if (onion === false && dials !== null && isOnionHost(dials)) return { ok: false, why: 'a .onion address needs Tor, and this node does not use it' };
   if (origin === 'link') return { ok: true };
   if (!LOGGABLE.has(scheme)) return { ok: false, why: `scheme "${scheme}" cannot be added from the log (only a share link or the owner may add it)` };
-  if (scheme === 'others') return uri === 'others:devices' ? { ok: true } : { ok: false, why: 'that is not other people\'s devices' };   // names nobody: they are found (others-meet.mjs)
+  if (scheme === 'others') return uri === 'others:devices' || uri === 'others:people' ? { ok: true } : { ok: false, why: 'that is not other people\'s devices' };   // names nobody: they are found (others-meet.mjs)
   if (scheme === 'outlook') return outlookRoute(uri.slice('outlook:'.length)) ? { ok: true } : { ok: false, why: 'outlook route is not a Microsoft tenant and application id' };   // only ever talks to Microsoft
   if (scheme === 'gdrive') return driveRoute(uri.slice('gdrive:'.length)) ? { ok: true } : { ok: false, why: 'gdrive route is not a Google client id' };   // only ever talks to Google; like outlook, the id names the app a sign-in is asked of
   if (scheme === 'jmap') return JMAP_HOSTS.has(uri.slice('jmap:'.length)) ? { ok: true } : { ok: false, why: 'jmap route names a host Foldbase does not talk to' };   // only a listed mail host

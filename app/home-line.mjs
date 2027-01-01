@@ -107,17 +107,17 @@ export function homeThrough(cfg) {
  * cfg: { relay, acct, me, sign, own, dial, verify?, WS?, waiting?, againMs?, use? (FOR) }
  */
 export function homeEnd(cfg) {
-  const { relay, acct, me, sign, own, dial, verify = verifyBytes, WS = globalThis.WebSocket, waiting = 2, againMs = 5000, use = 'browsing' } = cfg;
+  const { relay, acct, me, sign, own, dial, verify = verifyBytes, WS = globalThis.WebSocket, waiting = 2, againMs = 5000, use = 'browsing', helloMs = 20_000 } = cfg;   // helloMs: how long one who has greeted may take to say who they are and what they want. typed gap: hand-set
   const tag = homeTag(acct, me, use), lines = new Set(); let stopped = false;
   const one = async () => {
     if (stopped) return; const t = await tag; if (stopped) return;
     const ws = new WS(`${relay}${FOR[use].waits}/${t}`); ws.binaryType = 'arraybuffer'; lines.add(ws);
-    let step = Promise.resolve(), ways = null, site = null, used = false, opened = false, theirs = null, sure = false, dev = null;
+    let late = null, step = Promise.resolve(), ways = null, site = null, used = false, opened = false, theirs = null, sure = false, dev = null;
     const end = () => { try { ws.close(); } catch { /* gone */ } site?.close(); site = null; };
     ws.onopen = () => { opened = true; };
     ws.onmessage = (e) => { step = step.then(async () => {
       const data = bytesOf(e.data);
-      if (!used) { used = true; one(); }   // a line in use: another waits in its place
+      if (!used) { used = true; late = setTimeout(end, helloMs); one(); }   // a line in use: another waits in its place
       if (!ways) {
         theirs = ephOf(data); if (!theirs) return end();
         const mine = await fresh(), k = await keysOf(mine, theirs, t, theirs, mine.pub); ways = { in: oneWay(k.up), out: oneWay(k.down) };
@@ -132,14 +132,14 @@ export function homeEnd(cfg) {
         sure = true; dev = o.dev; return;
       }
       if (site) return site.send(plain);
-      const m = FOR[use].opens.exec(dec(plain)); if (!m || !own().includes(dev)) return end();
+      const m = FOR[use].opens.exec(dec(plain)); clearTimeout(late); if (!m || !own().includes(dev)) return end();
       let out = Promise.resolve();
       site = await dial(m[1], { data: (u8) => { out = out.then(async () => ws.send(await ways.out.seal(u8))).catch(end); }, end: () => { out = out.then(end); }, dev });   // the far end is done: what it said last is sent first
       if (site?.no) { const why = site.no; site = null; ws.send(await ways.out.seal(enc(`no ${why}`))); return end(); }
       if (!site) return end();
       ws.send(await ways.out.seal(enc('ok')));
     }).catch(end); };
-    ws.onclose = () => { lines.delete(ws); site?.close(); if (!used && !stopped) setTimeout(one, opened ? 0 : againMs); };
+    ws.onclose = () => { clearTimeout(late); lines.delete(ws); site?.close(); if (!used && !stopped) setTimeout(one, opened ? 0 : againMs); };
     ws.onerror = () => {};
   };
   for (let i = 0; i < waiting; i++) one();
