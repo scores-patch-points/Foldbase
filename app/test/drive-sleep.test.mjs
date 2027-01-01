@@ -80,7 +80,7 @@ test('what is moved is read back from the drive, not from memory; where that can
 
 const sizeOf = (out) => fs.readdirSync(path.join(out, 'pieces'), { recursive: true }).reduce((t, f) => { const s = fs.statSync(path.join(out, 'pieces', f)); return t + (s.isFile() ? s.size : 0); }, 0);
 /** two films, a copy of one under another name, and small files between */
-async function films(big = 90e6, other = 80e6) {
+async function films(big = 85e6, other = 80e6) {   // 85: what is left of a in the pack it shares with b is well under half of b's part, wherever the random cuts fall (at 90 it was chance)
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'free-')), src = path.join(d, 'src'), out = path.join(d, 'out'), a = crypto.randomBytes(big); fs.mkdirSync(src);
   fs.writeFileSync(path.join(src, 'a'), a); fs.writeFileSync(path.join(src, 'b'), crypto.randomBytes(other)); fs.writeFileSync(path.join(src, 'c, copy of a'), a); fs.writeFileSync(path.join(src, 'note'), 'x');
   assert.deepEqual((await backup(src, out, PASS, opts)).errors, []); await withStore(out, PASS, opts, async (s) => { s.say(['keeping', 'now']); await s.flush(); }); return { d, src, out, a };   // no past: what is deleted goes

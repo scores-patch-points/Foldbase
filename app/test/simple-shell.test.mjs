@@ -26,13 +26,13 @@ function shell(over = {}) {
 }
 
 /* ---- places ---- */
-test('the places in this order (Feeds since 25 Dec 2026: the owner missed it on a phone), and Mail only once an email is connected', () => {
+test('the places in this order (Feeds since 25 Dec 2026: the owner missed it on a phone), and email is in Messages, never a place of its own', () => {
   const names = (o) => shell(o).run('placesNow()').map((p) => p[2]);
   assert.deepEqual(names(), ['Home', 'Shared', 'AI Chat', 'Messages', 'Browser', 'Feeds']);
   const acct = { PIM: () => ({ accts: new Map([['a', {}]]), mail: [], contacts: [] }) };
-  assert.deepEqual(names({ ctx: acct }), ['Home', 'Shared', 'AI Chat', 'Messages', 'Mail', 'Browser', 'Feeds']);
-  assert.deepEqual(names({ ctx: { gmailOn: () => true } }), ['Home', 'Shared', 'AI Chat', 'Messages', 'Mail', 'Browser', 'Feeds'], 'signed in to Gmail counts');
-  assert.deepEqual(names({ ctx: { U: { sel: 'mail' } } }), ['Home', 'Shared', 'AI Chat', 'Messages', 'Mail', 'Browser', 'Feeds'], 'while Mail is open its place is shown, so the page is never without one');
+  assert.deepEqual(names({ ctx: acct }), ['Home', 'Shared', 'AI Chat', 'Messages', 'Browser', 'Feeds']);
+  assert.deepEqual(names({ ctx: { gmailOn: () => true } }), ['Home', 'Shared', 'AI Chat', 'Messages', 'Browser', 'Feeds'], 'signed in to Gmail counts');
+  assert.deepEqual(names({ ctx: { U: { sel: 'mail' } } }), ['Home', 'Shared', 'AI Chat', 'Messages', 'Browser', 'Feeds'], 'nor while it is asked for');
   assert.deepEqual(names({ ctx: acct, off: ['mail', 'chat'] }), ['Home', 'Shared', 'Messages', 'Browser', 'Feeds'], 'what a person hid stays hidden');
 });
 
@@ -88,7 +88,7 @@ test('every page that had a row in the old menu can be reached from the new one'
     assert.ok(text(tools).includes(what), what); assert.ok(tools.includes(go), go);
   }
   const apps = vm.runInNewContext(fs.readFileSync(new URL('../apps.js', import.meta.url), 'utf8') + ';appStores = () => "";vApps()', { SECTIONS: vm.runInNewContext(cut('const SECTIONS=', '\nfunction menuPrefs(') + '\n;SECTIONS', { window: {} }), shows: () => true, ic: () => '', esc: (x) => x, appsRun: () => [{ repo: 'a/b', name: 'Ran once' }] });
-  for (const [what, id] of [['Calendar', 'calendar'], ['Contacts', 'contacts'], ['Mail', 'mail'], ['Automations', 'auto'], ['SQL', 'sql'], ['Portals', 'portals'], ['Notes', 'notes'], ['Design', 'design']]) { assert.ok(text(apps).includes(what), what); assert.ok(apps.includes(`openApp('${id}')`), id); }
+  for (const [what, id] of [['Calendar', 'calendar'], ['Contacts', 'contacts'], ['Automations', 'auto'], ['SQL', 'sql'], ['Portals', 'portals'], ['Notes', 'notes'], ['Design', 'design']]) { assert.ok(text(apps).includes(what), what); assert.ok(apps.includes(`openApp('${id}')`), id); }
   const vp = cut('function vProfile(){', '/* ---- who can see what');
   assert.ok(vp.includes('toolsHtml()'), 'and the list is in Settings');
   assert.ok(vp.includes("goSection(\\'net\\')"), 'the devices map is one tap from Settings, Devices');

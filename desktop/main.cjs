@@ -124,6 +124,7 @@ ipcMain.handle(H + 'signin', (e, id, what) => browsers.signin(from(e), String(id
 ipcMain.handle(H + 'watch', (e, id, on) => browsers.watch(from(e), String(id), !!on));
 ipcMain.handle(H + 'doing', (e, id) => browsers.doing(from(e), String(id)));
 ipcMain.handle(H + 'pageText', (e, id, asked) => browsers.pageText(from(e), String(id), asked === true));
+ipcMain.handle(H + 'pageLive', (e, id, what, arg) => browsers.pageLive(from(e), String(id), String(what), arg));
 ipcMain.handle(H + 'signins', (e) => browsers.signins(from(e)));
 ipcMain.handle(H + 'keptSignin', (e, site, what) => browsers.keptSignin(from(e), String(site), String(what)));
 ipcMain.handle(H + 'continueWithoutTor', (e, id) => browsers.continueWithoutTor(from(e), String(id)));
