@@ -7,7 +7,7 @@
 
 const CHECK_EVERY_MS = 30 * 60 * 1000;
 
-function createUpdates({ fs, path, spawn, execPath, dir, now = () => new Date() }) {
+function createUpdates({ fs, path, spawn, execPath, dir, now = () => new Date(), asked = () => {} }) {
   const updater = path.join(dir, 'update.mjs');
   const log = path.join(dir, 'update.log');
   const read = (f) => { try { return fs.readFileSync(f, 'utf8').trim(); } catch { return ''; } };
@@ -22,7 +22,7 @@ function createUpdates({ fs, path, spawn, execPath, dir, now = () => new Date() 
     return new Promise((resolve) => {
       let out = '';
       let done = false;
-      const finish = (r) => { if (done) return; done = true; note(JSON.stringify(r)); resolve(r); };
+      const finish = (r) => { if (done) return; done = true; for (const host of Array.isArray(r.asked) ? r.asked : []) asked(String(host)); note(JSON.stringify(r)); resolve(r); };
       let child;
       try { child = spawn(execPath, [updater, dir], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['ignore', 'pipe', 'ignore'] }); }
       catch (e) { return finish({ status: 'failed', why: String((e && e.message) || e).slice(0, 200) }); }

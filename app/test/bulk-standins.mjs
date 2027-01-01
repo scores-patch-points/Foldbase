@@ -23,7 +23,7 @@ export const cloud = (accounts) => (kind, config, { folder } = {}) => {
       if (a.slow) await new Promise((ok, no) => { const t = setTimeout(ok, a.slow); signal?.addEventListener('abort', () => { clearTimeout(t); no(new Error('stopped')); }); });
       a.held.set(`${tag}/${i}`, Uint8Array.from(bytes));
     },
-    async get(tag, i) { a.gets++; a.rule.get?.(tag, i); return a.held.get(`${tag}/${i}`) || null; },
+    async get(tag, i) { a.gets++; const wait = a.rule.get?.(tag, i); if (wait) await wait; return a.held.get(`${tag}/${i}`) || null; },
     async have(tag) { return runs([...a.held.keys()].filter((k) => k.startsWith(`${tag}/`)).map((k) => Number(k.split('/')[1]))); },
     async cut(tag, i) { a.held.delete(`${tag}/${i}`); },
     async drop(tag) { for (const k of [...a.held.keys()]) if (k.startsWith(`${tag}/`)) a.held.delete(k); },

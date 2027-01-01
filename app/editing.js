@@ -155,7 +155,7 @@ function startSheet(me, lib, changed, ro) {
   const onPhone = !ro && matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches;
   let host = me.el, bar = null;
   if (onPhone) { me.el.classList.add('phone'); host = document.createElement('div'); host.className = 'grid'; me.el.appendChild(host); bar = sheetBar(me); me.el.appendChild(bar.el); }
-  me.api = lib.mount(host, { workbook: workbookFor(d), dark: me.dark, editable: !ro, preview: me.preview, phone: onPhone, onChange: changed, onSelect: bar ? bar.show : undefined });
+  me.api = lib.mount(host, { workbook: workbookFor(d), dark: me.dark, editable: !ro, preview: me.preview, phone: onPhone, onChange: changed, onSelect: (w) => { me.at = w && w.a1; if (bar) bar.show(w); if (typeof presenceMoved === 'function') presenceMoved(); } });
   const start = flatten(me.api.snapshot());
   me.cells = start.cells; me.tabs = tabSig(start.tabs, start.resources); me.gone = new Set(start.tabs.map((t) => t.id));
   // what the log holds, in the log's own words: a later difference from it means another device changed the layout

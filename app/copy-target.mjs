@@ -2,7 +2,7 @@
 //
 // THE QUESTION. Two copies survive the loss of one owner. They do not survive two owners going at once. So the target is one more than the largest number of owners (repack.mjs operatorOf) that this device has
 // seen fail TOGETHER, more often than their failing separately would produce; and two when none have. Failing together is measured against a null (commons-dmd.mjs beatsColumnNull): the same record with each
-// owner's failures shuffled on their own, so each keeps how often it fails and loses only when. 499 draws; a conclusion must be strictly more than the most any of them gives.
+// owner's failures shuffled on their own, so each keeps how often it fails and loses only when. As many draws as make a difference; a conclusion must be strictly more than the most any of them gives.
 //
 // THE MATERIAL. One row each time the answer to "which of my owners is not answering" CHANGES, taken at the end of a pass that got an answer from somewhere (so the device itself was online). An owner is not
 // answering when every place of theirs failed at its last use. One long outage is one row, however many passes it lasted: one bad afternoon is one observation.

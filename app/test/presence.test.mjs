@@ -1,4 +1,4 @@
-// Live presence: who else has a document open, told device to device over the direct connection and kept nowhere.
+// Live presence: who else has a document open, told device to device over the direct connection or a relay's socket (live-note.test.mjs); what each worked on is also an entry (`at=`).
 // The picture (presence.js) is run without a page; the note's carriage is run on a real in-process channel and then between two real engines linked
 // directly (the browser's peer connection stood in for, as in webrtc.test.mjs); the wiring into the page is read from the page.
 import { test } from 'node:test';
@@ -143,8 +143,22 @@ test('the page draws the strip in the document\'s top row, repaints only that st
   assert.ok(page.includes(`'<span id="pres" class="pres">'+(ro?'':presenceHtml(d.id))+'</span>'`), 'the strip sits beside the title, and a version being read from history shows none');
   assert.ok(page.includes("if(typeof presenceTick==='function'&&(PRES_BOUND!==ENGINE||presenceDoc()!==PRES.mine()))presenceTick();"), 'the page says where it is when it moves, not on every redraw');
   assert.ok(page.slice(page.indexOf("if(typeof presenceTick==='function')presenceTick();"), page.indexOf('ENGINE.onChange(()=>{refreshLog()')).startsWith("if(typeof presenceTick==='function')presenceTick();"), 'bound to the engine when it is up, before anything is listened for, and a page without the script (a test harness) is not broken by it');
-  assert.ok(page.includes('setPresence(') && page.includes('not saved, not in the history, and not on any relay') && page.includes('Nobody showing here does not mean nobody is there'), 'the setting says what it is and what an empty strip does not mean');
-  assert.ok(pres.includes("function paintPresence() { const el = document.getElementById('pres')"), 'only the strip is repainted');
+  assert.ok(page.includes('setPresence(') && page.includes('is also kept in this Foldbase, where everyone in it can read it') && page.includes('Nobody showing does not mean nobody is there'), 'the setting says what it is and what an empty strip does not mean');
+  assert.ok(pres.includes("for (const el of document.querySelectorAll('#pres, .pres'))"), 'only the strip is repainted');
   assert.ok(read('installs.mjs').includes("'app/presence.js'"));
-  assert.doesNotMatch(pres, /appendQ|act\(|\.append\(|localStorage\.setItem\('eodb-(?!presence)/, 'it writes nothing but its own on/off setting');
+  assert.doesNotMatch(pres, /appendQ|act\(|localStorage\.setItem\('eodb-(?!presence)/); assert.deepEqual([...pres.matchAll(/ENGINE\.append\('([^']+)'/g)].map((m) => m[1]), ['at='], 'the only entry it writes is this device\'s own activity');
+});
+
+test('with straight connections off, the relay\'s socket stays open through the quiet looks, and turning them off does not close it', async () => {
+  const r = await startRelay({ port: 0 }), A = await openSpace({ name: 'eodb', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, syncMs: 100 });
+  try {
+    A.append('ws+', { id: 'w', name: 'W' }); await A.share({ routes: [`relay:${r.url}`] }); for (let i = 0; i < 200 && !A.live.relays(); i++) await sleep(50); assert.equal(A.live.relays(), 1);
+    await A.setDirect(true); await A.setDirect(false); let shut = 0; for (let i = 0; i < 120; i++) { if (!A.live.relays()) shut++; await sleep(25); } assert.equal(shut, 0, `closed at ${shut} of 120 looks`);
+  } finally { A.close(); await r.close(); }
+});
+
+test('a caret in words not sent yet is said where it is in the words the others have', () => {
+  const ctx = vm.createContext({}); vm.runInContext(/function presenceCaretIn\([\s\S]*?\n/.exec(read('presence.js'))[0], ctx); const at = ctx.presenceCaretIn;   // regex-ok: our own source
+  assert.equal(at('hyphae AT, while', 9, 'hyphae, while'), 6, 'typed and not sent: before the comma, not after it'); assert.equal(at('hyphae AT, while', 9, 'hyphae AT, while'), 9);
+  assert.equal(at('hyph, while', 4, 'hyphae, while'), 6, 'letters taken out and not sent'); assert.equal(at('abc', 3, 'abc'), 3); assert.equal(at('abcd', 4, 'abc'), 3); assert.equal(at('new', 1, ''), 0);
 });

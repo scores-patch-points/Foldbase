@@ -17,9 +17,17 @@
 // A window belongs to (material, conclusion, for-whom), never to the thing alone (kernel/retrieval-frame.js records a real mis-report: "the measured reach of Prince
 // Andrew is 41 mentions"). Every caller here therefore passes a `frame`, and every result carries it.
 //
-// TYPED GAPS (ours, not measured): the candidate ladder starts at 4 and doubles; 499 draws is janus's own, found when 100 let one chance success flip a verdict.
+// HOW MANY DRAWS of chance sets itself (`drawn`; it was 499, borrowed from janus, until the owner's word of 2026-12-31). It starts from as many as there are observations and doubles. One draw that reaches what was seen ends it:
+//   no. Otherwise it ends when a doubling that moved the furthest draw as far as the last one did would make no difference: yes. So a clear case is settled soon, and a close one goes on being drawn.
+//   Measured against 499 on invented looks, two groups alike or one standard deviation apart, 1500 of each (EXPLORATORY; fooled: says yes where there is no difference):
+//     5 and 5      fooled 3.5% (499: 0.0%)   sees it 28% (2%)       up to 80 draws
+//     10 and 10    fooled 1.9% (0.1%)        sees it 46% (16%)      up to 160
+//     30 and 30    fooled 0.5% (0.1%)        sees it 85% (74%)      up to 480
+//     100 and 100  fooled 0.1% (0.1%)        sees it 100% (100%)    up to 800
+//   So little evidence is believed sooner than before, and wrongly sooner too.
+//
+// TYPED GAP (ours, not measured): the candidate ladder starts at 4 and doubles.
 export const LADDER = Object.freeze({ from: 4, ratio: 2 });
-export const DRAWS = 499;
 
 /** a small seeded generator (mulberry32: the same one the suite uses), so a verdict can be re-derived from the same material */
 export function mulberry32(seed) {
@@ -60,12 +68,14 @@ const percentile = (p) => (xs) => { const s = [...xs].sort((a, b) => a - b); ret
 export const p95 = percentile(0.95);
 
 /** the bootstrap spread of `stat` over the sample: the tolerance a continuous conclusion is allowed, derived from the material and never typed */
-export function bootstrapSpread(sample, stat, { draws = DRAWS, seed = 0x9e3779b9 ^ sample.length } = {}) {
+/** without `draws`: as many as there are samples, doubled until a doubling moves it by less than what so many samples leave unsure of their own spread (spread / sqrt(2 x samples)): finer than that is not in the material.
+ *  (Held to what the draws leave unsure, which shrinks as they double, it once drew 524288 times.) */
+export function bootstrapSpread(sample, stat, { draws = null, seed = 0x9e3779b9 ^ sample.length } = {}) {
   if (sample.length < 2) return 0;
   const R = mulberry32(seed), v = [];
-  for (let i = 0; i < draws; i++) v.push(stat(Array.from({ length: sample.length }, () => sample[Math.floor(R() * sample.length)])));
-  const m = v.reduce((s, x) => s + x, 0) / v.length;
-  return Math.sqrt(v.reduce((s, x) => s + (x - m) ** 2, 0) / v.length);
+  const to = (n) => { while (v.length < n) v.push(stat(Array.from({ length: sample.length }, () => sample[Math.floor(R() * sample.length)]))); const m = v.reduce((s, x) => s + x, 0) / v.length; return Math.sqrt(v.reduce((s, x) => s + (x - m) ** 2, 0) / v.length); };
+  if (draws) return to(draws);
+  for (let n = sample.length, was = to(n); ; was = to(n)) { n *= LADDER.ratio; const now = to(n); if (!(Math.abs(now - was) > now / Math.sqrt(2 * sample.length))) return now; }
 }
 /** an `equal` for numbers whose tolerance is the bootstrap spread of the whole's own statistic */
 export const derivedEqual = (sample, stat, opts) => { const tol = bootstrapSpread(sample, stat, opts); const eq = (a, b) => Math.abs(a - b) <= tol; eq.tolerance = tol; return eq; };
@@ -74,24 +84,29 @@ export const derivedEqual = (sample, stat, opts) => { const tol = bootstrapSprea
 export function dmdValue(sample, stat, { frame = null, stable = true, ...opts } = {}) {
   const candidates = depthsFor(sample.length);
   if (candidates.length < 2) return Object.freeze({ gap: 'insufficient_history', n: sample.length, frame });   // one depth is not a window, it is a coin
-  const equal = derivedEqual(sample, stat, opts), w = dmdWindow(sample, stat, { candidates, equal, stable, frame });
+  const at = (draws) => { const equal = derivedEqual(sample, stat, { ...opts, draws }); return { equal, w: dmdWindow(sample, stat, { candidates, equal, stable, frame }) }; };
+  let n = opts.draws || sample.length, { equal, w } = at(n); while (!opts.draws) { n *= LADDER.ratio; const next = at(n), same = next.w.window === w.window; ({ equal, w } = next); if (same) break; }   // as many draws as make no difference to the window
   return Object.freeze({ ...w, n: sample.length, whole: stat(sample), value: w.window ? stat(tail(sample, w.window)) : null, tolerance: equal.tolerance });
 }
 
+/** chance, drawn as many times as makes a difference (see above). n: how many observations there are; draw(): one thing chance gives; observed: what was seen. draws: only for a caller that must say how many.
+ *  -> { observed, max, beats, draws }: is it strictly more than the most chance gave, and how many were drawn */
+export function drawn(n, draw, observed, { draws = null } = {}) {
+  let max = -Infinity, k = 0; const end = (beats) => ({ observed, max, beats, draws: k }), to = (m) => { for (; k < m; k++) { const x = draw(); if (x > max) max = x; if (!draws && x >= observed) { k++; return false; } } return true; };
+  if (Number.isNaN(observed)) return end(false); if (draws) { to(draws); return end(observed > max); }
+  if (!to(Math.max(1, n))) return end(false);
+  for (;;) { const was = max; if (!to(LADDER.ratio * k)) return end(false); if (max === -Infinity || observed - max > max - was) return end(observed > max); }
+}
+
 /** a conclusion owes a null: is `stat(seq)` strictly more than the most any of `draws` seeded shuffles of seq give? (trail-rules.js's rule; no minimum count is typed, a small sample just cannot clear it) */
-export function beatsShuffleNull(seq, stat, { draws = DRAWS, seed = 0x85ebca6b ^ seq.length } = {}) {
-  const observed = stat(seq), R = mulberry32(seed); let max = -Infinity;
-  for (let i = 0; i < draws; i++) { const a = [...seq]; for (let j = a.length - 1; j > 0; j--) { const k = Math.floor(R() * (j + 1)); [a[j], a[k]] = [a[k], a[j]]; } const v = stat(a); if (v > max) max = v; }
-  return { observed, max, beats: observed > max, draws };
+export function beatsShuffleNull(seq, stat, { draws = null, seed = 0x85ebca6b ^ seq.length } = {}) {
+  const R = mulberry32(seed);
+  return drawn(seq.length, () => { const a = [...seq]; for (let j = a.length - 1; j > 0; j--) { const k = Math.floor(R() * (j + 1)); [a[j], a[k]] = [a[k], a[j]]; } return stat(a); }, stat(seq), { draws });
 }
 
 /** the same debt for a conclusion about several series at once: is `stat(rows)` strictly more than the most any of `draws` gives when EACH COLUMN is shuffled on its own? Every column keeps how often it is what it is and
  *  loses only whether it is so at the same time as the others, so this is the null for "these happen together" (beatsShuffleNull shuffles whole observations, which cannot say that). rows: [[0 | 1, ...], ...]. */
-export function beatsColumnNull(rows, stat, { draws = DRAWS, seed = 0xc2b2ae35 ^ rows.length } = {}) {
-  const observed = stat(rows), R = mulberry32(seed), width = rows.length ? rows[0].length : 0, a = rows.map((r) => [...r]); let max = -Infinity;
-  for (let i = 0; i < draws; i++) {
-    for (let c = 0; c < width; c++) for (let j = a.length - 1; j > 0; j--) { const k = Math.floor(R() * (j + 1)), t = a[j][c]; a[j][c] = a[k][c]; a[k][c] = t; }
-    const v = stat(a); if (v > max) max = v;
-  }
-  return { observed, max, beats: observed > max, draws };
+export function beatsColumnNull(rows, stat, { draws = null, seed = 0xc2b2ae35 ^ rows.length } = {}) {
+  const observed = stat(rows), R = mulberry32(seed), width = rows.length ? rows[0].length : 0, a = rows.map((r) => [...r]);
+  return drawn(rows.length, () => { for (let c = 0; c < width; c++) for (let j = a.length - 1; j > 0; j--) { const k = Math.floor(R() * (j + 1)), t = a[j][c]; a[j][c] = a[k][c]; a[k][c] = t; } return stat(a); }, observed, { draws });
 }

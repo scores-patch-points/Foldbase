@@ -259,7 +259,7 @@ if (flags.infer || flags.work || flags.running) {
   let from = null;
   if (flags.running) {
     const { makeRunning } = await import('./running.mjs'), { runningKind, isRunning, mayAsk } = await import('./running-ask.mjs'), { doer } = await import('./work.mjs');
-    generate = doer([...(generate && generate !== runtime ? (await import(pathToFileURL(path.resolve(String(flags.work))).href)).kinds : []), runningKind(space, makeRunning({ dir: path.join(dir, 'running') }))], runtime);
+    generate = doer([...(generate && generate !== runtime ? (await import(pathToFileURL(path.resolve(String(flags.work))).href)).kinds : []), runningKind(space, makeRunning({ dir: path.join(dir, 'running'), judged: true }))], runtime);
     from = (q) => !isRunning(q.model) || mayAsk(space, q.entry); process.stdout.write(JSON.stringify({ running: true }) + '\n');
   }
   if (runtime) process.stdout.write(JSON.stringify({ infer: { api, url: runtime.url, model: model || null } }) + '\n');

@@ -1,0 +1,33 @@
+[Unit]
+Description=Foldbase find me: the people who asked to be found
+After=network.target
+
+[Service]
+User=foldbase-find
+Group=foldbase-find
+ExecStart=@NODE@ /opt/foldbase-find/find/server.mjs --dir /var/lib/foldbase-find --port @PORT@ --proxied
+Restart=on-failure
+RestartSec=10
+# it may use little and reach nothing: loopback only, its own folder only
+MemoryMax=384M
+CPUQuota=25%
+TasksMax=64
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+IPAddressDeny=any
+IPAddressAllow=localhost
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/foldbase-find
+UMask=0077
+LogRateLimitIntervalSec=60
+LogRateLimitBurst=10
+
+[Install]
+WantedBy=multi-user.target

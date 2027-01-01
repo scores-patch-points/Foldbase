@@ -766,6 +766,7 @@ section.main#main > .content:has(.inbox.open) { padding-bottom: 0!important; }
 .ib { max-width: 78%; padding: 8px 12px; border-radius: 18px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .ib.them { align-self: flex-start; background: var(--sel); border-bottom-left-radius: 5px; }
 .ib.me { align-self: flex-end; background: var(--acc); color: var(--bg); border-bottom-right-radius: 5px; }
+.ib > small { display: block; font-size: 12px; font-weight: 600; opacity: .75; }   /* who wrote it, on its own line above the words */
 .ib.has { background: var(--sel); color: var(--ink); }
 .ib em { display: inline-flex; gap: 3px; align-items: center; float: right; margin: 6px 0 0 10px; font-style: normal; font-size: 11px; opacity: .7; }
 .icard { display: flex; gap: 10px; align-items: center; width: 100%; min-height: 44px; padding: 4px; background: none; border: 0; color: inherit; font: inherit; text-align: left; }
@@ -796,3 +797,14 @@ button.icard { cursor: pointer; }
 /* before somebody has joined: resend or take it back; and the message on the screen an invite opens */
 .iwait { display: flex; gap: 8px; justify-content: center; }
 .iask .iask-msg { align-self: center; max-width: 100%; text-align: left; }
+
+/* inviting by voice: the address and the number to say, and the box for what is read back */
+.meet-say { text-align: center; margin: 4px 0 12px; color: var(--mut); }
+.iqr.meet-qr { width: 210px; margin: 4px auto 10px; }
+.meet-cam { width: 100%; max-height: 50vh; border-radius: 12px; margin-top: 8px; }
+.meet-at { text-align: center; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.meet-n { text-align: center; font-size: 30px; font-weight: 700; letter-spacing: 1px; font-variant-numeric: tabular-nums; margin: 12px 0 16px; }
+.meet-in { width: 100%; min-height: 52px; font-size: 22px; text-align: center; }
+.meet-in::placeholder { font-size: 16px; }
+.meet-ways { display: flex; gap: 8px; margin-top: 8px; }
+.meet-ways .b { flex: 1; min-height: 44px; justify-content: center; text-decoration: none; }
