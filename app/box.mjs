@@ -1,6 +1,6 @@
 // box.mjs: apps in containers, set up and run by Foldbase on a person's own computer. The page says only WHICH app of which store; everything else is read here, from the store's own files (box-plan.mjs).
 //
-// SETTING UP. Docker that is here already is used, and started if it is asleep. With none, on a Mac, Foldbase brings its own (TOOLS below, each checked against its sha256) into its own folder: no administrator, nothing
+// SETTING UP. Docker that is here already is used, and started if it is asleep, if it can see Foldbase's folder (an app keeps its data there). With none that can, on a Mac, Foldbase brings its own (TOOLS below, each checked against its sha256) into its own folder: no administrator, nothing
 // put in the system, and its virtual machine is Foldbase's own. Elsewhere a missing Docker is said (typed gap: Windows and Linux without Docker).
 // SHUT IN. No Docker socket, no rights over the computer, one folder of its own. Its private network has no way out, so it reaches nothing, until the person lets that app use the internet.
 // ITS PAGE. A small relay container (DOOR) is on that network and on one port of this computer alone; the gate here stands before it: it lets in only a page that came with the key Foldbase gave it, and lets the app be shown in
@@ -24,11 +24,14 @@ const GH = 'https://github.com/'; export const TOOLS = { arm64: [
 const PLACES = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/Applications/Docker.app/Contents/Resources/bin', path.join(os.homedir(), '.orbstack/bin'), path.join(os.homedir(), '.rd/bin')];   // an app started from the Finder has no PATH of the person's
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** the line of a failed command that says why: Docker ends with a pointer to its help */
+export const whyOf = (t) => { const L = String(t).split('\n').map((l) => l.trim()).filter(Boolean); return (L.filter((l) => !l.startsWith("Run 'docker")).pop() || L.pop() || 'it failed').replace(/^docker: /, ''); };   // regex-ok: Docker's own first word
+
 export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), get = fetch, bin = null, context = null, places = PLACES } = {}) {
-  const at = (...p) => path.join(dir, ...p), own = at('.tools'), jobs = new Map(), gates = new Map(), jars = new Map(), ours = { COLIMA_HOME: path.join(own, 'colima'), LIMA_HOME: path.join(own, 'lima-home') }; let docker = bin ? { bin, context } : null, starting = null;
+  const at = (...p) => path.join(dir, ...p), own = at('.tools'), jobs = new Map(), gates = new Map(), jars = new Map(), ours = { COLIMA_HOME: path.join(own, 'colima'), LIMA_HOME: path.join(own, 'lima-home') }; let docker = bin ? { bin, context } : null, starting = null, woke = null;
   const env = () => ({ ...process.env, ...(places.length ? {} : ours), PATH: [path.join(own, 'bin'), ...places, process.env.PATH || ''].join(':') });
   const sh = (cmd, args, { ms = 60_000, onLine } = {}) => new Promise((res, rej) => {
-    if (!onLine) return execFile(cmd, args, { env: env(), timeout: ms, maxBuffer: 16 << 20 }, (e, out, err) => (e ? rej(new Error(String(err || e.message).trim().split('\n').pop())) : res(out.trim())));
+    if (!onLine) return execFile(cmd, args, { env: env(), timeout: ms, maxBuffer: 16 << 20 }, (e, out, err) => (e ? rej(new Error(whyOf(err || e.message))) : res(out.trim())));
     const p = spawn(cmd, args, { env: env(), stdio: ['ignore', 'pipe', 'pipe'] }); let last = '', rest = ''; const t = setTimeout(() => p.kill(), ms);
     for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { rest += d; const L = rest.split(/[\r\n]+/); rest = L.pop(); for (const l of L) if (l.trim()) { last = l.trim(); onLine(last); } });   // regex-ok: ends of lines
     p.on('error', (e) => { clearTimeout(t); rej(e); }); p.on('exit', (c) => { clearTimeout(t); c ? rej(new Error(last || 'it stopped (' + c + ')')) : res(''); });
@@ -45,14 +48,25 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
   }
   /** Docker, awake: what is here is woken; what is not is brought */
   const ready = (say) => (starting ||= (async () => {
-    if (await awake()) return;
-    if (MAC && fs.existsSync(path.join(own, 'bin', 'colima'))) await wakeOurs(say);
-    else if (MAC && which('colima')) { say('Starting Docker'); await sh(which('colima'), ['start', '--activate=false'], { ms: 600_000, onLine: () => {} }); }
+    if (!bin && MAC && fs.existsSync(oursBin('colima'))) { if (docker?.host !== oursSock()) docker = null; if (!await awake() || docker.host !== oursSock()) { docker = null; await wakeOurs(say); } }   // once Foldbase has its own, its apps stay there
+    else if (await awake()) return;
+    else if (MAC && which('colima')) { say('Starting Docker'); await sh(which('colima'), ['start', '--activate=false'], { ms: 600_000, onLine: () => {} }); woke = which('colima'); }
     else if (MAC && fs.existsSync('/Applications/Docker.app')) { say('Starting Docker'); await sh('/usr/bin/open', ['-g', '-j', '-a', 'Docker']); }
     else if (MAC) { await bringTools(say); await wakeOurs(say); }
     else throw new Error(which('docker') ? 'Docker is here but not running. Start it, then try again.' : 'This computer has no Docker. Install it, then try again.');
     for (let i = 0; i < 120; i++) { if (await awake()) return; await sleep(1000); } throw new Error('Docker did not start.');
   })().catch((e) => { if (/^(Docker is here|This computer has|Docker did not)/.test(e.message)) throw e; /* regex-ok: our own words just above */ console.error('apps: ' + e.message); throw new Error('Docker could not start there.'); }).finally(() => { starting = null; }));
+  /** can this Docker see Foldbase's folder? It is asked to make, not run, a container with a folder just made there. A machine that shares no folders says no */
+  async function sees() {
+    const f = at('.seen-' + crypto.randomBytes(6).toString('hex')); fs.mkdirSync(f, { recursive: true });
+    try { await d(['rm', await d(['create', '--pull', 'never', '--mount', 'type=bind,src=' + f + ',dst=/seen', DOOR])]); return true; } catch (e) { console.error('apps: ' + e.message); return false; } finally { fs.rmdirSync(f); }
+  }
+  /** Docker that can hold an app's folder: the one here or, on a Mac, Foldbase's own. One that was woken for this and cannot is put back to sleep */
+  async function fit(say) {
+    await ready(say); await bring(DOOR, (_, p) => say('Downloading', p)); if (await sees()) return;
+    if (!MAC || bin || docker.host === oursSock()) throw new Error('Docker here cannot use Foldbase\u2019s folder.');
+    if (woke) { await sh(woke, ['stop'], { ms: 120_000 }).catch(() => {}); woke = null; } if (!fs.existsSync(oursBin('colima'))) await bringTools(say); await ready(say); await bring(DOOR, (_, p) => say('Downloading', p)); if (!await sees()) throw new Error('Docker here cannot use Foldbase\u2019s folder.');
+  }
   const oursBin = (n) => path.join(own, 'bin', n), oursSock = () => 'unix://' + path.join(ours.COLIMA_HOME, 'default', 'docker.sock');
   async function wakeOurs(say) { say('Starting Docker'); await new Promise((res, rej) => { let last = ''; const p = spawn(oursBin('colima'), ['start', '--activate=false', '--mount', dir + ':w'], { env: { ...env(), ...ours }, stdio: ['ignore', 'pipe', 'pipe'] }); for (const s of [p.stdout, p.stderr]) s.on('data', (x) => { last = String(x).trim().split('\n').pop() || last; }); p.on('error', rej); p.on('exit', (c) => (c ? rej(new Error('Docker did not start: ' + last)) : res())); }); }
   /** brought into a folder beside, checked, and only then put in its place whole */
@@ -106,7 +120,7 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
   }
   async function bring(image, say) { try { await d(['image', 'inspect', image, '--format', 'x']); return; } catch { /* not here */ } const layers = new Map(), B = await bare(); await (B ? (a, o) => sh(docker.bin, [...B, ...a], o) : d)(['pull', image], { ms: 3600_000, onLine: (l) => { const [k, v = ''] = l.split(': '); if (/^[0-9a-f]{12}$/.test(k)) { layers.set(k, /^(Pull complete|Already exists)/.test(v)); say(null, [...layers.values()].filter(Boolean).length / layers.size); } } }); }   // regex-ok: docker's own progress lines
   async function up(store, id, say) {
-    say('Reading the app'); const plan = await planOf(store, id); await ready(say); const images = [...new Set([DOOR, ...plan.services.map((s) => s.image)])]; for (const [i, im] of images.entries()) { say('Downloading', i / images.length); await bring(im, (_, p) => say('Downloading', (i + p) / images.length)); }
+    say('Reading the app'); const plan = await planOf(store, id); await fit(say); const images = [...new Set(plan.services.map((s) => s.image))]; for (const [i, im] of images.entries()) { say('Downloading', i / images.length); await bring(im, (_, p) => say('Downloading', (i + p) / images.length)); }
     say('Starting'); await d(['network', 'inspect', wire(id)]).catch(() => d(['network', 'create', '--internal', '--label', 'foldbase.app=' + id, wire(id)])); if (netOn(id)) await outNet(id);
     for (const s of plan.services) {
       for (const w of s.after) for (;;) { const x = await state(box(id, w.name)); if (!x) throw new Error('A part of it did not start.'); if (w.done) { if (x.st === 'exited') { if (x.code) throw new Error('A part of it stopped.'); break; } } else if (!w.healthy || x.h === 'healthy' || !x.h) break; else if (x.st === 'exited' || x.h === 'unhealthy') throw new Error('A part of it did not start.'); await sleep(1000); }
