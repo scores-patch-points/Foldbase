@@ -82,7 +82,7 @@ export function makeMeet({ relays, ice = () => [], connect = Nostr.relay, channe
         },
       } });
       if (!allowed()) { c.close(); throw stopped(); } live.add(c); c.onClose?.(() => live.delete(c));
-      c.calledAt = id; c.net = async () => netOf(c.far ? await c.far() : ''); return c;
+      c.calledAt = id; c.net = async () => (near ? '' : netOf(c.far ? await c.far() : '')); return c;   // `near`, in tests: all are in one network, which says nothing
     } finally { for (const end of ends) end(); leave(as); }
   }
 

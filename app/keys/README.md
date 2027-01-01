@@ -297,7 +297,7 @@ Mapped where they stand, not moved:
 - `app/hyphae/`: the Hyphae library is its own boundary (hyphae/SEAM.md and its seam test); its modules carry their own cell in a header or a kind and are mapped where they stand
 - `app/vendor/pharos/`: vendored, never edited
 
-Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 52. 7 are placed by an act above and stay where they are; the other 45 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
+Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 53. 7 are placed by an act above and stay where they are; the other 46 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
 
 - `app/gmail-keep.mjs`: seals the mail kept on this device, so that Mail opens at once, with AES-GCM under a key held in this Foldbase's sealed settings; signing out removes the key and what was kept
 - `app/once.mjs`: not placed: sealed names and bytes for once-only job claims kept as write-once objects on a relay; it opens nothing of a space and signs nothing
@@ -335,6 +335,7 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/nearby.mjs`: placed: see STAYS
 - `app/net.mjs`: placed: see STAYS
 - `app/others-meet.mjs`: the introduction between two devices that do not know each other: a WebRTC offer and answer sealed (AES-GCM) under a secret of two throwaway keys; no cell chosen: reading needed
+- `app/shards.mjs`: a sealed piece locked once more, all or nothing, and split (AONT-RS): the key is a hash of the space's own and the whole piece, is used for that piece alone, and lies in the shards themselves, so that fewer than are needed give nothing even to who has the space key; others-place.mjs uses it
 - `app/others-place.mjs`: a transport (sealed pieces on the devices of strangers, or of people the person knows): a seal, names and a pass of its own for each holder, over what is sealed already, under a key made from the space key; the act is the relay box's and is mapped there
 - `app/nostr-shelf.mjs`: a transport (sealed pieces on a public relay): its own seal over what is sealed already, under a key made from the space key and a secret told in the log; the act is the relay box's and is mapped there
 - `app/nostr.mjs`: placed: see STAYS
