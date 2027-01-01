@@ -119,6 +119,8 @@ export const APP_KINDS = [
   { op: 'mesh+', kind: 'mesh', cell: 'INS·Figure', addr: (b) => `mesh:${b.id}` },
   { op: 'mesh-out+', kind: 'mesh-out', cell: 'INS·Figure', addr: (b) => `mesh-out:${b.id}` },
   { op: 'mesh-done+', kind: 'mesh-done', cell: 'INS·Figure', addr: (b) => `mesh-done:${b.of}` },
+  // a handshake (mesh-shake.mjs): what this side, or the other, packs messages with. Nothing in it is secret
+  { op: 'mesh-shake+', kind: 'mesh-shake', cell: 'INS·Figure', addr: (b) => `mesh-shake:${b.id}` },
   // the keys Foldbase locks those messages with (mesh-seal.mjs): this person's own pair (`s` is for the owner's devices only), each public half another person gave, and whose radio one is (`pair`), with the secret those two share (`q`)
   { op: 'mesh-key+', kind: 'mesh-key', cell: 'INS·Figure', addr: (b) => `mesh-key:${b.id}`, owners: { paths: [['s'], ['q']], bind: (b) => `mesh-key|${b.id}` } },
   // talks between two people (pairs.mjs), in the person's own space: who, an invite still out, what came, what was said, and what became of it. The secrets are for the owner's devices only

@@ -64,3 +64,42 @@ export async function open(wire, { mine, theirs, at, mark, known = [] }) {
   } catch { /* not this one */ }
   return { shut: true };      // a key that came with something that does not open is not believed
 }
+
+/* ---- after a handshake (mesh-shake.mjs) ----
+   The keys are made from the same secret and both handshakes, so a side that holds another handshake opens nothing. The tag is as long as before, in two parts: CHECK bytes over the number, the time and
+   what goes on the air, so it is from them; and the rest over the words as the writer meant them, so it was read right. Only the first right: from them, and not read right. Forging a message
+   that is shown takes both. The number itself is not sent: the reader tries the ones it may be. */
+const CHECK = 5, READ = TAG - CHECK;
+export const AHEAD = 64;                     // typed gap: so many messages in a row may be lost and the next still opens
+const four = (n) => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+const mac = async (key, n, ...parts) => new Uint8Array(await C().sign('HMAC', key, join(...parts))).slice(0, n);
+/** lock: { known } or { mine, theirs }; out: what I write, else what they write */
+const secretOf = ({ known, mine, theirs }, out) => (known ? [unhex(known.q), enc.encode((known.side === 'a') === out ? 'a' : 'b')] : [x25519.getSharedSecret(unhex(mine.s), unhex(theirs)), out ? join(unhex(mine.k), unhex(theirs)) : join(unhex(theirs), unhex(mine.k))]);
+const keysAfter = (lock, { mine, theirs }, out) => { const [s, salt] = secretOf(lock, out); return keysOut(s, join(salt, unhex(out ? mine.p : theirs.p), unhex(out ? theirs.p : mine.p)), 'foldbase mesh shaken 1'); };
+/** a handshake (hex) sealed for the other side */
+export async function sealShake(lock, p, at) { const [s, salt] = secretOf(lock, true), K = await keysOut(s, salt, 'foldbase mesh shake 1'), b = unhex(p), tag = await tagOf(K.mac, 0, at, b); return join(tag, new Uint8Array(await C().encrypt(ctr(tag), K.key, b))); }
+/** -> { p, tag }, or null when none of `locks` opens it */
+export async function openShake(locks, b, at) {
+  if (b.length <= TAG) return null;
+  for (const lock of locks) try { const [s, salt] = secretOf(lock, false), K = await keysOut(s, salt, 'foldbase mesh shake 1'), tag = b.slice(0, TAG), p = new Uint8Array(await C().decrypt(ctr(tag), K.key, b.subarray(TAG))); if (same(tag, await tagOf(K.mac, 0, at, p))) return { p: hex(p), tag: hex(tag) }; } catch { /* not this one */ }
+  return null;
+}
+/** air: as it is packed, or the text itself; text: what it says; way: { mine, theirs }, the two handshakes */
+export async function sealAfter(air, text, { lock, way, no, at, mark }) {
+  const [plain, words] = inside(air, mark), head = plain + (lock.known ? 6 : 0), K = await keysAfter(lock, way, true), n = Uint8Array.from([...four(at), ...four(no)]);
+  const meant = await mac(K.mac, READ, Uint8Array.from([32]), n, enc.encode(text)), tag = join(await mac(K.mac, CHECK, Uint8Array.from([16 + head]), n, meant, words), meant);
+  return SEAL + toText(join(tag, new Uint8Array(await C().encrypt(ctr(tag), K.key, words))), [[head, HEADS]]);
+}
+/** ways: the handshakes it may have gone under; came(way): Map of the numbers that came. -> { air, way, no, tag, right(text) }, or null: not one of these */
+export async function openAfter(wire, { locks, ways, came, at, mark }) {
+  let head, b; try { const f = fromText(wire.slice(1)); head = f.take(HEADS); b = f.bytes(); } catch { return null; } if (b.length < TAG || ![0, 1, 6, 7].includes(head)) return null;
+  const tag = b.slice(0, TAG), meant = tag.slice(CHECK), t = Uint8Array.from(four(at));
+  for (const lock of locks) { if (!!lock.known !== head > 1) continue; for (const way of ways) {
+    let K; try { K = await keysAfter(lock, way, false); } catch { continue; } const words = new Uint8Array(await C().decrypt(ctr(tag), K.key, b.subarray(TAG))), had = came(way), top = Math.max(0, ...had.keys()), first = Math.max(1, top - AHEAD);
+    for (let i = 1; i <= AHEAD + top + 1 - first; i++) {      // the next one first, then those that were lost, or lie behind
+      const no = i <= AHEAD ? top + i : top + 1 - (i - AHEAD), n = join(t, Uint8Array.from(four(no))); if (!same(tag.subarray(0, CHECK), await mac(K.mac, CHECK, Uint8Array.from([16 + head]), n, meant, words))) continue;
+      return { air: head & 1 ? dec.decode(words) : mark + toText(words), way, no, tag: hex(tag), missed: Math.max(0, no - top - 1), right: async (text) => same(meant, await mac(K.mac, READ, Uint8Array.from([32]), n, enc.encode(text))) };
+    }
+  } }
+  return null;
+}

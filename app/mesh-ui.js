@@ -13,7 +13,7 @@ function meshWords() {
     w.onmessage = ({ data: { id, y, why, model } }) => { if (model) { MESH.model = model; if (model === 'ready') meshReopen(); return meshDraw(true); } const a = asked.get(id); asked.delete(id); if (a) why ? a[1](new Error(why)) : a[0](y); };
     w.onerror = () => { for (const a of asked.values()) a[1](new Error('no reader')); asked.clear(); MESH.words = null; };
     const ask = (what) => (...x) => new Promise((ok, no) => { asked.set(++n, [ok, no]); w.postMessage({ id: n, what, x }); });
-    MESH.words = { pack: ask('pack'), open: ask('open'), read: ask('read'), level: ask('level'), get: ask('get'), drop: ask('drop') };
+    MESH.words = { pack: ask('pack'), open: ask('open'), read: ask('read'), level: ask('level'), engines: ask('engines'), get: ask('get'), drop: ask('drop') };
   } catch { MESH.words = null; }
   return MESH.words;
 }
@@ -149,7 +149,7 @@ function meshDraw(all) {
 const meshRows = () => { const out = new Map(), done = new Map(), off = new Set(LOG.filter((e) => e.op === 'retract').map((e) => e.body.of)); for (const e of LOG) if (e.op === 'mesh-done+') done.set(e.body.of, e.body);
   for (const e of LOG) if ((e.op === 'mesh+' || e.op === 'mesh-out+') && !off.has(e.id)) { const b = e.body, mine = e.op === 'mesh-out+', d = mine ? done.get(b.id) : null, peer = String(b.peer);
     (out.get(peer) || out.set(peer, []).get(peer)).push({ eid: e.id, mine, x: String((b.wire && MESH.late && MESH.late.get(b.wire)) || b.x), at: e.ts, name: mine || peer.startsWith('n:') ? '' : String(b.who || 'No name'), who: peer.startsWith('n:') ? b.who : '',
-      state: mine ? (!d ? (MESH.radio ? 'sending' : 'waiting for a radio') : !d.ok ? String(d.why) : (d.got === true ? 'delivered' : d.got === false ? 'sent, no receipt' : 'sent') + (d.b ? ', ' + Number(d.b) + ' bytes' : '')) : b.cut && !b.wire ? 'the end may be missing' : b.rekeyed ? 'their lock changed: a new device, or someone else' : b.bare ? 'without Foldbase’s encryption' : b.hops ? 'passed on ' + Number(b.hops) + '×' : '' }); }
+      state: mine ? (!d ? (MESH.radio ? 'sending' : 'waiting for a radio') : !d.ok ? String(d.why) : (d.got === true ? 'delivered' : d.got === false ? 'sent, no receipt' : 'sent') + (d.b ? ', ' + Number(d.b) + ' bytes' : '')) : b.cut && !b.wire ? 'the end may be missing' : b.missed ? Number(b.missed) + ' before this did not arrive' : b.rekeyed ? 'their lock changed: a new device, or someone else' : b.bare ? 'without Foldbase’s encryption' : b.hops ? 'passed on ' + Number(b.hops) + '×' : '' }); }
   return out; };
 function meshTalks() {
   const out = [];
