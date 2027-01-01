@@ -388,7 +388,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const databaseOf = (e) => { const f = e && e.body ? scopeHook(e.op, 'database') : null; return f ? f(e.body) : null; };
   // `reach` ({ onion, torOnly }) is what THIS node can reach, said by the program that runs it (headless.mjs) and by nothing else: no entry, link or file
   // changes it. It only ever narrows what is dialed (route-policy.mjs). It does not itself send anything through Tor: tor.mjs does that, for the process.
-  const torOnly = !!(reach && reach.torOnly), refusedHere = (uri) => unreachableHere(uri, reach);
+  // `directOnly`: one of the person's devices to another and no other way, whatever a link or the log names. `introduce`: () -> relays (addresses) where two of them may leave each other the sealed note that lets them
+  // connect (`intro` below). Nothing of the space is ever put there or asked for there: they are not places of it, and are in no link, list or entry.
+  const torOnly = !!(reach && reach.torOnly), meeting = () => (reach && reach.directOnly && typeof reach.introduce === 'function' && !torOnly ? reach.introduce() : []), refusedHere = (uri) => unreachableHere(uri, reach);
   const waitFor = (uri) => (reach && (torOnly || isOnionHost(routeHost(uri) || '')) ? TOR_WAIT_MS : undefined);
   if (!backend || !blobBackend || !cells) throw new Error('openSpace needs backend, blobBackend and cells');
   core.configure({ cells }); I.usePure(); rememberVerified();
@@ -817,7 +819,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     catch (e) { return null; }
   };
   // any relay of the space will do to introduce two devices: none is special
-  const introducers = () => (share ? [...new Set([...share.routes, ...learnedVetted()])].filter((u) => !(share.dropped || []).includes(u) && !refusedHere(u)).map(relayBase).filter(Boolean) : []);
+  const introducers = () => (share ? [...new Set([...share.routes, ...learnedVetted()])].filter((u) => !(share.dropped || []).includes(u) && !refusedHere(u)).map(relayBase).concat(meeting()).filter(Boolean) : []);
   // A NOSTR RELAY AS AN INTRODUCER (`nostr:wss://…`). It holds nothing of the space and is no shelf: two devices that cannot reach one relay of the space's own can still find each other through a public one. The same sealed
   // introduction as a drop, left as an addressable event (kind 30078) under a name only the space's devices can work out, with an expiry, signed by a THROWAWAY key made for that one note, so a relay cannot link
   // two introductions to one device or one space. A relay cannot be made to forget it (a deletion is only a request), so each device remembers which events it has taken and never takes one twice, and one older than the

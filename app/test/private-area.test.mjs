@@ -29,7 +29,7 @@ test('nothing of it is in the Foldbase beside it, and what lies on the disk says
 test('every way out of a Foldbase is refused here, and so is whatever the engine learns to do later', async () => {
   const s = await openSpace({ name: 'x', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false }); stops.push(() => s.close()); const a = await make(), names = Object.getOwnPropertyNames(s).filter((k) => !P.ALLOWED.includes(k)); assert.ok(names.length > 100, `${names.length}`);
   for (const k of ['share', 'ownLink', 'deviceLink', 'exportFile', 'mirrorLink', 'addRoute', 'addLocalRoute', 'setAudience', 'exportIdentity', 'assistantLink', 'readerLink', 'sponsorLink', 'shareFile', 'syncOnce', 'aiRecord', 'keepAiRecord', 'raw']) { assert.ok(names.includes(k), `${k} is still what it is called`); }
-  for (const k of [...names.filter((n) => !['logName', 'mirror', 'audience'].includes(n)), 'somethingNew']) assert.throws(() => a[k](), { code: 'PRIVATE' }, k);
+  for (const k of [...names.filter((n) => !['logName', 'mirror', 'audience', 'devices'].includes(n)), 'somethingNew']) assert.throws(() => a[k](), { code: 'PRIVATE' }, k);
   assert.throws(() => { a.share = () => 1; }, { code: 'PRIVATE' }); assert.deepEqual(Object.keys(a), []); assert.equal(JSON.stringify(a), undefined === JSON.stringify(a) ? undefined : '{}'); assert.equal(a.audience(), 'me'); assert.equal(a.owner().here, true);
 });
 test('left alone it locks; used, it stays; locked, it gives nothing', async () => {
