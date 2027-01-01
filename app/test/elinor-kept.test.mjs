@@ -66,3 +66,10 @@ test('on a desk, one asked before does not wait for one being worked on', async 
   desk.say('space.message', 'm1', { id: '1', chat: 'c', text: 'long' }); await new Promise((r) => setTimeout(r, 30)); desk.say('space.message', 'm2', { id: '2', chat: 'c', text: 'again' }); await new Promise((r) => setTimeout(r, 40));
   const of = () => desk.entries().filter((e) => e.kind === 'elinor.reply').map((e) => e.body.re); assert.deepEqual(of(), ['2']); free(); await new Promise((r) => setTimeout(r, 40)); s.stop(); assert.deepEqual(of(), ['2', '1']);
 });
+test('an answer cut short is given at once, looked for again, and on no log until it is whole', () => {
+  const P = logs(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kept-')), K = openKept({ P, dir, version: 'v1' }), on = () => P.entries(P.open('kept', { dir })).filter((e) => e.kind === 'elinor.kept').length;
+  give(K, ask(), [{ tongue: { says: [{ value: 'Lyon' }], cut: true } }]); assert.equal(K.find(ask()).none, true); assert.equal(on(), 0);
+  give(K, ask(), [{ note: '∅' }], { by: null }); assert.equal(K.find(ask()).lines[0].tongue.says[0].value, 'Lyon', 'not found this time: what was found stays');
+  give(K, ask()); assert.equal(K.find(ask()).none, false); assert.deepEqual(K.find(ask()).lines, [PARIS[1]]); assert.equal(on(), 1);
+  give(K, ask({ text: 'Who?' }), [{ tongue: { unmet: true, says: [] } }]); assert.equal(K.find(ask({ text: 'Who?' })).none, true);
+});

@@ -7,7 +7,7 @@
 // WHAT IS NEVER KEPT: what rests on the clock, on her own record or on an earlier talk; a telling, and going on with one; an answer in which something broke.
 // WHERE IT IS KEPT: on her own log (`elinor.kept`, the lines themselves as a blob), so a new start has them too. An answer given while a person's own texts were open stays in memory only and goes when they do:
 // no word of a note is written on a lasting log.
-// A QUESTION THAT FOUND NOTHING is told so at once as well, and looked into again behind that (`none`).
+// A QUESTION THAT FOUND NOTHING is told so at once as well, and looked into again behind that (`none`). So is one whose answer was cut short by a slow or busy source (`cut` on its line, Tekne web.mjs): it may be second best, so it is on no log.
 // TYPED GAPS: the same question in other words is another question here. An answer from the web is given again as it was until the edition changes; nothing looks whether the page has.
 import path from "node:path"; import fs from "node:fs"; import { createHash } from "node:crypto";
 const KIND = "elinor.kept", CELL = "INS·Figure", MOST = 2000 /* DECLARED: how many are held in memory */, sha = (x) => createHash("sha256").update(typeof x === "string" ? x : JSON.stringify(x)).digest("hex");
@@ -18,6 +18,8 @@ export const OFFERS = ["offer", "choose", "books"];
 export const leansOn = (rows, lines) => !rows?.length || rows.some(points) || lines.some((x) => x.tongue?.others?.length);
 /** an answer with nothing in it */
 export const empty = (lines) => !lines.some((x) => x.tongue && !x.tongue.unmet || x.found && !x.found.none && !x.found.gap || x.shelf?.answers?.length || x.shelf?.table || x.short || x.versions || x.answer || x.files || x.counted);
+/** an answer that time cut short */
+export const cutShort = (lines) => lines.some((x) => x.tongue?.cut);
 const passing = (x) => "looking" in x || "thinks" in x || "free" in x || "recall" in x;
 /** the files a door is made of, as one mark */
 export const markOf = (dir) => sha(fs.readdirSync(dir).filter((f) => f.endsWith(".mjs")).sort().map((f) => sha(fs.readFileSync(path.join(dir, f), "utf8"))));
@@ -33,7 +35,7 @@ export function openKept({ P, dir, version, talks = null, say = console.error })
   const toldIn = (talk) => { if (told.has(talk)) return told.get(talk); let L = []; const f = talks && path.join(talks, "elinor.phb"); if (f && fs.existsSync(f)) try { const asked = new Set([...all.values()].map((e) => e.text)); L = P.fileEntries(f).entries.filter((e) => e.kind === "instance.saying" && e.body.source === `asker:${talk}`).map((e) => sha(plain(e.body.text))).filter((t) => !asked.has(t)); } catch (e) { say("gap: what was told before could not be read: " + String(e?.message ?? e).split("\n")[0]); L = [String(Math.random())]; } told.set(talk, L); if (told.size > 200) told.delete(told.keys().next().value); return L; };
   const keyOf = (a) => sha([plain(a.text), a.locale ?? null, !!a.mode?.quick, !!a.mode?.always, version, toldIn(a.talk), [...(a.own ?? [])].sort()]);
   const linesOf = (e) => { if (!e.lines) { const r = log(); e.lines = JSON.parse(P.getBlob(r, e.blob).toString("utf8")); } return e.lines; };
-  const write = (k, e) => { if (e.own) return; try { const r = log(), { lines, own, blob, soon, ...b } = e; P.weaveUnchained(r, { cell: CELL, kind: KIND, addr: `kept:${k}`, body: { ...b, key: k, version, blob: P.putBlob(r, Buffer.from(JSON.stringify(lines))) } }); } catch (x) { say("gap: an answer was not kept on the log: " + String(x?.message ?? x).split("\n")[0]); } };
+  const write = (k, e) => { if (e.own || e.cut) return; try { const r = log(), { lines, own, blob, soon, cut, ...b } = e; P.weaveUnchained(r, { cell: CELL, kind: KIND, addr: `kept:${k}`, body: { ...b, key: k, version, blob: P.putBlob(r, Buffer.from(JSON.stringify(lines))) } }); } catch (x) { say("gap: an answer was not kept on the log: " + String(x?.message ?? x).split("\n")[0]); } };
   return {
     find(a) { const k = keyOf(a), e = all.get(k), again = last.get(a.talk) === k; if (!e || (e.leans && !again && e.before !== sha(a.before ?? ""))) return null; try { const lines = linesOf(e); last.set(a.talk, k); return { lines, none: e.none, language: e.language, offers: e.offers, key: k }; } catch (x) { all.delete(k); say("gap: an answer kept could not be read: " + String(x?.message ?? x).split("\n")[0]); return null; } },
     /** the key is taken before the question is heard: what it stood on is how things were then */
@@ -43,11 +45,12 @@ export function openKept({ P, dir, version, talks = null, say = console.error })
       if (S.some((s) => s.clock || s.again || s.recalled || s.herself) || heard?.recall) return no();
       if (!by && !S.some((s) => s.act === "question")) return no(); /* nothing answered it, and it asked nothing */
       const O = {}; for (const x of lines) for (const n of OFFERS) if (x[n]?.id) { const o = offers(x[n].id); if (o) O[x[n].id] = { sends: o.sends, quick: !!o.quick }; }
-      const e = { text: sha(plain(a.text)), leans: leansOn(heard?.rows, lines), before: sha(a.before ?? ""), none: by !== "settled" && by !== "meant" && empty(lines), language: language ?? heard?.language ?? null, offers: O, lines, own: !!a.own?.length, soon }, was = all.get(k);
+      const e = { text: sha(plain(a.text)), leans: leansOn(heard?.rows, lines), before: sha(a.before ?? ""), none: by !== "settled" && by !== "meant" && (empty(lines) || cutShort(lines)), cut: cutShort(lines), language: language ?? heard?.language ?? null, offers: O, lines, own: !!a.own?.length, soon }, was = all.get(k);
+      if (was?.cut && !empty(linesOf(was)) && empty(lines)) return true; /* looked for again and not found this time: what was found stays */
       put(k, e); for (const id of Object.keys(O)) pressed.set(id, k); while (pressed.size > 400) pressed.delete(pressed.keys().next().value);
-      if (!soon && (!was || was.soon || was.leans !== e.leans || was.before !== e.before || P.canonical(linesOf(was)) !== P.canonical(JSON.parse(JSON.stringify(lines))))) write(k, e); return true; },
+      if (!soon && (!was || was.soon || was.cut || was.leans !== e.leans || was.before !== e.before || P.canonical(linesOf(was)) !== P.canonical(JSON.parse(JSON.stringify(lines))))) write(k, e); return true; },
     /** what came of a press takes the place of the offer: asked again, it is what is given */
-    looked(id, said) { const k = pressed.get(id), e = k && all.get(k), lines = said.filter((x) => !passing(x)); if (!e || !lines.length || lines.some((x) => x.error || OFFERS.some((n) => x[n])) || empty(lines)) return; const n = { ...e, lines: [...linesOf(e).filter((x) => !OFFERS.some((y) => x[y])), ...lines], none: false, offers: {} }; put(k, n); write(k, n); },
+    looked(id, said) { const k = pressed.get(id), e = k && all.get(k), lines = said.filter((x) => !passing(x)); if (!e || !lines.length || lines.some((x) => x.error || OFFERS.some((n) => x[n])) || empty(lines)) return; const n = { ...e, lines: [...linesOf(e).filter((x) => !OFFERS.some((y) => x[y])), ...lines], none: cutShort(lines), cut: cutShort(lines), offers: {} }; put(k, n); write(k, n); },
     named: (id, k) => { pressed.set(id, k); },
     heard(talk, text, r) { const L = toldIn(talk); if (r?.said?.some((s) => s.act === "statement" && s.asserted)) L.push(sha(plain(text))); },
     /** a person's own text has gone: nothing that was said while it lay open is held any longer */
