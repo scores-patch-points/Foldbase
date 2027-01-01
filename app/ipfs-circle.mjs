@@ -44,7 +44,7 @@ export function circle(space, ask, { now = Date.now, hold = () => '', heard: hol
     if (!begun) { const r = await ask(null); if (!r || r.error) throw new Error((r && r.error) || 'no answer'); for (const p of cleanPeople(r.people)) if (!known.has(p.dev)) known.set(p.dev, p); begun = true; }
     const there = new Set(here().values()); for (const d of [...known.keys()]) if (!there.has(d)) known.delete(d);
     const r = await ask(cleanPeople([...known.values()])); if (!r || r.error) throw new Error((r && r.error) || 'no answer');
-    const h = hold(); mine = cleanSelf({ ...r, ...(typeof h === 'string' ? { hold: h } : h) }); { const t = JSON.stringify(mine && [mine.peer, mine.hold, mine.next, mine.via]); if (t !== news) { news = t; newsAt = now(); } }   // something new to say: a drop is gone in ten minutes and those known look every KNOWN_MS, so for that long it is left again and again
+    const h = hold(); mine = cleanSelf({ ...r, ...(typeof h === 'string' ? { hold: h } : h) }); { const t = JSON.stringify(mine && [mine.peer, mine.hold, mine.next, mine.via]); if (t !== news) { if (news) newsAt = now(); news = t; } }   // something new to say, after the first time: a drop is gone in ten minutes and those known look every KNOWN_MS, so for that long it is left again and again
     const l = [...known].filter(([, x]) => x.hold); holds(new Map(l.map(([d, x]) => [d, x.hold])), new Map(l.map(([d, x]) => [d, { next: x.next, via: x.via }]))); return r;
   };
   const learn = (dev, s) => {
