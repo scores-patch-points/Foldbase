@@ -18,3 +18,12 @@ export async function copy(main, area) {
 }
 /** take out of the Foldbase the ones that were read back, and no others */
 export async function takeOut(main, ids) { const ok = new Set(ids); for (const e of toMove(main)) if (ok.has(e.id)) { await main.append('retract', { of: e.id, why: 'moved' }); await main.append('tomb+', { of: e.id, kind: 'message' }); } await main.settle(); return toMove(main).length; }
+/** one email into the area: its words and attachments under keys of their own there. True once it was read back the same; false while a part of it is not on this device. `words()`, `bytes(attachment)`: from the Foldbase */
+export async function takeMail(area, m, { words, bytes }) {
+  const te = new TextEncoder(), { eid, part, text, here, ...rest } = m, same_ = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]), got = te.encode(await words()), files = [];
+  for (const a of m.att || []) { if (!a.hash) { files.push([a, null]); continue; } const b = await bytes(a); if (!b) return false; files.push([a, b]); }
+  const was = area.view().findLast((e) => e.op === 'mail+' && e.body.id === m.id);
+  if (!was) { const att = []; for (const [a, b] of files) { const { hash, k, ...o } = a; att.push(b ? { ...o, part: await area.putFile(b) } : o); } await area.append('mail+', { ...rest, att, blobs: att.filter((a) => a.part).map((a) => a.part.h), part: await area.putSealed(got) }); await area.settle(); }
+  const e = was || area.view().findLast((x) => x.op === 'mail+' && x.body.id === m.id); if (!e || !same_(await area.readSealed(e.body.part), got)) return false;
+  for (const [i, [, b]] of files.entries()) if (b && !(e.body.att[i].part && same_(await area.readFile(e.body.att[i].part), b))) return false; return true;
+}

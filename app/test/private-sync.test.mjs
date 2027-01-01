@@ -25,7 +25,8 @@ function watched() { const asked = [], drops = new Map(), was = globalThis.fetch
 
 test('it goes from one device straight to another and back, and no request is made to anybody', async () => {
   const w = watched(); try {
-    const { A, N, code } = await two(); await until(() => names(N).includes('meet at the old mill'), [A, N], 'what was there arrives'); say(N, 'bring the map too'); await until(() => names(A).includes('bring the map too'), [N, A], 'and what the other writes comes back');
+    const { A, N, code } = await two(); await until(() => names(N).includes('meet at the old mill'), [A, N], 'what was there arrives'); const f = crypto.getRandomValues(new Uint8Array(3000)), p = await A.putFile(f); A.append('mail+', { id: 'e1', box: 'in', subj: 'x', part: await A.putSealed(new TextEncoder().encode('the words')), att: [{ name: 'a', part: p }], blobs: [p.h] }); const mail = () => N.view().find((e) => e.op === 'mail+'); await until(mail, [A, N], 'an email arrives'); assert.equal(new TextDecoder().decode(await N.readSealed(mail().body.part)), 'the words'); assert.deepEqual([...await N.readFile(mail().body.att[0].part)], [...f], 'with what is attached');
+    say(N, 'bring the map too'); await until(() => names(A).includes('bring the map too'), [N, A], 'and what the other writes comes back');
     assert.deepEqual(w.asked, [], 'nothing was asked of any server'); assert.ok(!code.includes('relay')); assert.ok(!wire.some((x) => x.includes('old mill')), 'sealed on the way'); assert.equal(A.devices().length, 1); assert.equal(A.devices()[0].here, true);
   } finally { w.done(); }
 });

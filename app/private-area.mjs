@@ -8,6 +8,7 @@
 // What it does not do: keep out a program that controls this page or this computer while it is open. Sealing at rest, and two keys, are not a wall inside one running app. And a lost second
 // password is lost: nothing here opens without it, so the screen has to offer a recovery key when it is made.
 import { openSpace } from './engine.mjs';
+import { sealBytes, readPart } from './keys/ins-figure/pim-seal.mjs';
 import { readInvite } from './keys/ins-figure/beside.mjs';
 
 export const nameOf = (space) => `${space}~private`;
@@ -28,7 +29,7 @@ export function tooClose(first, second) {
 
 /* ---- the place ---- */
 /** what may be asked of it. Each was read for what it lets out: these read, write, and keep a file here */
-export const ALLOWED = ['append', 'appendSealed', 'settle', 'view', 'viewAll', 'outOfView', 'owner', 'keepSecret', 'keptSecret', 'close'];
+export const ALLOWED = ['append', 'appendSealed', 'settle', 'view', 'viewAll', 'outOfView', 'owner', 'keepSecret', 'keptSecret', 'putSealed', 'readSealed', 'close'];
 /* Closing the engine's store leaves what it had read in memory, and it goes on answering. So closing lets go of it here: after that nothing is given, whoever still holds the area */
 function only(space) {
   const close = () => { const s = space; space = null; if (s) s.close(); }, allow = new Set(ALLOWED), here = (f) => (...x) => { if (!space) throw fail('LOCKED'); return f(...x); };
@@ -38,7 +39,10 @@ function only(space) {
     /** the other devices it is on: [{ id, pub, name, here }]. `here`: connected now */
     devices: here(() => { const near = new Set(space.directPeers()); return space.devices().filter((d) => d.pub !== space.devicePub).map((d) => ({ id: d.pub.slice(0, 8), pub: d.pub, name: d.name || '', here: near.has(d.pub.slice(0, 8)) })); }),
     /** take a device off it: a new key, which that device does not get. What it has already stays on it */
-    removeDevice: here((pub) => space.removeDevices([pub])), sync: here(() => space.syncOnce()), mirror: false, audience: () => 'me', logName: space.logName };
+    removeDevice: here((pub) => space.removeDevices([pub])), sync: here(() => space.syncOnce()),
+    /** a file, sealed under a key that the entry naming it holds ({ h, k }, its h in the entry's `blobs`), so that it goes where the entry goes */
+    putFile: here(async (bytes) => { const { box, k, h } = await sealBytes(bytes); space.blobs.put(h, box, 'application/x-foldbase-sealed'); await space.blobs.settled(); return { h, k, n: bytes.length }; }),
+    readFile: here((f) => readPart(space, f)), mirror: false, audience: () => 'me', logName: space.logName };
   return new Proxy(Object.freeze(Object.create(null)), {
     get(_, k) { if (typeof k === 'symbol' || k === 'then' || k === 'toJSON') return undefined; if (Object.hasOwn(own, k)) return own[k]; if (allow.has(k)) return (...x) => { if (!space) throw fail('LOCKED'); return space[k](...x); }; return () => { throw fail('PRIVATE'); }; },
     set() { throw fail('PRIVATE'); }, defineProperty() { throw fail('PRIVATE'); }, has: (_, k) => Object.hasOwn(own, k) || allow.has(k), ownKeys: () => [], getPrototypeOf: () => null,

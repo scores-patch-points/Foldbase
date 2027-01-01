@@ -5,7 +5,7 @@ const PRIV = { on: null, area: null, of: null, lock: null, busy: false, show: nu
 const PRIV_IDLE = 10 * 60_000;   // typed gap: hand-set
 /** where messages live now: the area; the Foldbase where there is no area; or null, and then nothing is read or written */
 const talkIn = () => (!ENGINE ? null : UNSAVED ? ENGINE : PRIV.of !== ENGINE ? null : PRIV.on === false ? ENGINE : PRIV.area);
-const talkLog = () => { const t = talkIn(); if (!t) return []; if (t === ENGINE) return LOG; const out = []; for (const e of t.view()) try { out.push(safeEntry(e)); } catch { /* cannot be made safe: left out */ } return out; };
+const talkLog = () => { const t = talkIn(); if (!t) return []; if (t === ENGINE) return LOG; const V = t.view(), at = V.length + ':' + (V.length ? V[V.length - 1].id : ''), K = PRIV.log; if (K && K.t === t && K.at === at && Date.now() - K.when < 2000) return K.out; const out = []; for (const e of V) try { out.push(safeEntry(e)); } catch { /* cannot be made safe: left out */ } PRIV.log = { t, at, out, when: Date.now() }; return out; };
 const talkPut = async (op, body) => { const t = talkIn(); if (!t) throw new Error('Messages are locked.'); if (t === ENGINE) return appendQ(op, body); const e = await t.append(op, body); await t.settle(); return e; };
 const privLib = () => import('./private-area.mjs');
 async function privAt() {
@@ -26,7 +26,7 @@ async function privIn(area) {
 /** locked: everything that was read out of it goes from this page too */
 function privShut() {
   PRIV.area = null; PRIV.lock = null; if (MSG.pairs) MSG.pairs.close(); if (MSG.mx && MSG.mx.close) MSG.mx.close(); if (MSG.unlock) { MSG.unlock(); MSG.unlock = null; }
-  Object.assign(MSG, { pairs: null, pairsOf: null, find: null, findOf: null, talks: { pairs: [], invites: [] }, open: null, draft: '', mx: null, resumed: false, carrier: null, rows: [], shown: [], q: '' }); MESH.space = null; MESH.chat = null; MESH.people = []; if (MESH.late) MESH.late.clear(); msgDraw();
+  Object.assign(MSG, { pairs: null, pairsOf: null, find: null, findOf: null, talks: { pairs: [], invites: [] }, open: null, draft: '', mx: null, resumed: false, carrier: null, rows: [], shown: [], q: '' }); MESH.space = null; MESH.chat = null; MESH.people = []; PRIV.log = null; Object.assign(MAILT, { at: '', all: [] }); TEXTS.clear(); SUMS.clear(); for (const k of Object.keys(SHOWN)) delete SHOWN[k]; if (MESH.late) MESH.late.clear(); msgDraw();
 }
 const privLock = () => { if (PRIV.lock) PRIV.lock.lock(); };
 for (const k of ['pointerdown', 'keydown']) addEventListener(k, () => { if (PRIV.lock) PRIV.lock.touch(); }, { capture: true, passive: true });
@@ -46,7 +46,7 @@ function privGate() {
     : top + '<h1>Give messages their own lock</h1><p class="note">Programs connected to your Foldbase cannot open it.</p><button class="b p" onclick="privMake()">Start</button><button class="b" onclick="privJoin()">Already on my other device</button></div>';
 }
 /** are there messages in the Foldbase from before? They go on working there until they are moved */
-const privOld = () => LOG.some((e) => e.op === 'dm-pair+' || e.op === 'dm-in+' || e.op === 'mesh+' || e.op === 'radio+');
+const privOld = () => LOG.some((e) => e.op === 'dm-pair+' || e.op === 'dm-in+' || e.op === 'mesh+' || e.op === 'radio+' || e.op === 'mail+');
 const privBar = () => (UNSAVED || FRAMED || !ENGINE || ENGINE.mirror ? '' : PRIV.on === false ? '<button class="b" onclick="privMake()">' + ic('lock-simple') + ' Give messages their own lock</button>' : PRIV.area ? '<button class="b g" onclick="privMore()">' + ic('lock-simple') + ' Private</button>' : '');
 
 /* ---- making and opening ---- */
@@ -70,12 +70,12 @@ const privKey = () => msgTry(async () => { const second = await EODB_PASSKEY.ope
 
 /* ---- what was in the Foldbase ---- */
 async function privMove() {
-  const M = await import('./private-move.mjs'); if (!PRIV.area || !M.counted(ENGINE)) return; const n = M.counted(ENGINE);
-  msgSheet('Bring your messages', '<p class="note">' + n + (n === 1 ? ' message is' : ' messages are') + ' in your Foldbase.</p><div class="note" id="pvsaid" role="status"></div><button class="b p wide" id="pvgo" onclick="privMoved()">Copy them here</button>');
+  const M = await import('./private-move.mjs'); if (!PRIV.area) return; const mail = PIM().mail.length, n = M.counted(ENGINE) + mail; if (!n) return;
+  msgSheet('Bring your messages', '<p class="note">' + n + (n === 1 ? ' message is' : ' messages are') + ' in your Foldbase.' + (mail ? ' Email is then deleted there, and new email comes here too.' : '') + '</p><div class="note" id="pvsaid" role="status"></div><button class="b p wide" id="pvgo" onclick="privMoved()">Copy them here</button>');
 }
 const privMoved = () => privDo(async () => {
-  const M = await import('./private-move.mjs'); privSaid('Copying\u2026'); const r = await M.copy(ENGINE, PRIV.area); PRIV.moved = r.ids; talksNow(); msgDraw();
-  msgSheet(r.here === r.all ? 'All here' : 'Some did not come', '<p class="note">' + r.here + ' of ' + r.all + ' copied and checked.</p><p class="note">Take them out of your Foldbase? Programs are then no longer given them. Their words stay in its locked record, which cannot be rewritten.</p><div class="note" id="pvsaid" role="status"></div><button class="b p wide" id="pvgo" onclick="privOut()">Take them out</button><button class="b wide u-mt8" onclick="closeM()">Leave them</button>');
+  const M = await import('./private-move.mjs'); privSaid('Copying\u2026'); const r = await M.copy(ENGINE, PRIV.area), all = PIM().mail.length; let here = 0; if (all) { await PRIV.area.keepSecret(MAIL_IN, { on: 1 }); here = await mailBring(); } r.here += here; r.all += all; PRIV.moved = r.ids; talksNow(); msgDraw();
+  msgSheet(r.here === r.all ? 'All here' : 'Some did not come', '<p class="note">' + r.here + ' of ' + r.all + ' copied and checked.</p>' + (r.ids.length ? '<p class="note">Take them out of your Foldbase? Programs are then no longer given them. Their words stay in its locked record, which cannot be rewritten.</p><div class="note" id="pvsaid" role="status"></div><button class="b p wide" id="pvgo" onclick="privOut()">Take them out</button><button class="b wide u-mt8" onclick="closeM()">Leave them</button>' : '<button class="b p wide" onclick="closeM()">Done</button>'));
 });
 const privOut = () => privDo(async () => { const M = await import('./private-move.mjs'); await M.takeOut(ENGINE, PRIV.moved || []); PRIV.moved = null; refreshLog(); closeM(); snack('Taken out'); render(); });
 

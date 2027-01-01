@@ -439,7 +439,7 @@ function msgList() {
   if (MSG.mx) for (const r of MSG.mx.rooms()) out.push({ via: 'matrix', id: r.id, name: r.name, last: r.invite ? 'Invite' : r.last, at: r.at, invite: r.invite, request: r.invite, mine: r.mine });
   for (const [peer, m] of radioRows()) { const l = m[m.length - 1]; out.push({ via: 'lora', id: peer, name: peer.slice(0, 8), last: l.x, at: l.at, mine: l.mine }); }
   if (MSG.open && MSG.open.via === 'lora' && !out.some((c) => c.via === 'lora' && c.id === MSG.open.id)) out.push({ via: 'lora', id: MSG.open.id, name: MSG.open.id.slice(0, 8), last: '', at: Date.now(), mine: true });
-  out.push(...meshTalks());
+  out.push(...meshTalks(), ...mailTalks());
   return out.sort((a, b) => (b.at || 0) - (a.at || 0));
 }
 /** what a chat goes through, and who can read it there: [icon, name, the words under the box]. Said on every row, over the chat, in the box and on the button that sends */
@@ -448,6 +448,7 @@ function platOf(c) {
   if (c.via === 'mesh' && c.id[0] === 'n') return meshLocked(c.id) ? ['lock-simple', 'Foldbase by radio', 'Locked by Foldbase. Goes by radio.'] : ['broadcast', 'Radio', 'Goes by radio, locked by the radio only.'];
   if (c.via === 'mesh') return ['broadcast', 'Open radio', 'Anyone on this radio channel can read it.'];
   if (c.via === 'lora') return ['broadcast', 'Radio', 'Goes by radio.'];
+  if (c.via === 'mail') return ['envelope', 'Email', 'Locked with their key, sent as email. The subject can be read on the way.'];
   return ['lock-simple', 'Foldbase', 'Locked by Foldbase. Only the two of you can read it.'];
 }
 const viaMark = (c) => { const [i, n] = platOf(c); return '<i class="ivia"' + (n === 'Foldbase by radio' ? ' aria-label="Locked by Foldbase"' : '') + ' data-by="' + c.via + '">' + ic(i) + ' ' + n + '</i>'; };
@@ -465,6 +466,7 @@ function msgSend() {
       if (o.via === 'matrix') await MSG.mx.send(o.id, x);
       else if (o.via === 'pair') await (await pairsNow()).send(o.id, x);
       else if (o.via === 'mesh') await meshSay(o, x);
+      else if (o.via === 'mail') await mailSay(x);
       else { await talkPut('radio-out+', { id: newId(), peer: o.id, x: x.slice(0, 500) }); radioTick(); }
     } catch (e) { MSG.draft = x; throw e; }
   });
@@ -473,7 +475,7 @@ const msgRow = (c, i) => '<button class="irow' + (MSG.open && MSG.open.via === c
 function inboxHtml(list) {
   const q = (MSG.q || '').toLowerCase(), rows = list.map((c, i) => [c, i]).filter(([c]) => !q || (c.name + ' ' + c.last).toLowerCase().includes(q)), asks = rows.filter(([c]) => c.request), rest = rows.filter(([c]) => !c.request && !c.blocked), shut = rows.filter(([c]) => c.blocked);
   const part = (t, l) => (l.length ? '<div class="gt">' + t + '</div>' + l.map(([c, i]) => msgRow(c, i)).join('') : '');
-  return '<div class="phead"><h1>Messages</h1><span class="pact"><button class="tool solid" onclick="msgNew()">' + ic('plus') + ' New</button></span></div>' + privBar() + meshBar()
+  return '<div class="phead"><h1>Messages</h1><span class="pact"><button class="tool solid" onclick="msgNew()">' + ic('plus') + ' New</button></span></div>' + privBar() + mailBar() + meshBar()
     + (MSG.mxBusy ? '<div class="note">' + MSG.mxBusy + '</div>' : '') + (MSG.mxErr ? '<div class="note">' + esc(MSG.mxErr) + '</div>' : '') + (MSG.mx && !MSG.ok ? '<button class="b" onclick="mxAskKey()">Verify Matrix</button>' : '')
     + (list.length > 7 || MSG.q ? '<input class="txt" id="msgfind" placeholder="Search" aria-label="Search messages" value="' + esc(MSG.q || '') + '" oninput="MSG.q=this.value;render();focusId(\'msgfind\')">' : '')
     + (list.length ? part('REQUESTS', asks) + (asks.length && rest.length ? '<div class="gt">CHATS</div>' : '') + rest.map(([c, i]) => msgRow(c, i)).join('') + part('BLOCKED', shut) : '<div class="iask">' + ic('chat-text') + '<h1>No messages yet</h1><button class="b p" onclick="inviteSheet()">Connect with a user</button><button class="b" onclick="numberSheet()">I have a number</button></div>');
@@ -489,7 +491,7 @@ function beforeHtml(cur) {
     + (i ? '<div class="iwait">' + (i.over || i.found ? '' : '<button class="b" onclick="inviteAgain(MSG.open.id)">Invite again</button>') + '<button class="b g" onclick="inviteEnd(MSG.open.id)">Cancel</button></div>' : '') + '</div>';
 }
 function threadHtml(cur) {
-  if (cur.via === 'new' || cur.via === 'invite') return beforeHtml(cur);
+  if (cur.via === 'new' || cur.via === 'invite') return beforeHtml(cur); if (cur.via === 'mail') return mailThreadHtml(cur);
   if (cur.via === 'ask') return '<div class="msg-head"><button class="cicon sm iback" aria-label="Back" onclick="msgBack()">' + ic('arrow-left') + '</button>' + avatar(cur.name) + '<b>' + esc(cur.name) + '</b></div><div class="ithread" id="ithread"><p class="note iday">Wants to connect</p>' + (cur.x ? '<div class="ib them"><span>' + esc(cur.x) + '</span></div>' : '') + '<div class="iwait"><button class="b p" onclick="findYes(MSG.open.id)">Accept</button><button class="b g" onclick="findNo(MSG.open.id)">Ignore</button></div></div>';
   const p = cur.via === 'pair' ? pairOf(cur.id) : null; let day = '';
   const rows = p ? p.messages : cur.via === 'matrix' ? (cur.invite ? [] : MSG.mx.messages(cur.id).filter((m) => !(talkIn() || ENGINE).outOfView().all.has(m.id)))  : cur.via === 'mesh' ? meshRows().get(cur.id) || [] : radioRows().get(cur.id) || [], foot = !(cur.invite || (p && p.blocked));

@@ -89,37 +89,10 @@ async function copyHelper() {
 const peopleHead = (title, actions) => '<div class="phead"><h1>' + esc(title) + '</h1><span class="pact">' + actions + '</span></div>';
 const avatar = (who, lock) => '<i class="av">' + (lock ? ic(lock) : esc((nameOf(who).match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase())) + '</i>';   // regex-ok: first letter of a name for a badge
 /* ---- Mail ---- */
-const TABS = [['in', 'Inbox'], ['reply', 'Needs reply'], ['out', 'Sent'], ['arch', 'Archive']];
-function threadRow(t) {
-  const m = t.last, out = m.box === 'sent', who = out ? 'To ' + strs(m.to).map(nameOf).join(', ') : nameOf(m.from), sealed = armoredMail(m), unread = t.unread > 0;
-  return '<div class="lrow"><button class="lmain mrow' + (unread ? ' unread' : '') + '" onclick="openThread(\'' + t.id + '\')">' + avatar(out ? strs(m.to)[0] || '?' : m.from, sealed ? 'lock-simple' : '') +
-    '<span class="mt"><span class="l1"><b>' + esc(who) + (t.msgs.length > 1 ? ' <small class="cnt">' + t.msgs.length + '</small>' : '') + '</b><time>' + esc(whenText(m.date)) + '</time></span><em>' + esc(m.subj || '(no subject)') + '</em><small>' + esc(sealed ? 'Encrypted message' : String((m.part && ENGINE.blobs.has(m.part.h) && wantWords(m), wordsOf(m)) || '').replace(/\s+/g, ' ').slice(0, 110)) + '</small></span></button></div>';   // regex-ok: tidy whitespace for display
-}
 function vMail() {
-  const P = PIM(), box = U.mbox || 'in', filt = U.macct && P.accts.has(U.macct) ? U.macct : '';
-  const gm = typeof gmailSection === 'function';   // gmail-ui.js: the Gmail inbox, read-only, kept apart from the mail this space holds
-  if (gm && gmailOpenId()) return gmailMessage(gmailOpenId());
-  if (U.mid) { const t = P.threads.find((x) => x.id === U.mid); if (t) return vThread(t); }
-  const waiting = P.mout.filter((o) => !P.done[o.id]), failed = P.mout.filter((o) => P.done[o.id] && !P.done[o.id].ok);
-  const forAcct = (t) => !filt || t.msgs.some((m) => (m.acct || 'a0') === filt);
-  const inbox = P.threads.filter((t) => forAcct(t) && t.inbound.length && !t.archived), pools = { in: inbox, reply: inbox.filter((t) => t.needsReply), out: P.threads.filter((t) => forAcct(t) && t.msgs.some((m) => m.box === 'sent')), arch: P.threads.filter((t) => forAcct(t) && t.archived) };
-  const list = pools[box] || [];
-  let h = peopleHead('Mail', (ENGINE.mirror ? '' : '<button class="tool solid wide-only" onclick="compose()">' + ic('plus') + ' Write</button>') + '<button class="tool icon" aria-label="Logins" onclick="openLogins()">' + ic('user') + '</button><button class="tool icon" aria-label="Rules" onclick="rulesSheet()">' + ic('sliders-horizontal') + '</button><button class="tool icon" aria-label="Keys" onclick="keysSheet()">' + ic('key') + '</button>');
-  h += '<div class="dtabs">' + TABS.map(([k, n]) => '<button class="dtab' + (box === k ? ' on' : '') + '" onclick="U.mbox=\'' + k + '\';render()">' + n + (k === 'in' && pools.in.some((t) => t.unread) ? ' <span class="dc">' + pools.in.filter((t) => t.unread).length + '</span>' : k === 'reply' && pools.reply.length ? ' <span class="dc">' + pools.reply.length + '</span>' : '') + '</button>').join('') + '</div>';
-  if (P.accts.size > 1) h += '<div class="chips" style="padding:2px 0 6px"><button class="chipb' + (filt ? '' : ' on') + '" onclick="U.macct=\'\';render()">All</button>' + [...P.accts.values()].map((a) => '<button class="chipb' + (filt === a.id ? ' on' : '') + '" onclick="U.macct=\'' + jq(a.id) + '\';render()">' + esc(a.label || a.address) + '</button>').join('') + '</div>';
-  const seen = ENGINE.people().map((p) => p.name || p.device || 'a device'), S = window.PIM_SEAL, g = S && S.generation(ENGINE);
-  if (g && !S.holdsKey(ENGINE)) h += '<div class="alert">' + ic('lock-simple') + ' This device does not have the key to your mail, so it cannot read or send it. On the device that made this Foldbase, open the network window, check this device\u2019s code, and choose \u201cThis is mine\u201d.</div>';
-  else if (g) h += '<div class="note vis">' + ic('lock-simple') + ' Your mail is sealed: only your own devices that were marked as yours, and the helpers you approved, can read it. Mail from before it was sealed stays readable to anyone this Foldbase is shared with.</div>';
-  if (!g && P.mail.length && seen.length) h += '<div class="note vis">' + ic('eye') + ' Everything in this Foldbase is readable by ' + esc(seen.slice(0, 3).join(', ')) + (seen.length > 3 ? ' and ' + (seen.length - 3) + ' more' : '') + '.' + (typeof ONE_SPACE !== 'undefined' && ONE_SPACE ? '' : ' <button class="b" onclick="if(confirm(\'Open a new, empty space for mail? Your mail here stays where it is; set up the helper for the new Foldbase.\'))switchSpace(createSpace(\'Mail\'))">Use a Foldbase of its own</button>') + '</div>';
-  if (waiting.length) h += '<div class="note vis">' + ic('hourglass') + ' ' + waiting.length + ' waiting for your mail helper to send ' + (waiting.length === 1 ? 'it' : 'them') + '. It must be running.</div>';
-  for (const o of failed) h += '<div class="alert">' + ic('warning') + ' “' + esc(o.subj || '(no subject)') + '” was not sent: ' + esc(P.done[o.id].err || 'unknown') + '</div>';
-  if (box === 'out') h += waiting.map((o) => '<div class="lrow"><div class="lmain mrow">' + avatar(strs(o.to)[0] || '?', o.enc ? 'lock-simple' : '') + '<span class="mt"><span class="l1"><b>To ' + esc(strs(o.to).map(nameOf).join(', ')) + '</b><time>sending…</time></span><em>' + esc(o.subj || '(no subject)') + '</em><small>' + esc(o.enc ? 'Encrypted' : String(o.text || '').replace(/\s+/g, ' ').slice(0, 90)) + '</small></span></div></div>').join('');   // regex-ok: tidy whitespace for display
-  if (gm && box === 'in') h += gmailSection();
-  const onGmail = gm && box === 'in' && gmailOn();
-  if (!P.mail.length && !waiting.length) return h + (onGmail || (gm && box === 'in' && gmailHere()) ? '' : setupHint());
-  if (!list.length && onGmail) return h;
-  if (!list.length && !(box === 'out' && waiting.length)) return h + '<div class="empty tight"><p class="note">' + (box === 'reply' ? 'Nothing is waiting for your answer.' : box === 'arch' ? 'Nothing archived.' : 'Nothing here.') + '</p></div>';
-  return h + (box === 'in' ? mailTodos(pools.reply) : '') + list.slice(0, 200).map(threadRow).join('');
+  // email is in Messages (mail-talk.js). What is left here is the Gmail inbox that is read at Google and kept nowhere
+  if (U.mid || !(typeof gmailOn === 'function' && (gmailOn() || gmailOpenId()))) { if (U.mid) MSG.open = { via: 'mail', id: (mailThreads().find((t) => t.msgs.some((m) => m.id === U.mid)) || { id: U.mid }).id }; U.mid = null; U.sel = 'messages'; return vMessages(); }
+  return gmailOpenId() ? gmailMessage(gmailOpenId()) : peopleHead('Gmail', '') + gmailSection();
 }
 const isArmored = (t) => /^\s*-----BEGIN PGP MESSAGE-----/.test(String(t || ''));   // regex-ok: armor header
 const SHOWN = {};   // decrypted words, kept in this page only: never written anywhere
@@ -130,7 +103,7 @@ const wordsOf = (m) => (!m.part ? String(m.text || '') : typeof TEXTS.get(m.id) 
 const armoredMail = (m) => !!m.pgp || isArmored(m.text);
 async function loadWords(m) {
   const have = wordsOf(m); if (have !== null) return have;
-  const words = new TextDecoder().decode(await (window.PIM_SEAL ? PIM_SEAL.readPart(ENGINE, m.part) : ENGINE.readSealed(m.part))); TEXTS.set(m.id, words); return words;
+  const words = new TextDecoder().decode(await (m.here ? talkIn().readSealed(m.part) : window.PIM_SEAL ? PIM_SEAL.readPart(ENGINE, m.part) : ENGINE.readSealed(m.part))); TEXTS.set(m.id, words); return words;
 }
 function wantWords(m) {
   if (!m.part || TEXTS.has(m.id) || LOADING.has(m.id)) return;
@@ -166,15 +139,6 @@ async function archiveThread(id, on) {
   D = fold(); U.mid = null; render(); snack(on ? 'Archived' : 'Moved back to the inbox', 'Undo', () => archiveThread(id, !on));
 }
 function threadMore(id) { const t = PIM().threads.find((x) => x.id === id); if (t) delMore(threadIds(t), { forever: () => deleteThread(id), done: () => { U.mid = null; render(); } }); }
-function vThread(t) {
-  const last = t.last;
-  let h = '<div class="vhead"><button class="b g back" onclick="U.mid=null;render()" aria-label="Back">&#8249;</button><span class="nm">' + esc(last.subj || '(no subject)') + '</span>' +
-    (ENGINE.mirror ? '' : '<button class="b g" aria-label="' + (t.archived ? 'Move to inbox' : 'Archive') + '" onclick="archiveThread(\'' + t.id + '\',' + !t.archived + ')">' + ic(t.archived ? 'arrow-counter-clockwise' : 'archive') + '</button><button class="b g" aria-label="Make a note" onclick="mailToNote(\'' + last.id + '\')">' + ic('note-pencil') + '</button><button class="b g" aria-label="Reply" onclick="compose(\'' + last.id + '\')">' + ic('arrow-u-up-left') + '</button>') +
-    (threadIds(t).every((e) => ENGINE.canDelete(e)) ? '<button class="b g" aria-label="Delete" onclick="binThread(\'' + t.id + '\')">' + ic('trash') + '</button>' : '') + '<button class="b g" aria-label="More" onclick="threadMore(\'' + t.id + '\')">' + ic('dots') + '</button></div>';
-  h += summaryCard(t);
-  h += t.msgs.map((m) => vMessage(m)).join('');
-  return '<div class="vfile mail">' + h + '</div>';
-}
 function vMessage(m) {
   const sealed = armoredMail(m), words = SHOWN[m.id], plain = wordsOf(m);
   if (plain === null && !words) wantWords(m);   // opening it is asking for it
@@ -185,11 +149,11 @@ function vMessage(m) {
   const att = (Array.isArray(m.att) ? m.att : []).map((a) => ({ ...a, hash: a && typeof a.hash === 'string' && /^[0-9a-f]{64}$/.test(a.hash) ? a.hash : '' }));   // it goes into a handler, and another member may have written it   // regex-ok: a file's hash
   if (att.length) h += '<div class="atts">' + att.map((a, i) => { const f = a.hash && D.files.find((x) => x.hash === a.hash), pgp = /\.(pgp|gpg|asc)$/i.test(a.name || '');   // regex-ok: a file extension
     return '<div class="att">' + ic('paperclip') + '<span>' + esc(a.name || 'attachment') + '<small>' + esc(fmtSize(a.size || 0)) + '</small></span>' +
-      (!a.hash ? '<small>too large to keep here</small>' : !BLOBS.has(a.hash) ? '<button class="b" onclick="fetchAttachment(\'' + a.hash + '\')">' + ic('download-simple') + ' Download</button>' : f ? '<button class="b" onclick="U.sel=\'files\';U.view=\'' + a.hash + '\';render()">Open</button>' : (pgp ? '<button class="b" onclick="saveAtt(\'' + m.id + '\',' + i + ',true)">' + ic('lock-simple') + ' Decrypt</button>' : '') + '<button class="b" onclick="saveAtt(\'' + m.id + '\',' + i + ')">Save to Files</button>') + '</div>'; }).join('') + '</div>';
+      (m.here && a.part ? (pgp ? '<button class="b" onclick="saveAtt(\'' + m.id + '\',' + i + ',true)">' + ic('lock-simple') + ' Decrypt</button>' : '') + '<button class="b" onclick="saveAtt(\'' + m.id + '\',' + i + ')">Save to Files</button>' : !a.hash ? '<small>too large to keep here</small>' : !BLOBS.has(a.hash) ? '<button class="b" onclick="fetchAttachment(\'' + a.hash + '\')">' + ic('download-simple') + ' Download</button>' : f ? '<button class="b" onclick="U.sel=\'files\';U.view=\'' + a.hash + '\';render()">Open</button>' : (pgp ? '<button class="b" onclick="saveAtt(\'' + m.id + '\',' + i + ',true)">' + ic('lock-simple') + ' Decrypt</button>' : '') + '<button class="b" onclick="saveAtt(\'' + m.id + '\',' + i + ')">Save to Files</button>') + '</div>'; }).join('') + '</div>';
   return '<div class="msg">' + h + '</div>';
 }
 async function saveAtt(mid, i, decrypt) {
-  const m = PIM().mail.find((x) => x.id === mid), a = m && m.att[i], b = a && BLOBS.get(a.hash); if (!b || ENGINE.mirror) return;
+  const m = mailById(mid), a = m && m.att[i], b = a && (m.here && a.part ? { bytes: await talkIn().readFile(a.part) } : BLOBS.get(a.hash)); if (!b || ENGINE.mirror) return;
   let bytes = a.k && window.PIM_SEAL ? await PIM_SEAL.openBytes(b.bytes, a.k) : b.bytes, name = a.name, type = a.type;   // an attachment sealed under its own key (pim-seal.mjs) is opened with it
   if (decrypt) {
     try { const how = confirm('OK: open it with your key.   Cancel: open it with a password.'), pass = askText(how ? 'Your key passphrase' : 'The password for this file'); if (pass == null) return;
@@ -201,7 +165,7 @@ async function saveAtt(mid, i, decrypt) {
   D = fold(); U.sel = 'files'; U.view = hash; render();
 }
 async function mailToNote(mid) {
-  const m = PIM().mail.find((x) => x.id === mid); if (!m || ENGINE.mirror) return;
+  const m = mailById(mid); if (!m || ENGINE.mirror) return;
   const plain = await loadWords(m).catch(() => '(its words could not be fetched)');
   const text = armoredMail(m) && SHOWN[m.id] ? SHOWN[m.id].text : armoredMail(m) ? '(encrypted: open it in Mail first)' : plain;
   const id = await newDoc('note', m.subj || 'Mail', 'From ' + nameOf(m.from) + ' <' + bare(m.from) + '>, ' + whenText(m.date) + '\n\n' + text); D = fold(); U.sel = 'doc:' + id; render();
@@ -209,7 +173,7 @@ async function mailToNote(mid) {
 async function cryptoLib() { return editorLib('crypto'); }
 const askText = (q) => window.askFor(q);
 async function openSealed(id, usePassword) {
-  const m = PIM().mail.find((x) => x.id === id), P = PIM(), say = (t) => { const e = document.getElementById('mmsg-' + id); if (e) e.textContent = t; };
+  const m = mailById(id), P = PIM(), say = (t) => { const e = document.getElementById('mmsg-' + id); if (e) e.textContent = t; };
   try {
     const lib = await cryptoLib();
     const pass = await askText(usePassword ? 'The password for this message' : 'Your key passphrase'); if (pass == null) return;
@@ -242,7 +206,7 @@ function sumThread(t) {
       }
       SUMS.set(key, (await S.sumUp(L.g, L.model, parts)) || {});
     } catch (e) { console.warn('summary:', e && e.message || e); SUMS.set(key, {}); }
-    if (U.sel === 'mail') render();
+    if (U.sel === 'messages') render();
   });
 }
 function summaryCard(t) {
@@ -288,7 +252,7 @@ function compose(replyTo, toList, files) {
     '<input id="csub" class="txt u-mt8" aria-label="Subject" placeholder="Subject" value="' + esc(DRAFT.subj) + '">' +
     '<textarea id="ctxt" class="txt u-mt8 u-wide" aria-label="Message" rows="8">' + esc(DRAFT.text) + '</textarea>' +
     '<div id="catts" class="chips u-mt8"></div><select id="cattpick" class="txt u-mt6" aria-label="Attach a file from your Foldbase" onchange="attachPick(this)"><option value="">' + (D.files.length ? 'Attach a file…' : 'No files in this Foldbase to attach') + '</option>' + D.files.slice().reverse().slice(0, 100).map((f) => '<option value="' + f.hash + '">' + esc(f.name) + ' · ' + fmtSize(f.size || 0) + '</option>').join('') + '</select>' +
-    '<label class="note" style="display:block;margin-top:8px">Protection <select id="cenc" class="txt" style="width:auto" onchange="encHint()"><option value="">None: readable by the mail provider</option><option value="key">Encrypt to their key</option><option value="pw">Encrypt with a password you tell them separately</option></select></label>' +
+    '<label class="note" style="display:block;margin-top:8px">Protection <select id="cenc" class="txt" style="width:auto" onchange="encHint()"><option value="key">Encrypt to their key</option><option value="pw">Encrypt with a password you tell them separately</option></select></label>' +
     '<div id="chint" class="note"></div><div id="cerr" class="note" style="color:var(--bad)"></div>' +
     '<button class="b p wide u-mt8" id="csend" onclick="sendMailNow()">' + ic('arrow-right') + ' Send</button>');
   document.getElementById('modal').classList.add('on'); if (matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches) document.getElementById('modal').classList.add('bottom');
@@ -301,7 +265,7 @@ function encHint() { const v = document.getElementById('cenc').value, h = docume
 async function sendMailNow() {
   const say = (t) => { document.getElementById('cerr').textContent = t; };
   const to = document.getElementById('cto').value.split(',').map((s) => s.trim()).filter(Boolean), subj = document.getElementById('csub').value.trim(), mode = document.getElementById('cenc').value; let text = document.getElementById('ctxt').value;
-  if (!to.length || to.some((a) => !bare(a))) return say('Add at least one address, separated by commas.');
+  if (!mode) return say('Email goes locked or not at all.'); if (!to.length || to.some((a) => !bare(a))) return say('Add at least one address, separated by commas.');
   const b = document.getElementById('csend'); b.disabled = true;
   try {
     let enc = '', files = (DRAFT.att || []).map((a) => ({ hash: a.hash, name: a.name, type: a.type }));
