@@ -208,7 +208,7 @@ if (flags.remote) {
 // run apps for this person's other devices (box-host.mjs), only with --apps [wss://our.relay/pipe/]: whichever of their devices asks, the app is set up and runs here, and opens there. Needs Docker here, or a Mac.
 // Only active devices of the same account are answered, and that is asked again at every message.
 if (flags.apps) {
-  const AS = await import('./keys/ins-pattern/account-store.mjs'), { ownDevices, relayHop } = await import('./browse-hops.mjs'), { homeEnd } = await import('./home-line.mjs'), { makeBox } = await import('./box.mjs'), { boxHost } = await import('./box-host.mjs'), { RELAYS } = await import('./relays.mjs');
+  const AS = await import('./keys/ins-pattern/account-store.mjs'), { ownDevices, relayHop } = await import('./browse-hops.mjs'), { homeEnd } = await import('./home-line.mjs'), { makeBox } = await import('./box-run.mjs'), { boxHost } = await import('./box-host.mjs'), { RELAYS } = await import('./relays.mjs');
   const relay = flags.apps === true ? RELAYS.find((r) => r.only === 'first')?.at : String(flags.apps), own = () => { try { return ownDevices(AS.devices(space)); } catch { return []; } }, st = AS.stateOf(space), box = makeBox();
   if (tor.mode) { console.error('--apps: not with Tor.'); process.exit(2); }
   if (!relay || !relayHop(relay)) { console.error('--apps: only one of our relays (relays.mjs).'); process.exit(2); }

@@ -182,9 +182,9 @@ const watchPublic = async () => (WATCH ||= import('./watch-serve.mjs').then((m) 
 /** VLC as the player (the file is copied once to a private cache and VLC is started on it, then controlled through its remote-control socket); made when first asked for, so a copy installed without it still starts */
 let VLC = null;
 const vlc = async () => (VLC ||= import('./vlc-bridge.mjs').then((m) => ({ ...m, one: m.makeVlc() })));
-/** other people's apps in containers, set up and run on this computer (box.mjs); made when first asked for. FOLDBASE_DOCKER: the docker program to use, where it is not in a usual place */
+/** other people's apps in containers, set up and run on this computer (box-run.mjs); made when first asked for. FOLDBASE_DOCKER: the docker program to use, where it is not in a usual place */
 let BOXES = null;
-const boxes = async () => (BOXES ||= import('./box.mjs').then((m) => ({ ...m, one: m.makeBox({ bin: process.env.FOLDBASE_DOCKER || null }) })));
+const boxes = async () => (BOXES ||= import('./box-run.mjs').then((m) => ({ ...m, one: m.makeBox({ bin: process.env.FOLDBASE_DOCKER || null }) })));
 /** reading a scanned page: a local service that runs pdftoppm and tesseract and Alhazen's looks (scan-bridge.mjs); made when first asked for, so a copy installed without the tools still starts */
 let SCAN = null;
 const scan = async () => (SCAN ||= import('./scan-bridge.mjs').then((m) => ({ ...m, one: m.makeScan() })));

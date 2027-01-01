@@ -1,6 +1,6 @@
 // Apps in containers: what is taken and refused, what is asked of Docker, and the gate before an app's page. Docker here is a stand-in that writes down what it is asked and answers as Docker does; the app is a small web server of this test.
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'; import crypto from 'node:crypto';
-import { canPlan, fill, words } from '../box-plan.mjs'; import { makeBox, whyOf } from '../box.mjs';
+import { canPlan, fill, words } from '../box-plan.mjs'; import { makeBox, whyOf } from '../box-run.mjs';
 
 const H = 'a'.repeat(64), IMG = 'ghcr.io/x/pics:1.2@sha256:' + H, about = 'id: pics\nname: Pics\nversion: "1.2"\nport: 0\npath: ""\n';
 const compose = (more = '', web = '', env = '') => `version: "3.7"\nservices:\n  app_proxy:\n    environment:\n      APP_HOST: pics_web_1\n      APP_PORT: 80\n  web:\n    image: ${web || IMG}\n    environment:\n      SEED: \${APP_SEED}\n      URL: http://\${DEVICE_DOMAIN_NAME}:1\n${env}    volumes:\n      - \${APP_DATA_DIR}/data/files:/files:ro\n      - \${APP_DATA_DIR}/data:/data\n${more}`;

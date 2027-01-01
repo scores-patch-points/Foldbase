@@ -1,4 +1,4 @@
-// box.mjs: apps in containers, set up and run by Foldbase on a person's own computer. The page says only WHICH app of which store; everything else is read here, from the store's own files (box-plan.mjs).
+// box-run.mjs: apps in containers, set up and run by Foldbase on a person's own computer. The page says only WHICH app of which store; everything else is read here, from the store's own files (box-plan.mjs).
 //
 // SETTING UP. Docker that is here already is used, and started if it is asleep, if it can see Foldbase's folder (an app keeps its data there). With none that can, on a Mac, Foldbase brings its own (TOOLS below, each checked against its sha256) into its own folder: no administrator, nothing
 // put in the system, and its virtual machine is Foldbase's own. Elsewhere a missing Docker is said (typed gap: Windows and Linux without Docker).

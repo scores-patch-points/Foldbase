@@ -1,4 +1,4 @@
-// box-plan.mjs: what a store's app needs in order to run in containers, read from its own files. Nothing is run here: the page and the computer that runs it (box.mjs) read the same plan.
+// box-plan.mjs: what a store's app needs in order to run in containers, read from its own files. Nothing is run here: the page and the computer that runs it (box-run.mjs) read the same plan.
 //
 // WHAT IS TAKEN. Every image named by what it is (a sha256), its own folder, its own private network, one page to show. WHAT IS NOT, and is said: an app that wants the computer's own network, devices, files,
 // other programs or Docker itself, one that needs a second app, or one whose store runs scripts of its own beside it. Anything in the file that is not known here is a no, never passed over.

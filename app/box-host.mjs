@@ -1,5 +1,5 @@
 // box-host.mjs: the answering end of box-line.mjs, on the device that runs the apps: what it can do, setting one up, and each request and socket of an app's page.
-// Who asks was checked by the line (home-line.mjs): an active device of this person's own account, and nobody else. Here only an app that is up is reached, by its name, at the port the gate (box.mjs) knows.
+// Who asks was checked by the line (home-line.mjs): an active device of this person's own account, and nobody else. Here only an app that is up is reached, by its name, at the port the gate (box-run.mjs) knows.
 // Typed gap: an address an app was told to call itself at set-up (box-plan.mjs) is this computer's.
 import http from 'node:http'; import { streams } from './box-line.mjs'; import { sendMessage, messages } from './box-piece.mjs';
 
@@ -8,7 +8,7 @@ const OFF = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-e
 const PLACE = /^[a-z0-9-]+(\.[a-z0-9-]+)*(:\d{1,5})?$/;   // regex-ok: a host and port
 const heads = (h, app, host) => { const o = {}; for (const [k, v] of Object.entries(h || {})) if (typeof v === 'string' && !OFF.has(k.toLowerCase())) o[k.toLowerCase()] = v; o.host = PLACE.test(host || '') ? host : app + '.localhost'; o['accept-encoding'] = 'gzip'; return o; };   // gzip: what the browser at the other end can undo, and less to carry
 
-/** one line's end. box: box.mjs's. send(u8). -> { take(u8), close() } */
+/** one line's end. box: box-run.mjs's. send(u8). -> { take(u8), close() } */
 export function boxHost(box, send) {
   const job = (j) => (j ? { say: j.say, part: j.part, done: j.done, error: j.error ? j.error : '', ...(j.out ? { path: j.out.path, login: j.out.login } : {}) } : { done: true, error: 'nothing is being set up' });
   const asks = {

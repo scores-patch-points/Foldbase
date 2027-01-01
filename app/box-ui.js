@@ -1,4 +1,4 @@
-/* Apps in containers, seen from any of a person's devices. Whichever of their own active devices can run one does (box.mjs there); here it opens in Foldbase's window the same way, wherever that device is. */
+/* Apps in containers, seen from any of a person's devices. Whichever of their own active devices can run one does (box-run.mjs there); here it opens in Foldbase's window the same way, wherever that device is. */
 let BOX = { on: false, apps: [], far: [] }, BOX_FAR = null, BOX_END = null, BOX_SIG = '', BOX_WHO = null;
 const boxAsk = async (what, post) => { const r = await fetch('./box/' + what, { method: post ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store' }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'No answer (' + r.status + ').'); return j; };
 /** one question to the device an app is on: this one ('') or another of mine */
