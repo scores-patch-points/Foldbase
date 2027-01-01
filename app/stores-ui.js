@@ -1,6 +1,6 @@
 /* App stores: the page over stores.mjs. A store is asked only when it is opened, by this device, and nothing it says is kept in the log. */
 let STM = null, STR = null; const STO = { store: 'here', q: '', place: '', n: 24, list: null, err: '', turn: 0 };
-import('./stores.mjs').then((m) => { STM = m; STR = m.reader((u, o) => fetch(u, o)); if (typeof U !== 'undefined' && U.sel === 'stores') render(); }).catch((e) => console.warn('stores:', (e && e.message) || e));
+import('./stores.mjs').then((m) => { STM = m; STR = m.reader((u, o) => fetch(u, o)); if (typeof U !== 'undefined' && (U.sel === 'stores' || U.sel === 'apps')) render(); }).catch((e) => console.warn('stores:', (e && e.message) || e));
 const storeHere = () => STM.thisPlace(navigator);
 
 /** where an app works, as chips: what is only said by its author has a question mark */
@@ -28,7 +28,7 @@ async function storeLoad() {
   } catch (e) { if (turn !== STO.turn) return; STO.list = null; STO.err = e instanceof TypeError ? 'No connection.' : e.message; }
   storeDraw();
 }
-function storePick(id) { STO.store = id; STO.n = 24; STO.list = null; render(); }
+function storePick(id) { STO.store = id; STO.n = 24; STO.list = null; STO.err = ''; render(); }
 let STO_T = 0; function storeFind(v) { STO.q = v; STO.n = 24; clearTimeout(STO_T); STO_T = setTimeout(() => { STO.list = null; storeLoad(); }, 400); }
 function vStores() {
   if (!STM) return '<h1>App stores</h1><p class="note" role="status">Loading…</p>';

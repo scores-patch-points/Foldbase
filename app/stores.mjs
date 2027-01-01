@@ -20,14 +20,14 @@ export const placeName = (id) => (PLACES.find((p) => p.id === id) || {}).name ||
 const RAW = 'https://raw.githubusercontent.com/', API = 'https://api.github.com/';
 /** kind: `list` a folder of apps in one repo; `search` repos with a topic; `tools` named here one by one */
 export const STORES = [
-  { id: 'here', name: 'Runs here', kind: 'tools', site: '' },
-  { id: 'web', name: 'Web apps', kind: 'search', topic: 'pwa', site: 'https://github.com/topics/pwa' },
-  { id: 'komi', name: 'Komi', kind: 'search', topic: '', places: true, site: 'https://www.komistore.app' },
-  { id: 'umbrel', name: 'Umbrel', kind: 'list', repo: 'getumbrel/umbrel-apps', branch: 'master', site: 'https://apps.umbrel.com' },
-  { id: 'casaos', name: 'CasaOS', kind: 'list', repo: 'IceWhaleTech/CasaOS-AppStore', branch: 'main', site: 'https://casaos.zimaspace.com' },
-  { id: 'runtipi', name: 'Runtipi', kind: 'list', repo: 'runtipi/runtipi-appstore', branch: 'master', site: 'https://runtipi.io/docs/apps-available' },
-  { id: 'pinokio', name: 'Pinokio', kind: 'search', topic: 'pinokio', site: 'https://pinokio.co' },
-  { id: 'run', name: 'Run a repo', kind: 'tools', site: '' },
+  { id: 'here', name: 'Runs here', icon: 'play', kind: 'tools', site: '' },
+  { id: 'web', name: 'Web apps', icon: 'globe', kind: 'search', topic: 'pwa', site: 'https://github.com/topics/pwa' },
+  { id: 'komi', name: 'Komi', icon: 'device-mobile', kind: 'search', topic: '', places: true, site: 'https://www.komistore.app' },
+  { id: 'umbrel', name: 'Umbrel', icon: 'cloud', kind: 'list', repo: 'getumbrel/umbrel-apps', branch: 'master', site: 'https://apps.umbrel.com' },
+  { id: 'casaos', name: 'CasaOS', icon: 'house', kind: 'list', repo: 'IceWhaleTech/CasaOS-AppStore', branch: 'main', site: 'https://casaos.zimaspace.com' },
+  { id: 'runtipi', name: 'Runtipi', icon: 'hard-drives', kind: 'list', repo: 'runtipi/runtipi-appstore', branch: 'master', site: 'https://runtipi.io/docs/apps-available' },
+  { id: 'pinokio', name: 'Pinokio', icon: 'sparkle', kind: 'search', topic: 'pinokio', site: 'https://pinokio.co' },
+  { id: 'run', name: 'Run a repo', icon: 'code', kind: 'tools', site: '' },
 ];
 export const storeOf = (id) => STORES.find((s) => s.id === id) || null;
 
