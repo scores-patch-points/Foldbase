@@ -1,0 +1,195 @@
+{
+ "copies": [
+  {
+   "from": "tekne",
+   "at": "44132b2a6bdd674ccc517cdebaf5ec52b1ac7172",
+   "files": {
+    "app/schoolyard/pages.mjs": "modules/prentice/pages.mjs",
+    "app/schoolyard/sleep.mjs": "modules/prentice/sleep.mjs",
+    "app/schoolyard/study.mjs": "modules/prentice/study.mjs",
+    "app/schoolyard/train.mjs": "modules/prentice/train.mjs",
+    "app/schoolyard/yard.mjs": "modules/prentice/yard.mjs",
+    "desktop/drive-agent.cjs": "modules/prentice/drive-agent.cjs",
+    "app/test/sleep.test.mjs": "modules/prentice/test/sleep.test.mjs",
+    "app/test/drive-agent.test.mjs": "modules/prentice/test/drive-agent.test.mjs"
+   },
+   "test": "node --test app/test/sleep.test.mjs app/test/drive-agent.test.mjs && node --check app/schoolyard/train.mjs && node -e \"import('./app/schoolyard/study.mjs')\""
+  },
+  {
+   "from": "tekne",
+   "at": "44132b2a6bdd674ccc517cdebaf5ec52b1ac7172",
+   "files": {
+    "app/audrey/lib/sandbox.mjs": "modules/audrey/lib/sandbox.mjs",
+    "app/audrey/codecs/ts.mjs": "modules/audrey/codecs/ts.mjs"
+   }
+  },
+  {
+   "from": "coding-agent",
+   "at": "9d175aa5fd6e969b0da20ddc98320f0c6a49efb8",
+   "files": {
+    "app/audrey/session.mjs": "session.mjs",
+    "app/audrey/agent.mjs": "agent.mjs",
+    "app/audrey/deps.mjs": "deps.mjs",
+    "app/audrey/threads.mjs": "threads.mjs",
+    "app/audrey/tools.mjs": "tools.mjs",
+    "app/audrey/box-node.mjs": "box-node.mjs",
+    "app/audrey/tap.mjs": "tap.mjs",
+    "app/audrey/look.mjs": "look.mjs",
+    "app/audrey/guard.mjs": "guard.mjs",
+    "app/audrey/log.mjs": "log.mjs",
+    "app/audrey/diff.mjs": "diff.mjs",
+    "app/audrey/rivals.mjs": "rivals.mjs",
+    "app/audrey/writer.mjs": "writer.mjs",
+    "app/audrey/find.mjs": "find.mjs",
+    "app/audrey/audrey.mjs": "elinor-code.mjs",
+    "app/audrey/propose/random.mjs": "propose/random.mjs",
+    "app/audrey/propose/common.mjs": "propose/common.mjs",
+    "app/audrey/propose/compose-paths.mjs": "propose/compose-paths.mjs",
+    "app/audrey/propose/near.mjs": "propose/near.mjs",
+    "app/audrey/propose/mechanical.mjs": "propose/mechanical.mjs",
+    "app/audrey/propose/constant.mjs": "propose/constant.mjs",
+    "app/audrey/propose/token.mjs": "propose/token.mjs",
+    "app/audrey/propose/compose.mjs": "propose/compose.mjs",
+    "app/audrey/propose/writer.mjs": "propose/writer.mjs",
+    "app/audrey/propose/arity.mjs": "propose/arity.mjs",
+    "app/audrey/propose/weave.mjs": "propose/weave.mjs",
+    "app/audrey/propose/search.mjs": "propose/search.mjs",
+    "app/audrey/propose/compose-score.mjs": "propose/compose-score.mjs",
+    "app/audrey/vendor/loom.mjs": "vendor/loom.mjs",
+    "app/audrey/vendor/writer/exam/lib/score.mjs": "vendor/writer/exam/lib/score.mjs",
+    "app/audrey/vendor/writer/exam/lib/run.mjs": "vendor/writer/exam/lib/run.mjs",
+    "app/audrey/vendor/writer/exam/lib/exam.mjs": "vendor/writer/exam/lib/exam.mjs",
+    "app/audrey/vendor/writer/exam/lib/judge.mjs": "vendor/writer/exam/lib/judge.mjs",
+    "app/audrey/vendor/writer/exam/lib/load.mjs": "vendor/writer/exam/lib/load.mjs",
+    "app/audrey/vendor/writer/exam/lib/same.mjs": "vendor/writer/exam/lib/same.mjs",
+    "app/audrey/vendor/writer/exam/lib/watch.pl": "vendor/writer/exam/lib/watch.pl",
+    "app/audrey/vendor/writer/audrey/learn.mjs": "vendor/writer/audrey/learn.mjs",
+    "app/audrey/vendor/writer/audrey/solve.mjs": "vendor/writer/audrey/solve.mjs",
+    "app/audrey/vendor/writer/audrey/mend/read.mjs": "vendor/writer/audrey/mend/read.mjs",
+    "app/audrey/vendor/writer/audrey/mend/fill.mjs": "vendor/writer/audrey/mend/fill.mjs",
+    "app/audrey/vendor/writer/audrey/mend/mend.mjs": "vendor/writer/audrey/mend/mend.mjs",
+    "app/audrey/vendor/writer/audrey/mend/codec-ts.mjs": "vendor/writer/audrey/mend/codec-ts.mjs",
+    "app/audrey/vendor/writer/audrey/mend/watch.mjs": "vendor/writer/audrey/mend/watch.mjs",
+    "app/audrey/vendor/writer/audrey/mend/box/load.mjs": "vendor/writer/audrey/mend/box/load.mjs",
+    "app/audrey/vendor/writer/audrey/mend/box/same.mjs": "vendor/writer/audrey/mend/box/same.mjs",
+    "app/audrey/vendor/writer/audrey/grow/voids.mjs": "vendor/writer/audrey/grow/voids.mjs",
+    "app/audrey/vendor/writer/audrey/grow/learned.mjs": "vendor/writer/audrey/grow/learned.mjs",
+    "app/audrey/vendor/writer/audrey/grow/bank.mjs": "vendor/writer/audrey/grow/bank.mjs",
+    "app/audrey/vendor/writer/audrey/grow/grow.mjs": "vendor/writer/audrey/grow/grow.mjs",
+    "app/audrey/vendor/writer/audrey/grow/lang.mjs": "vendor/writer/audrey/grow/lang.mjs",
+    "app/audrey/vendor/writer/audrey/turn/random.mjs": "vendor/writer/audrey/turn/random.mjs",
+    "app/audrey/vendor/writer/audrey/turn/worker.mjs": "vendor/writer/audrey/turn/worker.mjs",
+    "app/audrey/vendor/writer/audrey/turn/run.mjs": "vendor/writer/audrey/turn/run.mjs",
+    "app/audrey/vendor/writer/audrey/turn/settings.json": "vendor/writer/audrey/turn/settings.json",
+    "app/audrey/vendor/writer/audrey/turn/writeout.mjs": "vendor/writer/audrey/turn/writeout.mjs",
+    "app/audrey/vendor/writer/audrey/turn/common.mjs": "vendor/writer/audrey/turn/common.mjs",
+    "app/audrey/vendor/writer/audrey/turn/load.mjs": "vendor/writer/audrey/turn/load.mjs",
+    "app/audrey/vendor/writer/audrey/turn/same.mjs": "vendor/writer/audrey/turn/same.mjs",
+    "app/audrey/vendor/writer/audrey/turn/watch.pl": "vendor/writer/audrey/turn/watch.pl",
+    "app/audrey/vendor/writer/audrey/tongue/types.mjs": "vendor/writer/audrey/tongue/types.mjs",
+    "app/audrey/vendor/writer/audrey/tongue/tongue.mjs": "vendor/writer/audrey/tongue/tongue.mjs",
+    "app/audrey/vendor/writer/audrey/tongue/pieces.mjs": "vendor/writer/audrey/tongue/pieces.mjs",
+    "app/audrey/vendor/writer/audrey/tongue/draw.mjs": "vendor/writer/audrey/tongue/draw.mjs",
+    "app/audrey/vendor/writer/audrey/doubt/lacking.mjs": "vendor/writer/audrey/doubt/lacking.mjs",
+    "app/audrey/vendor/writer/audrey/doubt/doubt.mjs": "vendor/writer/audrey/doubt/doubt.mjs"
+   }
+  },
+  {
+   "from": "the-fold",
+   "at": "017eb0b67eb696246fc499798f3d8c64b14dee93",
+   "files": {
+    "app/vendor/chat/account.mjs": "foldbase-chat/account.mjs",
+    "app/vendor/chat/answer.mjs": "foldbase-chat/answer.mjs",
+    "app/vendor/chat/chats.mjs": "foldbase-chat/chats.mjs",
+    "app/vendor/chat/extract.mjs": "foldbase-chat/extract.mjs",
+    "app/vendor/chat/forget.mjs": "foldbase-chat/forget.mjs",
+    "app/vendor/chat/ground.mjs": "foldbase-chat/ground.mjs",
+    "app/vendor/chat/reader-client.mjs": "foldbase-chat/reader-client.mjs",
+    "app/vendor/chat/text.mjs": "foldbase-chat/text.mjs",
+    "app/vendor/chat/view.mjs": "foldbase-chat/view.mjs",
+    "app/vendor/fold/fold.js": "vendor/the-fold/fold.js",
+    "app/vendor/fold/fold-chat-scope.js": "fold-chat-scope.js"
+   },
+   "test": "node --test app/test/vendor.test.mjs app/test/chat.test.mjs app/test/agent-fold.test.mjs",
+   "pins": [
+    "app/vendor/VENDOR.sha256",
+    "app/vendor/README.txt"
+   ]
+  },
+  {
+   "from": "the-fold",
+   "at": "a8f486d180200fb1fec8379cf5b57033edc44cc1",
+   "files": {
+    "app/vendor/gary/firewall.js": "vendor/khora/native/organs/firewall.js",
+    "app/vendor/gary/gary.js": "vendor/khora/native/organs/gary.js",
+    "app/vendor/gary/kondo.js": "vendor/khora/native/organs/kondo.js"
+   },
+   "test": "node --test app/test/vendor.test.mjs app/test/agent-gary.test.mjs",
+   "pins": [
+    "app/vendor/VENDOR.sha256",
+    "app/vendor/README.txt"
+   ]
+  },
+  {
+   "from": "foldchat",
+   "at": "e2a44db0d441695d096e9b879ff009cdbf13dfbf",
+   "files": {
+    "app/vendor/foldchat/web.mjs": "web.mjs"
+   },
+   "test": "node --test app/test/vendor.test.mjs",
+   "pins": [
+    "app/vendor/VENDOR.sha256",
+    "app/vendor/README.txt"
+   ]
+  },
+  {
+   "from": "Alhazen",
+   "at": "5ca3278ec2079342cad6daeb102661843868fad4",
+   "files": {
+    "app/vendor/alhazen/alhazen.js": "alhazen.js"
+   },
+   "test": "node --test app/test/vendor.test.mjs app/test/scan-eyes.test.mjs",
+   "pins": [
+    "app/vendor/VENDOR.sha256",
+    "app/vendor/README.txt"
+   ]
+  },
+  {
+   "from": "holodeck",
+   "at": "b0d242d6120c7cd8fa44dcc2a3e909d964c4e64b",
+   "files": {
+    "app/vendor/holodeck/holodeck-map.js": "holodeck-map.js",
+    "app/vendor/holodeck/holodeck-holons.js": "holodeck-holons.js"
+   },
+   "test": "node --test app/test/vendor.test.mjs",
+   "pins": [
+    "app/vendor/VENDOR.sha256",
+    "app/vendor/README.txt"
+   ]
+  },
+  {
+   "from": "slate",
+   "at": "af5fe0e5fe72a3abf7c5fb82c2159c1b5bfee7f9",
+   "files": {
+    "app/vendor/slate/words.mjs": "lib/words.mjs"
+   },
+   "test": "node --test app/test/vendor.test.mjs",
+   "pins": [
+    "app/vendor/VENDOR.sha256",
+    "app/vendor/README.txt"
+   ]
+  },
+  {
+   "from": "pharos",
+   "at": null,
+   "files": {
+    "app/vendor/pharos/access.mjs": "lib/access.mjs",
+    "app/vendor/pharos/browser-store.mjs": "lib/browser-store.mjs",
+    "app/vendor/pharos/carrier.mjs": "lib/carrier.mjs",
+    "app/vendor/pharos/core.mjs": "lib/core.mjs",
+    "app/vendor/pharos/gate.mjs": "lib/gate.mjs"
+   },
+   "hold": "Foldbase keeps its own: twelve patches on a pharos from before its files were rearranged (app/vendor/README.txt)"
+  }
+ ]
+}

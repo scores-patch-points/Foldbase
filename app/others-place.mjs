@@ -13,7 +13,9 @@
 // WHAT IT CANNOT PROMISE: holders are strangers' devices and go, and one person can pretend to be many. Copies go to different networks first, which makes that dearer and no more.
 // SHARDS (`shards`, for the devices of people the person knows; the owner, 1 Jan 2027). Nobody gets a whole piece: each device gets one shard of it, and only K_OF that many of them give it back (shards.mjs), so that what one of them kept is
 // of no use even if the space's key leaks later. Every shard of a piece has the piece's own name, and a holder has one thing by a name: so never two shards of one. Which one it is, is in the shard. Two that answer from one network are
-// counted as one. With fewer than FEWEST nothing is placed, and the place says so: there is no safe way to split between two. In front of each shard stands the piece's HEAD, so taking back is the same as for whole pieces; the HEAD
+// counted as one, and so are two that are known to be one person's (`meet.who`). FRIENDS OF FRIENDS (the owner, 1 Jan 2027) are used only where at least 3 are needed, and of those that came through one friend no more than k-2: with the friend's own
+// that is k-1, so one false friend, with everyone they bring, can never put a piece together. Two false friends can. THE McCAULEY RULE (commons-escape.mjs): nothing is left with somebody without knowing where it goes next. So a piece counts as safe only when
+// any one friend could go, with all who came through them, and enough would be left; and when somebody has not answered for a day while others did, another shard goes to one who has none, if there is one. With fewer than FEWEST nothing is placed, and the place says so: there is no safe way to split between two. In front of each shard stands the piece's HEAD, so taking back is the same as for whole pieces; the HEAD
 // says nothing of what is in the piece. A piece keeps the number it needs while the network grows, and is made anew when there are fewer devices than that and this device has it. Typed gap: two devices of one person in two networks are two.
 // Whole pieces left by the version before are asked back: the shards are under a key of their own, so the older ones are what was left under an earlier key.
 // The engine never waits for a stranger: what is put is kept here until it is placed, and what is listed is what was last seen.
@@ -31,8 +33,7 @@ const WANT = 3, HOLDERS = 6, LOOK_MS = 60_000, REST_MS = 30 * 60_000, AUDIT_MS =
 const BOOK = '~holders-', PAD = 128, MADE = 32;   // MADE: shards are numbered under this
 export const FEWEST = 3;
 /** with so many devices, so many shards are needed; and a piece that needs so many is spread over so many at most. Typed gaps, hand-set: app/test/shards.test.mjs has what they come to */
-export const needed = (devices) => (devices < FEWEST ? 0 : devices < 6 ? 2 : devices < 12 ? 3 : 4);
-const SPREAD = { 2: 5, 3: 11, 4: 12 };
+const SPREAD = { 2: 5, 3: 11, 4: 12 }, LEAST = { 2: FEWEST, 3: 6, 4: 12 };
 const err = (status, message) => Object.assign(new Error(message), { status });
 const isId = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);   // regex-ok: a key's hex format
 
@@ -92,13 +93,25 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
   /** which piece it is that has this name. What waits here is this device's own, and stays so until it is let go: then it is the one that was seen to be kept. One that was taken back does not take the place of one that was not */
   const learn = (n, b) => { if (S.out.has(n) && S.org.has(n)) { if (headOf(b) !== S.org.get(n)) (S.other ||= new Map()).set(n, headOf(b)); return b; } if (!S.org.has(n) || !dead(n, b) || isGone(n)) S.org.set(n, headOf(b)); return b; };
   // ---- shards ---- a holder's `ix`: name -> { i, k, h }: which shard it has, how many are needed, and the HEAD of the piece it is of
-  const netsOf = (ids) => new Set(ids.map((id) => S.holders.get(id)?.net || id)).size, devices = () => netsOf(alive().filter(([, h]) => h.seen).map(([id]) => id)), ixOf = (id, n) => S.holders.get(id)?.ix.get(n);
+  let same1 = null;   // holder -> the person it is counted under; worked out anew at every look, and when a network is learnt
+  const whoOf = (id) => (meet.who ? meet.who(id) : null), personOf = (id) => {
+    if (!same1) { const up = new Map(), find = (x) => { while (up.has(x) && up.get(x) !== x) x = up.get(x); return x; }, one = (a, b) => { const x = find(a), y = find(b); if (x !== y) up.set(x, y); }; for (const [o, h] of S.holders) { const w = whoOf(o); if (h.net) one(o, `net|${h.net}`); for (const t of w?.t || []) one(o, `is|${t}`); for (const f of w?.by || []) for (const t of whoOf(f)?.t || []) one(f, `is|${t}`); } same1 = { find, by: new Map([...S.holders.keys()].map((o) => [o, whoOf(o)?.by || null])) }; }
+    return same1.find(id);
+  };
+  const friendsOf = (id) => { personOf(id); const by = same1.by.get(id); return by ? [...new Set(by.map(personOf))] : null; };   // those it came through, or null for one the person shares with
+  /** of these, the ones that count when `k` are needed: one for each person, and through one friend no more than k-2 */
+  const fit = (ids, k) => { const had = new Set(), through = new Map(), out = []; for (const far of [false, true]) for (const id of ids) { const by = friendsOf(id), p = personOf(id); if (!!by !== far || had.has(p) || (by && by.some((f) => (through.get(f) || 0) >= k - 2))) continue; had.add(p); for (const f of by || []) through.set(f, (through.get(f) || 0) + 1); out.push(id); } return out; };
+  const found = () => alive().filter(([, h]) => h.seen).map(([id]) => id).sort(), sizeFor = (k) => fit(found(), k).length, now1 = () => [4, 3, 2].find((k) => sizeFor(k) >= LEAST[k]) || 0, devices = (k = now1() || 2) => sizeFor(k), ixOf = (id, n) => S.holders.get(id)?.ix.get(n);
   const most1 = (l) => { const c = new Map(); for (const x of l) c.set(x, (c.get(x) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0]; };
   /** how many shards of the piece that counts are needed; 0 when none has been read yet */
-  const kOf = (n) => Number(most1(having(n).map((id) => ixOf(id, n)).filter((x) => x && (!S.org.has(n) || x.h === S.org.get(n)) && !(S.out.has(n) && x.k > devices())).map((x) => x.k))) || 0;
+  const kOf = (n) => Number(most1(having(n).map((id) => ixOf(id, n)).filter((x) => x && (!S.org.has(n) || x.h === S.org.get(n)) && !(S.out.has(n) && x.k > devices(x.k))).map((x) => x.k))) || 0;
   /** how many different ones of it there are among these holders: one not read yet counts as another */
   const differ = (n, ids, k = kOf(n)) => { const have = new Set(); let blind = 0; for (const id of ids) { const x = ixOf(id, n); if (!x) blind++; else if (x.k === k && (!S.org.has(n) || x.h === S.org.get(n))) have.add(x.i); } return have.size + blind; };
-  const enough = (n, ids) => differ(n, ids) >= (kOf(n) || 2), wantOf = (n) => (shards ? Math.min(Math.max(devices(), FEWEST), SPREAD[kOf(n) || needed(devices()) || 2]) : want), copies = (n, ids) => (shards ? differ(n, ids) : ids.length);
+  const enough = (n, ids) => differ(n, ids) >= (kOf(n) || 2), wantOf = (n) => { if (!shards) return want; const k = kOf(n) || now1() || 2; return Math.min(Math.max(devices(k), FEWEST), SPREAD[k]); }, copies = (n, ids) => (shards ? differ(n, fit(ids, kOf(n) || 2)) : ids.length);
+  /** could any one friend go, with all who came only through them, and enough be left */
+  const escapes = (n, ids) => { const k = kOf(n); if (!k) return false; return [...new Set(ids.flatMap((id) => friendsOf(id) || [personOf(id)]))].every((f) => differ(n, ids.filter((id) => { const by = friendsOf(id); return by ? by.some((x) => x !== f) : personOf(id) !== f; }), k) >= k); };
+  /** those that answered within a day of the last one that did */
+  const firm = (ids) => { const last = Math.max(0, ...alive().map(([, h]) => h.seen)); return ids.filter((id) => last - S.holders.get(id).seen < DAY); };
   /** a shard was read: which it is. Of two pieces by one name the one that more holders have is the one, unless this device has it here */
   const note = (id, n, b) => {
     const x = b && readShard(b.subarray(HEAD)), h = S.holders.get(id); if (!x || !h) return false; h.ix.set(n, { i: x.i, k: x.k, h: headOf(b) });
@@ -124,7 +137,7 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
     const st = S, seals = sealsFor(st.secret, id), mine = own(), back = mine ? await mine.back(boxOf(seals.pass, id)) : undefined;
     if (st.passes[id] !== seals.pass) { st.passes[id] = seals.pass; await backend.putMeta('passes', st.passes); }   // what a change of key needs to take away what is there
     const line = holderClient(await meet.call(id)); if (halt()) { line.close(); throw err(503, 'stopped'); } loose.add(line); try { await line.hi(seals.pass, back); } catch (e) { line.close(); throw e; } finally { loose.delete(line); }
-    if (halt() || S !== st) { line.close(); throw err(503, 'closed'); } const x = { line, seals }; lines.set(id, x); const h = S.holders.get(id); if (h) h.net = await line.net().catch(() => '') || h.net || ''; return x;
+    if (halt() || S !== st) { line.close(); throw err(503, 'closed'); } const x = { line, seals }; lines.set(id, x); const h = S.holders.get(id); if (h) { const was = h.net; h.net = await line.net().catch(() => '') || h.net || ''; if (h.net !== was) same1 = null; } return x;
   }
   const bad = (h) => { h.bad = (h.bad || 0) + 1; h.badAt = now(); h.proved = 0; h.auditAt = 0; if (h.bad >= 2) { h.dropped = now(); h.has.clear(); } };
   /** what one holder has now, in the space's own names; and whether it gives back what it says it has */
@@ -165,14 +178,14 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
   const add = (id) => {
     if (meet.may && !meet.may(id)) return;
     const h = S.holders.get(id); if (h && h.dropped && h.seen && !(h.bad >= 2)) { h.dropped = 0; h.lost = 0; return; }   // one that was away and is back
-    if (isId(id) && id !== own()?.id && !S.holders.has(id)) S.holders.set(id, { has: new Map(), put: new Map(), ok: new Map(), ix: new Map(), seen: 0, tries: 0, since: now() });
+    if (isId(id) && id !== own()?.id && !S.holders.has(id)) (same1 = null, S.holders).set(id, { has: new Map(), put: new Map(), ok: new Map(), ix: new Map(), seen: 0, tries: 0, since: now() });
   };
   const each = async (list, f) => { const q = [...list]; await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (q.length && !over) await f(q.shift()); })); };
   const quiet = (p) => p.catch((e) => { said = e.message; log(e.message); });
   const askAll = (ids) => each(ids, (id) => quiet(timed(id, () => ask(id)).catch((e) => { const h = S.holders.get(id); if (h) h.tries++; throw e; })));
 
   async function look() {
-    if (wiping) return null; await ready(); spent.clear(); const st = S, T = now(), same = () => { if (S !== st || halt() || wiping) throw err(503, 'the key changed meanwhile'); };
+    if (wiping) return null; await ready(); spent.clear(); same1 = null; const st = S, T = now(), same = () => { if (S !== st || halt() || wiping) throw err(503, 'the key changed meanwhile'); };
     if (meet.may) for (const [id, h] of alive()) if (!meet.may(id)) { h.dropped = T; h.has.clear(); lines.get(id)?.line.close(); lines.delete(id); }   // no longer one to be used: what is there ends by itself
     let heard = false; for (const [id, h] of S.holders) if (h.dropped && T - h.dropped > 30 * DAY) S.holders.delete(id);
     if (alive().length < most && T - foundAt >= Math.min(restMs, lookMs * 5)) {
@@ -188,7 +201,7 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
     // what was left under an earlier key: every piece there that is this device's
     if (S.old.length) oldRun();
     const up = () => alive().filter(([id, h]) => !slow(id) && h.seen >= T && !(h.full && now() - h.full < 3600_000)).map(([id]) => id), net = (id) => S.holders.get(id)?.net || id;
-    if (shards) want = Math.min(Math.max(devices(), FEWEST), SPREAD[needed(devices()) || 2]); else if (wants) want = Math.max(1, Math.min(wants(), new Set(alive().map(([id]) => net(id))).size));   // one device may be met by several keys, one for each space: two that answer from one network are one copy
+    if (shards) want = Math.min(Math.max(devices(), FEWEST), SPREAD[now1() || 2]); else if (wants) want = Math.max(1, Math.min(wants(), new Set(alive().map(([id]) => net(id))).size));   // one device may be met by several keys, one for each space: two that answer from one network are one copy
     // this device's book, where it is not yet: who holds, and what was taken back. The same words make the same book on every device.
     // It comes before anything is taken away: a device that looked in between would see copies gone, not know why, and place them again
     const ids = alive().filter(([, h]) => h.seen).map(([id]) => id).sort(), told = [...S.gone].filter(([, g]) => g.word).sort((a, b) => !!b[1].own - !!a[1].own || b[1].at - a[1].at).slice(0, GONE_TOLD).map(([k, g]) => [k.slice(0, k.lastIndexOf('|')), g.at, g.word]).sort((a, b) => (a[0] + a[2] < b[0] + b[2] ? -1 : 1)), text = JSON.stringify({ h: ids, g: told }), book = `${BOOK}${sha(text).slice(0, 16)}`;
@@ -218,25 +231,25 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
           while (b && to.length && having(n).length < want && !isGone(n) && S === st && !halt() && !wiping) { const used = having(n).map(net), found = to.findIndex((x) => !used.includes(net(x.id))); if (wants && found < 0) break; const i = Math.max(0, found), [{ id }] = to.splice(i, 1); if (up().includes(id)) await quiet(inTurn(id, () => timed(id, () => putAt(id, n, b))).then((took) => { if (took) placed++; })); }
         }
       }
-      if (shards ? S.out.has(n) && kOf(n) && differ(n, kept(n)) >= Math.max(wantOf(n), kOf(n) + 1) : kept(n).length >= want) await outDrop(n);   // only when they have been seen to keep it is what waits here let go
+      if (shards ? S.out.has(n) && kOf(n) && copies(n, kept(n)) >= wantOf(n) && escapes(n, fit(kept(n), kOf(n))) : kept(n).length >= want) await outDrop(n);   // only when they have been seen to keep it is what waits here let go
       // near its end: asked to stay, once a day. No piece moves for it, so a holder that always says "today" costs nothing
       for (const id of having(n)) { const h = S.holders.get(id); if (h.seen >= T && h.has.get(n) <= RENEW_DAYS && left > 0) { const k = `${id}|${n}`, last = (S.stay ||= new Map()).get(k); if (last && now() - last < DAY) continue; left--; S.stay.set(k, now()); await quiet(timed(id, async () => { const { line, seals } = await lineTo(id); if (await line.stay(await seals.name(n))) h.has.set(n, 30); })); } }
     }); same();
     same(); await save(); if (!waiting()) said = ''; return { more: more && placed > 0, placed };
   }
   /** is there something to do for it, that can be done now: a shard of this device's that fits no more, or one missing and somebody who could take it */
-  const unmet = (n, up) => { const k = kOf(n), l = having(n), ready = up(); if (l.some((id) => { const x = ixOf(id, n); return x && S.holders.get(id).put.has(n) && ready.includes(id) && (x.h !== S.org.get(n) || (k && x.k !== k) || l.some((o) => o < id && ixOf(o, n)?.i === x.i && ixOf(o, n).k === x.k && ixOf(o, n).h === x.h)); })) return true; return devices() >= FEWEST && (!!k || S.out.has(n)) && differ(n, l) < wantOf(n) && ready.some((id) => !l.includes(id) && !(now() - (S.holders.get(id).put.get(n) ?? -Infinity) < DAY)); };
+  const unmet = (n, up) => { const k = kOf(n), l = having(n), ready = up(); if (l.some((id) => { const x = ixOf(id, n); return x && S.holders.get(id).put.has(n) && ready.includes(id) && (x.h !== S.org.get(n) || (k && !fit(l, k).includes(id)) || (k && x.k !== k) || l.some((o) => o < id && ixOf(o, n)?.i === x.i && ixOf(o, n).k === x.k && ixOf(o, n).h === x.h)); })) return true; const t = k || now1(); return !!t && devices(t) >= FEWEST && (!!k || S.out.has(n)) && (copies(n, firm(l)) < wantOf(n)) && ready.some((id) => !l.includes(id) && !(now() - (S.holders.get(id).put.get(n) ?? -Infinity) < DAY) && fit([...l, id], t).length > fit(l, t).length); };
   /** the shards of one piece: those that fit no more are taken away, those that are missing are made and placed. -> how many */
   async function spread(n, up, stopped) {
     for (const id of having(n)) if (!ixOf(id, n) && up().includes(id)) await quiet(timed(id, async () => note(id, n, await readAt(id, n))));
-    const m = devices(), net = (id) => S.holders.get(id)?.net || id; let k = kOf(n); if (S.out.has(n) && !k) k = needed(m); if (!k || m < FEWEST || k > m) return 0;
-    const org = S.org.get(n), used = new Set(); let mine = 0;
-    for (const id of having(n).sort()) { const x = ixOf(id, n); if (!x) continue; if (x.k === k && x.h === org && !used.has(x.i)) used.add(x.i); else if (S.holders.get(id).put.has(n) && up().includes(id)) await quiet(timed(id, () => takeBack(id, n))); }   // of another piece or another splitting, or a second of the same: only this device's own can go
-    const goal = Math.min(m, SPREAD[k]); if (differ(n, having(n), k) >= goal) return 0;
+    let k = kOf(n); if (S.out.has(n) && !k) k = now1(); const m = k ? devices(k) : 0; if (!k || m < FEWEST || k > m) return 0;
+    const org = S.org.get(n), used = new Set(), good = fit(having(n).sort(), k); let mine = 0;
+    for (const id of having(n).sort()) { const x = ixOf(id, n); if (!x) continue; if (x.k === k && x.h === org && !used.has(x.i) && good.includes(id)) used.add(x.i); else if (S.holders.get(id).put.has(n) && up().includes(id)) await quiet(timed(id, () => takeBack(id, n))); }   // of another piece or another splitting, a second of the same, or a second with one person: only this device's own can go
+    const goal = Math.min(m, SPREAD[k]), is = () => differ(n, fit(firm(having(n)), k), k); if (is() >= goal) return 0;
     const to = up().filter((id) => !having(n).includes(id) && !(now() - (S.holders.get(id).put.get(n) ?? -Infinity) < DAY)).map((id) => ({ id, r: sha(`${id}|${n}`) })).sort((a, b) => (a.r < b.r ? -1 : 1)); if (!to.length) return 0;
     const whole = await bytesOf(n); if (!whole || headOf(whole) !== S.org.get(n)) return 0;
     for (const { id } of to) {
-      if (stopped() || isGone(n) || differ(n, having(n), k) >= goal) break; if (!up().includes(id) || having(n).some((o) => net(o) === net(id))) continue;
+      if (stopped() || isGone(n) || is() >= goal) break; const l = having(n); if (!up().includes(id) || fit([...l, id], k).length <= fit(l, k).length) continue;
       const free = Array.from({ length: MADE }, (_, i) => i).filter((i) => !used.has(i)), i = free[Math.floor(Math.random() * free.length)], b = await shardFor(whole, k, i);   // by chance: two devices of the space that place at once seldom make the same one
       if (await quiet(inTurn(id, () => timed(id, () => putAt(id, n, b))))) { used.add(i); mine++; }
     } return mine;
@@ -273,7 +286,7 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
       await ready();
       // a device that has the key and nothing else yet (a new one, or one after a loss) waits for the first look: to say "nothing is there" before anyone was asked would be untrue
       const none = () => !S.out.size && !alive().some(([, h]) => h.seen); if (none()) { let t; await Promise.race([run(), new Promise((r) => { t = setTimeout(r, FIRST_MS); })]); clearTimeout(t); if (none()) throw err(503, 'no device that holds has answered yet'); }
-      const l = listed(); if (shards && !l.length && devices() < FEWEST) throw err(503, `this needs ${FEWEST} devices of people in your network`); return l;
+      const l = listed(); if (shards && !l.length && devices() < FEWEST) throw err(503, `this needs ${FEWEST} different people in your network`); return l;
     },
     async get(name) {
       await ready(); const here = await outGet(name); const gone = isGone(name); if (here || S.gone.has(`${name}|`)) return bare(here); const ids = having(name); if (!ids.length || (shards && !enough(name, ids))) return null;
@@ -282,7 +295,7 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
     },
     async putNew(name, bytes) {
       await ready(); if (bytes.length > MOST) throw err(413, 'too large for one piece'); if (name.length > PAD) throw err(400, 'that name is too long');
-      if (shards && devices() < FEWEST) throw err(503, `this needs ${FEWEST} devices of people in your network`);
+      if (shards && devices() < FEWEST) throw err(503, `this needs ${FEWEST} different people in your network`);
       const had = bare(await outGet(name)); if (had) { if (had.length === bytes.length && had.every((x, i) => x === bytes[i])) return; throw err(409, 'exists'); } if (having(name).length && !isGone(name) && (!shards || enough(name, having(name)))) throw err(409, 'exists');
       if (boxed + bytes.length > OUTBOX) throw err(507, 'what waits to be placed with others is as much as this device keeps'); await goneDrop(`${name}|`); const n8 = hex(crypto.getRandomValues(new Uint8Array(8))), head = n8 + markOf(proof(name, n8)), full = new Uint8Array(HEAD + bytes.length); for (let i = 0; i < HEAD; i++) full[i] = parseInt(head.slice(2 * i, 2 * i + 2), 16); full.set(bytes, HEAD); S.org.set(name, head); await outPut(name, full); soon();
     },
@@ -293,7 +306,7 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
     /** for the person to see: holders found and answering, pieces, and those kept in all their copies */
     async state() {
       await ready(); const names = listed(), seen = (n) => copies(n, S.out.has(n) ? kept(n) : alive().filter(([, h]) => h.has.has(n) && now() - (h.proved || 0) < PROOF_MS).map(([id]) => id));   // what does not wait here was read back by the device that left it: for it, the word of holders that give back what they are asked for
-      return { holders: alive().filter(([, h]) => h.seen).length, pieces: names.length, safe: names.filter((n) => seen(n) >= wantOf(n)).length, once: names.filter((n) => (shards ? seen(n) >= (kOf(n) || Infinity) : seen(n))).length, want, ...(shards ? { devices: devices(), fewest: FEWEST, need: needed(devices()) } : {}), old: S.old.length, said }; },
+      return { holders: alive().filter(([, h]) => h.seen).length, pieces: names.length, safe: names.filter((n) => seen(n) >= wantOf(n) && (!shards || escapes(n, fit(S.out.has(n) ? kept(n) : having(n), kOf(n))))).length, once: names.filter((n) => (shards ? seen(n) >= (kOf(n) || Infinity) : seen(n))).length, want, ...(shards ? { devices: devices(), fewest: FEWEST, need: now1(), far: fit(found(), now1() || 2).filter(friendsOf).length } : {}), old: S.old.length, said }; },
     /** look now, and wait for it (tests) */
     look: async () => { if (looking) await looking; const r = await run(); await olding; return r; },
     /** everything this device left is asked back from every holder, for so long and no longer: what is not taken away by then ends by itself */

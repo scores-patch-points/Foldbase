@@ -1,6 +1,6 @@
 // writer.mjs: the connector to the code writer that `nexus/coding` owns (examples in, source out).
 // DOES: infers the types from the examples, builds their task, asks their worker (turn/worker.mjs, unchanged,
-// a dated copy in vendor/writer/, see vendor/SOURCES.json) in THEIR sandbox (turn/run.mjs: no network, no
+// a dated copy in vendor/writer/, see copies.json at the top of the repo) in THEIR sandbox (turn/run.mjs: no network, no
 // home folder, whole process group killed), and returns {status:'offer'|'guess'|'none', source, lacking}.
 // Uses the newest state/gen-N of theirs if there is one that matches the copied starting pieces, else
 // generation 0 (starting pieces only), and says which. AUDREY_WRITER_STATE names another state folder; 'none'

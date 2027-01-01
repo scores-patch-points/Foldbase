@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-const TEKNE = import.meta.dirname;   // the sandbox and the parser wrapper are copied beside this file (SOURCES.json)
+const TEKNE = import.meta.dirname;   // the sandbox and the parser wrapper are copied beside this file (copies.json, at the top of the repo)
 export const SANDBOX_PATH = path.join(TEKNE, 'lib', 'sandbox.mjs');
 export const TS_PATH = path.join(TEKNE, 'codecs', 'ts.mjs');
 const TS_PLACES = [

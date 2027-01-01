@@ -108,7 +108,10 @@ const peopleHere = (E = ENGINE) => E.members().filter((m) => !m.self && !m.mine 
 /** what holds for others on this device: one for the device, in the app's own window */
 const deviceOthers = () => { try { return window.EODB_OTHERS || accountsHost().EODB_OTHERS || null; } catch { return null; } };
 /** what the page does in each shared space: says this device's key, and keeps whom it heard */
-const peopleSides = (E, there = () => peopleHere(E)) => ({ hold: () => { const O = deviceOthers(); if (!O) return ''; if (there().length && !E.report().share?.removed) return O.peopleId(E.name, E.keySecret('others-hold')); O.notPeople(E.name); return ''; }, heard: (m) => { const O = deviceOthers(); if (O) O.setPeople(E.name, m, there()); } });
+/** whose a device is, as far as is known: { pub -> marks } (others.mjs turns them into hashes) */
+const whoseHere = (E) => new Map(E.members().map((m) => [m.pub, [nameMark(nicks()[m.id] || m.name)]]));
+const nameMark = (n) => { const t = String(n || '').normalize('NFKC').trim().toLowerCase(); return t ? 'name|' + t : ''; };
+const peopleSides = (E, there = () => peopleHere(E), whose = () => whoseHere(E)) => ({ hold: () => { const O = deviceOthers(); if (!O) return ''; if (there().length && !E.report().share?.removed) { const hold = O.peopleId(E.name, E.keySecret('others-hold')); return hold && { hold, ...O.passOn(E.name) }; } O.notPeople(E.name); return ''; }, heard: (m, more = new Map()) => { const O = deviceOthers(); if (!O) return; const w = whose(); O.setPeople(E.name, m, there(), new Map(there().map((d) => [d, { tags: w.get(d) || [], heard: more.has(d), ...more.get(d) }]))); } });
 /** every shared space and folder this window has open, for holding only: where IPFS has its own circle that one says both. At most one for each, at most every two and a half minutes for the space shown */
 const FOLDER_CIRCLES = new Map();
 async function peopleCircles() {
@@ -119,8 +122,8 @@ async function peopleCircles() {
   for (const [n, c] of FOLDER_CIRCLES) if (!L.some((r) => r.name === n)) { c.stop(); FOLDER_CIRCLES.delete(n); }
   for (const r of L) try {
     const E = await F.engine(r.id); let c = FOLDER_CIRCLES.get(r.name); if (c && c.of !== E) { c.stop(); c = null; }
-    if (!c) { const M = await import('./ipfs-circle.mjs'); c = { of: E, at: 0, there: [] }; const one = c; Object.assign(c, M.circle(E, async () => ({}), peopleSides(E, () => one.there))); FOLDER_CIRCLES.set(r.name, c); }
-    if (Date.now() - c.at > 55_000) { c.at = Date.now(); c.there = (await F.people(r.id)).filter((p) => !p.self).map((p) => p.pub); await c.tick(); }
+    if (!c) { const M = await import('./ipfs-circle.mjs'); c = { of: E, at: 0, there: [], whose: new Map() }; const one = c; Object.assign(c, M.circle(E, async () => ({}), peopleSides(E, () => one.there, () => one.whose))); FOLDER_CIRCLES.set(r.name, c); }
+    if (Date.now() - c.at > 55_000) { c.at = Date.now(); const l = (await F.people(r.id, typeof MSG !== 'undefined' && MSG.pairs ? MSG.pairs.vouched(r.id) : [])).filter((p) => !p.self); c.whose = new Map(l.map((p) => [p.pub, [nameMark(nicks()[p.pub.slice(0, 8)] || p.name), p.who ? 'talk|' + (p.who.ct || p.who.pair) : '']])); c.there = l.map((p) => p.pub); await c.tick(); }
   } catch (e) { console.warn('people:', e && e.message || e); }
 }
 async function ipfsKeep() {
