@@ -27,6 +27,8 @@ const PAIR_MAX = 4096, PAIR_MS = 10 * 60 * 1000;
 // each NEW_STEP boxes one source started in a day add a bit to the price of its next one: a household never notices, a flood soon cannot pay (typed gap: hand-set)
 const NEW_STEP = 10;
 
+const READ_PAST = 1024 * 1024;   // typed gap: how much past the limit is read before hanging up (the carrier's figure, carrier/carrier.mjs)
+
 /**
  * the relay calls over memory, shared with serve.mjs. handle(req, res, url, send) is false when the address is not one of them.
  * `limits` are limits.mjs's: unset, a quarter of this machine's memory is the most it holds and a box nobody touches for 90 days goes (typed gap: our guesses). `now` is the clock, for tests.
@@ -60,7 +62,8 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
   const sweep = (force) => { const t = now(); if (!force && t - swept < 60_000) return; swept = t; for (const [box, u] of [...use]) if (expired(L, u.last, t)) forget(box); };
   const read = (req, max, send, then) => {
     const chunks = []; let n = 0, dead = false;
-    req.on('data', (c) => { n += c.length; if (n > max) { dead = true; send(413, 'too large'); req.destroy(); } else chunks.push(c); });
+    // what is past the limit is read and dropped, up to READ_PAST more, so that the sender hears the refusal: hanging up at once can lose it, and a sender that hears nothing cannot know to send less
+    req.on('data', (c) => { n += c.length; if (n > max + READ_PAST) return req.destroy(); if (dead) return; if (n > max) { dead = true; chunks.length = 0; send(413, 'too large'); } else chunks.push(c); });
     req.on('end', () => { if (!dead) then(Buffer.concat(chunks)); });
   };
   async function answer(req, res, drop, name, send, keepFiles = false) {

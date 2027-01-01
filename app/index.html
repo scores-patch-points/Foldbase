@@ -2639,7 +2639,7 @@ function askPassphrase(kind,premsg,spare,leave,mine){return new Promise(done=>{
     named();resolve({skip:true,keylogin:{secret,passkey:true}});};   // a passkey with no spaces yet: the space is made here, then kept under it
   pb.onclick=async()=>{pb.disabled=true;
    try{await finish(await KL.passkeyGet(),'passkey');}   // only looks for one: making one is in Settings, once there is something to keep
-   catch(e){err(e&&(e.name==='NotAllowedError'||e.code==='NO_PRF')?'No passkey opened. Your phone may have no app that keeps them. Try another way.':'The passkey did not work: '+(e&&e.message||e));}
+   catch(e){err(e&&e.code==='NO_PRF'?e.message:e&&e.name==='NotAllowedError'?'No passkey was used. Try again, or choose another way.':'The passkey did not work: '+(e&&e.message||e));}
    pb.disabled=false;};
   rb.onclick=async()=>{const text=await askKey();if(!text)return;const secret=await KL.secretFromKey(text);if(!secret)return err('That does not look like a recovery key. It starts with FBRK and has 32 more letters and numbers.');
    try{await finish(secret,'key');}catch(e){err('The key did not work: '+(e&&e.message||e));}};
@@ -3932,7 +3932,7 @@ function vPasskey(){const pk=window.EODB_PASSKEY;if(!pk)return '';const r=pk.rec
  if(!pk.supported())return h+'<div class="note">'+esc(feat().passkey.why+' '+feat().passkey.instead)+'</div></div>';
  const other=r&&r.only?'recovery key':'password';
  h+='<div class="note u-mb8">Unlock with your fingerprint, face, screen lock or security key. Your '+other+' keeps working: keep it safe, because a lost passkey cannot be replaced without it. Anyone who can use your passkey can open this Foldbase.</div>';
- if(r)h+=r.keys.map((k,i)=>'<div class="mrow">'+ic('key')+'<span><b>'+esc(k.label)+'</b><div class="note">Added '+esc(new Date(k.made).toLocaleDateString())+'</div></span><button class="b g" onclick="removePasskey('+i+')">Remove</button></div>').join('');
+ if(r)h+=r.keys.map((k,i)=>'<div class="mrow">'+ic('key')+'<span><b>'+esc(k.label)+'</b><div class="note">Added '+esc(new Date(k.made).toLocaleDateString())+(k.mode==='device'?' \u00b7 this device only':'')+'</div></span><button class="b g" onclick="removePasskey('+i+')">Remove</button></div>').join('');
  return h+'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><input id="pkpw" class="txt u-grow u-minw180" type="password" autocomplete="current-password" placeholder="Your '+other+'"><button class="b p" onclick="addPasskey()">'+(r?'Add another passkey':'Add a passkey')+'</button></div><div class="note u-mt6" id="pkmsg" role="status">'+esc(U.pkmsg||'')+'</div></div>';}
 async function addPasskey(){const input=document.getElementById('pkpw'),say=t=>{U.pkmsg=t;const e=document.getElementById('pkmsg');if(e)e.textContent=t;},keyOnly=!!(EODB_PASSKEY.record(openingSpace())||{}).only,what=keyOnly?'recovery key':'password',password=keyOnly?EODB_RECOVERY.normalizeRecoveryKey(input.value)||input.value:input.value;
  if(!password)return say('Type your '+what+' first.');

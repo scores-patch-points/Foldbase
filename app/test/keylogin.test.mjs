@@ -55,8 +55,26 @@ test('one entry kept under a passkey and under a recovery key: either opens it, 
   for (const a of [viaPasskey, viaKey]) assert.equal((await K.openSpaces(r.at(a.seedHex), a.lock)).entries[0].link, entry.link);
 });
 
-test('a passkey that cannot make a key says so and a cancelled one says nothing was chosen; an address is never a place for a passkey', async () => {
-  await assert.rejects(K.passkeyCreate(cfg(authenticator({ prf: false }))), (e) => e.code === 'NO_PRF');
+const storage = () => { const m = new Map(); return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+
+test('a passkey without PRF signs in on the device it was set up on, and one that can carry a blob signs in anywhere', async () => {
+  const a = authenticator({ prf: false }), s1 = storage(), s2 = storage();
+  const made = await K.passkeyCreate({ ...cfg(a), storage: s1 });
+  assert.equal(made.length, 32);
+  assert.deepEqual([...await K.passkeyGet({ ...cfg(a), storage: s1 })], [...made]);
+  await assert.rejects(K.passkeyGet({ ...cfg(a), storage: s2 }), (e) => e.code === 'NO_PRF', 'the secret is not on another device');
+
+  let cred = null;
+  const b = {
+    create: async () => { cred = { raw: crypto.randomBytes(16), blob: null }; return { rawId: cred.raw, getClientExtensionResults: () => ({ prf: { enabled: false }, largeBlob: { supported: true } }) }; },
+    get: async ({ publicKey }) => { const lb = publicKey.extensions.largeBlob; if (lb?.write) cred.blob = Buffer.from(lb.write); return { rawId: cred.raw, getClientExtensionResults: () => ({ prf: { enabled: false }, largeBlob: { ...(lb?.write ? { written: true } : {}), ...(lb?.read ? { blob: cred.blob } : {}) } }) }; },
+  };
+  const secret = await K.passkeyCreate({ ...cfg(b), storage: s1 });
+  assert.equal(secret.length, 32);
+  assert.deepEqual([...await K.passkeyGet({ ...cfg(b), storage: s2 })], [...secret], 'the blob travels with the passkey, not the device');
+});
+
+test('a cancelled passkey says nothing was chosen; an address is never a place for a passkey', async () => {
   await assert.rejects(K.passkeyGet(cfg(authenticator({ prf: false, refuse: false }))), (e) => e.name === 'NotAllowedError' || e.code === 'NO_PRF');
   await assert.rejects(K.passkeyGet(cfg(authenticator({ refuse: true }))), (e) => e.name === 'NotAllowedError');
   const here = (hostname) => ({ PublicKeyCredential: {}, navigator: { credentials: {} }, isSecureContext: true, location: { hostname } });
