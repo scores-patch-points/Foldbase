@@ -108,12 +108,13 @@ const peopleHere = (E = ENGINE) => E.members().filter((m) => !m.self && !m.mine 
 /** what holds for others on this device: one for the device, in the app's own window */
 const deviceOthers = () => { try { return window.EODB_OTHERS || accountsHost().EODB_OTHERS || null; } catch { return null; } };
 /** what the page does in each shared space: says this device's key, and keeps whom it heard */
-const peopleSides = (E, there = () => peopleHere(E)) => ({ hold: () => (deviceOthers() ? deviceOthers().peopleId : ''), heard: (m) => { const O = deviceOthers(); if (O) O.setPeople(E.name, m, there()); } });
+const peopleSides = (E, there = () => peopleHere(E)) => ({ hold: () => { const O = deviceOthers(); if (!O) return ''; if (there().length && !E.report().share?.removed) return O.peopleId(E.name, E.keySecret('others-hold')); O.notPeople(E.name); return ''; }, heard: (m) => { const O = deviceOthers(); if (O) O.setPeople(E.name, m, there()); } });
 /** every shared space and folder this window has open, for holding only: where IPFS has its own circle that one says both. At most one for each, at most every two and a half minutes for the space shown */
 const FOLDER_CIRCLES = new Map();
 async function peopleCircles() {
   if (!window.ENGINE || UNSAVED || guard('private') || !navigator.onLine || !deviceOthers()) return;
   if (ENGINE.report().share && !ENGINE.mirror && Date.now() - CIRCLE_AT > 150_000) await ipfsPeople(null, null);
+  if (!ENGINE.report().share) deviceOthers().notPeople(ENGINE.name);
   const F = !FRAMED && typeof CX !== 'undefined' && CX.of === ENGINE && CX.F, L = F ? F.list().filter((r) => !r.out && !ACCOUNTS.has(r.name)) : [];
   for (const [n, c] of FOLDER_CIRCLES) if (!L.some((r) => r.name === n)) { c.stop(); FOLDER_CIRCLES.delete(n); }
   for (const r of L) try {
