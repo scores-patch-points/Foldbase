@@ -1,13 +1,14 @@
 // mesh-chat.mjs: messages over a MeshCore radio (meshcore.mjs), kept in the log as radio-chat.mjs keeps LXMF's: what a radio heard (`mesh+`), what this person's
 // devices ask to send (`mesh-out+`), and what the radio did with it (`mesh-done+`). So a phone with no radio writes too, and the device beside the radio sends.
 // Kinds of their own, not radio-chat's: an older Foldbase holding an LXMF radio would mark a mesh message "not a radio address" and it would never be sent.
-import { roomFor, bytesOf } from './meshcore.mjs';
+import { roomFor, bytesOf, carried } from './meshcore.mjs';
 import { MARK, MARK2, GONE, levelOf, saysOf } from './few-bytes.mjs';
 import { START, link, sumOf } from './mesh-referents.mjs';
 
 export const PEER = (s) => typeof s === 'string' && s.length <= 80 && (s.startsWith('c:') ? s.length > 2 : s.startsWith('n:') && s.length === 66 && [...s.slice(2)].every((c) => '0123456789abcdef'.includes(c)));
 export const PER_MINUTE = 20;               // typed gap: anyone in range may write, so only so much is kept in a minute. The rest waits in the radio
 export const STALE = 24 * 3_600_000;        // typed gap: a message that waited longer than this for a radio is not sent as if it were new
+const CUT = 'its end is cut off';
 const id = () => [...globalThis.crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** who can read packed messages, and how small (`fb`: 1, or 2 with the model): as the last thing they sent says */
@@ -17,7 +18,8 @@ export const packers = (entries) => new Map(entries.filter((e) => e.op === 'mesh
    Foldbase kept it. So a message that was lost is never pointed at, and whatever is lost, the next one still opens. */
 export const KEPT = 1000;                    // typed gap: how many of the newest messages of each side can be pointed at
 export const WORTH = 40;                     // typed gap: letters in a message of theirs from which on it is named to them, which costs a byte. They may then point at it
-const talk = (entries, peer) => { const off = new Set(entries.filter((e) => e.op === 'retract').map((e) => e.body.of)); return entries.filter((e) => (e.op === 'mesh+' || e.op === 'mesh-out+') && e.body.peer === peer && !off.has(e.id) && !e.body.wire); };
+const all = (e) => !e.body.wire && !e.body.cut;      // opened, and not cut short: the same text on both sides
+const talk = (entries, peer) => { const off = new Set(entries.filter((e) => e.op === 'retract').map((e) => e.body.of)); return entries.filter((e) => (e.op === 'mesh+' || e.op === 'mesh-out+') && e.body.peer === peer && !off.has(e.id) && all(e)); };
 const heard = (l) => l.filter((e) => e.op === 'mesh+').slice(-KEPT), said = (l) => l.filter((e) => e.op === 'mesh-out+').slice(-KEPT), textOf = (e) => String(e.body.x);
 /* THE TALK A MESSAGE COMES AFTER. Each message packed after a talk says the sum of it, and `on` keeps here which message was its last. So the talk behind any message is that
    one, the one it came after, and so on back: the same on both sides, whatever was lost or crossed on the way, since each step was one both had. */
@@ -28,13 +30,13 @@ function talks(entries, peer) {
   for (const e of entries) { if ((e.op === 'mesh+' || e.op === 'mesh-out+') && e.body.peer === peer) { by.set(e.body.id, e); if (e.op === 'mesh+' && e.body.on) on.set(e.body.id, e.body.on); } else if (e.op === 'mesh-done+' && e.body.on) on.set(e.body.of, e.body.on); }
   const back = (id, stop) => { const o = [], seen = new Set(); for (let i = id; i && !seen.has(i) && !(stop && at.has(i)); i = on.get(i)) { seen.add(i); o.push(i); } return o; };
   return (id) => {
-    for (const i of back(id, true).reverse()) { const e = by.get(i), b = at.get(on.get(i)) || { h: START, whole: true }; at.set(i, { h: e ? link(b.h, textOf(e)) : b.h, whole: b.whole && !!e && !off.has(e.id) && !e.body.wire }); }
+    for (const i of back(id, true).reverse()) { const e = by.get(i), b = at.get(on.get(i)) || { h: START, whole: true }; at.set(i, { h: e ? link(b.h, textOf(e)) : b.h, whole: b.whole && !!e && !off.has(e.id) && all(e) }); }
     const { h, whole } = at.get(id); return { sum: sumOf(h), whole, texts: () => back(id).reverse().map((i) => textOf(by.get(i))) };
   };
 }
 /** all this device has of a talk: what a pointer from them, or the sum of a talk (`sum`, as their message says it), is looked up in. `ids`: of `talks` */
 export const heldWith = (entries, peer, sum) => {
-  const l = talk(entries, peer), of = talks(entries, peer), fit = sum === undefined ? [] : entries.filter((e) => (e.op === 'mesh+' || e.op === 'mesh-out+') && e.body.peer === peer && !e.body.wire).slice(-LOOK).map((e) => [e.body.id, of(e.body.id)]).filter(([, t]) => t.sum === sum);
+  const l = talk(entries, peer), of = talks(entries, peer), fit = sum === undefined ? [] : entries.filter((e) => (e.op === 'mesh+' || e.op === 'mesh-out+') && e.body.peer === peer && all(e)).slice(-LOOK).map((e) => [e.body.id, of(e.body.id)]).filter(([, t]) => t.sum === sum);
   return { mine: said(l).map(textOf), theirs: heard(l).map(textOf), talks: fit.map(([, t]) => ({ sum, texts: t.whole ? t.texts() : null })), ids: fit.map(([i]) => i) };
 };
 /** `more`, for words.pack: what may be pointed at, what is to be named, and whether something they pointed at is missing here. `name`: the id of the one named; `on`: of the last message of the talk */
@@ -70,7 +72,8 @@ export function meshChat(space, radio, { now = Date.now, words = null } = {}) {
         const m = await radio.next(); if (!m) return n;
         recent.push(now()); if (m.skip) continue;
         let x = m.text, more = {}; const entries = space.view(), ids = () => talk(entries, m.peer).filter((e) => e.op === 'mesh-out+').slice(-KEPT).map((e) => e.body.id);
-        if (m.peer[0] === 'n' && x[0] === MARK) { more = { fb: 1 }; try { more.fb = levelOf(x); if (!words) throw new Error(); const h = heldWith(entries, m.peer, saysOf(x).talk), r = await words.read(x, h), i = r.named.length ? ids() : []; x = r.text; if (i.length) more.named = r.named.map((k) => i[k]); if (r.lost) more.lost = true; if (r.on !== undefined) { more.on = h.ids[r.on]; if (entries.some((e) => e.op === 'mesh-out+' && e.body.id === more.on)) more.named = [more.on]; } } catch (err) { more.wire = x; if (String(err && err.message) === GONE) more.gone = true; x = more.gone ? 'This message builds on an earlier one that this device no longer has. Ask for it to be sent again.' : more.fb > 1 ? 'A packed message this device cannot read: it needs the download for smaller messages, in Settings, Mesh radio.' : 'A packed message this Foldbase cannot read. It may need an update.'; } }
+        if (m.peer[0] === 'n' && x[0] === MARK) { more = { fb: 1 }; try { if (m.cut) throw new Error(CUT); more.fb = levelOf(x); if (!words) throw new Error(); const h = heldWith(entries, m.peer, saysOf(x).talk), r = await words.read(x, h), i = r.named.length ? ids() : []; x = r.text; if (i.length) more.named = r.named.map((k) => i[k]); if (r.lost) more.lost = true; if (r.on !== undefined) { more.on = h.ids[r.on]; if (entries.some((e) => e.op === 'mesh-out+' && e.body.id === more.on)) more.named = [more.on]; } } catch (err) { more.wire = x; if (m.cut) more.cut = true; else if (String(err && err.message) === GONE) more.gone = true; x = more.cut ? 'This message came with its end cut off, so it cannot be read. Ask for it to be sent again, shorter.' : more.gone ? 'This message builds on an earlier one that this device no longer has. Ask for it to be sent again.' : more.fb > 1 ? 'A packed message this device cannot read: it needs the download for smaller messages, in Settings, Mesh radio.' : 'A packed message this Foldbase cannot read. It may need an update.'; } }
+        else if (m.cut) more = { cut: true };      // plain, from another app: what came is shown, and that it may not be all
         else if (m.peer[0] === 'n' && levelOf(x)) { more = { fb: levelOf(x) }; x = x.slice(0, -1); }
         space.append('mesh+', { id: id(), peer: m.peer, x, ...more, ...(m.who ? { who: m.who } : {}), hops: m.hops, ...(m.snr === undefined ? {} : { snr: m.snr }) });
         await space.settle(); n++;
@@ -87,6 +90,7 @@ export function meshChat(space, radio, { now = Date.now, words = null } = {}) {
         try {
           if (!PEER(peer)) throw new Error('Not a mesh address.');
           if (now() - new Date(e.ts).getTime() > STALE) throw new Error('Not sent: it waited over a day for a radio.');
+          if (!text || text !== carried(text)) throw new Error(text.trim() ? 'Not sent: it holds characters a radio does not carry.' : 'Not sent: there is nothing in it.');
           const h = horizon(space.view(), peer), air = await onAir(peer, text, { words, level: able.get(peer), more: h.more });
           if (bytesOf(air) > roomFor(peer, radio.info.name)) throw new Error('Too long for one radio message.');
           const r = await (peer[0] === 'c' ? radio.sendChannel(peer.slice(2), air) : radio.sendNode(peer.slice(2), air)); n++;

@@ -4,7 +4,7 @@
 //   link  = { send(bytes) -> promise, onData(f), onClose(f), close() }       bluetoothLink() makes one; a test makes its own
 //   radio = await openRadio(link)      { info, channels, nodes(), heard, next(), sendChannel(), sendNode(), ... }
 // Nothing here transmits by itself: only sendChannel, sendNode and announce do.
-const enc = new TextEncoder(), dec = new TextDecoder();
+const enc = new TextEncoder(), dec = new TextDecoder('utf-8', { ignoreBOM: true });
 const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 const unhex = (s) => Uint8Array.from({ length: s.length / 2 }, (_, i) => parseInt(s.slice(i * 2, i * 2 + 2), 16));
 const u32 = (n) => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
@@ -13,13 +13,18 @@ const join = (...p) => { const out = new Uint8Array(p.reduce((n, x) => n + x.len
 
 export const UART = { service: '6e400001-b5a3-f393-e0a9-e50e24dcca9e', write: '6e400002-b5a3-f393-e0a9-e50e24dcca9e', notify: '6e400003-b5a3-f393-e0a9-e50e24dcca9e' };
 export const TEXT_BYTES = 160;   // the firmware's MAX_TEXT_LEN. On a channel the radio's own name and ": " come out of it, and what is over is cut without a word
+/** To one person less fits than the radio will send. Their radio hands it to their app in one Bluetooth notification with 16 bytes before the text, and an ESP32 radio cuts a notification, without
+ *  a word, at its MTU less 3: 176 - 3 (MAX_FRAME_SIZE, SerialBLEInterface.cpp, v1.19.0; BLECharacteristic::notify). So 157 bytes of text come through. */
+export const NOTIFY = 173, HEAD = 16;
 /** networks whose settings are published. TennMesh: tennmesh.com/settings and /channels, read 2026-12-31 */
 export const NETWORKS = { tennmesh: { name: 'TennMesh', where: 'Tennessee', freq: 910.525, bw: 62.5, sf: 7, cr: 5, channels: ['#tenntalk', '#test', '#tn-east', '#tn-middle', '#tn-west'] } };
 /** the network whose radio settings these are, or ''. The coding rate is the sender's own choice: radios with different ones still hear each other */
 export const networkOf = (i) => Object.keys(NETWORKS).find((k) => { const n = NETWORKS[k]; return n.freq === i.freq && n.bw === i.bw && n.sf === i.sf; }) || '';
 export const bytesOf = (text) => enc.encode(text).length;
-/** how many bytes of text fit in one message */
-export const roomFor = (peer, name) => (peer.startsWith('c:') ? TEXT_BYTES - bytesOf(name) - 2 : TEXT_BYTES);
+/** how many bytes of text fit in one message: always one under what comes through, so that a message that fills a notification is known to be cut */
+export const roomFor = (peer, name) => (peer.startsWith('c:') ? TEXT_BYTES - bytesOf(name) - 2 : NOTIFY - HEAD) - 1;
+/** text as a radio carries it: it stops at a zero, and drops a message that holds another control letter without telling anyone */
+export const carried = (text) => [...String(text).toWellFormed().replaceAll('\r\n', '\n').replaceAll('\r', '\n')].filter((c) => c >= ' ' || c === '\n' || c === '\t').join('').trim();
 
 const KINDS = ['', 'person', 'repeater', 'room', 'sensor'];
 const PACKETS = ['request', 'answer', 'message', 'receipt', 'announcement', 'channel message', 'channel data', 'request', 'path', 'trace', 'several', 'control'];
@@ -38,7 +43,7 @@ export function readFrame(b) {
     case 5: return need(58) ? { t: 'self', power: b[2], key: hex(b.subarray(4, 36)), freq: v.getUint32(48, true) / 1000, bw: v.getUint32(52, true) / 1000, sf: b[56], cr: b[57], name: dec.decode(b.subarray(58)) } : null;
     case 6: return need(10) ? { t: 'sent', ack: hex(b.subarray(2, 6)), wait: v.getUint32(6, true) } : null;
     case 7: case 16: { const o = c === 16 ? 4 : 1, skip = b[o + 7] === 2 ? 4 : 0;   // a signed post in a room: its writer's four bytes come first
-      return need(o + 12 + skip) ? { t: 'message', from: hex(b.subarray(o, o + 6)), hops: hops(b[o + 6]), sentAt: v.getUint32(o + 8, true) * 1000, text: upToNul(b.subarray(o + 12 + skip)), ...(c === 16 ? { snr: v.getInt8(1) / 4 } : {}) } : null; }
+      return need(o + 12 + skip) ? { t: 'message', from: hex(b.subarray(o, o + 6)), hops: hops(b[o + 6]), sentAt: v.getUint32(o + 8, true) * 1000, text: upToNul(b.subarray(o + 12 + skip)), ...(b.length >= NOTIFY ? { cut: true } : {}), ...(c === 16 ? { snr: v.getInt8(1) / 4 } : {}) } : null; }
     case 8: case 17: { const o = c === 17 ? 4 : 1;
       return need(o + 7) ? { t: 'message', channel: b[o], hops: hops(b[o + 1]), sentAt: v.getUint32(o + 3, true) * 1000, text: upToNul(b.subarray(o + 7)), ...(c === 17 ? { snr: v.getInt8(1) / 4 } : {}) } : null; }
     case 10: return { t: 'none' };
@@ -101,7 +106,7 @@ export async function openRadio(link, { wait = 8000, firstWait = 75_000, now = D
       const f = await ask([10], ['message', 'none']);
       if (f.t === 'none') { waiting = false; return null; }
       if (f.data) return { skip: true };
-      if (f.channel === undefined) return { peer: `n:${nodeOf(f.from) || f.from}`, who: nodes.get(nodeOf(f.from))?.name || '', text: f.text, hops: f.hops, snr: f.snr, sentAt: f.sentAt };
+      if (f.channel === undefined) return { peer: `n:${nodeOf(f.from) || f.from}`, who: nodes.get(nodeOf(f.from))?.name || '', text: f.text, hops: f.hops, snr: f.snr, sentAt: f.sentAt, ...(f.cut ? { cut: true } : {}) };
       const i = f.text.indexOf(': '), c = channels[f.channel];   // on a channel the writer's name is the start of the text: the firmware's own form, and anyone can write any name there
       return { peer: `c:${c && c.name || `channel ${f.channel}`}`, who: i > 0 ? f.text.slice(0, i) : '', text: i > 0 ? f.text.slice(i + 2) : f.text, hops: f.hops, snr: f.snr, sentAt: f.sentAt };
     },
@@ -114,7 +119,7 @@ export async function openRadio(link, { wait = 8000, firstWait = 75_000, now = D
     /** to one person, encrypted for them by the radio. `got`: their radio said it came */
     async sendNode(key, text) {
       if (!nodes.has(key)) throw new Error('The radio has not heard of them yet.');
-      if (bytesOf(text) > TEXT_BYTES) throw new Error('Too long for one radio message.');
+      if (bytesOf(text) > roomFor('n:')) throw new Error('Too long for one radio message.');
       const s = await ask([2, 0, 0, ...u32(Math.floor(now() / 1000)), ...unhex(key.slice(0, 12)), ...enc.encode(text)], ['sent']);
       if (early.delete(s.ack)) return { got: true };
       const got = await new Promise((ok) => { const t = setTimeout(() => ok(false), Math.min(Math.max(s.wait, 1000), 60_000)); acks.set(s.ack, (x) => { clearTimeout(t); ok(x); }); });

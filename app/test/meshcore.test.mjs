@@ -9,7 +9,8 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import * as M from '../meshcore.mjs';
-import { meshChat, PEER, PER_MINUTE, STALE } from '../mesh-chat.mjs';
+import { meshChat, onAir, horizon, PEER, PER_MINUTE, STALE } from '../mesh-chat.mjs';
+import * as F from '../few-bytes.mjs';
 import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
@@ -150,4 +151,28 @@ test('the desktop app picks the one radio, asks about several, and answers no pa
   const { wireMeshPick } = createRequire(import.meta.url)('../../desktop/mesh-pick.cjs');
   const run = async (lists, { own = true, choose = async () => 1, most = 60 } = {}) => { let on; const got = []; wireMeshPick({ on: (n, f) => { assert.equal(n, 'select-bluetooth-device'); on = f; } }, { own: () => own, choose, wait: 5, most }); for (const l of lists) on({ preventDefault() {} }, l.map((x) => ({ deviceId: x, deviceName: x })), (id) => got.push(id)); await tick(120); return got; };
   assert.deepEqual(await run([[], ['a']]), ['a']); assert.deepEqual(await run([['a'], ['a', 'b']]), ['b']); assert.deepEqual(await run([['a', 'b']], { choose: async () => 2 }), ['']); assert.deepEqual(await run([[]]), ['']); assert.deepEqual(await run([['a']], { own: false }), ['']);
+});
+
+/** what the other person's radio and its Bluetooth make of a text (firmware v1.19.0): over 160 is refused, a zero ends it, a control letter drops it, and their app gets 173 bytes, 16 of them not text */
+const through = (key, text) => { let b = Buffer.from(text); if (b.includes(0)) b = b.subarray(0, b.indexOf(0)); if (b.length > 160) return 'refused'; if (b.some((x) => x < 32 && ![9, 10, 13].includes(x))) return 'dropped'; return direct(key, b).subarray(0, 173); };
+test('a message filled to the last byte comes through whole, always under what the radio cuts; one letter more is refused before it is sent', async () => {
+  const words = F.taught(JSON.parse(fs.readFileSync(path.join(here, '..', F.LESSONS)))), w = { pack: async (...x) => words.pack(...x), read: async (...x) => words.read(...x), level: async () => 1 }, N = 'n:' + ANN, room = M.roomFor(N); assert.equal(room, 156);
+  let seed = 11; const rnd = (n) => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0, (seed >>> 8) % n), some = ['the road is out ', 'call Mom ', 'ok ', '4127 ', '36.0912 ', '👍🏽', 'é', '水', 'LOL ', '\n', '👨‍👩‍👧 ', '\t', 'Zq#x ']; let full = 0;
+  for (let i = 0; i < 60; i++) { const level = i % 2, l = Array.from({ length: 500 }, () => some[rnd(i % 5 ? some.length : 3)]), size = async (n) => M.bytesOf(await onAir(N, M.carried(l.slice(0, n).join('')), { words: w, level })); let lo = 0, hi = l.length; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (await size(m) <= room) lo = m; else hi = m - 1; }
+    const x = M.carried(l.slice(0, lo).join('')), air = await onAir(N, x, { words: w, level }), got = M.readFrame(through(ANN, air)); full += M.bytesOf(air) >= room - 8; assert.equal(got.cut, undefined); assert.equal(got.text, air); assert.equal(got.text[0] === F.MARK ? words.read(got.text).text : got.text.replace(/[\r\t]$/, ''), x); }   // regex-ok: the mark a plain message ends with
+  assert.ok(full > 40, `${full} of 60 were nearly full`);
+  const s = standIn({ name: 'Ünï' }), r = await M.openRadio(s.link); await assert.rejects(() => r.sendNode(ANN, 'x'.repeat(157)), /Too long/); const c = M.roomFor('c:Public', 'Ünï'); await assert.rejects(() => r.sendChannel('Public', 'x'.repeat(c + 1)), /Too long/); assert.equal(s.sent.length, 0);
+  await r.sendChannel('Public', 'x'.repeat(c)); assert.equal(M.bytesOf('Ünï: ') + c, 159);
+});
+test('a message that was cut on the way is never shown as if it were whole, and nothing later is built on it', async () => {
+  const words = F.taught(JSON.parse(fs.readFileSync(path.join(here, '..', F.LESSONS)))), w = { pack: async (...x) => words.pack(...x), read: async (...x) => words.read(...x), level: async () => 1 }, s = standIn(), r = await M.openRadio(s.link), space = await open(), c = meshChat(space, r, { words: w });
+  let long = 'The bridge at 4127 Old Tasker Mill Road is shut, bring Zbigniew '; while (M.bytesOf(words.pack(long)) < 158) long += String.fromCodePoint(0x4e00 + long.length * 37); const packed = words.pack(long); assert.ok(M.bytesOf(packed) <= 160);
+  s.queue.push(through(ANN, packed), through(ANN, 'p'.repeat(160)), through(ANN, 'whole')); await c.take(); const [a, b, d] = ops(space, 'mesh+');
+  assert.match(a.x, /end cut off/); assert.equal(a.cut, true); assert.equal(a.wire !== undefined, true); assert.equal(b.cut, true); assert.equal(b.x, 'p'.repeat(157)); assert.equal(d.cut, undefined);
+  assert.deepEqual(horizon(space.view(), 'n:' + ANN).more.shared, ['whole']);
+});
+test('letters a radio does not carry are taken out as one writes, or refused with a reason: never sent to be lost', async () => {
+  for (const [x, y] of [['a\u0007b', 'ab'], ['We are safe\u0000 not', 'We are safe not'], ['\rhi\r\nyou\r', 'hi\nyou'], ['a\ud83d b', 'a\ufffd b'], ['\ufeffhi👍🏽\t', '\ufeffhi👍🏽'.trim()], ['\u0001', '']]) assert.equal(M.carried(x), y, JSON.stringify(x));
+  const s = standIn({ receipt: 'early' }), r = await M.openRadio(s.link), space = await open(), c = meshChat(space, r); for (const [i, x] of ['bad\u0000one', ' ', 'y'.repeat(157), 'good'].entries()) space.append('mesh-out+', { id: 'i' + i, peer: 'n:' + ANN, x });
+  await space.settle(); await c.flush(); const done = ops(space, 'mesh-done+'); assert.deepEqual(done.map((d) => d.ok), [false, false, false, true]); assert.match(done[0].why, /does not carry/); assert.match(done[1].why, /nothing in it/); assert.match(done[2].why, /Too long/); assert.equal(s.sent.length, 1);
 });

@@ -23,10 +23,10 @@ async function meshReopen() { const C = await import('./mesh-chat.mjs'), F = awa
 let meshSized = 0;
 document.addEventListener('input', (e) => {
   const o = MSG.open; if (e.target.id !== 'msgq' || !o || o.via !== 'mesh') return; const mine = ++meshSized, x = e.target.value.trim();
-  setTimeout(async () => { if (mine !== meshSized) return; const r = await meshSize(o.id, x).catch(() => null), el = document.getElementById('meshroom'); if (el && r && mine === meshSized) el.textContent = !x ? '' : r.used > r.most ? 'Too long for one radio message' : Math.floor(100 * (r.most - r.used) / r.most) + '% left'; }, 150);
+  setTimeout(async () => { if (mine !== meshSized) return; const r = await meshSize(o.id, x).catch(() => null), el = document.getElementById('meshroom'); if (el && mine === meshSized) el.textContent = !x || !r ? '' : r.used > r.most ? 'Too long for one radio message' : Math.floor(100 * (r.most - r.used) / r.most) + '% left'; }, 150);
 });
 async function meshSize(peer, x) {
-  const M = await import('./meshcore.mjs'), C = await import('./mesh-chat.mjs'), air = await C.onAir(peer, x, { words: meshWords(), level: C.packers(LOG).get(peer), more: C.horizon(LOG, peer).more });
+  const M = await import('./meshcore.mjs'), C = await import('./mesh-chat.mjs'), air = await C.onAir(peer, M.carried(x), { words: meshWords(), level: C.packers(LOG).get(peer), more: C.horizon(LOG, peer).more });
   return { used: M.bytesOf(air), most: M.roomFor(peer, MESH.radio ? MESH.radio.info.name : 'x'.repeat(31)) };   // another device's radio: room is left for the longest name
 }
 
@@ -116,7 +116,7 @@ function meshDraw(all) {
 const meshRows = () => { const out = new Map(), done = new Map(), off = new Set(LOG.filter((e) => e.op === 'retract').map((e) => e.body.of)); for (const e of LOG) if (e.op === 'mesh-done+') done.set(e.body.of, e.body);
   for (const e of LOG) if ((e.op === 'mesh+' || e.op === 'mesh-out+') && !off.has(e.id)) { const b = e.body, mine = e.op === 'mesh-out+', d = mine ? done.get(b.id) : null, peer = String(b.peer);
     (out.get(peer) || out.set(peer, []).get(peer)).push({ eid: e.id, mine, x: String((b.wire && MESH.late && MESH.late.get(b.wire)) || b.x), at: e.ts, name: mine || peer.startsWith('n:') ? '' : String(b.who || 'No name'), who: peer.startsWith('n:') ? b.who : '',
-      state: mine ? (!d ? (MESH.radio ? 'sending' : 'waiting for a radio') : !d.ok ? String(d.why) : (d.got === true ? 'delivered' : d.got === false ? 'sent, no receipt' : 'sent') + (d.b ? ', ' + Number(d.b) + ' bytes' : '')) : b.hops ? 'passed on ' + Number(b.hops) + '×' : '' }); }
+      state: mine ? (!d ? (MESH.radio ? 'sending' : 'waiting for a radio') : !d.ok ? String(d.why) : (d.got === true ? 'delivered' : d.got === false ? 'sent, no receipt' : 'sent') + (d.b ? ', ' + Number(d.b) + ' bytes' : '')) : b.cut && !b.wire ? 'the end may be missing' : b.hops ? 'passed on ' + Number(b.hops) + '×' : '' }); }
   return out; };
 function meshTalks() {
   const out = [];
@@ -128,7 +128,7 @@ const meshOpen = (id, name) => { MSG.open = { via: 'mesh', id, name }; MSG.draft
 const meshWrite = (i) => { const n = MESH.list[i]; if (n) meshOpen('n:' + n.key, n.name); };
 /** queued in the log: the device that has the radio sends it, this one or another */
 async function meshSay(o, x) {
-  const C = await import('./mesh-chat.mjs');
+  const C = await import('./mesh-chat.mjs'); x = (await import('./meshcore.mjs')).carried(x); if (!x) return;
   if (!C.PEER(o.id)) throw new Error('The radio has not heard enough of them to write back yet.');
   const s = await meshSize(o.id, x); if (s.used > s.most) throw new Error('Too long for one radio message: it would take ' + (s.used / s.most).toFixed(1) + ' of them.');
   if (MESH.radio && o.id.startsWith('c:#')) await MESH.radio.joinChannel(o.id.slice(2));   // written to by name: joined first

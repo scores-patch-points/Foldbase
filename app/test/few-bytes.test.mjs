@@ -8,7 +8,7 @@ import * as F from '../few-bytes.mjs';
 import { openModel, kernel, exp, MODEL } from '../small-lm.mjs';
 import * as R from '../mesh-referents.mjs';
 import { meshChat, onAir, horizon } from '../mesh-chat.mjs';
-import { bytesOf } from '../meshcore.mjs';
+import { bytesOf, roomFor } from '../meshcore.mjs';
 import { openSpace } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 
@@ -48,7 +48,7 @@ const SAID = ['It is 4127 Old Tasker Mill Road I think', 'I talked to Priyanka D
 const ANN = 'n:' + 'a1'.repeat(32), BOB = 'n:' + 'b2'.repeat(32);
 /** two Foldbases, each with a radio that hands the other what it is given */
 async function pair({ annWords = words } = {}) {
-  const air = [], side = async (me, w) => { const s = await open(), box = [], radio = { info: { name: 'R' }, closed: false, next: async () => box.shift() || null, sendNode: async (key, x) => { assert.ok(bytesOf(x) <= 160); assert.ok(firmwareTakes(Buffer.from(x))); air.push(x); radio.to.push({ peer: me, who: '', text: x, hops: 0 }); return { got: true }; }, sendChannel: async (n, x) => { air.push(x); return { got: null }; } }; return { s, box, radio, chat: meshChat(s, radio, { words: w }), say: async (peer, x) => { s.append('mesh-out+', { id: String(rnd(1e9)), peer, x }); await s.settle(); } }; };
+  const air = [], side = async (me, w) => { const s = await open(), box = [], radio = { info: { name: 'R' }, closed: false, next: async () => box.shift() || null, sendNode: async (key, x) => { assert.ok(bytesOf(x) <= roomFor(BOB)); assert.ok(firmwareTakes(Buffer.from(x))); air.push(x); radio.to.push({ peer: me, who: '', text: x, hops: 0 }); return { got: true }; }, sendChannel: async (n, x) => { air.push(x); return { got: null }; } }; return { s, box, radio, chat: meshChat(s, radio, { words: w }), say: async (peer, x) => { s.append('mesh-out+', { id: String(rnd(1e9)), peer, x }); await s.settle(); } }; };
   const ann = await side(ANN, annWords), bob = await side(BOB, words); ann.radio.to = bob.box; bob.radio.to = ann.box; return { ann, bob, air };
 }
 const got = (x) => x.s.view().filter((e) => e.op === 'mesh+').map((e) => e.body.x);
@@ -59,12 +59,12 @@ test('two Foldbases find out about each other by themselves, then pack; the pers
   await bob.say(ANN, 'Yes. Where are you now?'); await bob.chat.flush(); await ann.chat.take(); assert.equal(air[1][0], F.MARK);
   await ann.say(BOB, long); await ann.chat.flush(); await bob.chat.take(); assert.equal(air[2][0], F.MARK);
   assert.deepEqual(got(bob), ['Are you there?', long]); assert.deepEqual(got(ann), ['Yes. Where are you now?']);
-  assert.ok(ann.s.view().filter((e) => e.op === 'mesh-done+').at(-1).body.b <= 160);
+  assert.ok(ann.s.view().filter((e) => e.op === 'mesh-done+').at(-1).body.b <= roomFor(BOB));
 });
 
 test('someone who never said they have Foldbase, and every channel, gets plain words', async () => {
   const { ann, air } = await pair(); await ann.say(BOB, 'hello out there'); await ann.say('c:#test', 'hello all of you'); await ann.chat.flush(); assert.deepEqual(air, ['hello out there' + F.MARK, 'hello all of you']);
-  assert.equal(await onAir(BOB, 'x'.repeat(160), { words, level: 0 }), 'x'.repeat(160), 'a full message has no room for the mark, and goes without');
+  assert.equal(await onAir(BOB, 'x'.repeat(roomFor(BOB)), { words, level: 0 }), 'x'.repeat(roomFor(BOB)), 'a full message has no room for the mark, and goes without');
   assert.equal(await onAir(BOB, 'plain then', { words: { pack: async () => { throw new Error(); }, level: async () => 1 }, level: 1 }), 'plain then' + F.MARK);
 });
 
