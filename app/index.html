@@ -5831,7 +5831,7 @@ async function laterAnswer(chat){if(LATER.size)return;LATER.add(chat);
  try{for(let bad=0;bad<5;){await new Promise(r=>setTimeout(r,2000));let j;try{const r=await fetch('./reader/api/later',{cache:'no-store'});if(!r.ok)throw 0;j=await r.json();bad=0;}catch{bad++;continue;}
   if(j.waiting)continue;if(!j.out)return;
   const said=(j.out.cites||[]).map(c=>c.quote).filter(Boolean),cites=said.length?chatSources([]).filter(d=>{const t=d.paras.join('\n');return said.some(s=>t.includes(s));}).map(d=>d.addr):[];
-  await elinorSays(chat,'To “'+j.q+'”:\n\n'+j.out.text+cites.map(a=>' ['+a+']').join(''),cites);await webOffer();if(WEB_OFFER)WEB_OFFER.chat=chat;if(U.sel==='chat'&&!asking)render();return;}
+  await elinorSays(chat,'To “'+j.q+'”:\n\n'+j.out.text+cites.map(a=>' ['+a+']').join(''),cites);await webOffer();if(WEB_OFFER)WEB_OFFER.chat=chat;if(U.sel==='chat'&&!asking){render();const b=document.getElementById('cmsgs');if(b&&U.chatId===chat)b.scrollTop=b.scrollHeight;}return;}
  }finally{LATER.delete(chat);}}
 async function elinorSays(chat,text,cites=[]){await putEntry(Chat.msgEntry(chat,uid('m'),{role:'sys',text,checks:[],facts:[],tools:[],cites,sources:[],statements:[]}));D=fold();}
 async function webLook(books=false){const o=WEB_OFFER;if(!o||asking)return;asking=true;WEB_OFFER=null;const n=document.getElementById('weboffer');if(n)n.textContent='Looking…';
