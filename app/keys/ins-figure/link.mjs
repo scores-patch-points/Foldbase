@@ -6,7 +6,7 @@ import { paying } from '../../relay-work.mjs';
 const WAIT = 8000, SHORT = 3000, GRACE = 1500;
 const call = async (url, init = {}, ms = WAIT) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { ...init, signal: c.signal }); return { ok: r.ok, status: r.status, body: r.ok && init.method !== 'PUT' ? await r.arrayBuffer() : null, res: r }; } finally { clearTimeout(t); } };
 // a crowded relay asks some work for a pairing drop (relay-pairs.mjs): done here, and the drop sent again
-const dropAt = (url, id, body, headers = {}) => paying(async (more) => (await call(url, { method: 'PUT', headers: { ...headers, ...more }, body })).res, async () => ({ box: 'pair', name: id, size: body.byteLength }));
+const dropAt = (url, id, body, headers = {}, keepalive = false) => paying(async (more) => (await call(url, { method: 'PUT', headers: { ...headers, ...more }, body, ...(keepalive ? { keepalive } : {}) })).res, async () => ({ box: 'pair', name: id, size: body.byteLength }));
 /* One relay or a list of them: the same sealed drop goes to each, and is looked for at each. */
 const many = (bases) => [...new Set([bases].flat().filter(Boolean))];
 /** the first that works; the others get a moment to finish (a copy collected is a copy gone). All failing: an AggregateError, in the order asked */
@@ -16,10 +16,11 @@ async function first(tries) {
   return won;
 }
 /** leave a drop at every relay; done when one holds it. headers: an object, or (base) => one */
-export async function leave(bases, id, body, headers, refused) {
+/** `last`: it still arrives when the page goes away meanwhile. A browser allows 64 KB of these at once, so only a last word is one */
+export async function leave(bases, id, body, headers, refused, last = false) {
   try {
     await first(many(bases).map(async (base) => {
-      const r = await dropAt(`${base}/pair/${id}`, id, body, typeof headers === 'function' ? await headers(base) : headers);
+      const r = await dropAt(`${base}/pair/${id}`, id, body, typeof headers === 'function' ? await headers(base) : headers, last);
       if (!r.ok) throw refused(r.status);
     }));
   } catch (e) { throw e.errors ? e.errors[0] : e; }

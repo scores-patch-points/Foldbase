@@ -24,6 +24,22 @@ With `EODB_CODE_CODEC=<Audrey's codecs/index.mjs>` the prediction also runs a st
 
 EXPLORATORY, commit subjects standing in for asks, recall@10, each set of commits of this repo read once: levels that always weigh did worse than names alone (0.268 against 0.284); identity's users alone did far worse than users by spelling (0.067 against 0.103), with too few module links to bind by.
 
+## Learning from the frontier
+
+Elinor is the chat agent; Audrey is the coding agent. She lives in `app/audrey/` (where her files came from is in its
+`SOURCES.json`); `EODB_CODE_AUDREY` names another copy, or `off`. She needs macOS (`sandbox-exec`) and the `typescript` package
+(`AUDREY_TS` names it). A turn that
+wrote a test also gives Audrey the files as they were plus that test, and records whether she made every test pass in her
+sandbox. She takes no words, so turns with no test have no Audrey arm.
+
+She also goes first: in a project that has tests she runs them before Claude is asked, and writes a change only
+if every test then passes and she does not call it a guess. She has a minute; Stop ends her too, and a file you changed
+meanwhile is left alone. `learn.mjs` gives the diagnostic call her code too.
+
+Set `EODB_CODE_ELINOR=<http://127.0.0.1:port of her chat>` and/or `EODB_CODE_LOCAL=<Ollama model>` and each ask is also answered on this computer: by Elinor alone, and by the local model with what she said. Those answers are recorded and compared, never run or shown, and finish after your turn. Her chat keeps what is said to it on her log.
+
+`node app/codenode/learn.mjs <project>` prints how far each was from what Claude did (files and added lines; no model judges it), then makes one separate call asking what would have had to be true locally. It sees the coder's code, the project's and (`EODB_CODE_ELINOR_CODE=<folder>`) hers, surfed and folded, and may look further a few steps. It changes no file. It gives suggestions, and may offer an **organ**: a small file predictor. An organ is refused if it imports, holds a pattern or never runs; it runs apart from your files; it is shown only identifiers, not your words; and it is kept only if on the newest third of asks, which the call never saw, it beats the predictor in use more often than chance. A kept organ is scored from then on. Nothing it predicts reaches the prompt yet. Held-out asks are reused by later calls' trials, so treat their scores as exploratory once that happens.
+
 ## Plan notes
 Claude may leave a plan on the project's log (`note`). It is sealed, appended, never rewritten; the latest is given to later steps and steers what they are shown. It outlives the server. The log is this node's own, not yet the space's.
 

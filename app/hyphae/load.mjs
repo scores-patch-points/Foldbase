@@ -107,6 +107,9 @@ export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().lengt
   const at = (...p) => path.join(dir, ...p); if (make) for (const d of ['line', 'running']) fs.mkdirSync(at(d), { recursive: true, mode: 0o700 });
   const read = (f, or) => { try { return JSON.parse(fs.readFileSync(at(f), 'utf8')); } catch { return or; } }, write = (f, v) => { const t = at(`${f}.${pid}~`); fs.writeFileSync(t, JSON.stringify(v), { mode: 0o600 }); fs.renameSync(t, at(f)); };
   const names = (d) => fs.readdirSync(at(d)).sort().filter((n) => { if (live(Number(n.split('-')[1]))) return true; fs.rmSync(at(d, n), { force: true }); return false; });
+  /** the jobs of the queue (queue.mjs `shows`) this process has to do with, for the screen: [] takes them away */
+  const jobs = (list) => { const n = path.join('jobs', `0-${pid}-jobs`); if (!list.length) return fs.rmSync(at(n), { force: true }); fs.mkdirSync(at('jobs'), { recursive: true, mode: 0o700 }); write(n, list); };
+  const jobsNow = () => (fs.existsSync(at('jobs')) ? names('jobs').flatMap((n) => read(path.join('jobs', n), [])) : []);
   const show = () => Object.fromEntries(['running', 'line'].map((d) => [d, names(d).map((n) => ({ pid: Number(n.split('-')[1]), name: n, ...read(path.join(d, n), {}) }))]));
   const middle = (l) => [...l].sort((a, b) => a - b)[l.length >> 1], times = () => read('times.json', null) || { all: read('took.json', []), by: {} };
   const expected = (x, t) => { for (const l of [x.sig && t.by[x.sig], x.what && t.by[x.what], t.all]) if (l && l.length) return Math.max(1, middle(l)); return 60_000; };
@@ -165,7 +168,7 @@ export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().lengt
   const placed = (kind) => ({ ...kind, run: async (...a) => { let done = () => {}; try { done = begin(`${kind.name} (from a device)`); } catch { /* no place can be written down: it is done all the same */ } try { return await kind.run(...a); } finally { done(); } } });
   /** how it is here just now, for a screen: is it slower than usual, is memory short, what runs and what waits. Nothing is learned from it or written */
   const how = async () => { const ms = await sense(), usual = read('calm.json', []).map((x) => x[1]), s = fs.existsSync(at('line')) ? show() : { running: [], line: [] }, t = now(); return { slower: noticed(ms, usual), tight: tight(), running: s.running.map((x) => ({ what: String(x.what || 'a command'), for: Math.max(0, t - (x.began || t)) })), line: s.line.map((x) => ({ what: String(x.what || 'a command'), for: Math.max(0, t - (x.since || t)) })) }; };
-  return { turn, show, how, room, spare, begin, placed };
+  return { turn, show, how, jobs, jobsNow, room, spare, begin, placed };
 }
 const SHARED = ['HYPHAE_SHARE', 'OMP_NUM_THREADS', 'RAYON_NUM_THREADS', 'GOMAXPROCS', 'CARGO_BUILD_JOBS'];
 /** run a command in its turn, at the lowest priority: its exit code. Inside one that has its turn, at once */

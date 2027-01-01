@@ -185,7 +185,7 @@ test('gcloud makes the project: signed in first if need be, argument by argument
   const asked = g.asked().filter((a) => a[1] !== 'list');
   assert.deepEqual(asked, [['auth', 'login', '--brief'],
     ['projects', 'create', PROJECT, '--name=Bavo Kemi', '--account=me@example.org', '--quiet'],
-    ['services', 'enable', 'gmail.googleapis.com', 'drive.googleapis.com', 'calendar-json.googleapis.com', 'people.googleapis.com', `--project=${PROJECT}`, '--account=me@example.org', '--quiet']]);
+    ['services', 'enable', 'gmail.googleapis.com', 'drive.googleapis.com', 'calendar-json.googleapis.com', 'people.googleapis.com', 'forms.googleapis.com', `--project=${PROJECT}`, '--account=me@example.org', '--quiet']]);
   const signed = fakeGcloud({ account: 'me@example.org' }), H = make(tmp(), { gcloudPath: signed.bin });
   await H.answer('ownmake', { project: PROJECT }); assert.ok(!signed.asked().some((a) => a[1] === 'login'), 'signed in already: not asked again');
   await H.answer('ownmake', { project: PROJECT, another: true }); assert.ok(signed.asked().some((a) => a[1] === 'login'), 'another account: signed in afresh');

@@ -1,5 +1,5 @@
 // mime.mjs: reading and writing the text of an email message (RFC 5322 / MIME), with no dependencies. Mail is untrusted bytes from anyone:
-// this only decodes it to plain text and a list of attachment names. It never produces markup, and it never fetches anything.
+// this only decodes it to plain text and a list of attachment names, and, only when asked (`page`), hands on the sender's own HTML as it came, for gmail-page.mjs to make safe. It never fetches anything.
 // A pattern here is on message framing (header lines, encoded words, boundaries), not on language.   // regex-ok: mail framing
 const td = (cs) => { try { return new TextDecoder((cs || 'utf-8').toLowerCase()); } catch (e) { return new TextDecoder('utf-8'); } };
 const latin = new TextDecoder('latin1');
@@ -84,23 +84,38 @@ export const unentity = (s) => String(s ?? '').replace(/&(#x[0-9a-f]{1,6}|#[0-9]
   if (e[0] !== '#') return Object.hasOwn(NAMED, e.toLowerCase()) ? NAMED[e.toLowerCase()] : m;
   const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 0 && n < 0x110000 && !(n >= 0xd800 && n < 0xe000) ? String.fromCodePoint(n) : m;
 });
+const MOST_PICTURE = 8e6;   // typed in
+const escaped = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+/** the letter as one page: its HTML, any plain part beside it as it was typed, and the pictures it carries in their places. '' when it is words only */
+function pageOf(state) {
+  if (!state.show.some((x) => x.html)) return '';
+  let html = state.show.map((x) => x.html || (x.text.trim() ? `<pre>${escaped(x.text)}</pre>` : '')).join('\n').slice(0, MOST_HTML);
+  for (const p of state.pictures) for (const as of new Set([p.cid, encodeURIComponent(p.cid)])) if (html.includes(`cid:${as}`)) { p.used = true; html = html.replaceAll(`cid:${as}`, p.url); }
+  return html;
+}
 function walk(u8, state, depth) {   // state.keep: also decode attachment bytes
   if (depth > 8) return;
   const [head, body] = split(u8), h = headersOf(head), type = first(h['content-type']) || 'text/plain';
   if (type.startsWith('multipart/')) {
     const b = param(h['content-type'], 'boundary'); if (!b) return;
     const s = latin.decode(body), parts = s.split('--' + b).slice(1);
+    const from = state.show.length;
     for (const p of parts) { if (p.startsWith('--')) break; const bytes = Uint8Array.from(Buffer.from(p.replace(/^\r?\n/, ''), 'latin1')); walk(bytes, state, depth + 1); }   // regex-ok: part framing
+    if (type === 'multipart/alternative') { const ways = state.show.splice(from), rich = ways.filter((x) => x.html); state.show.push(...(rich.length ? rich.slice(-1) : ways.slice(-1))); }   // the same words written several ways, the best last: one is shown
     return;
   }
   const disp = h['content-disposition'] || '', name = decodeWords(param(disp, 'filename') || param(h['content-type'], 'name'));
+  const cid = (h['content-id'] || '').replace(/[<>\s]/g, '');   // regex-ok: id framing
+  if (state.page && cid && type.startsWith('image/') && type !== 'image/svg+xml' && body.length < MOST_PICTURE) {   // a picture the letter carries and points to
+    const bytes = decodeBytes(body, h['content-transfer-encoding']); state.pictures.push({ cid, name: name || 'picture', type, size: bytes.length, url: `data:${type};base64,${Buffer.from(bytes).toString('base64')}` }); return;
+  }
   if (name || /^attachment/i.test(disp) || (!type.startsWith('text/') && type !== 'message/rfc822')) {
     const a = { name: (name || 'attachment').replace(/[\\/\r\n]/g, '_').slice(0, 200), type, size: body.length };   // regex-ok: a file name, not language
     if (state.keep) { const bytes = decodeBytes(body, h['content-transfer-encoding']); a.size = bytes.length; if (bytes.length <= state.keep) a.data = bytes; }
     state.attachments.push(a); return;
   }
-  if (type === 'text/plain') { const t = decodeBody(body, h['content-transfer-encoding'], param(h['content-type'], 'charset')); state.text += (state.text ? '\n' : '') + t; }
-  else if (type === 'text/html') state.html += decodeBody(body, h['content-transfer-encoding'], param(h['content-type'], 'charset'));
+  if (type === 'text/plain') { const t = decodeBody(body, h['content-transfer-encoding'], param(h['content-type'], 'charset')); state.text += (state.text ? '\n' : '') + t; state.show.push({ text: t }); }
+  else if (type === 'text/html') { const t = decodeBody(body, h['content-transfer-encoding'], param(h['content-type'], 'charset')); state.html += t; state.show.push({ html: t }); }
 }
 function addrs(v) {   // split at the commas outside quotes
   const s = decodeWords(String(v || '')), out = []; let at = 0, quoted = false;
@@ -108,17 +123,18 @@ function addrs(v) {   // split at the commas outside quotes
   return out;
 }
 export const emailOf = (v) => { const a = String(v || '').slice(0, 1000), m = /<([^<>\s]+@[^<>\s]+)>/.exec(a) || /([^\s<>"]+@[^\s<>"]+)/.exec(a); return m ? m[1].toLowerCase() : ''; };   // regex-ok: address framing
-/** a raw message (bytes) -> { messageId, inReplyTo, from, to, cc, subject, date, text, attachments } ; text is words only, never markup */
-export function parseMessage(raw, { keepFiles = 0 } = {}) {
+/** a raw message (bytes) -> { messageId, inReplyTo, from, to, cc, subject, date, text, attachments } ; text is words only, never markup. With `page`, also `html`: the sender's markup, unsafe as it is */
+export function parseMessage(raw, { keepFiles = 0, page = false } = {}) {
   const u8 = raw instanceof Uint8Array ? raw : Uint8Array.from(Buffer.from(String(raw), 'utf8'));
-  const [head] = split(u8), h = headersOf(head), state = { text: '', html: '', attachments: [], keep: keepFiles };
+  const [head] = split(u8), h = headersOf(head), state = { text: '', html: '', attachments: [], keep: keepFiles, page, show: [], pictures: [] };
   walk(u8, state, 0);
+  const html = page ? pageOf(state) : ''; for (const { cid, used, url, ...p } of state.pictures) if (!used) state.attachments.push(p);
   const date = h.date ? new Date(h.date) : null;
   return {
     messageId: (h['message-id'] || '').replace(/[<>\s]/g, ''), inReplyTo: (h['in-reply-to'] || '').replace(/[<>\s]/g, '') || (h.references || '').trim().split(/\s+/).pop().replace(/[<>]/g, ''),   // regex-ok: id framing
     from: decodeWords(h.from || ''), to: addrs(h.to), cc: addrs(h.cc), subject: decodeWords(h.subject || ''),
     date: date && !Number.isNaN(date.getTime()) ? date.toISOString() : '',
-    text: (state.text || htmlWords(state.html)).replace(/\r\n/g, '\n').slice(0, 200000), attachments: state.attachments.slice(0, 50),
+    text: (state.text || htmlWords(state.html)).replace(/\r\n/g, '\n').slice(0, 200000), attachments: state.attachments.slice(0, 50), ...(html ? { html } : {}),
   };
 }
 

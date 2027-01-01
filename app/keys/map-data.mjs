@@ -247,6 +247,7 @@ export const STAYS = {
 
 /** modules in app/ that use a cipher, a key derivation or a signature and are NOT placed by an act above. The list is a ratchet: the test finds the same set by reading app/ and fails if it grows or shrinks. */
 export const UNPLACED = {
+  'gmail-keep.mjs': 'seals the mail kept on this device, so that Mail opens at once, with AES-GCM under a key held in this Foldbase\'s sealed settings; signing out removes the key and what was kept',
   'once.mjs': 'not placed: sealed names and bytes for once-only job claims kept as write-once objects on a relay; it opens nothing of a space and signs nothing',
   'own-model.mjs': 'not placed: it seals one thing, the person\'s own model keys, under a non-extractable key of this browser; it opens nothing of a space and signs nothing',
   'accounts.js': 'per-account browser storage; cell uncertain: reading needed',

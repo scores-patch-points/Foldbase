@@ -9,23 +9,28 @@ import * as B from '../vendor/pharos/browser-store.mjs';
 
 const storage = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m }; };
 // each passkey has its own secret; the "prf" answer is an HMAC of the salt with it, as a real one's is a fixed function of both
-function authenticator({ prf = true, prfOnCreate = true, refuse = false } = {}) {
-  const keys = new Map();
+function authenticator({ prf = true, prfOnCreate = true, refuse = false, blob = false } = {}) {
+  const keys = new Map(), blobs = new Map();
   const answer = (secret, salt) => crypto.createHmac('sha256', secret).update(salt).digest();
-  const cred = (raw, results) => ({ rawId: raw, getClientExtensionResults: () => ({ prf: results }) });
+  const cred = (raw, results, largeBlob) => ({ rawId: raw, getClientExtensionResults: () => ({ prf: results, ...(largeBlob ? { largeBlob } : {}) }) });
   const a = {
-    keys, asked: 0, pick: null,
+    keys, blobs, asked: 0, pick: null,
     create: async ({ publicKey }) => {
       assert.equal(publicKey.authenticatorSelection.userVerification, 'required');
       const raw = crypto.randomBytes(16), secret = crypto.randomBytes(32); keys.set(raw.toString('base64'), secret);
-      return cred(raw, prf ? { enabled: true, ...(prfOnCreate ? { results: { first: answer(secret, publicKey.extensions.prf.eval.first) } } : {}) } : { enabled: false });
+      const prfResults = prf ? { enabled: true, ...(prfOnCreate ? { results: { first: answer(secret, publicKey.extensions.prf.eval.first) } } : {}) } : { enabled: false };
+      return cred(raw, prfResults, blob ? { supported: true } : undefined);
     },
     get: async ({ publicKey }) => {
       if (refuse) throw Object.assign(new Error('no'), { name: 'NotAllowedError' });
       a.asked++;
       assert.equal(publicKey.userVerification, 'required');
       const id = a.pick || Buffer.from(publicKey.allowCredentials.at(-1).id).toString('base64');
-      return cred(Buffer.from(id, 'base64'), { results: { first: answer(keys.get(id), publicKey.extensions.prf.eval.first) } });
+      const lb = publicKey.extensions?.largeBlob;
+      if (lb?.write) blobs.set(id, Buffer.from(lb.write));
+      const prfResults = prf ? { results: { first: answer(keys.get(id), publicKey.extensions.prf.eval.first) } } : { enabled: false };
+      const largeBlob = lb?.write ? { written: true } : lb?.read ? { blob: blobs.get(id) } : (blob ? { supported: true } : undefined);
+      return cred(Buffer.from(id, 'base64'), prfResults, largeBlob);
     },
   };
   return a;
@@ -47,10 +52,27 @@ test('some passkeys give the key only on a second touch', async () => {
   assert.equal(await P.open(base(a, s)), 'pw');
 });
 
-test('a passkey that cannot make a key is refused and nothing is stored', async () => {
-  const s = storage();
-  await assert.rejects(P.add({ ...base(authenticator({ prf: false }), s), password: 'pw' }), (e) => e.code === 'NO_PRF');
-  assert.equal(s.m.size, 0);
+test('a passkey without PRF opens the space on this device; a passkey-only space still needs one that can make a key', async () => {
+  const s = storage(), a = authenticator({ prf: false });
+  const id = await P.add({ ...base(a, s), password: 'pw' });
+  assert.equal(P.record('Work', s).keys[0].mode, 'device');
+  assert.equal(await P.open(base(a, s)), 'pw');
+  await P.prove({ ...base(a, s), password: 'pw', id });
+  assert.equal(P.locks('Work', s), false, 'this device keeps a copy of the key, so it is not passkey-locked');
+
+  const only = storage();
+  await assert.rejects(P.add({ ...base(authenticator({ prf: false }), only), password: 'pw', only: true }), (e) => e.code === 'NO_PRF');
+  assert.equal(P.record('Work', only), null);
+  assert.equal(only.m.size, 0);
+});
+
+test('a passkey without PRF that carries a blob opens the space on another device too', async () => {
+  const s1 = storage(), s2 = storage(), a = authenticator({ prf: false, blob: true });
+  await P.add({ ...base(a, s1), password: 'pw' });
+  assert.equal(P.record('Work', s1).keys[0].mode, 'blob');
+  const imported = P.importRecord('Work', P.exportRecord('Work', s1), s2);
+  assert.equal(imported, 1);
+  assert.equal(await P.open(base(a, s2)), 'pw');
 });
 
 test('two passkeys each open it; a removed one no longer does', async () => {

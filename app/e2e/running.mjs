@@ -2,9 +2,9 @@
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'; import { spawn } from 'node:child_process';
 import { CHROME } from './chrome.mjs';
 import { host, gate, browser, ok, done, READY, sleep } from './offline-lib.mjs';
-import { makeRunning } from '../running.mjs';
+import { makeRunning } from '../running.mjs'; import { makeLoad } from '../hyphae/load.mjs';
 if (!CHROME) { console.log('no Chrome here: not run'); process.exit(0); }
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'running-e2e-')), web = await host(), app = await gate(web.port), pics = process.argv[2], watcher = makeRunning({ dir: path.join(dir, 'log'), lookMs: 0 });
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'running-e2e-')), web = await host(), app = await gate(web.port), pics = process.argv[2], line = path.join(dir, 'line'), watcher = makeRunning({ dir: path.join(dir, 'log'), lookMs: 0, line }); makeLoad({ dir: line }).jobs([{ id: 'x', mine: true, what: 'node sums.mjs', parts: 16, done: 12, here: 2, away: 1 }]);
 const nap = path.join(dir, 'e2e-napper.mjs'); fs.writeFileSync(nap, 'setInterval(()=>{},1000)'); const c = spawn(process.execPath, [nap], { stdio: 'ignore' }); await watcher.pass();
 const door = http.createServer((q, r) => { let t = ''; q.on('data', (d) => { t += d; }); q.on('end', async () => { r.setHeader('access-control-allow-origin', '*'); r.end(JSON.stringify(await watcher.ask(JSON.parse(t || '{}')))); }); }).listen(0, '127.0.0.1'); await new Promise((r) => door.once('listening', r));
 try {
@@ -16,6 +16,7 @@ try {
     await b.run(`goSection('net')`); ok('Devices leads there', await b.until(`[...document.querySelectorAll('button')].some(x=>x.textContent.includes('What is running'))`, 10000));
     await b.run(`[...document.querySelectorAll('button')].find(x=>x.textContent.includes('What is running')).click()`);
     ok('it lists what runs here', await b.until(`document.body.textContent.includes('e2e-napper.mjs')||document.body.textContent.includes('EVERYTHING')`, 30000));
+    ok('and the work its devices share', await b.until(`document.body.textContent.includes('12 of 16 done')`, 10000));
     ok('nothing runs off the side', await b.run('document.documentElement.scrollWidth<=innerWidth+1'));
     if (pics) { await sleep(300); const r = await b.cdp.send('Page.captureScreenshot', { format: 'png' }, b.s); fs.writeFileSync(path.join(pics, `running-${shape}.png`), Buffer.from(r.data, 'base64')); }
     if (shape === 'phone') {

@@ -1,7 +1,7 @@
 // gmail-read.mjs: reading a person's own Gmail inbox, and nothing else. Sign-in is Google's OAuth (the password is typed at Google, never here) with the one
 // permission gmail.readonly: nothing can be sent, changed or deleted with it. (The desktop app's opt-in "Full access" sign-in holds far more: setup/own-app.mjs.
-// Even then only the reads below are ever asked.) What is read is shown in Mail and held in memory only: it is never written into a
-// space, so it is never synced or shared.
+// Even then only the reads below are ever asked.) What is read is shown in Mail and kept, sealed, on this device
+// only (gmail-keep.mjs): it is never written into a space, so it is never synced or shared.
 //
 // TWO WAYS IN, by where the page runs (Google refuses a sign-in inside an app's own window):
 //   web      a popup at Google, which sends the person back to google-callback.html with a token in the address fragment (Google's redirect flow for a page with
@@ -174,15 +174,15 @@ export function gmailReader(get) {
         const m = await call(`${ME}/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`, { mayBeGone: true });
         if (!m) return null;
         const at = new Date(Number(m.internalDate));
-        return { id: m.id, from: headerOf(m, 'from'), subject: headerOf(m, 'subject'), date: Number.isNaN(at.getTime()) ? '' : at.toISOString(), snippet: unescapeHtml(m.snippet || ''), unread: (m.labelIds || []).includes('UNREAD') };
+        return { id: m.id, from: headerOf(m, 'from'), subject: headerOf(m, 'subject'), date: Number.isNaN(at.getTime()) ? '' : at.toISOString(), snippet: unescapeHtml(m.snippet || ''), size: Number(m.sizeEstimate || 0), unread: (m.labelIds || []).includes('UNREAD') };
       });
       return { items: items.filter(Boolean), next: list.nextPageToken || '' };
     },
-    /** one message as words and attachment names (mime.mjs: never markup, nothing fetched), or null if it is gone. Reading it here does not mark it read. */
+    /** one message: its words, its own page where it has one (shown only through gmail-page.mjs) and attachment names, or null if it is gone. Reading it here does not mark it read. */
     async message(id) {
       const m = await call(`${ME}/messages/${encodeURIComponent(id)}?format=raw`, { mayBeGone: true });
       if (!m) return null;
-      return parseMessage(Uint8Array.from(unb64url(m.raw || ''), (c) => c.charCodeAt(0)));
+      return parseMessage(Uint8Array.from(unb64url(m.raw || ''), (c) => c.charCodeAt(0)), { page: true });
     },
   };
 }

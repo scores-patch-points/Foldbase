@@ -25,6 +25,7 @@ const ready = () => until('it to open', () => js('!!window.ENGINE'), Number(proc
 const menu = (label) => { for (const m of electron.Menu.getApplicationMenu().items) for (const i of m.submenu.items) if (i.label === label) return i.click(); throw new Error('no ' + label); };
 const said = (e) => js('window.ENGINE.viewAll().map((e)=>JSON.stringify(e.body)).join(" ")').then((t) => t.includes(e));
 const openAs = async (space, pass) => { await until('the page', () => js('!!window.__EODB_BOOT')); await js(`window.ENGINE=null;sessionStorage.setItem('eodb-space',${JSON.stringify(space)});__EODB_BOOT.open({space:${JSON.stringify(space)}${pass ? `,passphrase:${JSON.stringify(pass)}` : ''}}).then(()=>1)`); await ready(); };
+const sealedSettings = () => js('window.ENGINE.vaultKey().then((k)=>EODB_VAULT.open(k)).then(()=>1)');   // what boot() does once a space is open (openAs goes round it)
 const add = (id, name) => js(`Promise.resolve(window.ENGINE.append('folder+',{id:${JSON.stringify(id)},sec:'notes',name:${JSON.stringify(name)},parent:null})).then(()=>window.ENGINE.settle()).then(()=>1)`);
 // connections (connect.mjs): both ends of one, made on this one device through the app's own relay, and the Foldbase password
 const CONN = `(()=>{const B=window.__EODB_BOOT,E=window.ENGINE;return EODB_CONNECT.makeConnect({main:E,openLink:B.openLink,dropLink:B.dropLink,routes:['relay:'+location.origin],extra:async()=>null,keep:{get:()=>E.heldNote('connect'),set:(v)=>E.holdNote('connect',v)}})})()`;
@@ -36,8 +37,8 @@ const stages = {
   async old() {
     await ready(); await openAs('Kiln'); await add('f1', M.entry); await js('window.ENGINE.close();1');
     await openAs('Heron'); await add('f2', M.locked); await js(`window.ENGINE.addPassword(${JSON.stringify(M.password)}).then(()=>1)`); await js(`EODB_STAY.keep('Heron',${JSON.stringify(M.password)}).then(()=>1)`);
-    await js(`localStorage.setItem('eodb-spaces','["Kiln","Heron"]');localStorage.setItem('eodb-space','Kiln');localStorage.setItem('eodb-first','Kiln');localStorage.setItem('eodb-labels',${JSON.stringify(JSON.stringify({ Kiln: M.setting }))});1`);
-    await openAs('Kiln'); await js(`EODB_MEDIA.keep('clip-1',new Blob([new Uint8Array(9000000),${JSON.stringify(M.media)}],{type:'video/mp4'})).then(()=>1)`);
+    await js(`localStorage.setItem('eodb-spaces','["Kiln","Heron"]');localStorage.setItem('eodb-space','Kiln');localStorage.setItem('eodb-first','Kiln');localStorage.setItem('eodb-labels',${JSON.stringify(JSON.stringify({ Elsewhere: M.setting }))});1`);
+    await openAs('Kiln'); await sealedSettings(); await js(`localStorage.setItem('eodb-tried','sealed and kept');EODB_VAULT.settled().then(()=>1)`); await js(`EODB_MEDIA.keep('clip-1',new Blob([new Uint8Array(9000000),${JSON.stringify(M.media)}],{type:'video/mp4'})).then(()=>1)`);
     ok('a connection and a Foldbase password were made', await joinTwo(M.friend, M.fbpass) === 2);
     await js(`EODB_GKEY.deviceBox({name:'foldbase-drive-html:x',valid:()=>true,pick:(k)=>k}).save({code:${JSON.stringify(M.key)}}).then(()=>1)`);
     await js(`AgentFs.opfsFs().then((f)=>f.write('notes/a.txt',${JSON.stringify(M.text)})).then(()=>1)`);
@@ -62,7 +63,7 @@ const stages = {
   async use() {
     ok('nothing opens before the vault', !one('/index.html')); ok('a wrong passphrase opens nothing', !!(await vault('unlock', 'not the words at all')).error && !one('/index.html')); await vault('unlock', WORDS);
     await ready(); ok('it opens from the vault', await js('!!window.EODB_KEEP')); await openAs('Kiln'); ok('the space without a password', await said(M.entry));
-    ok('settings', (await js('localStorage.getItem("eodb-labels")')).includes(M.setting)); ok('the password kept for a space', await js(`EODB_STAY.take('Heron')`) === M.password); await openAs('Heron', M.password); ok('the space with a password', await said(M.locked)); await openAs('Kiln');
+    ok('settings', (await js('localStorage.getItem("eodb-labels")')).includes(M.setting)); await sealedSettings(); ok('the sealed settings', await js('localStorage.getItem("eodb-tried")') === 'sealed and kept', await js('String(localStorage.getItem("eodb-tried"))')); ok('the password kept for a space', await js(`EODB_STAY.take('Heron')`) === M.password); await openAs('Heron', M.password); ok('the space with a password', await said(M.locked)); await openAs('Kiln');
     ok('a kept video, whole', await js(`EODB_MEDIA.fileFor('clip-1').then((f)=>f.slice(9000000).text().then((t)=>f.size===9000000+t.length?f.type+t:''))`) === 'video/mp4' + M.media);
     ok('a sign-in key', await js(`EODB_GKEY.deviceBox({name:'foldbase-drive-html:x',valid:()=>true,pick:(k)=>k}).load().then((k)=>k.code)`) === M.key); ok('the workspace', await js(`AgentFs.opfsFs().then((f)=>f.read('notes/a.txt'))`) === M.text);
     let c = await connected(M.fbpass); ok('the connections came along, and open', c.labels.filter((l) => l === M.friend).length === 2 && c.opened === 2, JSON.stringify(c)); ok('the Foldbase password is still the Foldbase password', c.right && !c.wrong);

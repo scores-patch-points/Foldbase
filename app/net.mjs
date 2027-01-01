@@ -56,7 +56,9 @@ export function httpCarrier(base, { spaceKey, ownerKey, keeper, waitMs, near } =
       // a cloud of someone's own from before boxes allows only some headers, so a browser stops a request carrying the pass before sending it: ask it the
       // old way. Nothing is given away by this: a relay with boxes allows the header, and refuses what comes without it.
       if (!spaceKey || e.name !== 'TypeError') throw e;
-      const r = await fetchT(url(p), opts, waitMs); plain = r.status !== 401; return r;
+      const r = await fetchT(url(p), opts, waitMs); plain = r.status !== 401;
+      if (!plain) throw e;   // it has boxes, so the pass was never what stopped the first one: the line broke. That is told, not a 401 for a pass left out here
+      return r;
     }
   };
   return {
@@ -161,7 +163,7 @@ const FILE = { whole: 'eodb-file/1', list: 'eodb-file-list/1', piece: 'eodb-file
 const SEGMENT = { whole: 'eodb-seg/1', list: 'eodb-seg-list/1', piece: 'eodb-seg-piece/1' };
 const isFileObject = (n) => typeof n === 'string' && /^blob\/[0-9a-f]{64}$/.test(n);   // regex-ok: object name format
 // refused for its size: said outright, or as good as (a large body cut off before any answer, or failed by what stands behind the relay)
-const tooBig = (e, sent) => e.status !== 409 && (e.status === 413 || sent > WHOLE_MAX || (!e.status && sent > PIECE_SIZES[0]));
+const tooBig = (e, sent) => e.status !== 409 && (e.status === 413 || sent > WHOLE_MAX || (!e.status && sent >= PIECE_SIZES[0]));
 
 // the list of a file's pieces is written by whoever holds the key: it takes room only as its pieces arrive, and no piece twice, so it cannot ask for
 // more than is there

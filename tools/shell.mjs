@@ -37,9 +37,23 @@ export function written(src, lists = shell()) {
   return src.replace(/(\/\/ shell:begin[^\n]*\n)[\s\S]*?(\/\/ shell:end)/, (_, a, b) => `${a}const SHELL = ['./', ${list(lists.core).slice(1)};\nconst LATER = ${list(lists.later)};\n${b}`);
 }
 
+/** the modules the page's own scripts import, and what those import: named at the top of the page, so that all are asked for at once and not one ring after another.
+ *  Only what is imported outright: a module asked for later, with import(), is not needed to start. */
+export function modules() {
+  const read = (p) => fs.readFileSync(path.join(APP, p), 'utf8'), seen = new Set(), queue = [];
+  const from = (text, dir) => { for (const m of text.matchAll(/(?:^|[;\s}])(?:import|export)\s*(?:[\w$*{][^'"`;()]*?from\s*)?['"](\.{1,2}\/[^'"]+\.m?js)['"]/g)) queue.push(path.posix.normalize(path.posix.join(dir, m[1]))); };   // regex-ok: import statements of this repo's own files
+  for (const m of read('index.html').matchAll(/<script type="module">([\s\S]*?)<\/script>/g)) from(m[1], '.');   // regex-ok: this repo's own page
+  while (queue.length) { const p = queue.shift(); if (seen.has(p) || !fs.existsSync(path.join(APP, p))) continue; seen.add(p); from(read(p), path.posix.dirname(p)); }
+  return [...seen];
+}
+/** the page's plain scripts and styles, in its own order: without this a browser that holds back its look ahead (it does for a page with its own security rules) fetches them one after another */
+const inPage = (page) => [...page.slice(0, page.indexOf('</head>')).matchAll(/<script src="(\.\/[^"]+)"|<link rel="stylesheet" href="(\.\/[^"]+)"/g)].filter((m) => m[1] !== './config.js').map((m) => `<link rel="preload" as="${m[1] ? 'script' : 'style'}" href="${m[1] || m[2]}">`).join('');   // regex-ok: this repo's own page
+export const named = (page, list = modules()) => page.replace(/(<!-- modules:begin[^\n]*?-->)[\s\S]*?(<!-- modules:end -->)/, (_, a, b) => a + inPage(page) + list.map((p) => `<link rel="modulepreload" href="./${p}">`).join('') + b);   // regex-ok: between this tool's own marks
+
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+  const page = path.join(APP, 'index.html'), pageWas = fs.readFileSync(page, 'utf8'), pageNow = named(pageWas); if (pageNow !== pageWas && !process.argv.includes('--check')) fs.writeFileSync(page, pageNow);
   const file = path.join(APP, 'sw.js'), was = fs.readFileSync(file, 'utf8'), now = written(was);
-  if (process.argv.includes('--check')) process.exit(was === now ? 0 : 1);
+  if (process.argv.includes('--check')) process.exit(was === now && pageWas === pageNow ? 0 : 1);
   fs.writeFileSync(file, now);
   const { core, later } = shell(), kb = (a) => Math.round(a.reduce((n, p) => n + fs.statSync(path.join(APP, p)).size, 0) / 1024);
   console.log(`core ${core.length} files, ${kb(core)} KB; later ${later.length} files, ${kb(later)} KB`);

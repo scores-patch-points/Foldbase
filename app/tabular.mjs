@@ -22,7 +22,7 @@ function parseDelimited(text, sep) {
     }
   }
   if (field !== '' || row.length) { row.push(field); rows(records, row); }
-  return records.filter((r) => r.some((x) => x !== ''));
+  return records;
 }
 function rows(records, row) { records.push(row); }
 
@@ -57,10 +57,11 @@ export function parse(bytes, name = '', type = '') {
   }
 
   const sep = mime.includes('tsv') || ext === 'tsv' || mime.includes('tab-separated') ? '\t' : ',';
-  const recs = parseDelimited(text, sep);
+  const every = parseDelimited(text, sep), at = every.flatMap((r, i) => (r.some((x) => x !== '') ? [i + 1] : [])), recs = at.map((i) => every[i - 1]);
   if (!recs.length) return { columns: [], rows: [] };
   const columns = dedupeColumns(recs[0]);
-  return { columns, rows: objectRows(columns, recs.slice(1)) };
+  const placed = at.slice(1); // where each row stands in the file, as a spreadsheet counts them, when blank lines were passed over
+  return { columns, rows: objectRows(columns, recs.slice(1)), ...(placed.some((x, i) => x !== i + 2) ? { at: placed } : {}) };
 }
 
 const TYPE_CHECKS = [

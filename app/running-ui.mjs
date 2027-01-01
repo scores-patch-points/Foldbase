@@ -3,7 +3,7 @@
 export const COPY = {
   title: 'What is running', back: 'Back to Devices', here: 'This device', look: 'Look again', looking: 'Looking…', none: 'Open Foldbase\u2019s desktop app on a computer to see what runs there.',
   busy: 'Busy: work is waiting', calm: 'Not busy', learning: (h) => `Learning what is normal: ${h} of 19 hours`, failed: 'That device did not answer.', cannot: 'This kind of computer cannot be looked at yet.',
-  FAILS: 'KEEPS FAILING', ODD: 'WORTH A LOOK', ALL: 'EVERYTHING', LINE: 'HEAVY WORK, TAKING TURNS', runs: 'Running', waits: 'Waiting', OFF: 'TURNED OFF BY YOU',
+  FAILS: 'KEEPS FAILING', ODD: 'WORTH A LOOK', ALL: 'EVERYTHING', LINE: 'HEAVY WORK, TAKING TURNS', JOBS: 'WORK SHARED BY YOUR DEVICES', done: (n, of) => `${n} of ${of} done`, near: (n) => `${n} running on this device`, away: (n) => `${n} on others`, runs: 'Running', waits: 'Waiting', OFF: 'TURNED OFF BY YOU',
   tries: (n) => `${n.toLocaleString('en')} tries, still failing`,
   why: { unusual: 'More than it has ever used', left: 'What started it is gone', back: 'You stopped it. It came back', job: 'The system starts it again. Turn it off to keep it off', new: '', '': '', kept: 'You said it is fine' },
   usual: (c) => `Most before: ${c}`, by: (n) => `Started by ${n}`, parts: (n) => `${n} parts`,
@@ -29,6 +29,7 @@ export function answerHtml(a, at, { esc, ic }) {
   return `<div class="card"><b>${a.load > 1 ? COPY.busy : COPY.calm}</b>${a.hours < 19 ? `<div class="note">${COPY.learning(a.hours)}</div>` : ''}</div>`
     + list(COPY.FAILS, a.jobs.map((j) => `<div class="lrow"><div class="lmain nrt">${ic('x')}<span><b>${esc(j.job)}</b><small>${COPY.tries(j.tries)}</small></span></div>${act('keep', j.job, COPY.keep)}${act('quiet', j.job, COPY.quiet)}</div>`))
     + list(COPY.LINE, a.line ? [...a.line.running.map((x) => [x, COPY.runs]), ...a.line.waiting.map((x) => [x, COPY.waits])].map(([x, w]) => `<div class="lrow"><div class="lmain nrt">${ic('cpu')}<span><b>${esc(x.what)}</b><small>${w}</small></span></div></div>`) : [])
+    + list(COPY.JOBS, ((a.line && a.line.jobs) || []).map((j) => `<div class="lrow"><div class="lmain nrt">${ic('cpu')}<span><b>${esc(j.what)}</b><small>${[j.parts ? COPY.done(j.done, j.parts) : '', j.here ? COPY.near(j.here) : '', j.away ? COPY.away(j.away) : '', !j.here && !j.away && !(j.parts && j.done === j.parts) ? COPY.waits : ''].filter(Boolean).map(esc).join(' · ')}</small></span></div></div>`))
     + list(COPY.ODD, odd.map(row)) + list(COPY.ALL, rest.map(row))
     + list(COPY.OFF, (a.off || []).map((j) => `<div class="lrow"><div class="lmain nrt">${ic('x')}<span><b>${esc(j)}</b></span></div>${act('wake', j, COPY.wake)}</div>`));
 }

@@ -1502,6 +1502,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       else if (!(v !== '-' && rec === v)) unsure.push(n);   // no word from the place either way
     }
     if (!due.size && unsure.length && Date.now() - (lastCheck.get(r.uri) || 0) >= VERIFY_MS) { unsure.sort((a, b) => (checkedAt.get(key(a)) || 0) - (checkedAt.get(key(b)) || 0)); due.add(unsure[0]); lastCheck.set(r.uri, Date.now()); }
+    const ahead = readAhead(here.filter(([n]) => !segmentIds.has(n)).map(([n]) => n), r.carrier);   // several under way at once: one after another, each waited for the line
     for (const [n, p] of here) {
       let ids = segmentIds.get(n);
       if (!r.direct) fleeting.delete(n);
@@ -1512,7 +1513,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
           await note(r, n);
         }
       }
-      if (!ids) { const bytes = await r.carrier.get(n); if (!bytes || C.hash8(bytes) !== p.hash8) continue; ids = C.segmentEntries(n, bytes).ents.map((e) => e.id); segmentIds.set(n, ids); if (r.direct) fleeting.add(n); else if (canCheck) await note(r, n); }
+      if (!ids) { const bytes = await ahead.get(n); if (!bytes || C.hash8(bytes) !== p.hash8) continue; ids = C.segmentEntries(n, bytes).ents.map((e) => e.id); segmentIds.set(n, ids); if (r.direct) fleeting.add(n); else if (canCheck) await note(r, n); }
       for (const id of ids) held.add(id);
     }
     heldBy.set(r.uri, held);
@@ -2086,7 +2087,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     signNow(); recompute();
     if (file) { ensureBox(); await store.flush(); if (autosync) setTimeout(() => { syncOnce(); }, 0); }   // opened from a file: no server is waited for
     else if (beside) { await store.flush(); setTimeout(() => { if (!shut) syncOnce(); }, 0); }   // a scanned code: everything needed to open is here, so this device's own grant goes out behind the open
-    else await sooner(soonJoin, syncOnce());
+    else if (soonJoin) { await store.flush(); setTimeout(() => { if (!shut) syncOnce().catch(() => {}); }, 0); }   // the same: what it holds is saved, and its own grant goes out behind
+    else await syncOnce();
   }
   } catch (e) { abandon(); throw e; }
 

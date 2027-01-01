@@ -25,5 +25,6 @@ vendor/tts/voices.json
 
 # coding on a node (CODE.md): served by serve.mjs on your own computer, nothing here runs without it
 codenode/
+audrey/
 code.html
 CODE.md

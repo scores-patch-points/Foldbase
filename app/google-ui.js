@@ -299,7 +299,7 @@ async function googleOpenWay() {
 }
 async function googleOut() {
   if (!confirm('Sign this device out of Google? What is kept there stays there. To end the app password itself, remove it at Google.')) return;
-  localStorage.removeItem('eodb-gmail-app'); sessionStorage.removeItem('eodb-google-token'); if (ENGINE.google && ENGINE.google()) await ENGINE.dropGoogle(); gmailForget(); if (typeof GMAIL !== 'undefined') GMAIL.address = ''; U.mid = null; refreshLog(); D = fold(); render();
+  gmailKeptClear(); localStorage.removeItem('eodb-gmail-app'); sessionStorage.removeItem('eodb-google-token'); if (ENGINE.google && ENGINE.google()) await ENGINE.dropGoogle(); gmailForget(); if (typeof GMAIL !== 'undefined') GMAIL.address = ''; U.mid = null; refreshLog(); D = fold(); render();
 }
 
 /* ---- their own Google app key on their other devices (google-key.mjs): a code from a device that has it, or their own mailbox. The desktop app holds its key in the main process ---- */

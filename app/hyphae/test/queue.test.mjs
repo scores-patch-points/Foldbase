@@ -18,10 +18,10 @@ function world({ lose = 0, seed = 7, sig = null, past = undefined, disks = false
   const kept = new Map(), how = new Map(), life = new Map();
   const add = (name, { rooms = 1, slow = 1, fails = false, hangs = false, cannot = false } = {}) => {
     how.set(name, { rooms, slow, fails, hangs, cannot }); if (disks && !kept.has(name)) kept.set(name, memoryDisk()); const born = (life.get(name) || 0) + 1; life.set(name, born); const alive = () => life.get(name) === born && !dead.has(name);
-    const kind = { name: 'work', v: 1, ...(sig ? { sig } : {}), async run(x, { saved, save, signal, data }) {
+    const kind = { name: 'work', v: 1, ...(sig ? { sig } : {}), async run(x, { saved, save, signal, data, give }) {
       if (x.file) { const b = await data(x.file); return { n: x.n, by: name, sum: b.reduce((a, c) => (a * 31 + c) % 65521, 7) }; }
       ran.push([name, x.n, saved?.at || 0, t]); if (fails === true || fails-- > 0) throw new Error('broken here'); if (hangs) return new Promise(() => {});
-      for (let i = saved?.at || 0; i < x.steps; i++) { await wait(1000 * slow, signal); if (!alive()) return new Promise(() => {}); if (!x.nosave) save({ at: i + 1 }); } ran.push([name, x.n, 'end', t]); return { n: x.n, by: name }; } };
+      for (let i = saved?.at || 0; i < x.steps; i++) { await wait(1000 * slow, signal); if (!alive()) return new Promise(() => {}); if (!x.nosave) save({ at: i + 1 }); } ran.push([name, x.n, 'end', t]); if (x.make) give('made', file(x.make, x.n + 2)); return { n: x.n, by: name }; } };
     const q = makeQueue({ me: name, past: past && name === 'a' ? past : new Map(), now: () => t, disk: kept.get(name) || null, kinds: cannot ? [] : [kind], room: () => rooms, note: (x) => notes.push(x), peers: () => [...devices.keys()],
       send: (to, m) => { if (!alive()) return; sent.push([name, to, m.t]); if (rnd() < lose) return; const copy = JSON.parse(JSON.stringify(m)); later(40, () => { if (!dead.has(to) && !dead.has(name) && !cut.has(`${name}>${to}`)) devices.get(to)?.hear(name, copy); }); } });
     devices.set(name, q); return q;
@@ -153,4 +153,30 @@ test('switched off here and there, a tenth of what is said lost: every part is d
     for (let k = 0; k < 5; k++) { await w.run(1000 + next(7) * 1100); const gone = names.filter(() => next(3) === 0); for (const d of gone) w.crash(d); await w.run(500 + next(6) * 5000); for (const d of gone) w.back(d); }
     const s = settled(w.devices.get('a').answer(ID)); await w.run(150_000); right(s.v?.parts, 10); w.devices.get('a').release(ID); await w.run(40_000); empty(w);
   }
+});
+
+const makes = (n, size, steps = 5) => parts(n, steps).map((p) => ({ ...p, make: size })), brought = (v, n, size) => { right(v, n); v.forEach((x, i) => { assert.equal(x.files?.length, 1, `part ${i} brings its file`); assert.deepEqual(x.files[0].bytes, file(size, i + 2)); }); };
+test('what parts make comes back whole to who asked, and nothing of it stays', async () => {
+  const w = world({ disks: true }), a = w.add('a', { rooms: 0 }); for (const d of 'bcd') w.add(d); const s = settled(a.put('work@1', makes(6, 300_000))); await w.run(60_000); brought(s.v, 6, 300_000); await w.run(20_000); empty(w);
+});
+test('NO FILE IS LOST: whoever made it goes at the moment it is done', async () => {
+  for (let ms = 5000; ms <= 5400; ms += 40) { const w = world(), a = w.add('a', { rooms: 0 }); w.add('b'); w.add('c'); const s = settled(a.put('work@1', makes(1, 900_000))); await w.run(ms); w.dead.add(w.ran[0][0]); await w.run(120_000); brought(s.v, 1, 900_000); }
+});
+test('NO FILE IS LOST: who asked is cut off, and the one that keeps the job goes when all is done', async () => {
+  const w = world(), a = w.add('a', { rooms: 0 }); for (const d of 'bcde') w.add(d); const s = settled(a.put('work@1', makes(8, 300_000))); await w.run(7000); w.cutOff('a'); await w.run(60_000);
+  const k = [...w.devices].find(([d, q]) => d !== 'a' && q.state().keeping.length)[0]; w.dead.add(k); await w.run(90_000); w.cutOff('a', false); await w.run(40_000); brought(s.v, 8, 300_000);
+});
+test('NO FILE IS LOST: switched off here and there, a tenth of what is said lost; kept for who asked until released', async () => {
+  const w = world({ lose: 0.1, disks: true }); w.add('a'); for (const d of 'bcd') w.add(d); settled(w.devices.get('a').put('work@1', makes(8, 300_000), HELD));
+  for (const d of ['b', 'a', 'c', 'a', 'd']) { await w.run(4000 + Math.floor(Math.random() * 4000)); w.crash(d); await w.run(3000); w.back(d); }
+  await w.run(200_000); w.crash('a'); w.back('a'); const s = settled(w.devices.get('a').answer(ID).then((x) => x.parts)); await w.run(4000); brought(s.v, 8, 300_000); w.devices.get('a').release(ID); await w.run(60_000); empty(w);
+});
+test('ONCE, and the files it made are gone with those that held them: never done again, and said', async () => {
+  for (let ms = 5000; ms < 6500; ms += 60) { const w = world(), a = w.add('a', { rooms: 0 }); w.add('b'); w.add('c'); const s = settled(a.put('work@1', makes(1, 900_000), { once: true })); await w.run(ms); w.dead.add(w.ran[0][0]); await w.run(120_000); assert.ok(s.v, 'it ends'); assert.equal(w.ran.filter((r) => r[2] === 0).length, 1); if (s.v[0].state === 'done') brought(s.v, 1, 900_000); else assert.equal(s.v[0].state, 'not-known'); }
+});
+test('more than one job may make is said to have failed, not tried for ever; the rest is there', async () => {
+  const w = world(), a = w.add('a'); w.add('b'); const s = settled(a.put('work@1', makes(4, 25 << 20, 1))); await w.run(300_000); assert.ok(s.v); assert.equal(s.v.filter((x) => x.state === 'done').length, 2); assert.match(s.v.find((x) => x.state === 'failed').error, /too large/);
+});
+test('the screen is told how far a job is, and never what it was asked', async () => {
+  const w = world({ disks: true }), a = w.add('a'); w.add('b'); settled(a.put('work@1', parts(6))); await w.run(12_000); const [x] = a.shows(); assert.deepEqual([x.mine, x.what, x.parts, x.done, x.here, x.away], [true, 'work', 6, 2, 1, 1]); assert.equal(w.devices.get('b').shows().length, 1); await w.run(60_000); assert.deepEqual(a.shows(), []);
 });
