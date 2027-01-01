@@ -60,7 +60,8 @@ test('a helper holds no content key: a space syncs through it, and nothing it ha
   // everything the helper could ever make out: its files as they are, and every object with its own at-rest layer taken off
   const inside = objects.map((f) => { const name = path.relative(path.join(dir, 'objects'), f), o = JSON.parse(fs.readFileSync(f, 'utf8')); const d = crypto.createDecipheriv('aes-256-gcm', atRest, Buffer.from(o.nonce, 'hex')); d.setAAD(Buffer.from(name)); d.setAuthTag(Buffer.from(o.tag, 'hex')); return Buffer.concat([d.update(Buffer.from(o.ct, 'hex')), d.final()]); });
   const all = Buffer.concat([...files.map((f) => fs.readFileSync(f)), ...inside]);
-  for (const needle of ['PLAINTEXT-SECRET-NAME', 'ws+', j.key, j.invite.slice?.(0, 40) || j.key]) assert.ok(!all.includes(needle), `the helper must not have "${String(needle).slice(0, 12)}…"`);
+  assert.ok(JSON.stringify(A.view()).includes('"ws+"'), 'this is how an entry says what it is');   // with its quotes: three letters alone turn up by chance in sealed bytes
+  for (const needle of ['PLAINTEXT-SECRET-NAME', '"ws+"', j.key, j.invite.slice?.(0, 40) || j.key]) assert.ok(!all.includes(needle), `the helper must not have "${String(needle).slice(0, 12)}…"`);
   assert.ok(!all.includes(Buffer.from(j.key, 'hex')), 'nor the space key as bytes');
 });
 

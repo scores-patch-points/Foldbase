@@ -112,7 +112,7 @@ test('the page syncs when it is brought back to the foreground, and not when it 
 
 test('editing one byte of a large file sends only the piece it is in', async () => {
   const r = await relay(), wa = wire(), A = await open({ adapters: wa.adapters }); await A.share({ routes: [`relay:${r.url}`] });
-  const v1 = bytesOf(2_000_000, 7), f1 = add(A, 'data.bin', v1); await rounds(3, A);
+  const v1 = bytesOf(5_000_000, 7)   /* a piece may be a megabyte: where it is cut is the space's own */, f1 = add(A, 'data.bin', v1); await rounds(3, A);
   const before = wa.stat.put;
   const v2 = v1.slice(); v2[1_000_000] ^= 1; const h2 = sha(v2); A.blobs.put(h2, v2, 'application/octet-stream');
   A.append('file+', { ws: 'w1', hash: h2, name: 'data.bin', size: v2.length, type: 'application/octet-stream', at: 'now', prev: f1.e.id }); A.append('retract', { of: f1.e.id });
