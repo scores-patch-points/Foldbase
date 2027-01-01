@@ -377,7 +377,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
   /** answer, collect and send. One at a time; asked for meanwhile, it runs once more */
   // what waits for one person goes out in its own turn: not behind a look at every talk and place
   const posting = new Map();
-  const post = (pair) => { const next = (posting.get(pair) || Promise.resolve()).then(async () => { const p = list().pairs.find((x) => x.id === pair); if (shut || !p || p.blocked || !p.s) return 0; const n = await flush(p); if (n) { await settle(); onChange(); } return n; }); posting.set(pair, next.catch(() => 0)); return next; };
+  const post = (pair) => { const next = (posting.get(pair) || Promise.resolve()).then(async () => { if (shut) return 0; const p = list().pairs.find((x) => x.id === pair); if (!p || p.blocked || !p.s) return 0; const n = await flush(p); if (n) { await settle(); onChange(); } return n; }).catch((e) => { if (shut) return 0; throw e; }); /* closed meanwhile, as when the private area locks: it goes when it is open again */ posting.set(pair, next.catch(() => 0)); return next; };
   function tick() {
     if (busy) { again = true; return busy; }
     return (busy = (async () => {
@@ -396,7 +396,7 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
           await each((p) => post(p.id));
           n += got; await settle(); if (!shut) await watch(list().pairs.filter((p) => !p.blocked && p.s));
         } while (again && !shut);
-      } finally { busy = null; if (n) onChange(); }
+      } catch (e) { if (!shut) throw e; } finally { busy = null; if (n && !shut) onChange(); }
       return n;
     })());
   }
