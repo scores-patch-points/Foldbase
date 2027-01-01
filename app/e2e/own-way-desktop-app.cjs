@@ -14,6 +14,7 @@ async function drive(win) {
   await until('the app', () => js('typeof ENGINE!=="undefined" && !!ENGINE && typeof openBrowser==="function"'));
   const repo = path.join(app.getPath('userData'), 'ipfs'); fs.mkdirSync(repo, { recursive: true }); fs.cpSync(process.env.E2E_KUBO, path.join(repo, path.basename(process.env.E2E_KUBO)), { recursive: true });   // the pinned program, so that it is not fetched again; it is checked like a fetched one
   const r = await js(`(async () => { const I = await import('./vendor/pharos/identity-pure.mjs'); I.usePure(); const c = ${JSON.stringify(cfg)}; return window.foldbaseHost.places.way({ ...c, serve: false, priv: undefined }, async (t) => I.signBytes(c.priv, new TextEncoder().encode(t))); })()`);
+  const mine = await js(`window.foldbaseHost.places.people('own', ${JSON.stringify([{ dev: cfg.via, peer: cfg.peer, at: cfg.at }])})`); console.log('PEER ' + mine.peer); if (mine.error) console.log('FAIL ' + mine.error);
   ok('the app has a way through the other computer', r && r.way === true, JSON.stringify(r));
   await js('openBrowser().then(() => 1)'); await until('the browser', () => js('!!(BZ && BZ.command)')); await js(`BZ.command('open', 'https://example.com/'); 1`);
   await until('the offer', async () => (await note()).includes('Through my other computer')); ok('a page this computer cannot reach is offered through the other one, and not taken there unasked', true); await shot('own-way-1-offer');

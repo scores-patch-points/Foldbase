@@ -10,7 +10,7 @@ const MOST_FILES = 2000, MOST = 64 * 1024 * 1024;   // typed gaps: hand-set
 const FILE = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,120}$/;   // regex-ok: a flat file name, as site-bundle.mjs makes them
 
 export function publicIpfs({ api, word, log = () => {} }) {
-  const call = speak(new URL(api), word), json = async (...a) => JSON.parse((await call(...a)).toString() || 'null');
+  const call = speak(api, word), json = async (...a) => JSON.parse((await call(...a)).toString() || 'null');
   const placeOf = (secret) => {
     if (!/^[0-9a-f]{64}$/.test(secret || '')) throw new Error('the secret is 64 hex characters: the app gives it');   // regex-ok: hex format
     const id = crypto.createHash('sha256').update(`foldbase-public-ipfs/1|${secret}`).digest('hex').slice(0, 24); return { id, dir: `/public/${id}`, key: `public-${id}` };

@@ -43,8 +43,8 @@ export function sealsFor(secret, id) {
   };
 }
 
-/** `secret()`: the space's, 64 hex characters, or null while there is none. `meet`: others-meet.mjs. `backend`: a store of this place's own. `own()`: this device's own holding, { id, back(box) }, or null; `back` gives the key it answers under for that box alone. `allowed()`: may a stranger be called now */
-export function othersPlace({ secret, meet, backend, own = () => null, want = WANT, most = HOLDERS, lookMs = LOOK_MS, restMs = REST_MS, soonMs = SOON_MS, soonerMs = SOONER_MS, goneMs = GONE_MS, eachMs = EACH_MS, auditMs = AUDIT_MS, upDay = UP_DAY, allowed = () => true, now = Date.now, log = () => {} } = {}) {
+/** `secret()`: the space's, 64 hex characters, or null while there is none. `meet`: others-meet.mjs. `backend`: a store of this place's own. `own()`: this device's own holding, { id, back(box) }, or null; `back` gives the key it answers under for that box alone. `allowed()`: may a stranger be called now. `meet.may(id)`, where there is one: may this holder be used (others.mjs: only devices of people the person knows); `wants()`: how many copies, when that depends on how many there are */
+export function othersPlace({ secret, meet, backend, own = () => null, want = WANT, wants = null, most = HOLDERS, lookMs = LOOK_MS, restMs = REST_MS, soonMs = SOON_MS, soonerMs = SOONER_MS, goneMs = GONE_MS, eachMs = EACH_MS, auditMs = AUDIT_MS, upDay = UP_DAY, allowed = () => true, now = Date.now, log = () => {} } = {}) {
   let S = null, loading = null, saving = Promise.resolve(), looking = null, timer = null, over = false, foundAt = -Infinity, boxed = 0, said = '', paused = false, wiping = false, olding = null, idle = 0;
   const loose = new Set(), spent = new Map();   // lines that are not kept in `lines`; and holder -> how long this look has waited for it
   const calling = new Map(), lines = new Map();   // holder -> { line, seals } being held open
@@ -133,6 +133,7 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
   const readAt = async (id, n) => { const { line, seals } = await lineTo(id), w = await seals.name(n), u = await line.get(w); return u && seals.open(w, u); };
   const bytesOf = async (n) => { const here = await outGet(n); if (here) return here; for (const id of having(n)) { try { const b = await timed(id, () => readAt(id, n)); if (b) { learn(n, b); if (dead(n, b) && !isGone(n)) continue; return b; } S.holders.get(id).has.delete(n); } catch (e) { log(e.message); } } return null; };
   const add = (id) => {
+    if (meet.may && !meet.may(id)) return;
     const h = S.holders.get(id); if (h && h.dropped && h.seen && !(h.bad >= 2)) { h.dropped = 0; h.lost = 0; return; }   // one that was away and is back
     if (isId(id) && id !== own()?.id && !S.holders.has(id)) S.holders.set(id, { has: new Map(), put: new Map(), ok: new Map(), seen: 0, tries: 0, since: now() });
   };
@@ -142,6 +143,7 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
 
   async function look() {
     if (wiping) return null; await ready(); spent.clear(); const st = S, T = now(), same = () => { if (S !== st || halt() || wiping) throw err(503, 'the key changed meanwhile'); };
+    if (wants) want = Math.max(1, wants()); if (meet.may) for (const [id, h] of alive()) if (!meet.may(id)) { h.dropped = T; h.has.clear(); lines.get(id)?.line.close(); lines.delete(id); }   // no longer one to be used: what is there ends by itself
     let heard = false; for (const [id, h] of S.holders) if (h.dropped && T - h.dropped > 30 * DAY) S.holders.delete(id);
     if (alive().length < most && T - foundAt >= Math.min(restMs, lookMs * 5)) {
       foundAt = T; const got = await meet.find().catch((e) => { said = e.message; return []; }); same(); heard = got.length > 0;

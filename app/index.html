@@ -130,14 +130,14 @@ if(join||window.EODB_ARRIVED)history.replaceState(history.state,'',location.path
 const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
 // "Remove this space" queues the space's stores; they go before anything is opened (nothing holds them yet).
 {let drop=[];try{drop=JSON.parse(localStorage.getItem('eodb-drop')||'[]');}catch{}
- for(const n of drop)for(const base of ['eodb-log-','eodb-blobs-','eodb-nearby-','eodb-cache-','eodb-others-']){const db=base+n;
+ for(const n of drop)for(const base of ['eodb-log-','eodb-blobs-','eodb-nearby-','eodb-cache-','eodb-others-','eodb-people-']){const db=base+n;
   for(const idb of [db,db+'-meta'])   // a space is its data store (IndexedDB, or an OPFS folder) plus its key database ("-meta")
    try{await new Promise(r=>{const q=indexedDB.deleteDatabase(idb);q.onsuccess=q.onerror=q.onblocked=()=>r();});}catch{}
   try{await (await navigator.storage.getDirectory()).removeEntry('pharos-'+db,{recursive:true});}catch{}}
  for(const n of drop)try{await (await (await navigator.storage.getDirectory()).getDirectoryHandle('foldbase-big')).removeEntry(encodeURIComponent(n),{recursive:true});}catch{}   // large files this device kept for it (bulk-places.mjs privateFolder)
  if(VaultPage.inVault())for(const n of drop)await VaultPage.dropSpace(n);
  for(const n of drop)try{await window.EODB_PURGE(n);}catch{}
- try{for(const n of drop)localStorage.removeItem('eodb-passkey:'+n);localStorage.removeItem('eodb-drop');}catch{}}
+ try{for(const n of drop)localStorage.removeItem('eodb-passkey:'+n);for(const k of ['eodb-hold-people','eodb-people-on']){const o=JSON.parse(localStorage.getItem(k)||'{}');for(const n of drop)delete o[n];localStorage.setItem(k,JSON.stringify(o));}localStorage.removeItem('eodb-drop');}catch{}}
 // spaces are host-level: each is its own pharos with its own keys and its own IndexedDB store, encrypted separately.
 // Each tab keeps its own space (sessionStorage), so several can be open side by side; localStorage only says where a NEW tab starts. A link with
 // ?space=Name opens that one (if this device has it).
@@ -171,7 +171,7 @@ const open=async(opts={})=>{const space=opts.space||spaceName();const {unsaved,.
  // what is read from elsewhere is kept here, sealed, by how often and how lately it is read; the history stays on this device
  const cache=unsaved||window.EODB_CANT_SAVE?null:await Promise.resolve().then(()=>browserCache({name:'eodb-cache-'+space})).catch(()=>null);   // no cache is never a reason not to open
  const cover=unsaved||framed?{}:coverNode();
- window.__ENGINE_READY=openSpace({...cover,cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,commons:true,redundancy:true,join:open.joined?undefined:join,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},adapters:{others:async(uri,key)=>{for(let i=0;i<50&&!window.EODB_OTHERS;i++)await new Promise(r=>setTimeout(r,200));if(!window.EODB_OTHERS)throw new Error('not here');return window.EODB_OTHERS.place(space,()=>window.ENGINE&&window.ENGINE.name===space?window.ENGINE.keySecret('others'):key?keySecretOf('others',key):null);}},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...opts}).then(async e=>{if(opts.passphrase&&e.report().keymode==='passphrase'&&e.report().blobKeymode==='device')await e.addPassword(opts.passphrase).catch(err=>console.warn('finishing the password on files:',err&&err.message||err));   // cut off between the two stores: finished now that the password is here again
+ window.__ENGINE_READY=openSpace({...cover,cache,name:space,backend:log.backend,blobBackend:blobs.backend,cells,names,placeCare:true,commons:true,redundancy:true,join:open.joined?undefined:join,rtc:{ice:(set)=>window.EODB_ICE?window.EODB_ICE(set):[]},adapters:{others:async(uri,key)=>{const ppl=uri==='others:people';for(let i=0;i<50&&!window.EODB_OTHERS;i++)await new Promise(r=>setTimeout(r,200));if(!window.EODB_OTHERS)throw new Error('not here');return window.EODB_OTHERS.place(ppl?window.EODB_OTHERS.withPeople(space):space,()=>window.ENGINE&&window.ENGINE.name===space?window.ENGINE.keySecret(ppl?'others-people':'others'):key?keySecretOf(ppl?'others-people':'others',key):null);}},...(nearby?{live:(key,earlier)=>nearby.live(space,key,earlier)}:{}),...opts}).then(async e=>{if(opts.passphrase&&e.report().keymode==='passphrase'&&e.report().blobKeymode==='device')await e.addPassword(opts.passphrase).catch(err=>console.warn('finishing the password on files:',err&&err.message||err));   // cut off between the two stores: finished now that the password is here again
   window.ENGINE=e;if(join)open.joined=true;window.__NET=()=>({graph:e.networkGraph(),dot:e.networkDot(),mermaid:e.networkMermaid()});return e;},err=>{window.__ENGINE_ERROR=err;return null;});return window.__ENGINE_READY;};
 import('./vendor/khora-text.js').then((m)=>{window.KhoraText=m;}).catch(()=>{});   // the reader waits for its priors; the start does not wait for the reader
 import('./vendor/holodeck/holodeck-map.js').then((m)=>{window.HolodeckMap={mountMap:m.mountMap};}).catch(()=>{});   // the map is asked for, never required: if it cannot load, the button is not shown and the rest of this script carries on
@@ -4132,9 +4132,11 @@ function accountWayOut(pub){if(localStorage.getItem(WAY_OUT)===pub)localStorage.
 const ownLine=()=>window.foldbaseHost&&!FRAMED&&window.foldbaseHost.places&&window.foldbaseHost.places.way,beWayOut=n=>{const v=localStorage.getItem(BE_WAY_OUT);return v==='1'||v!=='0'&&!!ownLine()&&n>1;};
 function accountBeWayOut(){localStorage.setItem(BE_WAY_OUT,beWayOut(HOME_OWN.length)?'0':'1');accountTick().catch(()=>{});render();}
 /* the desktop app: the same two ends over IPFS too, for when our relay is blocked or down, and its own browser through another computer of mine (desktop/own-way.cjs) */
-let LINE_SIG='';
+let LINE_SIG='',OWN_CIRCLE=null;   // OWN_CIRCLE: my devices telling each other where their IPFS programs are (ipfs-circle.mjs)
 async function ownLineTick(E,{acct,me,sign,via,on}){
   const peers=acct?EODB_ACCOUNT.ways(E):new Map(),others=HOME_OWN.filter(p=>p!==me),to=others.includes(via)?via:others.find(p=>peers.has(p))||'',c={acct:acct||'',me,own:HOME_OWN,serve:on,via:to,peer:peers.get(to)||'',always:!!to&&to===via},sig=JSON.stringify(c);
+  if(acct&&(on||to)&&window.foldbaseHost.places.people){if(!OWN_CIRCLE||OWN_CIRCLE.E!==E){const M=await import('./ipfs-circle.mjs');if(OWN_CIRCLE)OWN_CIRCLE.stop();OWN_CIRCLE={E,at:0,...M.circle(E,l=>window.foldbaseHost.places.people('own',l))};}
+    if(Date.now()-OWN_CIRCLE.at>60000){OWN_CIRCLE.at=Date.now();OWN_CIRCLE.tick().catch(e=>console.warn('own computers:',e&&e.message||e));}}else if(OWN_CIRCLE){OWN_CIRCLE.stop();OWN_CIRCLE=null;}
   if(sig===LINE_SIG)return;LINE_SIG=sig;
   ownLine()(c,sign).then(r=>{if(r&&r.error){console.warn('own computers:',r.error);setTimeout(()=>{if(LINE_SIG===sig)LINE_SIG='';},60000);return;}if(LINE_SIG===sig&&acct&&HOME_OWN.includes(me))EODB_ACCOUNT.sayWay(E,r.peer||'');}).catch(e=>{console.warn('own computers:',e&&e.message||e);LINE_SIG='';});}   // not waited for: the first time IPFS is fetched
 async function homeTick(E){const hops=await import('./browse-hops.mjs');let st=null;try{st=EODB_ACCOUNT.stateOf(E);HOME_OWN=hops.ownDevices(EODB_ACCOUNT.devices(E));}catch(e){HOME_OWN=[];}

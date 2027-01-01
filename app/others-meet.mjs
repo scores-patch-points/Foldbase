@@ -87,9 +87,9 @@ export function makeMeet({ relays, ice = () => [], connect = Nostr.relay, channe
   }
 
   /** hold for others under the key `sk`: leave the note, and answer who calls. `room()`: bytes free for others now. `took(channel, id)`: a stranger's line, and the key it called. -> { id, tell(), also(sk), stop(quiet) }; it ends with a word that there is no room, unless `quiet`.
-   *  `also`: answer under another key as well, which no note names: the one a device tells a holder of its own, so that two holders told of it cannot see that it is the same device */
+   *  `also`: answer under another key as well, which no note names: the one a device tells a holder of its own, so that two holders told of it cannot see that it is the same device. `lasts`: it does not make way for newer ones (the one that people the person knows are told) */
   function hold({ sk, room, took }) {
-    const own = Nostr.publicKey(sk), keys = new Map([[own, sk]]), seen = new Set(); let answering = 0, over = false, ends = [];
+    const own = Nostr.publicKey(sk), keys = new Map([[own, sk]]), lasting = new Set([own]), seen = new Set(); let answering = 0, over = false, ends = [];
     const note = async () => { const free = over ? 0 : Math.max(0, await room()); await everywhere((r) => r.publish(Nostr.makeEvent({ sk, kind: Nostr.INTRO_KIND, created_at: secs(), tags: [['d', TAG], ['t', TAG], ['expiration', String(secs() + (over ? 600 : NOTE_S))]], content: JSON.stringify({ v: 1, room: 2 ** Math.floor(Math.log2(free || 1)) - (free ? 0 : 1) }) }))); };   // the room to the nearest power of two: enough to choose by
     const heard = async (e) => {
       if (over || seen.has(e.pubkey) || !Nostr.fresh(e, secs(), CALL_S) || e.content.length > SEALED_MOST) return;
@@ -106,7 +106,7 @@ export function makeMeet({ relays, ice = () => [], connect = Nostr.relay, channe
     };
     const listen = (id) => { const l = relays(), some = id === own ? l : l.map((_, i) => l[(parseInt(id.slice(0, 4), 16) + i) % l.length]).slice(0, 2); for (const u of some) ends.push(at(u, id === own ? '' : `back ${id}`).watch({ kinds: [CALL_KIND], '#p': [id], since: secs() - 5 }, heard)); }; listen(own); const timer = setInterval(() => note().catch(() => {}), againMs); timer.unref?.();
     note().catch(() => {});
-    return { id: own, tell: note, also(k) { const id = Nostr.publicKey(k); if (!keys.has(id) && !over) { if (keys.size > 12) { const old = [...keys.keys()][1]; keys.delete(old); leave(`back ${old}`); } keys.set(id, k); listen(id); } return id; }, stop(quiet = false) { over = true; clearInterval(timer); for (const end of ends) end(); for (const id of keys.keys()) if (id !== own) leave(`back ${id}`); return quiet ? Promise.resolve() : note().catch(() => {}).finally(() => leave('')); } };
+    return { id: own, tell: note, also(k, lasts = false) { const id = Nostr.publicKey(k); if (lasts) lasting.add(id); if (!keys.has(id) && !over) { if (keys.size > 12 + lasting.size - 1) { const old = [...keys.keys()].find((x) => !lasting.has(x)); keys.delete(old); leave(`back ${old}`); } keys.set(id, k); listen(id); } return id; }, stop(quiet = false) { over = true; clearInterval(timer); for (const end of ends) end(); for (const id of keys.keys()) if (id !== own) leave(`back ${id}`); return quiet ? Promise.resolve() : note().catch(() => {}).finally(() => leave('')); } };
   }
   /** close(): every line to every relay, and to every holder called; the next that is asked for opens its own */
   return { find, call, hold, close() { for (const c of [...live]) c.close(); live.clear(); for (const r of pool.values()) r.close(); pool.clear(); } };
