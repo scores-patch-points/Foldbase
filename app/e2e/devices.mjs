@@ -74,6 +74,9 @@ export async function start({ args = [], env = {} } = {}) {
     const na = await a.ev('document.getElementById("cxask").innerText'); await a.type('#cxfig', nb.replace(/\D/g, ''));   // na: what the device that showed the code says, which never holds the number
     if (made) await a.type('#sec1, #sec2', made, made); return { na, nb };
   }
-  return { base, relay, relayUrl, wire, errors, device, begin, showCode, askMine, cdp,
+  /** the link an older copy of the app makes for an invite, and an introduction still does. People are invited by voice now (spoken-invite.mjs) */
+  const linkInvite = async (d, name, x) => (await d.ev(`(async () => { if (!await keepNow()) throw new Error('not saved'); const r = await (await pairsNow()).invite({ name: ${JSON.stringify(name)}, me: myName(), x: ${JSON.stringify(x)} }); talksNow(); msgDraw(); return r.link; })()`));
+  const linkInviteHere = async (...a) => (await linkInvite(...a)).replace(/^https?:\/\/[^/]+\//, base);   // regex-ok: an address
+  return { base, relay, relayUrl, wire, errors, device, begin, showCode, askMine, linkInvite, linkInviteHere, cdp,
     async stop() { browser.process?.kill(); app.kill(); if (relay.close) await relay.close(); else relay.server.close(); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {}); } };
 }

@@ -126,6 +126,8 @@ export const APP_KINDS = [
   { op: 'dm-pair=', kind: 'dm-pair-set', cell: 'DEF·Figure', addr: (b) => `dm-pair:${b.id}:set`, owners: { paths: [['who']], bind: (b) => `dm-pair-set|${b.id}` } },
   { op: 'dm-invite+', kind: 'dm-invite', cell: 'INS·Figure', addr: (b) => `dm-invite:${b.id}`, owners: { paths: [['s'], ['who']], bind: (b) => `dm-invite|${b.id}` } },
   { op: 'dm-invite=', kind: 'dm-invite-set', cell: 'DEF·Figure', addr: (b) => `dm-invite:${b.id}:set` },
+  // find me (find.mjs): whether this person is on the public list, as what, and the keys made for it
+  { op: 'dm-find=', kind: 'dm-find-set', cell: 'DEF·Figure', addr: (b) => `dm-find:${b.id}:set`, owners: { paths: [['k']], bind: (b) => `dm-find-set|${b.id}` } },
   { op: 'dm-in+', kind: 'dm-in', cell: 'INS·Figure', addr: (b) => `dm-in:${b.pair}:${b.id}` },
   { op: 'dm-out+', kind: 'dm-out', cell: 'INS·Figure', addr: (b) => `dm-out:${b.pair}:${b.id}` },
   { op: 'dm-done+', kind: 'dm-done', cell: 'INS·Figure', addr: (b) => `dm-done:${b.pair}:${b.of}:${b.st}` },

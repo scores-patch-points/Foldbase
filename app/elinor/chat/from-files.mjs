@@ -24,7 +24,7 @@ export function openFromFiles({ dir, env, P, guide = null, language = "eng", say
   const shown = (f) => ({ id: f.id, name: f.name, kind: f.kind, n: f.n ?? null });
   return { files, has, marks,
     async add(talk, x) { const f = await files.add(talk, x), url = urlOf(f.id), T = fs.readFileSync(f.file, "utf8"), S = f.kind === "table" ? [] : sentences(T).slice(0, FIRST);
-      if (guide?.page) { guide.page(talk, { url, title: f.name, edited: f.at.slice(0, 10), text: f.kind === "table" ? "" : T.split(/\n\s*\n/).slice(0, 4).join("\n").slice(0, 1600), facts: f.kind === "table" ? [["Rows", String(f.n)], ["Columns", f.columns.join(", ").slice(0, 400)]] : f.n ? [["Pages", String(f.n)]] : [] });
+      if (guide?.page) { guide.page(talk, { url, title: f.name, edited: f.at.slice(0, 10), text: f.kind === "table" ? "" : T.split(/\n\s*\n/).slice(0, 4).join("\n").slice(0, 1600), facts: f.kind === "table" ? [["Rows", String(f.n)], ["Columns", f.columns.map((c) => String(c).replace(/\s+/g, " ")).join("\n")]] : f.n ? [["Pages", String(f.n)]] : [] });
         for (const t of S) { const n = guide.line(talk, { who: f.name, text: t, from: [{ t, url, title: f.name }] }); void guide.named(talk, n, { rows: marks(talk, t), language }); } }
       /* a table is turned the ways that show something, on its page once they are found; nobody waits for it, and one taken away meanwhile has no page */ if (f.kind === "table") void turned(talk, f);
       /* the reader is woken before anything is asked: the first question of a cold one waited 5 s and more */ void Promise.resolve(shelf(talk).ready?.(files.of(talk).map((y) => y.file))).catch(() => {}); return shown(f); },
