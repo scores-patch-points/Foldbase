@@ -50,6 +50,7 @@ export function readFrame(b) {
     case 13: return need(80) ? { t: 'device', channels: b[3], model: upToNul(b.subarray(20, 60)), version: upToNul(b.subarray(60, 80)) } : { t: 'device', channels: 0, model: '', version: '' };
     case 18: return need(50) ? { t: 'channel', i: b[1], name: upToNul(b.subarray(2, 34)), used: b.subarray(34, 50).some((x) => x) } : null;   // the channel's secret is not carried further
     case 27: return { t: 'message', data: true };   // a channel's binary data: taken from the queue, not text
+    case 0x81: return need(33) ? { t: 'route', key: hex(b.subarray(1, 33)) } : null;
     case 0x80: return need(33) ? { t: 'again', key: hex(b.subarray(1, 33)) } : null;
     case 0x82: return need(5) ? { t: 'ack', ack: hex(b.subarray(1, 5)) } : null;
     case 0x83: return { t: 'waiting' };
@@ -68,6 +69,7 @@ export async function openRadio(link, { wait = 8000, firstWait = 75_000, now = D
     const f = readFrame(raw); if (!f) return;
     if (f.t === 'heard') { heard.count++; heard.at = now(); heard.last = [{ ...f, at: heard.at }, ...heard.last].slice(0, 30); return onChange('heard'); }
     if (f.t === 'met') { meet({ ...f.node, seen: now() }); return onChange('nodes'); }
+    if (f.t === 'route') { ask([30, ...unhex(f.key)], ['node']).then((x) => { meet(x.node); onChange('nodes'); }, () => {}); return; }      // the radio learned a way to them: what it knows is asked again
     if (f.t === 'again') { if (nodes.has(f.key)) meet({ key: f.key, seen: now() }); return onChange('nodes'); }
     if (f.t === 'waiting') { waiting = true; return onChange('waiting'); }
     if (f.t === 'ack') { const a = acks.get(f.ack); if (a) a(true); else { early.add(f.ack); if (early.size > 50) early.delete(early.values().next().value); } return; }   // a receipt can come before the answer that names it

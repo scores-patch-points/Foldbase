@@ -3,6 +3,7 @@
 // Kinds of their own, not radio-chat's: an older Foldbase holding an LXMF radio would mark a mesh message "not a radio address" and it would never be sent.
 import { roomFor, bytesOf, carried } from './meshcore.mjs';
 import { MARK, MARK2, GONE, levelOf, saysOf } from './few-bytes.mjs';
+import { isData } from './mesh-data.mjs';
 import { START, link, sumOf } from './mesh-referents.mjs';
 import { SEAL, seal, most, open, newKey, isKey } from './mesh-seal.mjs';
 
@@ -80,7 +81,7 @@ export async function dressed(entries, peer, text, { words, at = null } = {}) {
 export const isWhose = (space, peer, of) => space.appendSealed('mesh-key+', { id: id(), peer, pair: of ? of.pair : '', ...(of ? { q: of.q, side: of.side } : {}) });
 
 /** people(): [{ pair, q, side }], what each private talk shares for the radio (pairs.mjs sharedBits). `words`: { pack, read, level }, promises, from few-bytes.mjs. Without it all goes plain. */
-export function meshChat(space, radio, { now = Date.now, words = null, people = async () => [] } = {}) {
+export function meshChat(space, radio, { now = Date.now, words = null, people = async () => [], data = null } = {}) {
   let recent = [], busy = false;
   const once = async (f) => { if (busy) return 0; busy = true; try { return await f(); } finally { busy = false; } };
   return {
@@ -92,6 +93,7 @@ export function meshChat(space, radio, { now = Date.now, words = null, people = 
         if (recent.length >= PER_MINUTE) return n;
         const m = await radio.next(); if (!m) return n;
         recent.push(now()); if (m.skip) continue;
+        if (m.peer[0] === 'n' && isData(m.text)) { if (data && !m.cut && await data.take(m.peer.slice(2), m.text)) n++; continue; }      // not words: a piece of a Foldbase's changes (mesh-data.mjs)
         let x = m.text, more = {}; const entries = space.view(), ids = () => talk(entries, m.peer).filter((e) => e.op === 'mesh-out+').slice(-KEPT).map((e) => e.body.id);
         let lock = {};
         if (m.peer[0] === 'n' && x[0] === SEAL) {

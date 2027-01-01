@@ -2518,10 +2518,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
        bundles of what it lacks, the most important first; `takeDelta` takes a bundle in through importFile, so every entry is checked as ever. Log entries
        only: no file contents. Everything is sealed under the space key; a summary sealed under an earlier key (a device that has not heard of the change)
        is answered with the change itself and nothing else, which is what a saved file gives such a device. */
-    async deltaSummary({ detail = [] } = {}) {
+    async deltaSummary({ detail = [], without = null } = {}) {      // without: ids to leave out, for what another device is known to hold (mesh-data.mjs)
       if (!share || share.removed) throw new core.PharosError('REMOVED', 'there is nothing this device may say here');
       await alone(async () => { signNow(); await store.flush(); });
-      return N.sealBytes(await getKey(), 'eodb-have/1', 'have', Delta.padded(await Delta.squeeze(Delta.json(Delta.haveOf(core.awake(h), { detail })))));
+      return N.sealBytes(await getKey(), 'eodb-have/1', 'have', Delta.padded(await Delta.squeeze(Delta.json(Delta.haveOf(without ? core.awake(h).filter((e) => !without.has(e.id)) : core.awake(h), { detail })))));
     },
     async deltaFor(summary, { most = 48 * 1024 } = {}) {
       if (!share || share.removed) throw new core.PharosError('REMOVED', 'this device was removed from the space');
@@ -2541,7 +2541,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
           for (const e of group) { const n = core.recordBytes([e]).length; if (size + n > most) await close(); batch.push(e); size += n; }
           await close();
         }
-        return { bundles, entries: missing.length, unsure };
+        return { bundles, entries: missing.length, unsure, ids: missing.map((e) => e.id) };
       });
     },
     async takeDelta(bundle) {

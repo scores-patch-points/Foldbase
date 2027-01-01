@@ -46,7 +46,7 @@ async function meshJoin() {
     const M = await import('./meshcore.mjs'), C = await import('./mesh-chat.mjs');
     link = await M.bluetoothLink(MESH.device);
     const radio = await M.openRadio(link, { onChange: (what) => { if (what === 'closed') meshLost(radio); else if (what === 'waiting') meshTick(); meshDraw(what === 'info'); } });
-    MESH.M = M; MESH.C = C; MESH.radio = radio; MESH.tries = 0; MESH.err = '';
+    MESH.M = M; MESH.C = C; MESH.D = await import('./mesh-data.mjs'); MESH.radio = radio; MESH.tries = 0; MESH.err = '';
     if (radio.closed) meshLost(radio);
   } catch (e) { if (link) link.close(); MESH.err = String(e.message || e); if (MESH.want) meshAgain(); }
   MESH.state = ''; meshDraw(true); meshTick();
@@ -56,12 +56,22 @@ function meshLost(radio) { if (!radio || MESH.radio !== radio) return; MESH.radi
 function meshAgain() { clearTimeout(MESH.again); MESH.again = setTimeout(meshJoin, Math.min(5000 * 2 ** MESH.tries++, 120_000)); }
 function meshStop() { MESH.want = false; clearTimeout(MESH.again); const r = MESH.radio; MESH.radio = null; MESH.err = ''; if (r) r.close(); if (MESH.unlock) { MESH.unlock(); MESH.unlock = null; } meshDraw(true); }
 /** the log as it is now: keepNow() puts a saved space in the place of the unsaved one, and what is written to the old one is lost */
+/** changes of this Foldbase over the radio (mesh-data.mjs). What is on, and the time used, is kept on this device, under the Foldbase's own name */
+function meshDataOf(space, radio) {
+  const k = 'foldbase-mesh-data:' + space.logName, store = { get: () => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (o) => { try { if (Object.keys(o.on).length || o.spent.length) localStorage.setItem(k, JSON.stringify(o)); } catch { /* no room: it starts again after a reload */ } } };
+  const waits = () => { const done = new Set(LOG.filter((e) => e.op === 'mesh-done+').map((e) => e.body.of)); return LOG.some((e) => e.op === 'mesh-out+' && !done.has(e.body.id)); };
+  return MESH.D.meshData(space, radio, { store, busy: () => UNSAVED || !!space.mirror || waits() });
+}
+/** every so often: one piece, if a good neighbour may (MESH.data.tick says) */
+setInterval(async () => { const r = MESH.radio; if (!r || r.closed || MESH.busy || !ENGINE || FRAMED || MESH.space !== ENGINE || !MESH.data) return; MESH.busy = true; try { await MESH.data.tick(); } catch (e) { console.warn('mesh data:', e && e.message || e); } finally { MESH.busy = false; } if (MESH.radio && MESH.radio.waiting) meshTick(); }, 30_000);
+function meshKeep(peer, yes) { meshLog(); MESH.data.set(peer.slice(2), yes); closeM(); msgDraw(); }
 /** what each private talk shares for the radio (mesh-seal.mjs) */
 async function meshPeople() { const P = await pairsNow().catch(() => null), l = P ? P.list().pairs.filter((p) => !p.blocked && p.s) : []; return Promise.all(l.map(async (p) => ({ pair: p.id, q: await P.sharedBits(p.id, 'mesh'), side: p.side, name: p.name }))); }
 /** whose radio this is: chosen from the people this person has a private talk with. From then on only they can read what goes there */
 async function meshWho(peer) {
   const l = await meshPeople(), was = meshKnown(peer); MESH.people = l;
   msgSheet('Whose radio is this?', (l.length ? '<div class="ibox">' + l.map((p, i) => '<button class="irow" onclick="meshIs(\'' + esc(peer) + '\',' + i + ')">' + avatar(p.name) + '<b>' + esc(p.name) + '</b>' + (was === p.pair ? ic('check') : '') + '</button>').join('') + '</div>' : '<p class="note">Connect with them in Foldbase first. After that it works with no internet.</p>')
+    + (MESH.radio && !UNSAVED ? '<label class="note" style="display:block;margin:12px 0"><input type="checkbox" ' + ((meshLog(), MESH.data.on(peer.slice(2))) ? 'checked ' : '') + 'onchange="meshKeep(\'' + esc(peer) + '\',this.checked)"> Send changes to this radio. For a device that has this same Foldbase, turned on there too. Small changes only, and they take hours: the channel is shared.</label>' : '')
     + (was ? '<button class="b" onclick="meshIs(\'' + esc(peer) + '\',-1)">Not any of them</button>' : ''));
 }
 async function meshIs(peer, i) { closeM(); const p = i < 0 ? null : MESH.people[i]; return msgTry(async () => { await (await import('./mesh-chat.mjs')).isWhose(ENGINE, peer, p); refreshLog(); }); }
@@ -69,7 +79,7 @@ async function meshIs(peer, i) { closeM(); const p = i < 0 ? null : MESH.people[
 const meshKnown = (peer) => { const e = LOG.findLast((x) => x.op === 'mesh-key+' && x.body.peer === peer && 'pair' in x.body); return e ? e.body.pair : ''; };
 /** is what goes there locked by Foldbase itself */
 const meshLocked = (peer) => !!meshKnown(peer) || LOG.some((e) => e.op === 'mesh-key+' && e.body.peer === peer && e.body.k);
-const meshLog = () => { if (MESH.space !== ENGINE || MESH.of !== MESH.radio) { MESH.space = ENGINE; MESH.of = MESH.radio; MESH.chat = MESH.C.meshChat(ENGINE, MESH.radio, { words: meshWords(), people: async () => (await meshPeople()).map(({ name, ...p }) => p) }); } return MESH.chat; };
+const meshLog = () => { if (MESH.space !== ENGINE || MESH.of !== MESH.radio) { MESH.space = ENGINE; MESH.of = MESH.radio; MESH.data = meshDataOf(ENGINE, MESH.radio); MESH.chat = MESH.C.meshChat(ENGINE, MESH.radio, { data: MESH.data, words: meshWords(), people: async () => (await meshPeople()).map(({ name, ...p }) => p) }); } return MESH.chat; };
 /** what the radio heard goes into the log, and what is waiting goes out */
 async function meshTick() {
   const r = MESH.radio; if (!r || MESH.busy || !ENGINE || FRAMED || ENGINE.mirror) return; MESH.busy = true;
