@@ -334,7 +334,7 @@ function msgList() {
   return out.sort((a, b) => (b.at || 0) - (a.at || 0));
 }
 const VIA = { matrix: ['chat-text', 'Matrix'], lora: ['broadcast', 'Radio'], mesh: ['broadcast', 'Mesh radio'] };
-const viaMark = (c) => (VIA[c.via] ? '<i class="ivia" title="' + VIA[c.via][1] + '" role="img" aria-label="' + VIA[c.via][1] + '">' + ic(VIA[c.via][0]) + '</i>' : '');
+const viaMark = (c) => (c.via === 'mesh' && c.id[0] === 'n' && meshLocked(c.id) ? '<i class="ivia" title="Foldbase" role="img" aria-label="Locked by Foldbase">' + ic('lock-simple') + ' Foldbase</i>' : VIA[c.via] ? '<i class="ivia" title="' + VIA[c.via][1] + '" role="img" aria-label="' + VIA[c.via][1] + '">' + ic(VIA[c.via][0]) + '</i>' : '');
 const msgWhen = (at) => { const d = new Date(at), days = (new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5; return !at ? '' : days < 1 ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : days < 7 ? d.toLocaleDateString([], { weekday: 'short' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
 const msgOpenAt = (i) => { const c = MSG.shown[i]; MSG.open = { via: c.via, id: c.id }; MSG.draft = ''; MSG.focus = matchMedia('(pointer:fine)').matches; markSeen({ ...c, at: c.inAt || c.at }); msgDraw(); window.scrollTo(0, 0); };
 const msgBack = () => { MSG.open = null; msgDraw(); };
@@ -374,7 +374,7 @@ function threadHtml(cur) {
   if (cur.via === 'new' || cur.via === 'invite') return beforeHtml(cur);
   const p = cur.via === 'pair' ? pairOf(cur.id) : null; let day = '';
   const rows = p ? p.messages : cur.via === 'matrix' ? (cur.invite ? [] : MSG.mx.messages(cur.id).filter((m) => !ENGINE.outOfView().all.has(m.id)))  : cur.via === 'mesh' ? meshRows().get(cur.id) || [] : radioRows().get(cur.id) || [], foot = !(cur.invite || (p && p.blocked));
-  return '<div class="msg-head"><button class="cicon sm iback" aria-label="Back" onclick="msgBack()">' + ic('arrow-left') + '</button>' + avatar(cur.name) + '<b>' + esc(cur.name) + viaMark(cur) + '</b>' + (p ? '<button class="cicon sm u-push" aria-label="More" onclick="personOpts(\'' + p.id + '\')">' + ic('dots') + '</button>' : '') + '</div>'
+  return '<div class="msg-head"><button class="cicon sm iback" aria-label="Back" onclick="msgBack()">' + ic('arrow-left') + '</button>' + avatar(cur.name) + '<b>' + esc(cur.name) + viaMark(cur) + '</b>' + (p ? '<button class="cicon sm u-push" aria-label="More" onclick="personOpts(\'' + p.id + '\')">' + ic('dots') + '</button>' : '') + (cur.via === 'mesh' && cur.id[0] === 'n' ? '<button class="cicon sm u-push" aria-label="Whose radio is this?" title="Whose radio is this?" onclick="msgTry(()=>meshWho(MSG.open.id))">' + ic('dots') + '</button>' : '') + '</div>'
     + (cur.invite ? '<div class="msg-form"><button class="b p" onclick="msgTry(()=>MSG.mx.join(MSG.open.id))">Accept</button><button class="b" onclick="msgTry(async()=>{await MSG.mx.leave(MSG.open.id);MSG.open=null})">Decline</button></div>' : '')
     + '<div class="ithread" id="ithread">' + (cur.via === 'matrix' && !cur.invite ? '<button class="b g" onclick="msgTry(()=>MSG.mx.older(MSG.open.id))">Earlier</button>' : '') + (p && !rows.length ? '<p class="note iday">Connected. Only the two of you can read this.</p>' : '')
     + rows.map((m) => { const d = new Date(m.at).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }), head = d !== day ? '<div class="iday">' + esc(d) + '</div>' : ''; day = d;

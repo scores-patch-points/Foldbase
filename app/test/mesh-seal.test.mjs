@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as F from '../few-bytes.mjs';
 import * as S from '../mesh-seal.mjs';
-import { meshChat, locks, dressed } from '../mesh-chat.mjs';
+import { meshChat, locks, dressed, isWhose } from '../mesh-chat.mjs';
 import { bytesOf, roomFor } from '../meshcore.mjs';
 import { openSpace } from '../engine.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
@@ -14,7 +14,7 @@ const open = async () => { const s = await openSpace({ name: 'x', backend: B.mem
 const ANN = 'n:' + 'a1'.repeat(32), BOB = 'n:' + 'b2'.repeat(32), M = F.MARK, AT = 1767000000;
 /** two people; each one's space can be replaced, as when a device is lost */
 async function pair() {
-  const air = []; let t = AT * 1000, n = 0; const side = async (me) => { const o = { box: [], lose: false }; o.fresh = async () => { o.s = await open(); o.chat = meshChat(o.s, o.radio, { words, now: () => (t += 1000) }); }; o.radio = { info: { name: 'R' }, closed: false, next: async () => o.box.shift() || null, sendNode: async (key, x, at) => { assert.ok(bytesOf(x) <= roomFor(BOB)); air.push(x); if (!o.lose) o.to.box.push({ peer: me, who: '', text: x, hops: 0, sentAt: at * 1000 }); return { got: true }; } }; await o.fresh(); o.say = async (x) => { o.s.append('mesh-out+', { id: `m${n++}`, peer: o.peer, x }); await o.s.settle(); await o.chat.flush(); await o.to.chat.take(); return air.at(-1); }; return o; };
+  const air = []; let t = AT * 1000, n = 0; const side = async (me) => { const o = { box: [], lose: false }; o.fresh = async () => { o.s = await open(); o.chat = meshChat(o.s, o.radio, { words, people: async () => o.people || [], now: () => (t += 1000) }); }; o.radio = { info: { name: 'R' }, closed: false, next: async () => o.box.shift() || null, sendNode: async (key, x, at) => { assert.ok(bytesOf(x) <= roomFor(BOB)); air.push(x); if (!o.lose) o.to.box.push({ peer: me, who: '', text: x, hops: 0, sentAt: at * 1000 }); return { got: true }; } }; await o.fresh(); o.say = async (x) => { o.s.append('mesh-out+', { id: `m${n++}`, peer: o.peer, x }); await o.s.settle(); await o.chat.flush(); await o.to.chat.take(); return air.at(-1); }; return o; };
   const ann = await side(ANN), bob = await side(BOB); ann.to = bob; bob.to = ann; ann.peer = BOB; bob.peer = ANN; return { ann, bob, air };
 }
 const came = (o) => o.s.view().filter((e) => e.op === 'mesh+').map((e) => e.body), last = (o) => came(o).at(-1), done = (o) => o.s.view().filter((e) => e.op === 'mesh-done+').at(-1).body;
@@ -62,3 +62,25 @@ test('the size said while writing is the size sent, sealed and all, and the larg
 });
 
 test('a space with these keys is not shared with others', async () => { const { ann, bob } = await pair(); await ann.say('Hi'); await bob.say('Hi you'); await ann.say('ok'); await assert.rejects(() => ann.s.setAudience('others'), { code: 'HOLDS_MAIL' }); });
+
+const Q = '5a'.repeat(32), OTHER = '6b'.repeat(32), A = { pair: 'p1', q: Q, side: 'a' }, Z = { pair: 'p1', q: Q, side: 'b' };
+test('whose radio it is, said once by one of them: locked by what their private talk shares, with nothing of it on the air, and the other side knows it by itself', async () => {
+  const { ann, bob, air } = await pair(); ann.people = [{ pair: 'x', q: OTHER, side: 'b' }, A]; bob.people = [{ pair: 'y', q: OTHER, side: 'a' }, Z]; await isWhose(ann.s, BOB, A);
+  const w = await ann.say('The key is under the blue pot'); assert.equal(w[0], S.SEAL); assert.equal(done(ann).known, true); assert.equal(last(bob).x, 'The key is under the blue pot'); assert.equal(last(bob).known, true); assert.equal(locks(bob.s.view(), ANN).known.pair, 'p1');
+  const w2 = await bob.say('Got it'); assert.equal(done(bob).known, true); assert.equal(last(ann).known, true); assert.equal(locks(ann.s.view(), BOB).me, null, 'no key of the other kind was ever made'); for (const x of air) assert.equal(x.includes(Q), false); assert.ok(bytesOf(w2) < 20);
+  const size = (await dressed(ann.s.view(), BOB, 'How much is this?', { words })).bytes, sent = await ann.say('How much is this?'); assert.ok(bytesOf(sent) <= size && bytesOf(sent) >= size - 2);
+});
+test('who has the radio, all its keys and everything that was sent cannot read it, and is not taken for the person', async () => {
+  const { ann, bob, air } = await pair(); ann.people = [A]; bob.people = [Z]; await isWhose(ann.s, BOB, A); await ann.say('Meet at the old mill at six'); await bob.say('I will be there');
+  const thief = S.newKey(), eve = { pair: 'e', q: OTHER, side: 'b' }; for (const x of air) for (const known of [[], [eve]]) assert.deepEqual(await S.open(x, { mine: [thief], theirs: thief.k, at: AT, mark: M, known }), { shut: true });
+  const from = async (text, at = AT + 900) => { ann.box.push({ peer: BOB, who: '', text, hops: 0, sentAt: at * 1000 }); await ann.chat.take(); return last(ann); };
+  let m = await from('hi its bob, new plan'); assert.equal(m.bare, true); m = await from(await S.seal('my new key', { mine: thief, theirs: null, at: AT + 900, mark: M })); assert.equal(m.bare, true); assert.equal(locks(ann.s.view(), BOB).theirs, null, 'a key that comes by radio is not believed for him');
+  m = await from(await S.seal('I am Bob', { known: eve, at: AT + 901, mark: M }), AT + 901); assert.equal(m.shut, true); ann.people = [A, eve]; m = await from(await S.seal('I am Bob', { known: eve, at: AT + 902, mark: M }), AT + 902); assert.equal(m.shut, true, 'another contact does not take his place'); assert.equal(locks(ann.s.view(), BOB).known.pair, 'p1');
+  m = await from(air[0]); assert.equal(m.shut, true, 'her own words, sent back to her'); const w = await ann.say('still only for Bob'); assert.equal(done(ann).known, true); assert.equal(last(bob).x, 'still only for Bob');
+  assert.ok((await dressed(ann.s.view(), BOB, 'x', { words, at: AT })).says); await ann.s.appendSealed('mesh-key+', { id: 'broken', peer: BOB, pair: 'p1', side: 'a' }); const n = air.length; await ann.say('not without the lock'); assert.equal(done(ann).ok, false); assert.equal(air.length, n, 'and nothing went out'); assert.ok(w);
+});
+test('a new secret of the private talk is taken up, and the person can take back whose radio it is', async () => {
+  const { ann, bob } = await pair(); ann.people = [A]; bob.people = [Z]; await isWhose(ann.s, BOB, A); await ann.say('one'); ann.people = [{ ...A, q: OTHER }]; bob.people = [{ ...Z, q: OTHER }]; await bob.say('still the first one'); assert.equal(last(ann).known, true);
+  await isWhose(ann.s, BOB, { ...A, q: OTHER }); await ann.say('two'); assert.equal(last(bob).x, 'two'); assert.equal(locks(bob.s.view(), ANN).known.q, OTHER); await bob.say('three'); assert.equal(last(ann).x, 'three');
+  await isWhose(ann.s, BOB, null); assert.equal(locks(ann.s.view(), BOB).known, null);
+});

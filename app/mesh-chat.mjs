@@ -19,7 +19,7 @@ export const packers = (entries) => new Map(entries.filter((e) => e.op === 'mesh
    Foldbase kept it. So a message that was lost is never pointed at, and whatever is lost, the next one still opens. */
 export const KEPT = 1000;                    // typed gap: how many of the newest messages of each side can be pointed at
 export const WORTH = 40;                     // typed gap: letters in a message of theirs from which on it is named to them, which costs a byte. They may then point at it
-const all = (e) => !e.body.wire && !e.body.cut;      // opened, and not cut short: the same text on both sides
+const all = (e) => !e.body.wire && !e.body.cut && !e.body.bare;      // opened, not cut short, and not from somebody who may only hold their radio: the same text on both sides
 const talk = (entries, peer) => { const off = new Set(entries.filter((e) => e.op === 'retract').map((e) => e.body.of)); return entries.filter((e) => (e.op === 'mesh+' || e.op === 'mesh-out+') && e.body.peer === peer && !off.has(e.id) && all(e)); };
 const heard = (l) => l.filter((e) => e.op === 'mesh+').slice(-KEPT), said = (l) => l.filter((e) => e.op === 'mesh-out+').slice(-KEPT), textOf = (e) => String(e.body.x);
 /* THE TALK A MESSAGE COMES AFTER. Each message packed after a talk says the sum of it, and `on` keeps here which message was its last. So the talk behind any message is that
@@ -63,19 +63,24 @@ export async function onAir(peer, text, { words, level = 0, more = {} }) {
 export function locks(entries, peer) {
   const keys = entries.filter((e) => e.op === 'mesh-key+').map((e) => e.body), mine = keys.filter((b) => !b.peer && isKey(b.k) && isKey(b.s)), last = entries.findLastIndex((e) => e.op === 'mesh-key+' && e.body.peer === peer && isKey(e.body.k));
   const since = entries.slice(last + 1).filter((e) => e.op === 'mesh+' && e.body.peer === peer && (e.body.seal || e.body.shut)).at(-1), used = since && since.body.seal ? mine.find((b) => b.k === since.body.by) : null;
-  return { mine, me: used || mine[0] || null, theirs: last < 0 ? null : entries[last].body.k, give: !used };
+  const said = keys.filter((b) => b.peer === peer && 'pair' in b).at(-1), known = said && said.pair ? { pair: said.pair, q: said.q, side: said.side } : null;      // whose radio it is, as this person said or their lock showed
+  return { known, mine, me: used || mine[0] || null, theirs: last < 0 ? null : entries[last].body.k, give: !used };
 }
 /** a text as it goes on the air, with the lock: all that goes to another Foldbase. `at`: the second it is sent. Without it, { bytes }: the most it can take. Nothing is ever sent unsealed to someone whose key is known */
 export async function dressed(entries, peer, text, { words, at = null } = {}) {
-  const level = packers(entries).get(peer), h = horizon(entries, peer), air = await onAir(peer, text, { words, level, more: h.more }); if (peer[0] === 'c') return { air, says: {}, h, bytes: bytesOf(air) };
-  const l = locks(entries, peer), says = air[0] === MARK ? saysOf(air) : {}; if (!level && !l.theirs) return { air, says, h, bytes: bytesOf(air) };
-  if (at === null) return { bytes: most(air, { theirs: l.theirs, give: l.give, mark: MARK }) };
-  if (!l.me) throw new Error('Not sent: this device has no key of its own to lock it with.');
-  return { air: await seal(air, { mine: l.me, theirs: l.theirs, give: l.give, at, mark: MARK }), says, h, packed: air[0] === MARK, sealed: !!l.theirs };
+  const l = peer[0] === 'n' ? locks(entries, peer) : {}, level = packers(entries).get(peer) || (l.known ? 1 : 0), h = horizon(entries, peer), air = await onAir(peer, text, { words, level, more: h.more }); if (peer[0] === 'c') return { air, says: {}, h, bytes: bytesOf(air) };
+  const says = air[0] === MARK ? saysOf(air) : {}; if (!level && !l.theirs && !l.known) return { air, says, h, bytes: bytesOf(air) };
+  if (at === null) return { bytes: most(air, { known: l.known, theirs: l.theirs, give: l.give, mark: MARK }) };
+  if (l.known && !isKey(l.known.q)) throw new Error('Not sent: this device cannot open the lock for this person.');
+  if (!l.known && !l.me) throw new Error('Not sent: this device has no key of its own to lock it with.');
+  return { air: await seal(air, { known: l.known, mine: l.me, theirs: l.theirs, give: l.give, at, mark: MARK }), says, h, packed: air[0] === MARK, sealed: !!(l.known || l.theirs) };
 }
 
-/** `words`: { pack, read, level }, promises, from few-bytes.mjs. Without it all goes plain. */
-export function meshChat(space, radio, { now = Date.now, words = null } = {}) {
+/** this person says whose radio it is: `of` { pair, q, side } from their private talk, or null to take it back */
+export const isWhose = (space, peer, of) => space.appendSealed('mesh-key+', { id: id(), peer, pair: of ? of.pair : '', ...(of ? { q: of.q, side: of.side } : {}) });
+
+/** people(): [{ pair, q, side }], what each private talk shares for the radio (pairs.mjs sharedBits). `words`: { pack, read, level }, promises, from few-bytes.mjs. Without it all goes plain. */
+export function meshChat(space, radio, { now = Date.now, words = null, people = async () => [] } = {}) {
   let recent = [], busy = false;
   const once = async (f) => { if (busy) return 0; busy = true; try { return await f(); } finally { busy = false; } };
   return {
@@ -90,12 +95,14 @@ export function meshChat(space, radio, { now = Date.now, words = null } = {}) {
         let x = m.text, more = {}; const entries = space.view(), ids = () => talk(entries, m.peer).filter((e) => e.op === 'mesh-out+').slice(-KEPT).map((e) => e.body.id);
         let lock = {};
         if (m.peer[0] === 'n' && x[0] === SEAL) {
-          const l = locks(entries, m.peer), o = m.cut ? { cut: true } : await open(x, { mine: l.mine, theirs: l.theirs, at: Math.floor(m.sentAt / 1000), mark: MARK });
+          const l = locks(entries, m.peer), all = l.known ? [l.known, ...(await people()).filter((p) => p.pair === l.known.pair)] : await people(), o = m.cut ? { cut: true } : await open(x, { known: all.filter((p) => isKey(p.q)), mine: l.mine, theirs: l.theirs, at: Math.floor(m.sentAt / 1000), mark: MARK });
           if (o.tag && entries.some((e) => e.op === 'mesh+' && e.body.peer === m.peer && e.body.seal === o.tag)) continue;      // the same one, played again
           if (o.air === undefined) { space.append('mesh+', { id: id(), peer: m.peer, x: o.cut ? 'This message came with its end cut off, so it cannot be read. Ask for it to be sent again, shorter.' : 'This message is locked with a key this device does not have. Write back, and ask for it to be sent again.', fb: 1, wire: x, ...(o.cut ? { cut: true } : { shut: true }), ...(m.who ? { who: m.who } : {}), hops: m.hops, ...(m.snr === undefined ? {} : { snr: m.snr }) }); await space.settle(); n++; continue; }
-          if (o.k && o.k !== l.theirs) { space.append('mesh-key+', { id: id(), peer: m.peer, k: o.k }); if (l.theirs) lock.rekeyed = true; }
-          if (o.tag) { lock.seal = o.tag; lock.by = o.by; } else if (l.theirs) lock.bare = true; x = o.air;
-        } else if (m.peer[0] === 'n' && locks(entries, m.peer).theirs) lock.bare = true;
+          if (o.pair) { if (!l.known || l.known.q !== o.pair.q) { await isWhose(space, m.peer, o.pair); await space.settle(); } lock.seal = o.tag; lock.known = true; }
+          else if (l.known) lock.bare = true;      // it may be anyone who holds that radio: nothing in it is believed
+          else if (o.k && o.k !== l.theirs) { space.append('mesh-key+', { id: id(), peer: m.peer, k: o.k }); if (l.theirs) lock.rekeyed = true; }
+          if (o.pair || l.known) { if (o.tag) lock.seal = o.tag; } else if (o.tag) { lock.seal = o.tag; lock.by = o.by; } else if (l.theirs) lock.bare = true; x = o.air;
+        } else if (m.peer[0] === 'n' && (locks(entries, m.peer).theirs || locks(entries, m.peer).known)) lock.bare = true;
         if (m.peer[0] === 'n' && x[0] === MARK) { more = { fb: 1 }; try { if (m.cut) throw new Error(CUT); more.fb = levelOf(x); if (!words) throw new Error(); const h = heldWith(entries, m.peer, saysOf(x).talk), r = await words.read(x, h), i = r.named.length ? ids() : []; x = r.text; if (i.length) more.named = r.named.map((k) => i[k]); if (r.lost) more.lost = true; if (r.on !== undefined) { more.on = h.ids[r.on]; if (entries.some((e) => e.op === 'mesh-out+' && e.body.id === more.on)) more.named = [more.on]; } } catch (err) { more.wire = x; if (m.cut) more.cut = true; else if (String(err && err.message) === GONE) more.gone = true; x = more.cut ? 'This message came with its end cut off, so it cannot be read. Ask for it to be sent again, shorter.' : more.gone ? 'This message builds on an earlier one that this device no longer has. Ask for it to be sent again.' : more.fb > 1 ? 'A packed message this device cannot read: it needs the download for smaller messages, in Settings, Mesh radio.' : 'A packed message this Foldbase cannot read. It may need an update.'; } }
         else if (m.cut) more = { cut: true };      // plain, from another app: what came is shown, and that it may not be all
         else if (m.peer[0] === 'n' && levelOf(x)) { more = { fb: levelOf(x) }; x = x.slice(0, -1); }
@@ -115,11 +122,11 @@ export function meshChat(space, radio, { now = Date.now, words = null } = {}) {
           if (!PEER(peer)) throw new Error('Not a mesh address.');
           if (now() - new Date(e.ts).getTime() > STALE) throw new Error('Not sent: it waited over a day for a radio.');
           if (!text || text !== carried(text)) throw new Error(text.trim() ? 'Not sent: it holds characters a radio does not carry.' : 'Not sent: there is nothing in it.');
-          if (peer[0] === 'n' && (packers(space.view()).get(peer) || locks(space.view(), peer).theirs) && !locks(space.view(), peer).me) { await space.appendSealed('mesh-key+', { id: id(), ...newKey() }); await space.settle(); }
+          if (peer[0] === 'n' && !locks(space.view(), peer).known && (packers(space.view()).get(peer) || locks(space.view(), peer).theirs) && !locks(space.view(), peer).me) { await space.appendSealed('mesh-key+', { id: id(), ...newKey() }); await space.settle(); }
           const at = Math.floor(now() / 1000), { air, says: s, h, packed, sealed } = await dressed(space.view(), peer, text, { words, at });
           if (bytesOf(air) > roomFor(peer, radio.info.name)) throw new Error('Too long for one radio message.');
           const r = await (peer[0] === 'c' ? radio.sendChannel(peer.slice(2), air) : radio.sendNode(peer.slice(2), air, at)); n++;
-          if (sealed) out.sealed = true;
+          if (sealed) out.sealed = true; if (locks(space.view(), peer).known) out.known = true;
           if (packed || air[0] === SEAL) { out.b = bytesOf(air); if (s.lost) out.lost = true; if (s.name !== undefined) out.named = h.name; if (s.talk !== undefined) out.on = h.on; }
           if (r.got !== null) out.got = r.got;
         } catch (err) { if (radio.closed) return n; out.why = String(err.message || err).slice(0, 200); }   // the radio went away: it waits for the next one
