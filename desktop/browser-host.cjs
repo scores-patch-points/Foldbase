@@ -21,6 +21,7 @@ const OUTCOME = { completed: 'done', cancelled: 'cancelled', interrupted: 'faile
 // Tor gets a new, empty jar: what was picked up over Tor is never shown with this computer's own address.
 const DIRECT = { mode: 'system' };
 const { PAGE_TEXT, cleanPage } = require('./page-text.cjs');
+const { liveScript, cleanLive, CSS_LIVE } = require('./page-live.cjs');
 const WORLD = 1701;   // the isolated world the host looks at a page from: it sees the page's elements, and the page's own scripts neither see it nor can change what it finds
 const SIGNING_IN_MS = 15 * 60 * 1000;   // typed gap: how long after a sign-in page a new cookie may still be the sign-in
 /** is a password box showing? A yes or a no, never what is in it. */
@@ -337,6 +338,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, ways = () => null,
     const gone = closed(contents); contents.close(); await leaveJar(tab.jar, tab, gone);
   };
   const contentsOf = (window, id) => { const f = frameOf(window), t = f && f.tabs.get(id); return t ? t.view.webContents : undefined; };
+  const plainUrl = (u) => String(u).split('#')[0];
   const tabOf = (window, id) => { const f = frameOf(window), t = f && f.tabs.get(id); return t || undefined; };
 
   return {
@@ -383,7 +385,16 @@ function createBrowsers({ emit, downloads, passwords, netLog, ways = () => null,
       const got = await contents.executeJavaScriptInIsolatedWorld(WORLD, [{ code: PAGE_TEXT }]).catch(() => null);
       if (contents.isDestroyed() || contents.getURL() !== url) return { no: 'gone' };   // it went elsewhere meanwhile: what was taken is nobody's
       if (got && got.never === true) return { no: 'never' };   // the page says it is never to be read: a Foldbase page, whose words may have come over Reticulum
+      t.live = got ? plainUrl(url) : '';
       return got ? { ...cleanPage(got), url, signedIn } : { no: 'nopage' };
+    },
+    /** the page made interactive where it stands (page-live.cjs): 'start' marks the names, 'next' waits for the next click on a word, 'jump' shows a place, 'stop' takes all of it away. Only for a page whose words were
+     *  given out by pageText above, so whatever that refuses is refused here. */
+    async pageLive(window, id, what, arg) {
+      const t = tabOf(window, id), contents = t && t.view.webContents, script = liveScript(what, arg); if (!script || !contents || contents.isDestroyed() || t.isPrivate || !t.live || (what !== 'stop' && plainUrl(contents.getURL()) !== t.live)) return null;   // taking it away is never refused: a page can change its address and stay
+      if (what === 'start') { if (t.liveCss) await contents.removeInsertedCSS(t.liveCss).catch(() => {}); t.liveCss = await contents.insertCSS(CSS_LIVE, { cssOrigin: 'user' }).catch(() => ''); }
+      if (what === 'stop' && t.liveCss) { const key = t.liveCss; t.liveCss = ''; await contents.removeInsertedCSS(key).catch(() => {}); }
+      return cleanLive(what, await contents.executeJavaScriptInIsolatedWorld(WORLD, [{ code: script }]).catch(() => null));
     },
     /** the sites with a kept sign-in; use one always, or only when asked; forget one */
     signins: async (window) => { const f = frameOf(window); await signins.ready; return f ? signins.list(f.keep) : []; },

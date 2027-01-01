@@ -245,7 +245,7 @@ async function cxNewPassword() {
 /** one of the person's devices was taken out: the links go on under keys it does not hold */
 async function cxRenew() { try { const C = await connections(true); if (C && C.list().length) await C.renew(); const still = CX.F ? await CX.F.renew() : []; if (still.length) alert('That device can still open these folders until their maker takes you out and adds you again: ' + still.join(', ') + '.'); const P = await pairsNow(), old = P.list().pairs.length || P.list().invites.length ? await P.renew() : []; if (old.length) alert('Until they update Foldbase, that device can still read your chats with: ' + old.join(', ') + '.'); } catch (e) { alert('Your connections still have their old keys: ' + ((e && e.message) || e)); } }
 
-const cxMoving = () => (typeof loadMark === 'function' ? loadMark(true) : '');   // the mark and its proof, while things come across
+const cxMoving = () => (typeof loading === 'function' ? loading('', true) : '');   // the mark and its proof, while things come across
 /* ---- add a device: it shows six figures, and they are typed here (keys/ins-figure/pair-typed.mjs) ---- */
 const ADD_SCANNED = typeof location === 'object' ? new URLSearchParams(location.hash.slice(1)).get('add') : null;
 if (ADD_SCANNED) history.replaceState(history.state, '', location.pathname + location.search);

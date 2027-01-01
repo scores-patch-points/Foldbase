@@ -15,7 +15,7 @@ const xcall = (name, ...args) => invoke(XH + name, ...args);
 const chromium = (navigator.userAgent.split('Chrome/')[1] || '').split(' ')[0];
 
 const browser = {
-  features: ['tabs', 'private', 'tor', 'find', 'zoom', 'downloads', 'permissions', 'print', 'bookmarks', 'clear', 'send', 'signins', 'watch', 'pageText'],
+  features: ['tabs', 'private', 'tor', 'find', 'zoom', 'downloads', 'permissions', 'print', 'bookmarks', 'clear', 'send', 'signins', 'watch', 'pageText', 'pageLive'],
   surface: true,
   about: [
     'Pages are drawn by Chromium, the engine this app is built on: one sandboxed view for each tab.',
@@ -45,6 +45,8 @@ const browser = {
   doing: (id) => call('doing', id),
   /** the words of the page in a tab, for a reader on this computer: never a private tab's, and where a sign-in is in use only after the person said yes (`asked`) */
   pageText: (id, asked) => call('pageText', id, asked === true),
+  /** that page made interactive where it stands: 'start' ({ texts, marks }), 'next' (the next word clicked), 'jump' ({ j, a, e }), 'stop' */
+  pageLive: (id, what, arg) => call('pageLive', id, String(what), arg),
   keptSignin: (site, what) => call('keptSignin', site, what),
   continueWithoutTor: (id) => call('continueWithoutTor', id),
   /** a tab goes through the person's other computer, or stops doing so */

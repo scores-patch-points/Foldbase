@@ -29,3 +29,6 @@ function loadMark(whole = false) {
     + shape('large', [B, D, L, M], shows(53, 86, 1, 3), 0) + shape('large', [C, E, L, M], shows(74, 86, 1, 3), 0) + triangle + laid([F, B, C], B, 1, 37) + laid([K, C, B], C, -1, 58)
     + line(A, L, 24, 82) + line(A, D, 28.5, 56) + line(F, C, 30, 56) + line(G, C, 34, 40, 'straight') + line(A, E, 57.5, 77) + line(B, K, 58.5, 77));
 }
+
+/** WHAT IS SHOWN WHILE ANYTHING IS ON ITS WAY, once for the whole app: the first screen, opening and joining, a device coming across, a page being read. Change it here and it changes everywhere. `words`: markup of ours, or nothing. */
+const loading = (words = '', whole = false) => '<div class="loading" role="status"><div class="bmark" aria-hidden="true">' + loadMark(whole) + '</div>' + (words ? '<p>' + words + '</p>' : '') + '</div>';
