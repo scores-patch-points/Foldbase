@@ -156,3 +156,9 @@ test('with straight connections off, the relay\'s socket stays open through the 
     await A.setDirect(true); await A.setDirect(false); let shut = 0; for (let i = 0; i < 120; i++) { if (!A.live.relays()) shut++; await sleep(25); } assert.equal(shut, 0, `closed at ${shut} of 120 looks`);
   } finally { A.close(); await r.close(); }
 });
+
+test('a caret in words not sent yet is said where it is in the words the others have', () => {
+  const ctx = vm.createContext({}); vm.runInContext(/function presenceCaretIn\([\s\S]*?\n/.exec(read('presence.js'))[0], ctx); const at = ctx.presenceCaretIn;   // regex-ok: our own source
+  assert.equal(at('hyphae AT, while', 9, 'hyphae, while'), 6, 'typed and not sent: before the comma, not after it'); assert.equal(at('hyphae AT, while', 9, 'hyphae AT, while'), 9);
+  assert.equal(at('hyph, while', 4, 'hyphae, while'), 6, 'letters taken out and not sent'); assert.equal(at('abc', 3, 'abc'), 3); assert.equal(at('abcd', 4, 'abc'), 3); assert.equal(at('new', 1, ''), 0);
+});

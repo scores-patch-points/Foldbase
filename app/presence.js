@@ -116,10 +116,12 @@ const presenceColour = (peer) => PRES_COLOURS[parseInt(String(peer).slice(0, 6),
 function presenceMoved() { if (PRES_SOON) return; PRES_SOON = setTimeout(() => { PRES_SOON = null; if (JSON.stringify(presenceSpot()) !== JSON.stringify(PRES_SPOT) || presenceDoc() !== PRES.mine()) presenceTick(); else presenceKeep(); }, 120); }
 /** how many characters of an element's text are before a place in it */
 function presenceOffset(el, node, at) { const r = document.createRange(); r.setStart(el, 0); r.setEnd(node, at); return r.toString().length; }
+/** where a caret in the words being typed is in the words the others have: what was typed a moment ago is not with them yet, and counting it put the caret too far along */
+function presenceCaretIn(typed, at, sent) { const after = typed.slice(at); return sent.endsWith(after) ? sent.length - after.length : Math.min(at, sent.length); }
 function presenceSpot() {
   try {
     if (typeof DZ !== 'undefined' && DZ) {
-      if (DZ.edit) { const { id, t } = DZ.edit, x = dzOf(DZ.id).all.get(id); let at = t.selectionStart, last = ['', 0]; for (const c of x ? x.L : []) if (!c.x) { if (at <= 0) break; last = [c.o, c.i]; at -= c.c.length; } return { k: 'e', ids: [id], c: last }; }
+      if (DZ.edit) { const { id, t } = DZ.edit, x = dzOf(DZ.id).all.get(id); let at = presenceCaretIn(t.value, t.selectionStart, x ? DZM.wordsOf(x.L) : ''), last = ['', 0]; for (const c of x ? x.L : []) if (!c.x) { if (at <= 0) break; last = [c.o, c.i]; at -= c.c.length; } return { k: 'e', ids: [id], c: last }; }
       return DZ.sel.length ? { k: 'e', ids: DZ.sel.slice(0, 8), c: null } : null;
     }
     if (typeof ED !== 'undefined' && ED && ED.kind === 'sheet' && !ED.preview && ED.at && !presenceNote()) return { k: 's', id: ED.at };
@@ -132,14 +134,15 @@ function presenceSpot() {
 }
 
 /* ---- the same, kept: this device's activity in the log ---- */
-const PRES_SETTLE = 1500;   // typed gap: hand-set. What is in hand for less than this is passed over on the way, and is not an entry
+const PRES_SETTLE = 1500;   // typed gap: hand-set. What is in hand inside an open thing for less than this is passed over on the way, and is not an entry
 let PRES_KEPT = null, PRES_KEEP = null;   // the entry before: { engine, id, said, doc }
 const presenceSaid = (doc, spot) => { if (!doc) return { s: 'out' }; const { a, f, c, ...at } = spot || {}; return { doc, s: 'in', ...(spot ? { at } : {}) }; };   // without the caret
 const presenceNow = () => (presenceOn() && !document.hidden ? presenceSaid(presenceDoc(), presenceSpot()) : { s: 'out' });
 function presenceKeep() {
   const now = JSON.stringify(presenceNow()); if (PRES_KEEP && PRES_KEEP.now === now) return; if (PRES_KEEP) { clearTimeout(PRES_KEEP.timer); PRES_KEEP = null; }
   if (PRES_KEPT && PRES_KEPT.engine === ENGINE ? PRES_KEPT.said === now : now === '{"s":"out"}') return;
-  PRES_KEEP = { now, timer: setTimeout(() => { PRES_KEEP = null; if (JSON.stringify(presenceNow()) === now) presenceWrite(JSON.parse(now)); else presenceKeep(); }, PRES_SETTLE) };
+  const wait = JSON.parse(now).doc === ((PRES_KEPT && PRES_KEPT.engine === ENGINE && PRES_KEPT.doc) || undefined) ? PRES_SETTLE : 0;   // opening a thing, or leaving it, is written at once, however short the stay; only what is in hand inside it has to settle
+  PRES_KEEP = { now, timer: setTimeout(() => { PRES_KEEP = null; if (JSON.stringify(presenceNow()) === now) presenceWrite(JSON.parse(now)); else presenceKeep(); }, wait) };
 }
 /** one entry, an update of this device's one before it. null: leaving */
 function presenceWrite(said) {
@@ -156,7 +159,7 @@ const presenceEsc = (s) => (window.CSS && CSS.escape ? CSS.escape(s) : s);
 /** the element a spot is at, on this screen */
 function presenceEl(s) {
   if (s.k === 's') return null;   // the sheet is one drawing: the address is said beside the name instead
-  if (s.k === 'c') return document.querySelector('.modal.on [data-c="' + presenceEsc(s.id) + '"]') || document.querySelector('[data-c="' + presenceEsc(s.id) + '"]');
+  if (s.k === 'c') return document.querySelector('.modal.on [data-c="' + presenceEsc(s.id) + '"]') || document.querySelector('[data-c="' + presenceEsc(s.id) + '"]') || document.querySelector('[data-card="' + presenceEsc(s.id.split('|')[1] || '') + '"]');   // a view without cells: the row's card
   const note = document.querySelector('.modal.on .ned[data-doc]'), e = presenceEsc(s.id); if (s.id === 'title') return note ? note.querySelector('.ned-title') : document.querySelector('.gtop .dtitle');
   return note ? note.querySelector('[data-b="' + e + '"]') : document.querySelector('#edhost [data-id="' + e + '"] .bn-block-content, #edhost [data-id="' + e + '"], .be[data-b="' + e + '"]');
 }
@@ -175,7 +178,7 @@ function presenceBoxes(doc) {
       }
       continue;
     }
-    const el = presenceEl(s); if (!el) continue; const r = el.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) continue; const b = { peer: p.peer, x: r.left, y: r.top, w: r.width, h: r.height, turn: 0 };
+    const el = presenceEl(s); if (!el) continue; const r = el.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) continue; const b = { peer: p.peer, end: s.k === 'b', x: r.left, y: r.top, w: r.width, h: r.height, turn: 0 };
     if (s.k === 'b' && s.a !== null) {
       const box = el.matches('textarea,input') ? el : el.querySelector('textarea');
       if (box) { const c = getComputedStyle(box), q = box.getBoundingClientRect(); Object.assign(b, { x: q.left, y: q.top, w: q.width, h: q.height }); b.inside = esc(box.value.slice(0, s.a)) + presenceCaret + esc(box.value.slice(s.a)); b.style = 'font:' + c.font + ';line-height:' + c.lineHeight + ';letter-spacing:' + c.letterSpacing + ';padding:' + c.padding + ';text-align:' + c.textAlign; }
@@ -191,7 +194,7 @@ function presenceMarks() {
   else {
     if (!PRES_LAYER) { PRES_LAYER = document.createElement('div'); PRES_LAYER.id = 'presmarks'; PRES_LAYER.setAttribute('aria-hidden', 'true'); document.body.append(PRES_LAYER); }
     const names = new Map(PRES.here(doc).map((x) => [x.peer, presenceName(x)])), n = (v) => Math.round(v * 10) / 10;
-    const html = L.map((b, i) => '<div class="prmark" style="--c:' + presenceColour(b.peer) + ';left:' + n(b.x) + 'px;top:' + n(b.y) + 'px;width:' + n(b.w) + 'px;height:' + n(b.h) + 'px;' + (b.turn ? 'transform:rotate(' + n(b.turn) + 'deg)' : '') + '">' + (b.inside ? '<div class="prtext" style="' + esc(b.style) + '">' + b.inside + '</div>' : '') + (b.at ? '<i class="prcaret at" style="left:' + n(b.at[0]) + 'px;top:' + n(b.at[1]) + 'px;height:' + n(b.at[2]) + 'px"></i>' : '') + (i && L[i - 1].peer === b.peer ? '' : '<span class="prname' + (b.y < 22 ? ' under' : '') + '">' + esc(names.get(b.peer) || '') + '</span>') + '</div>').join('');
+    const html = L.map((b, i) => '<div class="prmark" style="--c:' + presenceColour(b.peer) + ';left:' + n(b.x) + 'px;top:' + n(b.y) + 'px;width:' + n(b.w) + 'px;height:' + n(b.h) + 'px;' + (b.turn ? 'transform:rotate(' + n(b.turn) + 'deg)' : '') + '">' + (b.inside ? '<div class="prtext" style="' + esc(b.style) + '">' + b.inside + '</div>' : '') + (b.at ? '<i class="prcaret at" style="left:' + n(b.at[0]) + 'px;top:' + n(b.at[1]) + 'px;height:' + n(b.at[2]) + 'px"></i>' : '') + (i && L[i - 1].peer === b.peer ? '' : '<span class="prname' + (b.y < 22 ? ' under' : '') + (b.end ? ' end' : '') + '">' + esc(names.get(b.peer) || '') + '</span>') + '</div>').join('');
     if (PRES_LAYER.dataset.is !== html) { PRES_LAYER.dataset.is = html; PRES_LAYER.innerHTML = html; }
   }
   const others = !!doc && PRES.spots(doc).length > 0;   // while somebody has something in hand the marks go along with the page as it scrolls and changes
