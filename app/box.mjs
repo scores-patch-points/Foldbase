@@ -5,8 +5,10 @@
 // SHUT IN. No Docker socket, no rights over the computer, one folder of its own. Its private network has no way out, so it reaches nothing, until the person lets that app use the internet.
 // ITS PAGE. A small relay container (DOOR) is on that network and on one port of this computer alone; the gate here stands before it: it lets in only a page that came with the key Foldbase gave it, and lets the app be shown in
 // Foldbase's own window. Each app is at a name of its own (<app>.localhost), so it never shares cookies or storage with Foldbase or another app.
-// Typed gaps: another program of the same person on this computer can reach DOOR's port directly; an app's memory is bounded by the virtual machine, not by app; an app is opened on the computer that runs it only.
+// Typed gaps: another program of the same person on this computer can reach DOOR's port directly; an app's memory is bounded by the virtual machine, not by app.
+// From the person's other devices: box-host.mjs (here) and box-far.mjs (there), over a line only their own active devices can open.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'; import net from 'node:net'; import crypto from 'node:crypto'; import { spawn, execFile } from 'node:child_process';
+import { makeJar } from './box-jar.mjs';
 import { umbrelPlan, ID, SAMPLE } from './box-plan.mjs';
 
 const MAC = process.platform === 'darwin', REPO = { umbrel: 'getumbrel/umbrel-apps' };
@@ -23,7 +25,7 @@ const PLACES = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/Application
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), get = fetch, bin = null, context = null, places = PLACES } = {}) {
-  const at = (...p) => path.join(dir, ...p), own = at('.tools'), jobs = new Map(), gates = new Map(), ours = { COLIMA_HOME: path.join(own, 'colima'), LIMA_HOME: path.join(own, 'lima-home') }; let docker = bin ? { bin, context } : null, starting = null;
+  const at = (...p) => path.join(dir, ...p), own = at('.tools'), jobs = new Map(), gates = new Map(), jars = new Map(), ours = { COLIMA_HOME: path.join(own, 'colima'), LIMA_HOME: path.join(own, 'lima-home') }; let docker = bin ? { bin, context } : null, starting = null;
   const env = () => ({ ...process.env, ...(places.length ? {} : ours), PATH: [path.join(own, 'bin'), ...places, process.env.PATH || ''].join(':') });
   const sh = (cmd, args, { ms = 60_000, onLine } = {}) => new Promise((res, rej) => {
     if (!onLine) return execFile(cmd, args, { env: env(), timeout: ms, maxBuffer: 16 << 20 }, (e, out, err) => (e ? rej(new Error(String(err || e.message).trim().split('\n').pop())) : res(out.trim())));
@@ -110,7 +112,7 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
     const dn = box(id, 'foldbase-door'), ds = await state(dn); if (!ds || ds.st !== 'running') { if (ds) await d(['rm', '--force', dn]); await d(['create', '--name', dn, '--label', 'foldbase.app=' + id, '--publish', '127.0.0.1::8080', '--restart', 'on-failure:5', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--read-only', '--pull', 'never', DOOR, 'tcp-listen:8080,fork,reuseaddr', 'tcp:' + plan.door.host + ':' + plan.door.port]); await d(['network', 'connect', wire(id), dn]); await d(['start', dn]); }
     const port = Number((await d(['port', dn, '8080/tcp'])).split('\n')[0].split(':').pop()); const g = await gate(plan, port);
     for (let i = 0; ; i++) { if (await answers(port)) break; const all = await Promise.all(plan.services.map((s) => state(box(id, s.name)))); if (all.some((x, k) => !x || (x.st === 'exited' && !plan.services.some((o) => o.after.some((w) => w.done && w.name === plan.services[k].name))))) throw new Error('It started and then stopped.'); if (i > 300) throw new Error('It did not answer.'); await sleep(1000); }
-    return { url: g.url, name: plan.name, login: plan.login.user || plan.login.password || plan.login.made ? { user: plan.login.user, password: plan.login.made ? varsOf(id).APP_PASSWORD : plan.login.password } : null };
+    return { url: g.url, path: plan.path, name: plan.name, login: plan.login.user || plan.login.password || plan.login.made ? { user: plan.login.user, password: plan.login.made ? varsOf(id).APP_PASSWORD : plan.login.password } : null };
   }
   const outNet = async (id) => { const n = wire(id) + '-out'; await d(['network', 'inspect', n]).catch(() => d(['network', 'create', '--label', 'foldbase.app=' + id, n])); return n; };
   const answers = (port) => new Promise((res) => { const r = http.get({ host: '127.0.0.1', port, path: '/', timeout: 5000 }, (m) => { m.resume(); res(true); }); r.on('error', () => res(false)); r.on('timeout', () => { r.destroy(); res(false); }); });
@@ -120,12 +122,12 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
   async function gate(plan, port) {
     const had = gates.get(plan.id); if (had) { had.port = port; return had; } const key = crypto.randomBytes(24).toString('base64url'), g = { port, server: null, url: '' }, host = plan.id + '.localhost';
     const may = (req) => { const name = String(req.headers.host || '').split(':')[0]; return name === host && String(req.headers.cookie || '').split(/; */).some((c) => c === KEY + '=' + key); };   // regex-ok: a cookie header
-    const pass = (req) => { const h = { ...req.headers }; const c = String(h.cookie || '').split(/; */).filter((x) => x && !x.startsWith(KEY + '=')).join('; '); if (c) h.cookie = c; else delete h.cookie; return h; };   // regex-ok: a cookie header
+    const pass = (req) => { const h = { ...req.headers }; const J = api.jar(plan.id), mine = String(h.cookie || '').split(/; */).filter((x) => x && !x.startsWith(KEY + '=') && !J.old(x.split('=')[0], x.slice(x.indexOf('=') + 1))), kept = J.for(req.url).split('; ').filter(Boolean), names = new Set(mine.map((x) => x.split('=')[0])), hid = new Set(J.hidden(req.url)), c = [...mine.filter((x) => !hid.has(x.split('=')[0])), ...kept.filter((x) => hid.has(x.split('=')[0]) || !names.has(x.split('=')[0]))].join('; '); for (const x of mine) J.said(x); if (c) h.cookie = c; else delete h.cookie; return h; };   // regex-ok: a cookie header
     g.server = http.createServer((req, res) => {
       const u = new URL(req.url, 'http://x'); if (u.pathname === '/__foldbase' && u.searchParams.get('k') === key) { res.writeHead(302, { 'set-cookie': KEY + '=' + key + '; Path=/; HttpOnly; Secure; SameSite=None; Partitioned', location: plan.path, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }); return res.end(); }
       if (!may(req)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('Open this app from Foldbase.'); }
       const r = http.request({ host: '127.0.0.1', port: g.port, method: req.method, path: req.url, headers: pass(req) }, (m) => { const h = { ...m.headers }; delete h['x-frame-options']; if (h['content-security-policy']) h['content-security-policy'] = [].concat(h['content-security-policy']).map((x) => x.split(';').filter((y) => !y.trim().toLowerCase().startsWith('frame-ancestors')).join(';'));
-        if (h['set-cookie']) h['set-cookie'] = h['set-cookie'].map((c) => c.split(';').filter((x, i) => !i || !['samesite', 'secure', 'partitioned', 'domain'].includes(x.trim().split('=')[0].toLowerCase())).join(';') + '; Secure; SameSite=None; Partitioned'); res.writeHead(m.statusCode, h); m.pipe(res); });   // shown inside Foldbase's page, the app is another site to the browser, and its sign-in would be dropped
+        for (const c of h['set-cookie'] || []) api.jar(plan.id).took(c, req.url); if (h['set-cookie']) h['set-cookie'] = h['set-cookie'].map((c) => c.split(';').filter((x, i) => !i || !['samesite', 'secure', 'partitioned', 'domain'].includes(x.trim().split('=')[0].toLowerCase())).join(';') + '; Secure; SameSite=None; Partitioned'); res.writeHead(m.statusCode, h); m.pipe(res); });   // shown inside Foldbase's page, the app is another site to the browser, and its sign-in would be dropped
       r.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); }); res.on('close', () => r.destroy()); req.pipe(r);
     });
     g.server.on('upgrade', (req, sock, head) => { if (!may(req)) return sock.destroy(); const s = net.connect(g.port, '127.0.0.1', () => { s.write(req.method + ' ' + req.url + ' HTTP/1.1\r\n' + Object.entries(pass(req)).map(([k, v]) => k + ': ' + v).join('\r\n') + '\r\n\r\n'); if (head.length) s.write(head); s.pipe(sock).pipe(s); }); s.on('error', () => sock.destroy()); sock.on('error', () => s.destroy()); });
@@ -145,6 +147,11 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
     async stop(id) { if (!ID.test(id)) throw new Error('not an app'); shut(id); jobs.delete(id); if (!await awake()) return; const L = await boxesOf(id); if (L.length) { await d(['stop', ...L], { ms: 180_000 }); await d(['rm', '--force', ...L]); } for (const n of [wire(id), wire(id) + '-out']) await d(['network', 'rm', n]).catch(() => {}); },
     /** may this app use the internet. What it reaches then is not seen here (typed gap) */
     async internet(id, on) { if (!ID.test(id) || !fs.existsSync(at(id))) throw new Error('not an app'); if (on) fs.writeFileSync(at(id, 'internet'), ''); else fs.rmSync(at(id, 'internet'), { force: true }); if (!await awake()) return; const p = JSON.parse(fs.readFileSync(at(id, 'plan.json'), 'utf8')); if (on) await outNet(id); for (const s of p.services) await d(['network', on ? 'connect' : 'disconnect', wire(id) + '-out', box(id, s.name)]).catch(() => {}); },
+    /** what this device says to this person's others. How free it is: processors nobody is using (Windows does not say: then all of them) */
+    async facts() { return { can: await this.can(), ready: !!(await awake().catch(() => false)), room: Math.round((os.cpus().length - os.loadavg()[0]) * 10) / 10, apps: await this.list() }; },
+    /** could an app be run here: Docker is here, or Foldbase can bring it */
+    async can() { return MAC || !!(await awake().catch(() => false)); },
+    portOf: (id) => gates.get(id)?.port || 0, jar: (id) => { if (!ID.test(id)) throw new Error('not an app'); let j = jars.get(id); if (!j) jars.set(id, j = makeJar(path.join(at('.cookies'), id + '.json'))); return j; },
     ready, awake, close() { for (const id of [...gates.keys()]) shut(id); }, _plan: planOf, _args: runArgs,
   };
   return api;
@@ -153,7 +160,7 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
 export async function boxRoute(req, res, u, one, say) {
   const p = u.pathname.slice(5), id = u.searchParams.get('id') || '', store = u.searchParams.get('store') || 'umbrel', job = (j) => say(res, 200, j ? { say: j.say, part: j.part, done: j.done, error: j.error, ...(j.out || {}) } : { done: true, error: 'nothing is being set up' });
   try {
-    if (req.method === 'GET' && p === 'list') { say(res, 200, { apps: await one.list() }); return true; } if (req.method === 'GET' && p === 'job') { job(one.job(id)); return true; } if (req.method !== 'POST') return false;
+    if (req.method === 'GET' && p === 'facts') { say(res, 200, await one.facts()); return true; } if (req.method === 'GET' && p === 'list') { say(res, 200, { apps: await one.list() }); return true; } if (req.method === 'GET' && p === 'job') { job(one.job(id)); return true; } if (req.method !== 'POST') return false;
     if (p === 'run') { job(one.run(store, id)); return true; } if (p === 'stop') { await one.stop(id); say(res, 200, { ok: true }); return true; } if (p === 'internet') { await one.internet(id, u.searchParams.get('on') === '1'); say(res, 200, { ok: true }); return true; }
   } catch (e) { say(res, 400, { error: e.message }); return true; } return false;
 }

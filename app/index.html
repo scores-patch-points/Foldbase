@@ -4158,6 +4158,7 @@ async function homeTick(E){const hops=await import('./browse-hops.mjs');let st=n
   window.EODB_HOME=acct&&hops.ownHop(via,HOME_OWN,me)?{acct,home:via,me,own:()=>HOME_OWN,sign}:null;
   const on=acct&&beWayOut(HOME_OWN.length)&&HOME_OWN.includes(me)&&homeHere(),sig=on?acct+' '+me:'';
   if(ownLine())await ownLineTick(E,{acct,me,sign,via,on:!!on});
+  await boxLineTick({acct,me,sign}).catch(e=>console.warn('apps:',e&&e.message||e));
   if(sig===HOME_SIG)return;HOME_SIG=sig;if(HOME_END){HOME_END.stop();HOME_END=null;}if(!on)return;
   const [{homeEnd,pipeDial},{RELAYS}]=await Promise.all([import('./home-line.mjs'),import('./relays.mjs')]),ours=RELAYS.find(r=>r.only==='first');if(!ours||HOME_SIG!==sig)return;
   HOME_END=homeEnd({relay:ours.at,acct,me,sign,own:()=>HOME_OWN,dial:pipeDial('ws://'+location.host+'/pipe/')});}

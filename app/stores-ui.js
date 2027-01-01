@@ -8,7 +8,7 @@ const storeHere = () => STM.thisPlace(navigator);
 /** where an app works, as chips: what is only said by its author has a question mark */
 function storeRuns(a) {
   if (!a.runs.length) return '<span class="chip c-n">Not known</span>';
-  if (a.box && BOX.on) return '<span class="chip c-ok">Runs here</span>';
+  if (a.box && boxCan()) return '<span class="chip c-ok">Runs here</span>';
   return a.runs.map((r) => '<span class="chip ' + (r.sure ? (r.place === 'server' || r.place === 'desktop' ? 'c-w' : r.place === 'none' ? 'c-n' : 'c-ok') : 'c-n') + '" title="' + esc(r.why) + '">' + STM.placeName(r.place) + (r.sure ? '' : '?') + '</span>').join('');
 }
 const storeIcon = (a) => '<i class="sticon" aria-hidden="true">' + (a.icon ? '<img src="' + esc(a.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : ic('squares-four')) + '</i>';
@@ -52,7 +52,7 @@ async function storeApp(i) {
     const body = '<div id="storeapp"><p>' + esc(a.line) + '</p><ul class="stwhy">' + (a.runs.length ? a.runs.map((r) => '<li><b>' + STM.placeName(r.place) + (r.sure ? '' : '?') + '</b><small>' + esc(r.why) + '</small></li>').join('') : '<li><b>Not known</b></li>') + '</ul>'
       + (wait ? '<p class="note" role="status">Checking…</p>' : err ? '<p class="note" role="alert">' + esc(err) + '</p>' : here === 'no' ? '<p class="note">Not for this device.</p>' : here === 'server' ? '<p class="note">Foldbase cannot run it yet.</p>' : '')
       + mine.slice(0, 6).map((f) => '<a class="stfile" href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer">' + ic('download-simple') + '<span>' + esc(f.name) + '</span></a>').join('')
-      + '<div class="stgo">' + (ready ? runButton(ready, a.name) : a.box && BOX.on ? boxButton(a) : '') + (inBrowser ? link(a.site, 'Open', true) : '') + link(a.page, 'Open in store', !inBrowser) + link(a.source, 'Source') + (appsRun().some((x) => x.repo === keptAs(a)) ? '<button type="button" class="b" data-repo="' + esc(keptAs(a)) + '" onclick="appHave(this.dataset.repo,\'\',false);closeM();render()">Remove from Apps</button>' : '') + (inBrowser ? '' : link(a.site, 'Website')) + '</div>' + (a.licence ? '<p class="note">Licence: ' + esc(a.licence) + '</p>' : '') + '</div>';
+      + '<div class="stgo">' + (ready ? runButton(ready, a.name) : a.box && boxCan() ? boxButton(a) : '') + (inBrowser ? link(a.site, 'Open', true) : '') + link(a.page, 'Open in store', !inBrowser) + link(a.source, 'Source') + (appsRun().some((x) => x.repo === keptAs(a)) ? '<button type="button" class="b" data-repo="' + esc(keptAs(a)) + '" onclick="appHave(this.dataset.repo,\'\',false);closeM();render()">Remove from Apps</button>' : '') + (inBrowser ? '' : link(a.site, 'Website')) + '</div>' + (a.licence ? '<p class="note">Licence: ' + esc(a.licence) + '</p>' : '') + '</div>';
     if (!shown) bottomSheet(a.name, body); else { const e = document.getElementById('storeapp'); if (!e || shown !== e.dataset.turn) return; e.outerHTML = body; }
     const e = document.getElementById('storeapp'); shown = first.id + '/' + STO.turn; if (e) e.dataset.turn = shown;
   };

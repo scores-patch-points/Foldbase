@@ -84,6 +84,12 @@ function framesFrom(each, end) {
   };
 }
 const accepted = (ws, key) => ws.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')}\r\n\r\n`);
+/** one page's socket, whole messages either way: for this computer's own page (serve.mjs /box/line). each(u8), over() -> { send(u8), close() } */
+export function pageLine(req, ws, each, over) {
+  accepted(ws, req.headers['sec-websocket-key']); let parts = [], shut = false; const end = () => { if (shut) return; shut = true; ws.destroy(); over(); };
+  ws.on('data', framesFrom((op, data) => { if (op === 8) { end(); return false; } if (op === 9) { ws.write(frame(10, data)); return; } if (op === 10) return; parts.push(data); each(new Uint8Array(Buffer.concat(parts))); parts = []; }, end)); ws.on('close', end); ws.on('error', end);
+  return { send: (u8) => { if (!shut) ws.write(frame(2, Buffer.from(u8))); }, close: end };
+}
 /** a person's own computer as their way out (home-line.mjs): it waits here on home/<tag>, their other device comes to via/<tag>, and this joins the two. It sees two addresses and a tag,
  * the same each time for one computer; the site's name, the two devices' keys and everything else go sealed between the two, which check each other's keys.
  * Nothing proves here who may wait at a tag: anyone who knows the account and the computer's key can, and push the computer out (the phone then refuses them and says so). HOME_WAIT: lines one tag may hold waiting. Typed in */

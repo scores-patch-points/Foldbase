@@ -1,23 +1,59 @@
-/* Apps in containers, seen from the page: the computer's own helper (box.mjs) sets them up and runs them; here is the button, how far it is, and the app itself in Foldbase's window. */
-let BOX = { on: false, apps: [] };
+/* Apps in containers, seen from any of a person's devices. Whichever of their own active devices can run one does (box.mjs there); here it opens in Foldbase's window the same way, wherever that device is. */
+let BOX = { on: false, apps: [], far: [] }, BOX_FAR = null, BOX_END = null, BOX_SIG = '', BOX_WHO = null;
 const boxAsk = async (what, post) => { const r = await fetch('./box/' + what, { method: post ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store' }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'No answer (' + r.status + ').'); return j; };
-/** is there a helper here that can: asked when Apps is opened, and no Docker is woken by it */
-async function boxLook() { const was = JSON.stringify(BOX); try { BOX = { on: true, apps: (await boxAsk('list')).apps }; } catch (e) { BOX = { on: false, apps: [] }; } if (JSON.stringify(BOX) !== was && ['apps', 'stores'].includes(U.sel) && !APP_ON) render(); }
+/** one question to the device an app is on: this one ('') or another of mine */
+const boxTell = (pub, ask, q = {}) => (pub ? BOX_FAR.ask(pub, { ask, ...q }) : boxAsk(ask + '?' + new URLSearchParams(Object.entries(q).map(([k, v]) => [k, v === true ? 1 : v === false ? 0 : v])), !['facts', 'list', 'job'].includes(ask)));
+const boxCan = () => BOX.on || BOX.far.some((f) => f.can);
+let BOX_LOOK = null;
+/** what my devices can do, asked when Apps is opened. No Docker is woken by it. Each is taken in as it answers */
+function boxLook() {
+  return BOX_LOOK ||= (async () => {
+    const draw = (was) => { if (JSON.stringify([BOX.on, BOX.apps, BOX.far.map((f) => [f.pub, f.can])]) !== was && ['apps', 'stores'].includes(U.sel) && !APP_ON) render(); }, as = () => JSON.stringify([BOX.on, BOX.apps, BOX.far.map((f) => [f.pub, f.can])]);
+    const near = boxAsk('facts').then((f) => { const w = as(); BOX.near = { pub: '', ...f }; BOX.on = !!f.can; BOX.apps = f.apps; draw(w); }, () => { BOX.on = false; BOX.apps = []; BOX.near = null; });
+    const far = BOX_FAR ? BOX_FAR.facts((f) => { const w = as(); BOX.far = BOX.far.filter((x) => x.pub !== f.pub).concat(f); draw(w); }).then((L) => { BOX.far = L; }) : Promise.resolve(); await Promise.all([near, far]);
+  })().finally(() => { BOX_LOOK = null; });
+}
+/** from the account's own pass (index.html homeTick): who my devices are. This one answers the others while it has a helper and the page is its own; it asks them from anywhere */
+async function boxLineTick({ acct, me, sign }) {
+  if (FRAMED) return; const sig = acct && HOME_OWN.includes(me) && HOME_OWN.length > 1 ? acct + ' ' + me : ''; BOX_WHO = sig ? { acct, me } : null; if (sig === BOX_SIG) return; BOX_SIG = sig; if (BOX_END) { BOX_END.stop(); BOX_END = null; } if (BOX_FAR) { BOX_FAR.close(); BOX_FAR = null; BOX.far = []; } if (!sig) return;
+  const [{ homeEnd }, { farBoxes }, { RELAYS }] = await Promise.all([import('./home-line.mjs'), import('./box-far.mjs'), import('./relays.mjs')]), relay = window.EODB_APPS_RELAY || (RELAYS.find((r) => r.only === 'first') || {}).at; if (!relay || BOX_SIG !== sig) return; const cfg = { relay, acct, me, sign, own: () => HOME_OWN }; BOX_FAR = farBoxes(cfg);
+  if (!homeHere() || !await boxAsk('facts').then((f) => f.can, () => false) || BOX_SIG !== sig) return;
+  BOX_END = homeEnd({ ...cfg, use: 'apps', waiting: 1, dial: (what, { data, end, dev }) => new Promise((ok) => {
+    const ws = new WebSocket('ws://' + location.host + '/box/line'); ws.binaryType = 'arraybuffer'; let up = false; const mine = () => HOME_OWN.includes(dev);   // asked at every message: a device put out of the account is out at once
+    ws.onopen = () => { up = true; ok({ send: (b) => { if (mine()) ws.send(b); else ws.close(); }, close: () => ws.close() }); }; ws.onmessage = (e) => { if (mine()) data(new Uint8Array(e.data)); else ws.close(); }; ws.onclose = () => { if (up) end(); else ok(null); }; }) });
+}
 const boxButton = (a) => '<button type="button" class="b p" data-id="' + esc(a.id) + '" data-store="' + esc(a.store) + '" data-name="' + esc(a.name) + '" onclick="boxRun(this.dataset.store,this.dataset.id,this.dataset.name)">Run</button>';
 /** any app of the Apps page, by what it was kept as */
 function appAgain(repo, name) { const [kind, store, id] = repo.split(':'); return kind === 'box' ? boxRun(store, id, name) : appRun(repo, name); }
+/** the device an app lives on, as my account's log has it: null when none is said. A key, never a name */
+function boxHome(repo) { const E = acctEngine(); if (!E) return null; let at = null; for (const e of E.view()) if (e.op === 'app=' && e.body && e.body.app === repo && e.body.k === 'at') at = typeof e.body.pub === 'string' ? e.body.pub : null; return at; }
+const boxName = (pub) => { try { return (EODB_ACCOUNT.devices(acctEngine()).find((d) => d.pub === pub) || {}).name || 'its device'; } catch (e) { return 'its device'; } };
 
 async function boxRun(store, id, name) {
-  if (APP_ON) return; closeM(); if (!await keepNow() || APP_ON) return; const q = '?store=' + encodeURIComponent(store) + '&id=' + encodeURIComponent(id), box = document.createElement('div'), me = APP_ON = { box, stop: new AbortController(), end: null, write: () => {} };
+  if (APP_ON) return; closeM(); if (!await keepNow() || APP_ON) return; const box = document.createElement('div'), stopAll = new AbortController(), me = APP_ON = { box, stop: stopAll, end: null, write: () => {} }, repo = 'box:' + store + ':' + id, q = { store, id };
   box.id = 'appbox'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', name); box.innerHTML = '<header><b>' + esc(name) + '</b><span class="note" role="status"></span><button class="b g" type="button" data-do="net" hidden></button><button class="b g" type="button" data-do="stop" hidden>Stop</button><button class="b" type="button" data-do="close">Close</button></header><main><div class="boxwait" hidden><progress max="1"></progress></div></main>'; document.body.append(box);
-  const $ = (s) => box.querySelector(s), say = (t) => { $('[role=status]').textContent = t; }, wait = $('.boxwait'), bar = $('progress'), net = $('[data-do=net]'), stop = $('[data-do=stop]'); $('[data-do=close]').onclick = appClose; wait.hidden = false;
-  if (!BOX.on) await boxLook(); let open = ((BOX.apps.find((a) => a.id === id) || {}).internet) === true; const netSay = () => { net.textContent = open ? 'Internet on' : 'Internet off'; net.setAttribute('aria-pressed', String(open)); }; netSay();
-  net.onclick = async () => { net.disabled = true; try { await boxAsk('internet' + q + '&on=' + (open ? 0 : 1), true); open = !open; netSay(); } catch (e) { say(e.message); } net.disabled = false; };
-  stop.onclick = async () => { stop.disabled = true; say('Stopping\u2026'); try { await boxAsk('stop' + q, true); } catch (e) { say(e.message); stop.disabled = false; return; } if (APP_ON === me) appClose(); boxLook(); };
+  const $ = (s) => box.querySelector(s), say = (t) => { $('[role=status]').textContent = t; }, wait = $('.boxwait'), bar = $('progress'), net = $('[data-do=net]'), stop = $('[data-do=stop]'); $('[data-do=close]').onclick = appClose; wait.hidden = false; let pub = '', open = false;
+  const netSay = () => { net.textContent = open ? 'Internet on' : 'Internet off'; net.setAttribute('aria-pressed', String(open)); };
+  net.onclick = async () => { net.disabled = true; try { await boxTell(pub, 'internet', { id, on: !open }); open = !open; netSay(); } catch (e) { say(e.message); } net.disabled = false; };
+  stop.onclick = async () => { stop.disabled = true; say('Stopping\u2026'); try { await boxTell(pub, 'stop', { id }); } catch (e) { say(e.message); stop.disabled = false; return; } if (APP_ON === me) appClose(); boxLook(); };
   try {
-    if (!BOX.on) throw new Error('Open the Foldbase desktop app on your computer to run this.'); let j = await boxAsk('run' + q, true);
-    while (!j.done) { if (APP_ON !== me) return; say(j.say + '\u2026'); if (j.part == null) bar.removeAttribute('value'); else bar.value = j.part; await new Promise((r) => setTimeout(r, 700)); j = await boxAsk('job' + q); } if (APP_ON !== me) return; if (j.error) throw new Error(j.error);
-    const f = document.createElement('iframe'); f.title = name; f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals'); f.allow = 'clipboard-write; fullscreen'; f.src = j.url; f.onload = () => f.focus(); wait.remove(); $('main').append(f);
-    say(j.login ? 'Sign in: ' + [j.login.user, j.login.password].filter(Boolean).join(' / ') : ''); net.hidden = stop.hidden = false; appHave('box:' + store + ':' + id, name); boxLook();
-  } catch (e) { if (APP_ON === me) { wait.hidden = true; say(e instanceof TypeError ? 'No connection.' : e.message); } }
+    const F = await import('./box-far.mjs'); let home = boxHome(repo); if (home && BOX_WHO && home === BOX_WHO.me) home = ''; if (home && !HOME_OWN.includes(home)) home = null;
+    const known = () => [BOX.near, ...BOX.far].filter(Boolean); let c = F.choose(known(), id, home); if (c.off || c.none || home === null) { say('Looking\u2026'); await boxLook(); c = F.choose(known(), id, home); } if (APP_ON !== me) return;
+    if (c.off !== undefined) throw new Error('This app is on ' + (c.off ? boxName(c.off) : 'this computer') + ', which is not answering.'); if (c.none) throw new Error('None of your devices that are on can run this.');
+    pub = c.pub; open = ((known().find((d) => d.pub === pub).apps.find((a) => a.id === id) || {}).internet) === true; netSay();
+    let j = await boxTell(pub, 'run', q), lost = 0; if (acctEngine() && BOX_WHO && home === null) appWrite(repo, 'at', { pub: pub || BOX_WHO.me }, acctEngine());
+    while (!j.done) { if (APP_ON !== me) return; say(j.say + '\u2026'); if (j.part == null) bar.removeAttribute('value'); else bar.value = j.part; await new Promise((r) => setTimeout(r, 700)); try { j = await boxTell(pub, 'job', { id }); lost = 0; } catch (e) { if (++lost > 5) throw e; } } if (APP_ON !== me) return; if (j.error) throw new Error(j.error);
+    const f = document.createElement('iframe'); f.title = name; f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals'); f.allow = 'clipboard-write; fullscreen';
+    if (!pub) { f.src = j.url; f.onload = () => f.focus(); wait.remove(); $('main').append(f); } else await boxFar(F, f, { pub, id, name, path: j.path, main: $('main'), wait, signal: stopAll.signal, say }); if (APP_ON !== me) return;
+    say(j.login ? 'Sign in: ' + [j.login.user, j.login.password].filter(Boolean).join(' / ') : ''); net.hidden = stop.hidden = false; appHave(repo, name); boxLook();
+  } catch (e) { if (APP_ON === me) { if (wait.isConnected) wait.hidden = true; say(e instanceof TypeError ? 'No connection.' : e.message); } }
+}
+/** an app on another device, opened at its own address here: that page says it is ready, and is given a port it asks through */
+function boxFar(F, f, { pub, id, name, path, main, wait, signal, say }) {
+  const at = F.placeOf(id); return new Promise((ok, no) => {
+    const t = setTimeout(() => done(no, new Error('This app could not be opened here.')), 30000), done = (g, x) => { clearTimeout(t); removeEventListener('message', heard); g(x); };   // typed gap: hand-set
+    const heard = (e) => { if (e.source !== f.contentWindow || e.origin !== at || !e.data) return; if (e.data.foldbase === 'cannot') return done(no, new Error('This browser cannot open apps from your other devices.')); if (e.data.foldbase !== 'ready') return;
+      const ch = new MessageChannel(); BOX_FAR.serve(ch.port1, pub, id, { lost: () => say('Connecting\u2026') }); const serve = ch.port1.onmessage; ch.port1.onmessage = (m) => { if (m.data && m.data.shown) { if (wait.isConnected) wait.remove(); f.style.visibility = ''; f.focus(); return done(ok); } serve(m); }; signal.addEventListener('abort', () => ch.port1.close()); f.contentWindow.postMessage({ foldbase: 'door', name, path }, at, [ch.port2]); };
+    signal.addEventListener('abort', () => done(ok)); addEventListener('message', heard); f.style.cssText = 'visibility:hidden;position:absolute'; f.src = at + '/__foldbase/'; main.append(f); f.addEventListener('load', () => { f.style.position = ''; });
+  });
 }

@@ -17,6 +17,7 @@
 //   ... --no-update  stay on this version: without it, a node started from a download or an unchanged main keeps itself at the newest one (local/stay.mjs)
 //   ... --tor        this node can also reach .onion addresses, through the Tor SOCKS port on this machine (--tor-socks, default 127.0.0.1:9050)
 //   ... --way-out    the way out for your browsing from your other devices: waits at our relay for them (home-line.mjs); this node must be in your account
+//   ... --apps       run apps (Apps, App stores) for your other devices, which open them as if they were there (box-host.mjs)
 //   ... --remote     log in to your own computers from each other, by SSH or screen (remote.mjs, remote-end.mjs). To be logged in to, this one also needs `remote.mjs on`, run at it
 //   ... --no-wireguard  stay out of the private network of your own devices, which a node in your account joins by itself once `sudo wireguard.mjs install` was run here (hyphae/WIRE.md)
 //   ... --tor-only   every connection goes through Tor or does not happen; kept in <dir>/tor.json until --tor off (tor.mjs)
@@ -202,6 +203,21 @@ if (flags.remote) {
   const end = remoteEnd(cfg), ask = await remoteAsk(cfg).catch((e) => { process.stderr.write(`remote: ${e.message}\n`); return null; });
   process.on('exit', () => { end.stop(); ask?.stop(); });
   process.stdout.write(JSON.stringify({ remote: relay, letsIn: settings(dir).on ? settings(dir).ways : [] }) + '\n');
+}
+
+// run apps for this person's other devices (box-host.mjs), only with --apps [wss://our.relay/pipe/]: whichever of their devices asks, the app is set up and runs here, and opens there. Needs Docker here, or a Mac.
+// Only active devices of the same account are answered, and that is asked again at every message.
+if (flags.apps) {
+  const AS = await import('./keys/ins-pattern/account-store.mjs'), { ownDevices, relayHop } = await import('./browse-hops.mjs'), { homeEnd } = await import('./home-line.mjs'), { makeBox } = await import('./box.mjs'), { boxHost } = await import('./box-host.mjs'), { RELAYS } = await import('./relays.mjs');
+  const relay = flags.apps === true ? RELAYS.find((r) => r.only === 'first')?.at : String(flags.apps), own = () => { try { return ownDevices(AS.devices(space)); } catch { return []; } }, st = AS.stateOf(space), box = makeBox();
+  if (tor.mode) { console.error('--apps: not with Tor.'); process.exit(2); }
+  if (!relay || !relayHop(relay)) { console.error('--apps: only one of our relays (relays.mjs).'); process.exit(2); }
+  if (!st || !own().includes(space.devicePub)) { console.error('--apps: this node is not one of your devices yet (My devices, as one).'); process.exit(2); }
+  if (!await box.can()) { console.error('--apps: Docker is not running here.'); process.exit(2); }
+  const { wireRequired, ONLY_WIRE } = await import('./hyphae/wire-end.mjs'); if (wireRequired()) { console.error(`--apps: ${ONLY_WIRE}`); process.exit(2); }
+  const end = homeEnd({ relay, acct: st.acct, me: space.devicePub, sign: (t) => space.signStatement(t), own, use: 'apps', waiting: 1, dial: async (what, { data, end: over, dev }) => { const H = boxHost(box, data); return { send: (b) => (own().includes(dev) ? H.take(b) : over()), close: () => H.close() }; } });
+  process.on('exit', () => { end.stop(); box.close(); });
+  process.stdout.write(JSON.stringify({ apps: relay }) + '\n');
 }
 
 // a private network of this person's own devices (hyphae/wire-end.mjs, WIRE.md): by itself on a node in their account, once `sudo wireguard.mjs install` was run at this computer; --no-wireguard for none.
