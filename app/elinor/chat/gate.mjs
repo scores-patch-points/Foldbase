@@ -6,3 +6,5 @@
 export const given = (r) => r.said.some((s) => !!(s.again /* "Why?": her last answer with what it rests on is hers to give, and no library's */ || s.answer || s.clock || s.filled || s.count || s.herself || s.recalled));
 export const settles = (r) => given(r) || r.said.some((s) => !!(s.unanswered?.verdict === "clash" || (s.unanswered?.verdict === "open" && !s.asksWho && !s.unanswered.gaps.length && !s.alone) || s.unanswered?.gaps?.some((g) => g.gap === "not_understood_whole"))); // a held answer is hers to say: nothing else answers over it
 export const beyond = (r) => r.said.some((s) => !!(s.about && s.act === "question" && s.unanswered && s.unanswered.verdict !== "clash" && (s.asksWho || s.unanswered.gaps.length)));
+/** something was asked, in whatever language: by what it was heard as, for a door that has no marks of its own for that language */
+export const asks = (r) => r.said.some((s) => s.act === "question");
