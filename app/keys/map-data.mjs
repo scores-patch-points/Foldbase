@@ -282,6 +282,7 @@ export const UNPLACED = {
   'live-publish.mjs': 'the sending side of a sealed stream; the act is stream-seal and its shared code is keys/ins-figure/live-crypto.mjs',
   'live-viewer.js': 'the viewing side of a sealed stream; same act (stream-seal)',
   'media.mjs': 'the introduction between two devices for video playback: signed and checked with the device key through engine.mjs videoAuth, no cipher or key of its own; no cell chosen',
+  'mail-talk.js': 'page glue: an email written back is locked with the other person\'s OpenPGP key by vendor/editors/crypto.js, and an attachment is opened by keys/ins-figure/pim-seal.mjs; no cipher of its own',
   'messages-ui.js': 'page glue: hands the recovery key a person typed to the Matrix client (matrix-chat.mjs), which checks it; not a key act of its own',
   'nearby.mjs': 'placed: see STAYS',
   'net.mjs': 'placed: see STAYS',

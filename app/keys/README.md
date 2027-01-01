@@ -297,7 +297,7 @@ Mapped where they stand, not moved:
 - `app/hyphae/`: the Hyphae library is its own boundary (hyphae/SEAM.md and its seam test); its modules carry their own cell in a header or a kind and are mapped where they stand
 - `app/vendor/pharos/`: vendored, never edited
 
-Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 53. 7 are placed by an act above and stay where they are; the other 46 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
+Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivation or a signature: 54. 7 are placed by an act above and stay where they are; the other 47 are **not placed**, each with its reason. The test finds the same set by reading `app/`, so it cannot grow unseen:
 
 - `app/gmail-keep.mjs`: seals the mail kept on this device, so that Mail opens at once, with AES-GCM under a key held in this Foldbase's sealed settings; signing out removes the key and what was kept
 - `app/once.mjs`: not placed: sealed names and bytes for once-only job claims kept as write-once objects on a relay; it opens nothing of a space and signs nothing
@@ -331,6 +331,7 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/live-publish.mjs`: the sending side of a sealed stream; the act is stream-seal and its shared code is keys/ins-figure/live-crypto.mjs
 - `app/live-viewer.js`: the viewing side of a sealed stream; same act (stream-seal)
 - `app/media.mjs`: the introduction between two devices for video playback: signed and checked with the device key through engine.mjs videoAuth, no cipher or key of its own; no cell chosen
+- `app/mail-talk.js`: page glue: an email written back is locked with the other person's OpenPGP key by vendor/editors/crypto.js, and an attachment is opened by keys/ins-figure/pim-seal.mjs; no cipher of its own
 - `app/messages-ui.js`: page glue: hands the recovery key a person typed to the Matrix client (matrix-chat.mjs), which checks it; not a key act of its own
 - `app/nearby.mjs`: placed: see STAYS
 - `app/net.mjs`: placed: see STAYS

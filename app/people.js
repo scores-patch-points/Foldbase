@@ -229,7 +229,7 @@ function mailTodos(waiting) {
 }
 /* added by your own tap: a line on your "To do" list, which is made the first time */
 async function addTodo(tid, i) {
-  const t = PIM().threads.find((x) => x.id === tid), s = t && SUMS.get(sumKey(t)); if (!s || !s.todos || ENGINE.mirror) return;
+  const t = mailThreads().find((x) => x.id === tid), s = t && SUMS.get(sumKey(t)); if (!s || !s.todos || ENGINE.mirror) return;
   let list = D.docs.find((d) => d.kind === 'note' && !d.archived && d.title === 'To do' && d.ws === U.ws);
   const id = list ? list.id : uid('d');
   if (!list) await appendQ('doc+', { id, ws: U.ws, title: 'To do', kind: 'note' });

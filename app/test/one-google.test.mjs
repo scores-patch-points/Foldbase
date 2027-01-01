@@ -336,7 +336,7 @@ test('page: one that could not be read now is tried again next time, three times
 
 test('the old ways to make another Foldbase are gone while there is one', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), people = fs.readFileSync(new URL('../people.js', import.meta.url), 'utf8');
-  assert.ok(people.includes("ONE_SPACE ? '' : ' <button class=\"b\" onclick=\"if(confirm(\\'Open a new, empty space for mail?"), 'Mail');
+  assert.ok(![html, people].some((x) => x.includes('Open a new, empty space for mail?')), 'mail makes none');
 });
 
 test('page: the new Foldbase for a second account is saved and kept in that account once it opens, and only that one', async () => {
