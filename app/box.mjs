@@ -52,7 +52,7 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
     else if (MAC) { await bringTools(say); await wakeOurs(say); }
     else throw new Error(which('docker') ? 'Docker is here but not running. Start it, then try again.' : 'This computer has no Docker. Install it, then try again.');
     for (let i = 0; i < 120; i++) { if (await awake()) return; await sleep(1000); } throw new Error('Docker did not start.');
-  })().finally(() => { starting = null; }));
+  })().catch((e) => { if (/^(Docker is here|This computer has|Docker did not)/.test(e.message)) throw e; /* regex-ok: our own words just above */ console.error('apps: ' + e.message); throw new Error('Docker could not start there.'); }).finally(() => { starting = null; }));
   const oursBin = (n) => path.join(own, 'bin', n), oursSock = () => 'unix://' + path.join(ours.COLIMA_HOME, 'default', 'docker.sock');
   async function wakeOurs(say) { say('Starting Docker'); await new Promise((res, rej) => { let last = ''; const p = spawn(oursBin('colima'), ['start', '--activate=false', '--mount', dir + ':w'], { env: { ...env(), ...ours }, stdio: ['ignore', 'pipe', 'pipe'] }); for (const s of [p.stdout, p.stderr]) s.on('data', (x) => { last = String(x).trim().split('\n').pop() || last; }); p.on('error', rej); p.on('exit', (c) => (c ? rej(new Error('Docker did not start: ' + last)) : res())); }); }
   /** brought into a folder beside, checked, and only then put in its place whole */
@@ -110,7 +110,7 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
       await d(runArgs(plan, s), { ms: 120_000 }); if (netOn(id)) await d(['network', 'connect', wire(id) + '-out', n]).catch(() => {});
     }
     const dn = box(id, 'foldbase-door'), ds = await state(dn); if (!ds || ds.st !== 'running') { if (ds) await d(['rm', '--force', dn]); await d(['create', '--name', dn, '--label', 'foldbase.app=' + id, '--publish', '127.0.0.1::8080', '--restart', 'on-failure:5', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--read-only', '--pull', 'never', DOOR, 'tcp-listen:8080,fork,reuseaddr', 'tcp:' + plan.door.host + ':' + plan.door.port]); await d(['network', 'connect', wire(id), dn]); await d(['start', dn]); }
-    const port = Number((await d(['port', dn, '8080/tcp'])).split('\n')[0].split(':').pop()); const g = await gate(plan, port);
+    const port = Number((await d(['port', dn, '8080/tcp'])).split('\n')[0].split(':').pop()); const g = await gate(plan, port); fs.writeFileSync(at(id, 'ran'), '');
     for (let i = 0; ; i++) { if (await answers(port)) break; const all = await Promise.all(plan.services.map((s) => state(box(id, s.name)))); if (all.some((x, k) => !x || (x.st === 'exited' && !plan.services.some((o) => o.after.some((w) => w.done && w.name === plan.services[k].name))))) throw new Error('It started and then stopped.'); if (i > 300) throw new Error('It did not answer.'); await sleep(1000); }
     return { url: g.url, path: plan.path, name: plan.name, login: plan.login.user || plan.login.password || plan.login.made ? { user: plan.login.user, password: plan.login.made ? varsOf(id).APP_PASSWORD : plan.login.password } : null };
   }
@@ -139,7 +139,7 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
 
   const api = {
     /** what runs and what is being set up. Docker is not woken to answer this */
-    async list() { const run = new Set(); if (await awake()) for (const l of (await d(['ps', '--filter', 'label=foldbase.app', '--format', '{{.Label "foldbase.app"}}'])).split('\n')) if (l) run.add(l); let have = []; try { have = fs.readdirSync(dir).filter((x) => ID.test(x) && fs.existsSync(at(x, 'plan.json'))); } catch { /* none yet */ }
+    async list() { const run = new Set(); if (await awake()) for (const l of (await d(['ps', '--filter', 'label=foldbase.app', '--format', '{{.Label "foldbase.app"}}'])).split('\n')) if (l) run.add(l); let have = []; try { have = fs.readdirSync(dir).filter((x) => ID.test(x) && fs.existsSync(at(x, 'plan.json')) && fs.existsSync(at(x, 'ran'))); } catch { /* none yet */ }
       return have.map((id) => { const p = JSON.parse(fs.readFileSync(at(id, 'plan.json'), 'utf8')); return { id, store: p.store, name: p.name, version: p.version, running: run.has(id), internet: netOn(id) }; }); },
     /** begun here and looked at again with job(): setting up takes longer than a request should */
     run(store, id) { const had = jobs.get(id); if (had && !had.done) return had; const j = { id, say: 'Starting', part: null, done: false, error: '', out: null }; jobs.set(id, j); up(store, id, (t, p = null) => { if (t) j.say = t; j.part = p; }).then((o) => { j.out = o; }, (e) => { j.error = e.message; }).finally(() => { j.done = true; }); return j; },

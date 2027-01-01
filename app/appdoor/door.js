@@ -17,5 +17,5 @@
     const r = await navigator.serviceWorker.register('/__foldbase/worker.js', { scope: '/' }); await r.update().catch(() => {}); const w = r.installing || r.waiting;
     if (w) await new Promise((ok) => { const s = () => { if (w.state === 'activated' || w.state === 'redundant') ok(); }; w.addEventListener('statechange', s); s(); }); await navigator.serviceWorker.ready;
     parent.postMessage({ foldbase: 'ready' }, '*');   // says nothing but that this page is here
-  } catch (e) { parent.postMessage({ foldbase: 'cannot' }, '*'); }
+  } catch (e) { parent.postMessage({ foldbase: 'cannot', why: String(e && e.message || e).slice(0, 200) }, '*'); }
 })();

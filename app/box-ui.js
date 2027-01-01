@@ -40,9 +40,13 @@ async function boxRun(store, id, name) {
     const F = await import('./box-far.mjs'); let home = boxHome(repo); if (home && BOX_WHO && home === BOX_WHO.me) home = ''; if (home && !HOME_OWN.includes(home)) home = null;
     const known = () => [BOX.near, ...BOX.far].filter(Boolean); let c = F.choose(known(), id, home); if (c.off || c.none || home === null) { say('Looking\u2026'); await boxLook(); c = F.choose(known(), id, home); } if (APP_ON !== me) return;
     if (c.off !== undefined) throw new Error('This app is on ' + (c.off ? boxName(c.off) : 'this computer') + ', which is not answering.'); if (c.none) throw new Error('None of your devices that are on can run this.');
-    pub = c.pub; open = ((known().find((d) => d.pub === pub).apps.find((a) => a.id === id) || {}).internet) === true; netSay();
-    let j = await boxTell(pub, 'run', q), lost = 0; if (acctEngine() && BOX_WHO && home === null) appWrite(repo, 'at', { pub: pub || BOX_WHO.me }, acctEngine());
-    while (!j.done) { if (APP_ON !== me) return; say(j.say + '\u2026'); if (j.part == null) bar.removeAttribute('value'); else bar.value = j.part; await new Promise((r) => setTimeout(r, 700)); try { j = await boxTell(pub, 'job', { id }); lost = 0; } catch (e) { if (++lost > 5) throw e; } } if (APP_ON !== me) return; if (j.error) throw new Error(j.error);
+    let j = null, first = ''; const cannot = new Set();
+    for (;;) {   // a device that cannot start it is passed over for the next, until the app has run somewhere: from then on it is where its data is
+      pub = c.pub; const had = known().find((d) => d.pub === pub).apps.find((a) => a.id === id); open = !!(had && had.internet); netSay(); let lost = 0;
+      try { j = await boxTell(pub, 'run', q); while (!j.done) { if (APP_ON !== me) return; say(j.say + '\u2026'); if (j.part == null) bar.removeAttribute('value'); else bar.value = j.part; await new Promise((r) => setTimeout(r, 700)); try { j = await boxTell(pub, 'job', { id }); lost = 0; } catch (e) { if (++lost > 5) throw e; } } } catch (e) { j = { error: e.message }; }
+      if (APP_ON !== me) return; if (!j.error) break; first ||= j.error; if (had || home !== null) throw new Error(j.error); cannot.add(pub); c = F.choose(known().filter((d) => !cannot.has(d.pub)), id, null); if (c.pub === undefined) throw new Error(first);
+    }
+    if (acctEngine() && BOX_WHO && home === null) appWrite(repo, 'at', { pub: pub || BOX_WHO.me }, acctEngine());
     const f = document.createElement('iframe'); f.title = name; f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals'); f.allow = 'clipboard-write; fullscreen';
     if (!pub) { f.src = j.url; f.onload = () => f.focus(); wait.remove(); $('main').append(f); } else await boxFar(F, f, { pub, id, name, path: j.path, main: $('main'), wait, signal: stopAll.signal, say }); if (APP_ON !== me) return;
     say(j.login ? 'Sign in: ' + [j.login.user, j.login.password].filter(Boolean).join(' / ') : ''); net.hidden = stop.hidden = false; appHave(repo, name); boxLook();
@@ -52,7 +56,7 @@ async function boxRun(store, id, name) {
 function boxFar(F, f, { pub, id, name, path, main, wait, signal, say }) {
   const at = F.placeOf(id); return new Promise((ok, no) => {
     const t = setTimeout(() => done(no, new Error('This app could not be opened here.')), 30000), done = (g, x) => { clearTimeout(t); removeEventListener('message', heard); g(x); };   // typed gap: hand-set
-    const heard = (e) => { if (e.source !== f.contentWindow || e.origin !== at || !e.data) return; if (e.data.foldbase === 'cannot') return done(no, new Error('This browser cannot open apps from your other devices.')); if (e.data.foldbase !== 'ready') return;
+    const heard = (e) => { if (e.source !== f.contentWindow || e.origin !== at || !e.data) return; if (e.data.foldbase === 'cannot') { console.warn('apps:', e.data.why); return done(no, new Error('This browser cannot open apps from your other devices.')); } if (e.data.foldbase !== 'ready') return;
       const ch = new MessageChannel(); BOX_FAR.serve(ch.port1, pub, id, { lost: () => say('Connecting\u2026') }); const serve = ch.port1.onmessage; ch.port1.onmessage = (m) => { if (m.data && m.data.shown) { if (wait.isConnected) wait.remove(); f.style.visibility = ''; f.focus(); return done(ok); } serve(m); }; signal.addEventListener('abort', () => ch.port1.close()); f.contentWindow.postMessage({ foldbase: 'door', name, path }, at, [ch.port2]); };
     signal.addEventListener('abort', () => done(ok)); addEventListener('message', heard); f.style.cssText = 'visibility:hidden;position:absolute'; f.src = at + '/__foldbase/'; main.append(f); f.addEventListener('load', () => { f.style.position = ''; });
   });

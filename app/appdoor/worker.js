@@ -22,12 +22,12 @@ async function answer(e, u) {
   to.postMessage({ http: { method: q.method, path: u.pathname + u.search, headers, size: body ? body.byteLength : -1, host: u.host, secure: u.protocol === 'https:' }, body }, body ? [ch.port2, body] : [ch.port2]);
   const a = await head, h = new Headers(); for (const [k, v] of a.headers) { if (['x-frame-options', 'content-security-policy', 'content-security-policy-report-only', 'content-length', 'strict-transport-security'].includes(k)) continue; try { h.append(k, v); } catch (x) { /* not a header a page can have */ } }
   const csp = a.headers.filter(([k]) => k === 'content-security-policy').map(([, v]) => v.split(';').filter((x) => !x.trim().toLowerCase().startsWith('frame-ancestors')).join(';')); for (const c of csp) h.append('content-security-policy', c);
+  if (!page && a.cookies !== undefined && e.clientId) { const c = await self.clients.get(e.clientId); if (c) c.postMessage({ cookies: a.cookies }); }
   if (a.status === 304 && had) { const k = new Headers(had.headers), ms = keepFor(h); k.set(CARRY, String(Date.now() + Math.max(0, ms))); const b = await had.arrayBuffer(); e.waitUntil(store.put(u.href, new Response(b.slice(0), { status: 200, headers: k }))); return new Response(b, { status: 200, headers: k }); }
   if (a.status >= 300 && a.status < 400 && h.get('location')) { let to2 = h.get('location'); try { to2 = new URL(to2, u).href; } catch (x) { to2 = u.href; } return Response.redirect(to2, a.status === 300 || a.status > 308 ? 302 : a.status === 304 ? 302 : a.status); }
   let out = NONE.includes(a.status) ? null : stream; if (!out) port.postMessage('stop');
   if (out && (h.get('content-encoding') || '').toLowerCase() === 'gzip') { out = out.pipeThrough(new DecompressionStream('gzip')); h.delete('content-encoding'); }
   if (out && page && (h.get('content-type') || '').toLowerCase().startsWith('text/html')) { const n = csp.map((c) => /'nonce-([A-Za-z0-9+/=_-]+)'/.exec(c)).find(Boolean); out = out.pipeThrough(within('<script src="/__foldbase/in.js"' + (n ? ' nonce="' + n[1] + '"' : '') + ' data-c="' + encodeURIComponent(a.cookies || '') + '"></script>')); }   // regex-ok: a nonce's format
-  else if (a.cookies !== undefined && e.clientId) { const c = await self.clients.get(e.clientId); if (c) c.postMessage({ cookies: a.cookies }); }
   const r = new Response(out, { status: a.status, headers: h }), ms = a.status === 200 && store ? keepFor(h) : -1;
   if (ms >= 0) { const k = new Headers(h); k.set(CARRY, String(Date.now() + ms)); const c = r.clone(); e.waitUntil(store.put(u.href, new Response(c.body, { status: 200, headers: k })).catch(() => {})); }
   return r;
