@@ -38,3 +38,8 @@ test('both pictures are whole: every movement has a moment for each value, from 
 test('it stays still for whoever asked for less motion', () => {
   assert.equal(load({ matchMedia: () => ({ matches: true }) }).text, 'the still mark'); assert.match(load().text, /^<svg class="lmk"/);
 });
+
+test('what is shown while anything is on its way is one thing, and every screen that waits asks for it: none draws the mark by itself', () => {
+  const c = load(); assert.match(vm.runInContext('loading()', c), /^<div class="loading" role="status"><div class="bmark" aria-hidden="true"><svg class="lmk"/); assert.ok(vm.runInContext("loading('Reading.')", c).includes('<p>Reading.</p>'));
+  for (const f of ['index.html', 'connect-ui.js', 'livepage.js']) { const t = read(f); assert.ok(t.includes('loading('), f); assert.ok(!t.includes('loadMark('), f + ' draws its own'); }
+});

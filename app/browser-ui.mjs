@@ -72,10 +72,10 @@ const CSS = `
 .bz-side .btn{padding:4px 10px;border:1px solid var(--line);margin:6px 6px 0 0}
 .bz-side details{border-top:1px solid var(--line);padding:7px 0}.bz-side summary{cursor:pointer;overflow-wrap:anywhere}.bz-side .flag{margin-left:6px;padding:1px 7px;border:1px solid var(--bad);border-radius:9px;color:var(--bad);font-size:11.5px;white-space:nowrap}
 .bz-bar>button.bz-livebtn{width:auto;display:inline-flex;align-items:center;gap:6px;padding:0 11px;margin-right:4px;font-size:12.5px;border:1px solid var(--line);border-radius:15px;white-space:nowrap}.bz-bar>button.bz-livebtn.on{border-color:var(--acc)}
-.bz-live{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg)}.bz-live header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:7px 12px;border-bottom:1px solid var(--line);background:var(--s);font-size:13px}.bz-live .grow{flex:1;min-width:160px}
+.bz-body.with-live .bz-hole{right:min(400px,50%)}.bz-live{position:absolute;top:0;right:0;bottom:0;width:min(400px,50%);box-sizing:border-box;border-left:1px solid var(--line);display:flex;flex-direction:column;background:var(--bg)}.bz-live header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:7px 12px;border-bottom:1px solid var(--line);background:var(--s);font-size:13px}.bz-live .grow{flex:1;min-width:160px}
 .bz-live .btn{padding:4px 10px;border:1px solid var(--line);margin-right:6px}.bz-every{display:flex;align-items:center;gap:6px;cursor:pointer}.bz-livenote{padding:14px 20px;border-bottom:1px solid var(--line);max-height:60%;overflow:auto}.bz-livenote h2{margin:0 0 6px;font-size:16px}.bz-livenote p{margin:0 0 10px;max-width:70ch}.bz-livenote pre{margin:0 0 10px;padding:8px 10px;background:var(--s2);border-radius:8px;white-space:pre-wrap;user-select:text}
 .bz-livebody{flex:1;min-height:0;display:flex;flex-direction:column}
-@media (max-width:760px){.bz-livebtn .w{display:none}}
+@media (max-width:760px){.bz-livebtn .w{display:none}.bz-body.with-live .bz-hole{right:0;bottom:45%}.bz-live{top:auto;left:0;width:auto;height:45%;border-left:0;border-top:1px solid var(--line)}}
 @media (max-width:800px),(max-height:500px) and (pointer:coarse){.bz-tab .x{width:32px;height:32px;line-height:32px}p.bz-mut>button{position:relative}p.bz-mut>button::after{content:'';position:absolute;left:50%;top:50%;width:max(100%,44px);height:44px;transform:translate(-50%,-50%)}}
 .bz-side h4{margin:9px 0 3px;font-size:11.5px;color:var(--mut);font-weight:600}.bz-side .flag.own{border-color:var(--line);color:var(--mut)}.bz-seen{padding:3px 0;font-size:13px;overflow-wrap:anywhere}
 `;
@@ -131,7 +131,7 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
   const later = (k, ms, f) => { clearTimeout(timers[k]); timers[k] = setTimeout(f, ms); };
   const settings = () => folded.settings;
   const tab = () => C.activeTab(b);
-  const shown = () => panel || (live() ? 'live' : null) || (tab() && !tab().url && host.surface ? 'newtab' : null) || (!host.surface && !panel ? 'tabs' : null);
+  const shown = () => panel || (tab() && !tab().url && host.surface ? 'newtab' : null) || (!host.surface && !panel ? 'tabs' : null);
 
   // ---- the skeleton: built once; painting fills the parts that change ---------------------------------------------------------------------------
   const tabsEl = el('div', { class: 'bz-tabs', role: 'tablist' });
@@ -277,16 +277,24 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     ];
   }
 
-  // ---- the page made interactive (livepage.js): its words, read by Elinor on this computer and drawn over the page's place with a card beside them; the page itself stays as it is underneath ----
+  // ---- the page made interactive (livepage.js): read by Elinor on this computer, with her card beside it. The page stays on the screen as its own site drew it; the host marks the names on it and says which word was clicked (desktop/page-live.cjs) ----
   const LP = () => globalThis.LivePage;   // the app's own page only: the extension's panel has none
-  const canLive = () => has('pageText') && !!LP();
+  const canLive = () => has('pageText') && has('pageLive') && !!LP();
   const jobs = new Map();   // tab id -> { url, open, auto, state: 'ask' | 'reading' | 'ready' | 'no', page, read, by, why, remember, began, about, stop }
   const same = (a, b) => String(a || '').split('#')[0] === String(b || '').split('#')[0];
   const live = () => { const t = tab(), j = t && jobs.get(t.id); return j && j.open ? j : null; };
   const every = () => canLive() && read('bz-live-every', false) === true;
-  const dropLive = (id) => { const j = jobs.get(id); if (!j) return; jobs.delete(id); j.stop.abort(); if (liveEl.dataset.id === id) emptyLive(); };
+  const dropLive = (id) => { const j = jobs.get(id); if (!j) return; jobs.delete(id); j.stop.abort(); unhear(id, j); if (liveEl.dataset.id === id) emptyLive(); };
   const emptyLive = () => { LP()?.hide(liveBody); delete liveEl.dataset.id; liveDrawn = null; };
-  let liveDrawn = null;
+  let liveDrawn = null; LP()?.keepIn?.(mine);
+  const unhear = (id, j) => { if (!j.heard) return; j.heard = ''; host.pageLive(id, 'stop').catch(() => {}); };
+  /** the page in the tab made clickable where it stands, for as long as its card is open: the names marked once they are read, and each word clicked shown on the card */
+  async function hear(id, j) {
+    const turn = j.read ? 'read' : 'words'; if (j.heard === turn || !j.page?.blocks.length) return; j.heard = turn;
+    const mine = () => jobs.get(id) === j && j.open && j.heard === turn;
+    await host.pageLive(id, 'start', { texts: j.page.blocks.map((x) => x.text), marks: j.read ? LP().marks(j.read) : [] }).catch(() => null);
+    while (mine()) { const at = await host.pageLive(id, 'next').catch(() => null); if (!at || !mine()) return; if (live() === j) { if (j.pointing) { j.pointing = false; notice = null; LP().fault(j, at.j); paint(); } else LP().pick(j, at.j, at.at); } }
+  }
   const NO = { private: 'This is a private tab. Private tabs are never read.', gone: 'The page went away before it could be read. Try again.', nopage: 'There is no web page here to read.', never: 'Foldbase pages are never read: what is in them may have come over radio.' };
   /** read the page in a tab. `open`: show it now; else (every page) it is read quietly and the button says when it is ready. `asked`: the person said yes to reading a page they are signed in on. */
   async function startLive(id, { open = true, auto = false, asked = false } = {}) {
@@ -299,27 +307,24 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     const got = t.private ? { no: 'private' } : await host.pageText(id, asked).catch(() => ({ no: 'gone' })); if (!mineStill()) return;
     if (got.no === 'ask') { if (auto) return dropLive(id), showLive(); return end('ask'); }
     if (got.no) return end('no', { title: NO[got.no] || NO.gone, text: '', how: '' });
-    j.page = { title: got.title, url: got.url, blocks: got.blocks }; j.remember = settings().keep && !got.signedIn; j.signedIn = !!got.signedIn;
+    j.why_ = () => command('panel', 'elinor'); j.page = { title: got.title, url: got.url, blocks: got.blocks }; j.jump = (s) => { const a = s.offset - LP().text(got.blocks).at[s.block]; host.pageLive(id, 'jump', { j: s.block, a, e: a + s.text.length }).catch(() => {}); }; j.remember = settings().keep && !got.signedIn; j.signedIn = !!got.signedIn;
     const few = got.cut ? { ok: false, why: { title: 'This page is too long', text: 'It is longer than one reading takes, and a part of a page is not read as if it were the whole.', how: '' } } : !got.blocks.length ? { ok: false, why: { title: 'There is no text here to read', text: 'The page has no text in it that can be taken: it may be pictures, or drawn by an app.', how: '' } } : null;
     showLive();
     const kept = few || !j.remember ? null : await LP().kept(got.blocks); if (!mineStill()) return;   // read before, and kept sealed in this Foldbase
-    const r = few || (kept ? { ok: true, got: kept, from: 'kept' } : null) || await LP().elinor(got.blocks, { remember: j.remember, signal: j.stop.signal, onState: (s) => { j.about = s.perK ? s.perK * LP().text(got.blocks).text.length / 1000 : 0; showLive(); } }).catch((e) => ({ ok: false, why: { title: 'Elinor did not read this page', text: String(e?.message || e), how: '' } }));
+    const r = few || (kept ? { ok: true, got: kept, from: 'kept' } : null) || await LP().elinor(got.blocks, { remember: j.remember, signal: j.stop.signal }).catch((e) => ({ ok: false, why: { title: 'Elinor did not read this page', text: String(e?.message || e), how: '' } }));
     if (!mineStill()) return;
     if (!r.ok) return end('no', r.why);
-    j.took = r.from === 'kept' ? 0 : r.got.ms; j.read = LP().read(got.blocks, r.got); j.by = 'elinor'; if (j.remember && !kept) LP().keep(got.blocks, r.got); LP().remember(j); end('ready');
+    j.read = LP().read(got.blocks, r.got); j.by = 'elinor'; if (j.remember && !kept) LP().keep(got.blocks, r.got); LP().remember(j); LP().seen(j); end('ready');
   }
-  /** draw what the active tab's reading has come to; the text is drawn again only when it changed, so where you were in it is kept */
+  /** draw what the active tab's reading has come to, beside its page; the card is drawn again only when it changed */
   function showLive() {
-    const j = live(), t = tab(); clearInterval(timers.liveClock);
-    liveEl.hidden = !j || !!panel;
+    const j = live(), t = tab();
+    liveEl.hidden = !j || !!panel; body.classList.toggle('with-live', !liveEl.hidden); for (const [id, x] of jobs) if (x.open) hear(id, x); else unhear(id, x);
     paintLiveButton();
     if (j && !panel) {
-      const wait = j.state === 'reading', secs = () => LP().time(Date.now() - j.began);
-      const said = () => (wait ? `Elinor is reading this page on this computer. ${secs()}${j.about ? ` of about ${LP().time(j.about)}` : ''}.` : j.state === 'ready' ? `Read by Elinor${j.took ? ` in ${LP().time(j.took)}` : ''}. ${j.remember ? '' : 'Nothing of it is kept.'}` : '');
-      const status = el('span', { class: 'bz-mut grow', role: 'status', text: said() });
-      if (wait) timers.liveClock = setInterval(() => { status.textContent = said(); }, 1000);
+      const wait = j.state === 'reading', status = el('span', { class: 'bz-mut grow', role: 'status', text: j.state === 'ready' ? `Read by Elinor.${j.remember ? '' : ' Nothing of it is kept.'}` : '' });
       const box = el('input', { type: 'checkbox', checked: every(), onchange: (e) => { mine.set('bz-live-every', JSON.stringify(e.target.checked)); notice = e.target.checked ? { text: 'Every page you stop on is now read in the background, and the button says when it is ready. Reading works this computer hard, can use 2 to 3 GB of memory while it reads, and drains a battery. Private tabs, and pages where you are signed in, are left out.' } : null; paint(); } });
-      liveHead.replaceChildren(btn('Show the page as it was', '\u2039 Show the page', () => command('live'), { class: 'btn' }), status,
+      liveHead.replaceChildren(status, btn('Close this panel', '\u00d7', () => command('live'), { class: 'btn' }),
         ...(wait && j.page ? [btn('Stop reading', 'Stop', () => { dropLive(t.id); paint(); sync(); }, { class: 'btn' })] : []),
         el('label', { class: 'bz-every', title: 'Off unless you turn it on: reading takes time, memory and battery' }, box, 'Do this on every page'));
       const again = () => startLive(t.id, { asked: j.signedIn || j.state === 'ask' });
@@ -327,14 +332,14 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
         : j.state === 'no' && j.why ? [el('h2', { text: j.why.title }), j.why.text ? el('p', { text: j.why.text }) : null, j.why.how ? el('pre', { text: j.why.how }) : null, el('p', {}, t?.private ? null : btn('Try again', 'Try again', again, { class: 'btn' }))].filter(Boolean) : []));
       liveNote.hidden = !liveNote.childNodes.length;
       const now = j.page && j.page.blocks.length ? `${t.id} ${j.began} ${j.by} ${j.state}` : '';
-      if (now !== liveDrawn) { if (now) { LP().show(liveBody, j); liveEl.dataset.id = t.id; liveDrawn = now; } else emptyLive(); }
+      if (now !== liveDrawn) { if (now) { LP().show(liveBody, j); liveEl.dataset.id = t.id; liveDrawn = now; } else { emptyLive(); if (wait && typeof loading === 'function') liveBody.innerHTML = loading('Elinor is reading on this computer.'); } }
     } else if (liveDrawn !== null && !j) emptyLive();
   }
   function paintLiveButton() {
     const t = tab(), j = t && jobs.get(t.id); liveBtn.hidden = !canLive() || !t?.url;
     const s = j?.open ? 'Interactive' : j?.state === 'reading' ? 'Reading\u2026' : j?.state === 'ready' ? 'Interactive \u2713' : 'Interactive';
     liveBtn.replaceChildren(el('span', { 'aria-hidden': 'true', text: '\u2726' }), el('span', { class: 'w', text: s }));
-    liveBtn.title = t?.private ? 'Private tabs are never read' : j?.open ? 'Show the page as it was' : j?.state === 'ready' ? 'Elinor has read this page: open it' : 'Make this page interactive: Elinor reads it on this computer, and every name can be clicked';
+    liveBtn.title = t?.private ? 'Private tabs are never read' : j?.open ? 'Close the panel' : j?.state === 'ready' ? 'Elinor has read this page: open it' : 'Make this page interactive: Elinor reads it on this computer, and every name can be clicked';
     liveBtn.setAttribute('aria-label', liveBtn.title); liveBtn.disabled = !!t?.private; liveBtn.setAttribute('aria-pressed', String(!!j?.open)); liveBtn.classList.toggle('on', !!j?.open || j?.state === 'ready');
   }
   /** a tab's page changed, or finished loading: the reading of the page before is over, and with "every page" on, the new one is read */
@@ -386,8 +391,8 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
       case 'back': case 'forward': case 'reload': case 'stop': return act(name);
       case 'hardreload': return t && host.action(t.id, 'hardReload');
       case 'find': if (!has('find')) return; findOpen = true; paintFind(); return findEl.querySelector('input')?.select();
-      case 'doing': if (!t || !has('watch')) return; if (doingOn.has(t.id)) doingOn.delete(t.id); else doingOn.add(t.id); panel = null; sync(); return paint();
-      case 'live': { if (!t?.url || !canLive() || t.private) return; const j = jobs.get(t.id); panel = null; if (!j) startLive(t.id); else { j.open = !j.open; j.auto = false; } if (j && !j.open && j.state === 'no') jobs.delete(t.id); sync(); return paint(); }
+      case 'doing': if (!t || !has('watch')) return; if (doingOn.has(t.id)) doingOn.delete(t.id); else { doingOn.add(t.id); const j = jobs.get(t.id); if (j) j.open = false; } panel = null; sync(); return paint();
+      case 'live': { if (!t?.url || !canLive() || t.private) return; const j = jobs.get(t.id); panel = null; doingOn.delete(t.id); if (!j) startLive(t.id); else { j.open = !j.open; j.auto = false; } if (j && !j.open && j.state === 'no') jobs.delete(t.id); sync(); return paint(); }
       case 'bookmark': return t?.url && toggleBookmark(t);
       case 'later': return t?.url && save(C.write.later(t));
       case 'zoom-in': case 'zoom-out': case 'zoom-reset': return t && has('zoom') && host.zoom(t.id, name.slice(5), C.zoomStep(t.zoom, name.slice(5)));
@@ -580,8 +585,8 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
 
   function paintPanel() {
     const which = shown();
-    panelEl.hidden = !which || which === 'live';
-    if (!which || which === 'live') return panelEl.replaceChildren();
+    panelEl.hidden = !which;
+    if (!which) return panelEl.replaceChildren();
     const open = (url) => go(url, {});
     const parts = {
       newtab: () => [el('h2', { text: 'New tab' }),
@@ -590,6 +595,19 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
         Object.entries(folded.devices).filter(([id]) => id !== device.slice(0, 16)).map(([id, d]) => [el('h3', { text: `Open on ${d.name || 'another device'}` }), ...d.tabs.slice(0, 6).map((t) => row(t.title || host_of(t.url), host_of(t.url), () => open(t.url)))]),
         el('p', { class: 'bz-mut' }, `Search with ${engine()[0].toUpperCase() + engine().slice(1)} \u00b7 Home page: ${settings().home ? host_of(settings().home) : 'this page'} \u00b7 `, btn('Change the search engine or the home page', 'Change', () => command('panel', 'settings'))),
         host.surface && host.note ? el('p', { class: 'bz-mut', text: host.note }) : []],
+      // what Elinor goes by: the evidence for the page you are on, the signs she judges by, your layouts, and every fault with the stage it was lost at. Read from what the judging itself uses (pagekinds.js), so it cannot say otherwise
+      elinor: () => {
+        const P = globalThis.PageKinds; if (!canLive() || !P) return [el('h2', { text: 'What Elinor goes by' }), el('div', { class: 'bz-empty', text: 'Elinor reads pages in the desktop app.' })];
+        const t = tab(), j = t && jobs.get(t.id), R = j?.read, K = R && P.kind(R), S = R && LP().set(j), faults = LP().faults(), layouts = LP().layouts(), pages = LP().pages(), by = {}; for (const f of faults) by[f.stage] = (by[f.stage] || 0) + 1;
+        const KIND = { do: 'Things to do, in order', 'do+count': 'Things to do, with what they take' }, STAGE = { words: 'taking the words', reading: 'reading', marks: 'Elinor\u2019s marks', once: 'said once', stretch: 'standing out', part: 'the part that stands out', 'kept in': 'kept in' };
+        return [el('h2', { text: 'What Elinor goes by' }),
+          el('h3', { text: 'This page' }), ...(R ? [row(K.key ? KIND[K.key] || K.key : 'Nothing stands out', K.key ? `${K.parts.length} of ${R.blocks.length} parts of the page` : K.why, () => command('panel', null)), ...P.why(R).map((w) => el('div', { class: `bz-say${w.holds ? '' : ' is-off'}` }, el('div', { text: w.name }), el('div', { class: 'bz-mut', text: w.text }))), S ? el('p', { class: 'bz-mut', text: `Layout: ${S.layout.name}. ${S.why[0].toUpperCase()}${S.why.slice(1)}.` }) : null,
+            el('div', { class: 'bz-act' }, btn('Point at what is wrong on the page', 'Point at what is wrong', () => { j.pointing = true; j.open = true; panel = null; notice = { text: 'Click the part of the page that is wrong or missing.' }; sync(); paint(); }, { class: 'btn' }))] : [el('div', { class: 'bz-mut', text: 'Press Interactive on a page to see what it was judged by.' })]),
+          el('h3', { text: 'The signs' }), ...Object.values(P.SIGNS).map((s) => el('div', { class: 'bz-say' }, el('div', { text: s.name }), el('div', { class: 'bz-mut', text: s.from }))), el('p', { class: 'bz-mut', text: 'No kind of page and no word is listed. A kind is which signs stand out on a page, and whether they are about the same things.' }),
+          el('h3', { text: 'Your layouts' }), ...(layouts.length ? layouts.map((l) => row(l.name, `${KIND[l.kind] || l.kind} \u00b7 made on ${l.pages.map((p) => p.title || 'a page').slice(0, 3).join(', ') || 'no page kept'}${l.not.length ? ` \u00b7 not for ${l.not.length}` : ''}`, null, btn('Delete this layout', 'Delete', () => { LP().dropLayout(l.id); paint(); }))) : [el('div', { class: 'bz-mut', text: 'None yet.' })]), pages.length ? el('p', { class: 'bz-mut' }, `Pages compared with, by word-forms only: ${pages.length}. `, btn('Forget those pages', 'Forget them', () => { LP().dropPages(); paint(); })) : null,
+          el('h3', { text: 'Faults' }), faults.length ? el('p', { class: 'bz-mut', text: Object.entries(by).map(([k, n]) => `${STAGE[k] || k}: ${n}`).join(' \u00b7 ') }) : el('div', { class: 'bz-mut', text: 'None written down.' }), ...faults.slice(-30).reverse().map((f) => el('details', {}, el('summary', { text: `${STAGE[f.stage] || f.stage}: ${f.part ? f.part.slice(0, 80) : 'a page that is not remembered'}` }), el('div', { class: 'bz-mut', text: `${f.title} \u00b7 ${new Date(f.at).toLocaleString()}` }), ...f.steps.map((s) => el('div', { text: `${s.ok ? '\u2713' : '\u2717'} ${s.text}` })))),
+          faults.length ? el('div', { class: 'bz-act' }, btn('Copy all faults', 'Copy all', () => navigator.clipboard.writeText(JSON.stringify(faults, null, 1)), { class: 'btn' }), btn('Delete all faults', 'Delete all', () => { LP().setFaults([]); paint(); }, { class: 'btn' })) : null].filter(Boolean);
+      },
       tabs: () => [el('h2', { text: 'Tabs' }), ...(b.tabs.length ? b.tabs.map((t) => row(t.title || host_of(t.url) || 'New tab', t.url, () => apply({ t: 'select', id: t.id }), btn('Close tab', '×', () => apply({ t: 'close', id: t.id })))) : [el('div', { class: 'bz-empty', text: 'No tabs open.' })]),
         folded.bookmarks.length ? [el('h3', { text: 'Bookmarks' }), ...folded.bookmarks.slice(0, 8).map((m) => row(m.title || host_of(m.url), host_of(m.url), () => open(m.url)))] : []],
       bookmarks: () => [el('h2', { text: 'Bookmarks' }), ...(importBookmarks ? [el('div', { class: 'bz-act' }, btn('Bring in bookmarks from another browser', 'Bring in a bookmarks file\u2026', importBookmarks))] : []), ...(folded.bookmarks.length ? folded.bookmarks.map((m) => row(m.title || host_of(m.url), m.url, () => open(m.url), ...bookmarkActs(m))) : [el('div', { class: 'bz-empty', text: 'Nothing bookmarked yet. The ☆ in the address bar keeps a page here, on every device of this Foldbase.' })]),
@@ -694,8 +712,8 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
     const list = items || [
       ['New tab', `${KEY()}T`, () => command('newtab')], has('private') ? ['New private tab', `${KEY()}⇧N`, () => command('newprivate')] : null, b.closed.length ? ['Reopen closed tab', `${KEY()}⇧T`, () => command('reopen')] : null, 'hr',
       has('find') ? ['Find in page', `${KEY()}F`, () => command('find')] : null, has('zoom') ? ['Zoom in', `${KEY()}+`, () => command('zoom-in')] : null, has('zoom') ? ['Zoom out', `${KEY()}−`, () => command('zoom-out')] : null, has('zoom') ? ['Actual size', `${KEY()}0`, () => command('zoom-reset')] : null, has('print') ? ['Print…', `${KEY()}P`, () => command('print')] : null,
-      tab()?.url ? ['Save to reading list', '', () => command('later')] : null, tab()?.signin && !tab().signin.state ? ['Keep my sign-in for this site', '', () => signin('keep')] : null, canLive() && tab()?.url && !tab().private ? [live() ? 'Show the page as it was' : 'Make this page interactive', '', () => command('live')] : null, has('watch') && tab()?.url ? [doingOn.has(b.active) ? 'Close what this page is doing' : 'What this page is doing', '', () => command('doing')] : null, 'hr',
-      has('bookmarks') ? ['Bookmarks', '', () => command('panel', 'bookmarks')] : null, ['History', `${KEY()}Y`, () => command('panel', 'history')], has('downloads') ? ['Downloads', `${KEY()}J`, () => command('panel', 'downloads')] : null, PW() ? ['Logins & passwords', '', () => command('panel', 'passwords')] : null, canSeeTraffic ? ['Data in and out', '', () => showTraffic(!trafOpen)] : null, ['Settings', '', () => command('panel', 'settings')],
+      tab()?.url ? ['Save to reading list', '', () => command('later')] : null, tab()?.signin && !tab().signin.state ? ['Keep my sign-in for this site', '', () => signin('keep')] : null, canLive() && tab()?.url && !tab().private ? [live() ? 'Close the panel' : 'Make this page interactive', '', () => command('live')] : null, has('watch') && tab()?.url ? [doingOn.has(b.active) ? 'Close what this page is doing' : 'What this page is doing', '', () => command('doing')] : null, 'hr',
+      has('bookmarks') ? ['Bookmarks', '', () => command('panel', 'bookmarks')] : null, ['History', `${KEY()}Y`, () => command('panel', 'history')], has('downloads') ? ['Downloads', `${KEY()}J`, () => command('panel', 'downloads')] : null, PW() ? ['Logins & passwords', '', () => command('panel', 'passwords')] : null, canLive() ? ['What Elinor goes by', '', () => command('panel', 'elinor')] : null, canSeeTraffic ? ['Data in and out', '', () => showTraffic(!trafOpen)] : null, ['Settings', '', () => command('panel', 'settings')],
     ];
     const m = el('div', { class: 'bz-menu', role: 'menu' }, ...list.filter(Boolean).map((i) => (i === 'hr' ? el('hr') : el('button', { type: 'button', role: 'menuitem', onclick: () => { closeMenu(); i[2](); } }, el('span', { text: i[0] }), el('span', { class: 'k', text: i[1] })))));
     const r = anchor.getBoundingClientRect(), hostRect = shell.getBoundingClientRect();
@@ -709,6 +727,6 @@ export function mountBrowser({ root, host, space, store, device = '', name = 'Th
 
   return {
     command, cover(on) { covered = !!on; sync(); if (host.surface) host.bounds?.({ ...rectOf(hole), visible: clear() }); }, state: () => ({ tabs: b.tabs, active: b.active, panel: shown(), settings: settings(), bookmarks: folded.bookmarks }),
-    destroy() { for (const t of Object.values(timers)) clearTimeout(t); if (trafTimer) clearInterval(trafTimer); clearInterval(timers.liveClock); [...jobs.keys()].forEach(dropLive); doc.removeEventListener('keydown', onKey, true); globalThis.removeEventListener?.('resize', onScroll); ro?.disconnect(); off?.(); offData(); data.close(); closeMenu(); host.dispose?.(); root.replaceChildren(); },
+    destroy() { for (const t of Object.values(timers)) clearTimeout(t); if (trafTimer) clearInterval(trafTimer); [...jobs.keys()].forEach(dropLive); doc.removeEventListener('keydown', onKey, true); globalThis.removeEventListener?.('resize', onScroll); ro?.disconnect(); off?.(); offData(); data.close(); closeMenu(); host.dispose?.(); root.replaceChildren(); },
   };
 }
