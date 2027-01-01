@@ -2,7 +2,9 @@
 // installed on this computer, to read them (elinor-bridge.mjs), and draws the page's text with every name where Elinor says it stands, beside a card of what the page says about the word you click. The card (lpCardHtml) is
 // the one card there is: wordat.js shows it for a word in your own notes, tables, files and mail.
 //
-// THE PAGE ITSELF IS NOT TOUCHED. Its words are drawn again here, as text and never as markup, and the page stays as it was in its tab, one press away. Pictures, frames and the page's own scripts do not come along.
+// THE PAGE ITSELF IS NOT TOUCHED. In Browse it stays on the screen as its own site drew it, with the names marked on it by the host (desktop/page-live.cjs) and only the card drawn here, beside it. A text with no page of its
+// own (a file, an article) is drawn here, as text and never as markup.
+// WHAT A PAGE IS FOR. Where that can be told (pagekinds.js) the card opens with it, in the page's own words, laid out as you like that kind of page.
 // WHOSE READING IT IS is always said. Where Elinor is not on this computer, or not running, or refuses, that is said in words, and no other reader stands in for it.
 // WHAT A CLICK IS ON is a place in the text, not a word looked for in it: whatever Elinor says stands there is what the card is about, so two things with one name keep two cards, and "she" opens whoever she is.
 // WHAT THE CARD SAYS is only the text's own sentences, each one a click back to where it stands, and what the dictionary and your own things have under that word.
@@ -112,7 +114,10 @@ function lpRows(R, title, rows, k) {
   return '<h4>' + title + (rows.length > 1 ? ' (' + rows.length + ')' : '') + '</h4>' + few.map((r) => lpRow(R, r)).join('') + (rows.length > few.length ? '<button class="b" onclick="PR.all=true;prRepaint()">Show all ' + rows.length + '</button>' : '');
 }
 /** the card for a place in the text of `pr`: what stands there, what is said of it, what it is with, what it is kept apart from; then what the dictionary and your own things have (wordat.js) */
-function lpCardHtml(pr, pick) {
+function lpCardHtml(pr, pick) { return (pr.job && pr.job.jump ? '<p><button class="b" onclick="lpBack()">\u2039 Back</button></p>' : '') + lpCountHtml(pr, pick.v) + lpWordCard(pr, pick); }
+/** a number clicked on a page whose amounts can change: say what you want it to be, and the rest follows ("serves 8", "makes 12", "3 eggs"). Which number that is, is yours to say: no word for serving is looked for. */
+function lpCountHtml(pr, at) { const R = pr.read, x = R && pr.job && pr.job.jump && typeof at === 'number' && pkCan(R).times && pkNumberAt(R, at); return x ? '<p><label>Make this <input type="number" class="lp-to" min="0.1" step="any" value="' + Number((x.lo * lpSet(pr).times).toFixed(3)) + '" onchange="lpBase(' + at + ',this.value)"> and change the amounts to match</label></p>' : ''; }
+function lpWordCard(pr, pick) {
   const R = pr.read, at = pick.v, all = R ? R.text : pr.blocks ? lpText(pr.blocks).text : '', word = (at !== null && lpWordAt(all, at)) || pick.word || '', around = pick.around || (!R && at !== null && typeof waAround === 'function' ? waAround(all, at) : ''), more = (names) => (typeof waMoreHtml === 'function' ? waMoreHtml(pr, word, names, R) : '');
   if (!R || at === null) return '<h3>' + lpEsc(word) + '</h3>' + (around ? '<p class="lp-around">' + lpEsc(around) + '</p>' : '') + lpStateHtml(pr) + more([word]);
   const w = lpWho(R, at, word), i = R.find(at);
@@ -142,17 +147,72 @@ function lpWordSpan(text, at) {
   return last;
 }
 const lpWordAt = (text, at) => { const s = lpWordSpan(text, at); return s ? text.slice(s[0], s[1]) : ''; };
+/** what the page is for (pagekinds.js), in its own words, laid out as you like its kind: the controls its kind has, then its parts. Each step is a click back to where it stands. */
+function lpOfferHtml(pr) {
+  const R = pr.read, K = pkKind(R); if (!K.key) return ''; const job = pr.job || {}, S = lpSet(pr), L = S.layout, can = pkCan(R), ticks = job.ticks || new Set();
+  const say = (p, r) => pkAmounts(R, p, r, { times: S.times, measure: L.measure, every: true }).map((x) => (x.was === undefined && x.now === undefined ? lpEsc(x.text) : x.now === undefined ? '<span class="lp-changed" title="The page says ' + lpEsc(x.was) + '">' + lpEsc(x.text) + '</span>' : lpAmountHtml(x))).join('');
+  let n = 0; const go = (r) => ' role="button" tabindex="0" onclick="prJump(' + Math.max(0, R.find(r[0])) + ')"', tick = (p, r) => '<label class="lp-need"><input type="checkbox" onchange="lpTick(' + r[0] + ',this.checked)"' + (ticks.has(r[0]) ? ' checked' : '') + '><span>' + say(p, r) + '</span></label>';
+  const row = (p) => { if (p.kind === 'head') { n = 0; return '<h4>' + say(p, p.rows[0]) + '</h4>'; } return p.look === 'ticks' ? p.rows.map((r) => tick(p, r)).join('') : '<div class="lp-look-' + p.look + '">' + p.rows.map((r) => '<div class="pr-q lp-' + p.kind + '-row"' + go(r) + '>' + (p.look === 'numbered' ? '<b>' + ++n + '.</b> ' : '') + say(p, r) + '</div>').join('') + '</div>'; };
+  const bar = (S.base ? '<span class="lp-base">' + lpBaseHtml(R, S) + '</span>' : '') + (can.times ? '<span class="lp-times" role="group" aria-label="How much"><button class="b" aria-label="Less" onclick="lpTimes(-1)">\u2212</button><input type="number" min="0.1" step="any" aria-label="Times as much" value="' + Number(S.times.toFixed(3)) + '" onchange="lpTimes(0,this.value)"><span aria-hidden="true">\u00d7</span><button class="b" aria-label="More" onclick="lpTimes(1)">+</button></span>' : '')
+    + (can.measure ? '<select aria-label="Measures" onchange="lpChange({measure:this.value})">' + [['page', 'Page\u2019s measures'], ['metric', 'Metric'], ['us', 'US']].map(([v, t]) => '<option value="' + v + '"' + (L.measure === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>' : '') + '<button class="b" aria-expanded="' + !!job.making + '" onclick="lpMaking()">Layout</button>';
+  const offer = S.offered ? '<p class="note">You made a layout that may suit this page. <button class="b" onclick="lpUse(this.dataset.id)" data-id="' + lpEsc(S.offered.id) + '">Use \u201c' + lpEsc(S.offered.name) + '\u201d</button></p>' : L.id ? '<p class="note">Your layout \u201c' + lpEsc(L.name) + '\u201d. <button class="b" onclick="lpNotHere()">Not for this page</button></p>' : '';
+  return '<section class="lp-offer lp-size-' + L.size + '"><div class="lp-bar">' + bar + '</div>' + (job.making ? lpMakerHtml(pr, S, can) : '') + offer + pkLaid(R, L).map(row).join('') + '</section><p class="note">Elinor took this to be what the page is for. <button class="b" onclick="lpWhyOpen()">Why, and what is wrong</button></p>';
+}
+/** your own layout, made by changing this one: only what the page's kind has */
+const LP_PART = { need: 'What is needed', step: 'The steps', head: 'Headings', text: 'Other words' }, LP_LOOK = { ticks: 'Boxes to tick', plain: 'Plain', columns: 'Two columns', numbered: 'Numbered', small: 'Small' };
+function lpMakerHtml(pr, S, can) {
+  const L = S.layout, pick = (label, on, list, v) => '<label class="lp-opt"><span>' + label + '</span><select onchange="' + on + '">' + list.map(([k, t]) => '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>';
+  return '<div class="lp-maker">' + (can.parts.includes('need') ? pick('Order', 'lpChange({order:this.value})', [['page', 'As on the page'], ['needs-first', 'What is needed first'], ['steps-first', 'Steps first']], L.order) : '')
+    + can.parts.map((k) => pick(LP_PART[k], "lpLook('" + k + "',this.value)", [...PK_LOOKS[k].map((x) => [x, LP_LOOK[x]]), ['hide', 'Leave out']], L.hide.includes(k) ? 'hide' : L.looks[k] || 'plain')).join('') + pick('Size', 'lpChange({size:this.value})', [['normal', 'Normal'], ['large', 'Large, to read from afar']], L.size)
+    + '<label class="lp-opt"><span>Name</span><input id="lp-name" maxlength="60" value="' + lpEsc(L.id ? L.name : '') + '" placeholder="My layout"></label><p><button class="b" onclick="lpSave()">' + (L.id ? 'Save' : 'Save for pages like this') + '</button>' + (S.all.length ? pick('Others', 'lpUse(this.value)', [['', 'As on the page'], ...S.all.map((l) => [lpEsc(l.id), lpEsc(l.name)])], L.id) : '') + '</p></div>';
+}
+/** what is set for this page: how much, and which layout. Found once, then kept with the page's tab. */
+function lpSet(pr) {
+  const job = pr.job || {}; if (job.set) return job.set; const all = lpLayouts().filter((l) => l.kind === pkKind(pr.read).key), c = pkChoose(pr.read, all, lpRead0('pages', []));
+  return job.set = { times: 1, all, layout: c.sure ? c.layout : pkLayout(PK_PLAIN), offered: c.sure ? null : c.layout, why: c.why };
+}
+// kept with the browser's own settings (browser-ui.mjs hands over where): your layouts, the word-forms of the pages of a kind you read, and the faults you found
+let LP_KEEP = null; const lpRead0 = (k, d) => { try { return (LP_KEEP && JSON.parse(LP_KEEP.get('bz-elinor-' + k) || 'null')) || d; } catch { return d; } }, lpPut = (k, v) => { if (LP_KEEP) LP_KEEP.set('bz-elinor-' + k, JSON.stringify(v)); };
+const lpLayouts = () => lpRead0('layouts', []).map(pkLayout);
+const lpHere1 = (pr) => ({ title: pr.title, words: pkWords(pr.read) });
+/** an amount you can click and type over: everything else changes with it */
+const lpAmountHtml = (x) => '<button class="lp-amount' + (x.was === undefined ? '' : ' lp-changed') + '" title="' + (x.was === undefined ? '' : 'The page says ' + lpEsc(x.was) + '. ') + 'Click to change" onclick="lpAmount(event,' + x.now + ')">' + lpEsc(x.text) + '</button>';
+/** the number on the page you go by, in its own words, as it is now */
+function lpBaseHtml(R, S) { const { j, lo, start, end } = S.base, t = R.blocks[j].text, now = lo * S.times, a = Math.max(0, start - 30), z = Math.min(t.length, end + 30); return lpEsc((a ? '\u2026' : '') + t.slice(a, start)) + lpAmountHtml({ now, text: pkWrite(now, false, pkTongue(R)), ...(S.times === 1 ? {} : { was: t.slice(start, end) }) }) + lpEsc(t.slice(end, z) + (z < t.length ? '\u2026' : '')); }   // typed gap: a hand-set width of the words round it
+function lpAmount(e, now) { e.preventDefault(); e.stopPropagation(); const b = e.currentTarget, i = document.createElement('input'); i.type = 'number'; i.min = '0.1'; i.step = 'any'; i.className = 'lp-to'; i.value = Number(now.toFixed(3)); i.setAttribute('aria-label', 'How much'); let done = false; const end = (ok) => { if (done) return; done = true; if (ok && Number(i.value) !== Number(now.toFixed(3))) lpTimes(0, lpSet(PR).times * Number(i.value) / now); else prRepaint(); }; i.onclick = (x) => { x.preventDefault(); x.stopPropagation(); }; i.onkeydown = (x) => { x.stopPropagation(); if (x.key === 'Enter') end(true); if (x.key === 'Escape') end(false); }; i.onblur = () => end(true); b.replaceWith(i); i.focus(); i.select(); }
+function lpBase(at, to) { const S = lpSet(PR), x = pkNumberAt(PR.read, at); if (!x || !(Number(to) > 0)) return; if (!pkKind(PR.read).parts.some((p) => p.j === x.j)) S.base = x; S.times = Number(to) / x.lo; lpBack(); }
+function lpTimes(by, to) { const S = lpSet(PR), v = by ? (S.times < 1 || (by < 0 && S.times <= 1) ? S.times * (by > 0 ? 2 : .5) : S.times + by) : Number(to); if (v > 0 && v < 1000) S.times = v; prRepaint(); }
+function lpChange(x) { const S = lpSet(PR); S.layout = pkLayout({ ...S.layout, kind: pkKind(PR.read).key, ...x }); S.why = 'you are changing it'; S.offered = null; prRepaint(); }
+function lpLook(k, v) { const L = lpSet(PR).layout, hide = L.hide.filter((x) => x !== k); lpChange(v === 'hide' ? { hide: [...hide, k] } : { hide, looks: { ...L.looks, [k]: v } }); }
+function lpMaking() { PR.job.making = !PR.job.making; prRepaint(); }
+function lpUse(id) { const S = lpSet(PR), l = lpLayouts().find((x) => x.id === id); S.layout = l || pkLayout(PK_PLAIN); S.why = 'you chose it'; S.offered = null; if (l) lpKeep({ ...l, pages: [...l.pages, lpHere1(PR)], not: l.not.filter((p) => p.words.join() !== pkWords(PR.read).join()) }); prRepaint(); }
+function lpNotHere() { const S = lpSet(PR), l = lpLayouts().find((x) => x.id === S.layout.id), me = pkWords(PR.read).join(); if (l) lpKeep({ ...l, not: [...l.not, lpHere1(PR)], pages: l.pages.filter((p) => p.words.join() !== me) }); S.layout = pkLayout(PK_PLAIN); S.why = 'you said your layout is not for this page'; S.offered = null; prRepaint(); }
+/** keep a layout. What a page that is not to be remembered is made of is not kept with it. */
+function lpKeep(l) { const open = PR && PR.job && PR.job.remember, me = open || !PR || !PR.read ? '' : pkWords(PR.read).join(), x = pkLayout({ ...l, pages: me ? l.pages.filter((p) => p.words.join() !== me) : l.pages, not: me ? l.not.filter((p) => p.words.join() !== me) : l.not }); lpPut('layouts', [...lpRead0('layouts', []).filter((y) => y.id !== x.id), x]); return x; }
+function lpSave() { const S = lpSet(PR), name = (document.getElementById('lp-name') || {}).value, L = S.layout, me = lpHere1(PR), had = L.pages.some((p) => p.words.join() === me.words.join()); S.layout = lpKeep({ ...L, kind: pkKind(PR.read).key, id: L.id || 'l' + Date.now().toString(36), name: (name || '').trim() || 'My layout', pages: had ? L.pages : [...L.pages, me] }); S.all = lpLayouts().filter((l) => l.kind === S.layout.kind); S.why = 'made on this page'; S.offered = null; PR.job.making = false; prRepaint(); }
+/** a part of the page is pointed at as wrong: how far it got, stage by stage, kept with the first stage that lost it. Nothing is changed for that page: the stage is what is mended. */
+function lpFault(job, j) {
+  if (!job.pr || !job.read || !job.read.blocks[j]) return null; PR = job.pr; const R = job.read, steps = pkTrace(R, j), lost = steps.find((s) => !s.ok), K = pkKind(R);
+  const f = { at: new Date().toISOString(), title: job.remember ? job.page.title : '', url: job.remember ? job.page.url : '', part: job.remember ? R.blocks[j].text.slice(0, 200) : '', kind: K.key, stage: lost ? lost.stage : 'kept in', steps, why: pkWhy(R).map((w) => w.text) };
+  lpPut('faults', [...lpRead0('faults', []), f].slice(-500)); job.fault = f; const pane = prPane(); if (pane) { pane.innerHTML = '<p><button class="b" onclick="lpBack()">\u2039 Back</button></p><h3>' + (lost ? 'Where it was lost' : 'It was kept in') + '</h3><p class="lp-around">' + lpEsc(lpShort(R.blocks[j].text)) + '</p>' + steps.map((s) => '<p class="lp-stage' + (s.ok ? '' : ' is-lost') + '">' + (s.ok ? '\u2713 ' : '\u2717 ') + lpEsc(s.text) + '</p>').join('') + '<p class="note">Written down with the other faults. <button class="b" onclick="lpWhyOpen()">See them</button></p>'; pane.scrollTop = 0; }   // typed gap: a hand-set number of faults kept
+  return f;
+}
+function lpWhyOpen() { if (PR && PR.job && PR.job.why_) PR.job.why_(); }
+/** the page's kind is remembered by its word-forms only, so that a layout can be told to suit one page better than the rest; never for a page that is not to be remembered */
+function lpSeenKind(job) { if (!job.read || !job.remember) return; const K = pkKind(job.read); if (!K.key) return; const words = pkWords(job.read), all = lpRead0('pages', []).filter((p) => p.words.join() !== words.join()); lpPut('pages', [...all, { kind: K.key, words }].slice(-200)); }   // typed gap: a hand-set number of pages remembered
+function lpTick(at, on) { if (!PR || !PR.job) return; const t = (PR.job.ticks ||= new Set()); if (on) t.add(at); else t.delete(at); }
 /** the card's first view, when nothing in the text is picked */
 function lpOverHtml(pr) {
   const R = pr.read, rec = typeof waRecordHtml === 'function' ? waRecordHtml(pr) : ''; if (!R) return '<h3>' + lpEsc(pr.title) + '</h3>' + rec + lpStateHtml(pr);
   const top = lpBeings(R).filter((o) => o.named).sort((a, b) => b.places.length - a.places.length).slice(0, 14), rest = lpBeings(R).filter((o) => !o.named && o.places.length > 1).sort((a, b) => b.places.length - a.places.length).slice(0, 8);
-  return '<h3>' + lpEsc(pr.title) + '</h3>' + rec + (pr.page ? '<p class="note">Click any word.</p>' : '') + (top.length ? '<h4>Names</h4>' + top.map((o) => lpBtn(o.spans[0][0], o.name, o.places.length)).join(' ') : '') + (rest.length ? '<h4>Things</h4>' + rest.map((o) => lpBtn(o.spans[0][0], o.name, o.places.length)).join(' ') : '') + (typeof cnButtonHtml === 'function' ? '<p>' + cnButtonHtml(R) + '</p>' : '') + lpStateHtml(pr);
+  const offer = pr.page ? lpOfferHtml(pr) : '', names = (top.length ? '<h4>Names</h4>' + top.map((o) => lpBtn(o.spans[0][0], o.name, o.places.length)).join(' ') : '') + (rest.length ? '<h4>Things</h4>' + rest.map((o) => lpBtn(o.spans[0][0], o.name, o.places.length)).join(' ') : '') + (typeof cnButtonHtml === 'function' ? '<p>' + cnButtonHtml(R) + '</p>' : '');
+  return '<h3>' + lpEsc(pr.title) + '</h3>' + rec + (pr.page ? '<p class="note">Click any word.</p>' : '') + (offer ? offer + '<details><summary>Names and things</summary>' + names + '</details>' : names) + lpStateHtml(pr);
 }
 /** where the reading has got to, or whose it is */
 function lpStateHtml(pr) {
   if (pr.read) return '<div class="lp-foot">' + lpFootHtml(pr) + (pr.part ? '<p class="note">Read: the part around your word, ' + pr.part.n + ' of ' + pr.part.of + '. ' + (pr.part.whole ? '<button class="b" onclick="waWhole()">Read all of it</button>' : '') + '</p>' : '') + '</div>';
   if (pr.state === 'no' && pr.why) return '<div class="lp-no"><b>' + lpEsc(pr.why.title) + '</b>' + (pr.why.text ? '<p class="note">' + lpEsc(pr.why.text) + '</p>' : '') + (pr.why.how ? '<pre>' + lpEsc(pr.why.how) + '</pre>' : '') + (pr.again ? '<button class="b" onclick="PR.again()">Try again</button>' : '') + '</div>';
-  if (pr.state === 'reading') return '<p class="note lp-wait" role="status"><span class="lp-spin" aria-hidden="true"></span>Elinor is reading. <span id="lp-secs">' + lpTime(Date.now() - pr.began) + '</span></p>';
+  if (pr.state === 'reading') return loading('Elinor is reading on this computer.');
   return '';
 }
 /** what is said of the reading as a whole, at the foot of the card's first view */
@@ -175,7 +235,6 @@ function lpWhy(e) {
   return { TOO_LONG: { title: 'This page is too long', text: 'It is longer than one reading takes, and a part of a page is not read as if it were the whole.' }, LANGUAGE: { title: 'Elinor could not tell the language', text: 'It does not read a page as English because it does not know better.' },
     TOO_SLOW: { title: 'It took too long', text: 'The reading was stopped. This computer may be busy.' }, EMPTY: { title: 'There is no text here to read', text: 'The page has no text in it that can be taken: it may be pictures, or drawn by an app.' } }[e.code] || { title: 'Elinor did not read this page', text: String(e.error || 'It gave no reason.') };
 }
-const lpTime = (ms) => { const s = Math.max(1, Math.round(ms / 1000)); return s < 90 ? s + (s === 1 ? ' second' : ' seconds') : Math.round(s / 60) + ' minutes'; };
 
 /* ---- asking ---- */
 /** whether the server behind this page is on this computer. Text is handed to nothing else. */
@@ -198,21 +257,25 @@ async function lpElinor(blocks, { remember, signal, onState } = {}) {
 /** make this reading the one the card is about (PR) and draw it. `job`: { page: { title, url, blocks }, read, by: 'elinor', remember, picked, scroll } */
 function lpShow(el, job) {
   const old = document.getElementById('pr-layer'); if (old && !old.contains(el)) { old.hidden = true; old.innerHTML = ''; } const side = document.getElementById('ex-panel'); if (side && !side.hidden) { exClose(); side.innerHTML = ''; }   // one card on the screen, whichever way it was opened
-  const { page, read } = job; let host = page.url || page.source || ''; try { host = new URL(page.url).host; } catch (e) { /* shown as it is */ }
+  const { page, read } = job, beside = !!job.jump; let host = page.url || page.source || ''; try { host = new URL(page.url).host; } catch (e) { /* shown as it is */ }
   const was = PR && PR.job && PR.job.page === page ? PR : null;   // the reading came while a word was open: the card stays on it
   PR = { title: page.title || host, source: host, url: page.url || '', read, picked: job.picked || null, out: !!(page.url || page.out), page: true, id: page.id || prId(page.url || page.title), live: job.by || 'elinor', job, part: null, state: read ? 'ready' : job.state || 'reading', began: job.began || Date.now(), why: job.why || null, all: !!(was && was.all) };
-  const mine = PR; PR.el = el; for (const t of ['pointerdown', 'focusin']) el.addEventListener(t, () => { if (PR !== mine && mine.el.contains(art)) PR = mine; }, true);   // a word opened elsewhere has the card until this page is touched again
+  const mine = PR; PR.el = el; for (const t of ['pointerdown', 'focusin']) el.addEventListener(t, () => { if (PR !== mine && mine.el.contains(beside ? el.querySelector('#pr-panel') : art)) PR = mine; }, true);   // a word opened elsewhere has the card until this page is touched again
   PR.mentions = read ? lpMentions(read) : []; PR.blocks = page.blocks.map((b, j) => ({ ...b, j, from: 0 }));
+  job.pr = mine; if (beside) { el.innerHTML = '<div class="pr-body is-beside"><aside id="pr-panel" aria-live="polite">' + prPanelHtml(PR.picked) + '</aside></div>'; return; }
   el.innerHTML = '<div class="pr-body"><article id="pr-text" class="lp-text">' + lpHtml(page.blocks, read) + '</article><aside id="pr-panel" aria-live="polite">' + prPanelHtml(PR.picked) + '</aside></div>';
   const art = el.querySelector('#pr-text'); art.scrollTop = job.scroll || 0; art.addEventListener('scroll', () => { job.scroll = art.scrollTop; }, { passive: true });
   const { at } = lpText(page.blocks);
   art.addEventListener('click', (e) => { const sel = window.getSelection && String(window.getSelection()); if (sel || typeof waCaret !== 'function') return; const c = waCaret(e.clientX, e.clientY), b = c && c.node.parentElement && c.node.parentElement.closest('[data-j]'); if (!b || !art.contains(b)) return; const r = document.createRange(); r.setStart(b, 0); r.setEnd(c.node, c.offset); const span = lpWordSpan(lpText(page.blocks).text, at[Number(b.dataset.j)] + r.toString().length); if (span) prPick('w', span[0]); });
   art.addEventListener('keydown', (e) => { const m = e.target.closest && e.target.closest('.pr-m'); if ((e.key === 'Enter' || e.key === ' ') && m) { prPick('n', m.dataset.n); e.preventDefault(); } });
-  if (!read && PR.state === 'reading') lpClock();
+ 
 }
-/** the seconds of a reading under way, counted on the card without drawing it again */
-let LP_CLOCK = 0;
-function lpClock() { clearInterval(LP_CLOCK); LP_CLOCK = setInterval(() => { if (!PR || PR.state !== 'reading') return clearInterval(LP_CLOCK); const s = document.getElementById('lp-secs'); if (s) s.textContent = lpTime(Date.now() - PR.began); }, 1000); }
+/** a word clicked on the page itself: block `j`, character `o` of it */
+function lpPick(job, j, o) { if (!job.pr || !job.page.blocks[j]) return; PR = job.pr; const { text, at } = lpText(job.page.blocks), span = lpWordSpan(text, at[j] + o); if (span) prPick('w', span[0]); }
+/** the card goes back to what the page is for */
+function lpBack() { if (!PR) return; PR.picked = null; if (PR.job) PR.job.picked = null; prRepaint(); const pane = prPane(); if (pane) pane.scrollTop = 0; }
+/** the names of a reading as places in its blocks, for the host to mark: [[j, from, to]] */
+const lpMarks = (R) => R.spans.flatMap((l, i) => { const s = R.sentences[i], o = s.offset - R.starts[s.block]; return l.filter((x) => R.admitted.has(x.surface)).map((x) => [s.block, o + x.start, o + x.end]); });
 /** the names of a reading by where they stand, as marks.js and mentions.js take them */
 function lpMentions(R) { return R.spans.flatMap((l, i) => l.map((x) => ({ surface: x.surface, start: R.sentences[i].offset + x.start, end: R.sentences[i].offset + x.end, referent: R.admitted.get(x.surface) || null, sentence: i, inside: x.inside || [] }))); }
 /** the reading is put away: the card belongs to nothing on the screen */
@@ -221,4 +284,4 @@ function lpHide(el) { el.innerHTML = ''; if (typeof PR !== 'undefined' && PR && 
 function lpRemember(job) { if (job.remember && job.read) { let host = job.page.url; try { host = new URL(job.page.url).host; } catch (e) { /* as it is */ } prRemember(job.page.title || host, host, job.read, false, job.page.url); } }
 /** forget the pages read in Browse: here, and in the reader's own log */
 async function lpForget() { prForget((p) => !!p.url); const k = prKept(); if (k) await k.forget((of) => of === 'web').catch(() => {}); await lpAsk('forget', {}); }
-if (typeof window !== 'undefined') window.LivePage = { text: lpText, read: (b, g) => lpRead(b, g, window.KhoraText), html: lpHtml, elinor: lpElinor, show: lpShow, hide: lpHide, remember: lpRemember, forget: lpForget, kept: (b) => waKept(b), keep: (b, g) => waKeepWeb(b, g), time: lpTime };
+if (typeof window !== 'undefined') window.LivePage = { fault: lpFault, set: (job) => (job.pr && job.read ? lpSet(job.pr) : null),  keepIn: (k) => { LP_KEEP = k; }, seen: lpSeenKind, layouts: lpLayouts, faults: () => lpRead0('faults', []), setFaults: (v) => lpPut('faults', v), pages: () => lpRead0('pages', []), dropPages: () => lpPut('pages', []), dropLayout: (id) => lpPut('layouts', lpRead0('layouts', []).filter((l) => l.id !== id)), text: lpText, read: (b, g) => lpRead(b, g, window.KhoraText), html: lpHtml, elinor: lpElinor, show: lpShow, hide: lpHide, remember: lpRemember, forget: lpForget, pick: lpPick, marks: lpMarks, kept: async (b) => { const k = await waKept(b); return k && k.asks ? k : null; }, keep: (b, g) => waKeepWeb(b, g), };

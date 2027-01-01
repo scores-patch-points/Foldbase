@@ -14,7 +14,7 @@ const ENV = { PHAROS_HOME: '/x/pharos', PANINI_HOME: '/x/Panini', KHORA_PRIORS_D
 const install = (home, { inst = { schema: 'Instance@1', id: 'i1', parts: { hyperlexicon: 'w1' } }, env = ENV } = {}) => { fs.mkdirSync(path.join(home, 'run'), { recursive: true }); fs.writeFileSync(path.join(home, 'run', 'instance.json'), JSON.stringify(inst)); fs.writeFileSync(path.join(home, 'run', 'env.json'), JSON.stringify(env)); };
 const door = (head = 'w1', schema = 'HyperlexiconDoor@1') => async () => ({ ok: true, json: async () => ({ schema, head }) });
 const INST = { home: '/x', id: 'i1', env: ENV, words: 'w1' };
-const PAGE = { schema: 'ElinorPage@1', capacities: { used: 2, of: 2, missing: [] }, sentences: [], names: [] };
+const PAGE = { schema: 'ElinorPage@2', capacities: { used: 2, of: 2, missing: [] }, sentences: [], names: [] };
 /** a reader's process that answers as told; `sent` is what it was asked, `env` what it was given */
 function fake(reply) {
   const made = []; const spawn = (_bin, args, o) => { const c = new EventEmitter(); c.stdout = new EventEmitter(); c.sent = []; c.args = args; c.env = o.env; c.killed = false; c.exitCode = null; c.signalCode = null; c.kill = () => { c.killed = true; setTimeout(() => { c.signalCode = 'SIGKILL'; c.emit('exit'); }, 1); };
@@ -135,4 +135,15 @@ test('the routes: state, read and forget, each only by its own method; what is m
   assert.equal(await go('GET', '/elinor/state', undefined, t.e), true); assert.equal(said.at(-1)[1].ready, true); await go('GET', '/elinor/state', undefined, off); assert.equal(said.at(-1)[1].gap, 'none'); assert.equal('get' in said.at(-1)[1], false, 'no download is named: there is none for other people yet');
   await go('POST', '/elinor/read', { text: 'Héllo.' }, t.e); assert.equal(said.at(-1)[0], 200); assert.equal(t.made[0].sent[0].text, 'Héllo.'); await go('POST', '/elinor/read', { text: 'a' }, off); assert.deepEqual([said.at(-1)[0], said.at(-1)[1].gap], [503, 'none']);
   await go('GET', '/elinor/read', undefined, t.e); assert.equal(said.at(-1)[0], 405); await go('POST', '/elinor/read', 'not json', t.e); assert.equal(said.at(-1)[0], 400); await go('POST', '/elinor/forget', {}, t.e); assert.equal(said.at(-1)[0], 200); assert.equal(await go('GET', '/elinor/x', undefined, t.e), false);
+});
+
+test('what a text asks for and what it counts out are the reader\'s marks on the word: a command, a bare infinitive that is the whole saying, a number on a noun and what that noun measures', () => {
+  const row = (...f) => f.join('\t'), read = (text, lines) => slimRead({ sentences: [{ text, offset: 0 }], eot: [{ offset: 0, surface: { lines } }] }, { text, language: 'x' });
+  const en = read('Melt 200 g butter and stir', [row(1, 'Melt', 'melt', 'VERB', '_', 'Mood=Imp|VerbForm=Fin', 0, 'root'), row(2, '200', '200', 'NUM', '_', '_', 3, 'nummod'), row(3, 'g', 'gram', 'NOUN', '_', '_', 4, 'compound'), row(4, 'butter', 'butter', 'NOUN', '_', '_', 1, 'obj'), row(5, 'and', 'and', 'CCONJ', '_', '_', 6, 'cc'), row(6, 'stir', 'stir', 'VERB', '_', 'Mood=Imp|VerbForm=Fin', 1, 'conj')]);
+  assert.deepEqual(en.asks, [[0, 4], [22, 26]]); assert.deepEqual(en.amounts, [[5, 8, ['gram', 'butter']]]);
+  assert.deepEqual(read('Ajouter le lait', [row(1, 'Ajouter', 'ajouter', 'VERB', '_', 'VerbForm=Inf', 0, 'root'), row(2, 'le', 'le', 'DET', '_', '_', 3, 'det'), row(3, 'lait', 'lait', 'NOUN', '_', '_', 1, 'obj')]).asks, [[0, 7]]);
+  assert.deepEqual(read('She can stir', [row(1, 'She', 'she', 'PRON', '_', '_', 3, 'nsubj'), row(2, 'can', 'can', 'AUX', '_', '_', 3, 'aux'), row(3, 'stir', 'stir', 'VERB', '_', 'VerbForm=Inf', 0, 'root')]).asks, [], 'a doer and a helper: nobody is asked');
+  const se = (sub, more = []) => read(more.length ? 'Se retira Juan' : 'Se retira', [row(1, 'Se', 'él', 'PRON', '_', '_', 2, sub), row(2, 'retira', 'retirar', 'VERB', '_', 'Mood=Ind|Tense=Pres', 0, 'root'), ...more]).asks; assert.deepEqual([se('expl:pass'), se('expl:impers'), se('expl:pv')], [[[3, 9]], [[3, 9]], [[3, 9]]]); assert.deepEqual(se('expl:pv', [row(3, 'Juan', 'Juan', 'PROPN', '_', '_', 2, 'nsubj')]), [], 'somebody does it');
+  assert.deepEqual(read('1 cup of sugar', [row(1, '1', '1', 'NUM', '_', '_', 2, 'nummod'), row(2, 'cup', 'cup', 'NOUN', '_', '_', 0, 'root'), row(3, 'of', 'of', 'ADP', '_', '_', 4, 'case'), row(4, 'sugar', 'sugar', 'NOUN', '_', '_', 2, 'nmod')]).amounts, [[0, 1, ['cup', 'sugar']]]);
+  assert.deepEqual(read('She stirred', [row(1, 'She', 'she', 'PRON', '_', '_', 2, 'nsubj'), row(2, 'stirred', 'stir', 'VERB', '_', 'Mood=Ind|Tense=Past', 0, 'root')]).asks, []);
 });

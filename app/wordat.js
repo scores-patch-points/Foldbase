@@ -131,8 +131,8 @@ async function waAbout(src, place, word = '', whole = false) {
   const pr = PR; waPanel(); waFlash(pr, off === null ? null : [off, off + word.length], false);
   if (blocks.length && (off !== null || !word)) {
     const ask = async () => {
-      pr.state = 'reading'; pr.began = Date.now(); pr.why = null; if (PR === pr) { waPaint(); lpClock(); }
-      const r = await waReading(blocks, { of: src.id, keep: src.keep }); if (r.dropped) return; pr.read = r.ok ? r.read : null; pr.why = r.why || null; pr.state = r.ok ? 'ready' : 'no'; if (r.ok) { pr.mentions = lpMentions(r.read); pr.took = Date.now() - pr.began; waMarks(pr); } if (PR === pr) waPaint();
+      pr.state = 'reading'; pr.began = Date.now(); pr.why = null; if (PR === pr) { waPaint(); }
+      const r = await waReading(blocks, { of: src.id, keep: src.keep }); if (r.dropped) return; pr.read = r.ok ? r.read : null; pr.why = r.why || null; pr.state = r.ok ? 'ready' : 'no'; if (r.ok) { pr.mentions = lpMentions(r.read); waMarks(pr); } if (PR === pr) waPaint();
     };
     pr.again = ask; await ask();
   }

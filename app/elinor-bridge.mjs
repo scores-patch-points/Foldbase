@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const SCHEMA = 'ElinorPage@1';
+export const SCHEMA = 'ElinorPage@2';
 export const MAX_CHARS = 120_000;      // typed gap: a hand-set size of the text one read may be given; a longer page is refused, never cut
 export const READ_MS = 15 * 60_000;    // typed gap: a hand-set time a read may take before its process is ended
 export const WORD_MS = 60_000;         // typed gap: a hand-set time one word may take
@@ -64,7 +64,7 @@ function wordsOf(record, text) {
   for (const line of (record.surface && record.surface.lines) || []) {
     const c = String(line).split('\t'); if (c.length < 4 || String(Number(c[0])) !== c[0]) continue;
     const i = text.indexOf(c[1], at); if (i < 0 || i - at > 40) continue;   // typed gap: a hand-set distance past which a word found is another one
-    out.push({ start: i, end: i + c[1].length, upos: c[3], lemma: c[2] || '' }); at = i + c[1].length;
+    out.push({ start: i, end: i + c[1].length, upos: c[3], lemma: c[2] || '', feats: String(c[5] || '').split('|'), id: c[0], head: c[6] || '', rel: String(c[7] || '').split(':')[0], sub: String(c[7] || '').split(':')[1] || '', row: record }); at = i + c[1].length;
   }
   return out;
 }
@@ -102,7 +102,14 @@ export function slimRead(w, { text = '', language = '', ms = 0, used = [], avail
   // a pointing word nobody is settled for: whom it may point at, likeliest first, and how likely the reader finds that it points at nobody it knows
   const settledAt = new Set(pronouns.map((p) => p.at[0]));
   const maybe = (w.wordLinks || []).filter((l) => Array.isArray(l.at) && !settledAt.has(l.at[0])).map((l) => ({ at: [l.at[0], l.at[1]], none: Number(l.nothing) || 0, could: (l.possible || []).slice(0, COULD).map((x) => ({ at: [x.to[0], x.to[1]], belief: Number(x.belief) || 0 })) }));
-  return { schema: SCHEMA, things, says, maybe, words: words.map((x) => [x.start, x.end, x.upos, x.lemma]), language, languageName: (w.language && w.language.autonym) || language, ms, short: w.skipped === 'too_short', capacities: { used: used.length, of: available.length, missing: available.filter((x) => !used.includes(x)) },
+  // what the text asks its reader to do: a main verb whose own form names nobody who does it. Grammar has three such forms, and the reader marks each: a command, a bare infinitive that is the whole saying (French and
+  // German steps), and an impersonal or passive made with a pronoun that stands for no one (Spanish and Italian "se parte"; where it could be the verb's own, "se retira", only with no subject). What is told of the past asks for nothing.
+  const kids = (x, ...rels) => words.some((y) => y.row === x.row && y.head === x.id && rels.includes(y.rel)), nobody = (x) => words.some((y) => y.row === x.row && y.head === x.id && y.rel === 'expl' && (['pass', 'impers'].includes(y.sub) || (y.sub === 'pv' && !kids(x, 'nsubj', 'csubj'))));
+  const asks = words.filter((x) => x.upos === 'VERB' && (x.rel === 'root' || x.rel === 'conj') && !x.feats.includes('Tense=Past') && (x.feats.includes('Mood=Imp') || nobody(x) || (x.rel === 'root' && x.feats.includes('VerbForm=Inf') && !kids(x, 'nsubj', 'csubj', 'aux', 'cop', 'mark')))).map((x) => [x.start, x.end]);
+  // what a number counts: the noun it stands on, and the noun that one only measures, which stands over it ("200 g butter") or under it ("1 cup of sugar", "1 kg de patatas")
+  const counted = (x) => { const out = []; for (let y = x, n = 0; n < 4; n++) { y = words.find((z) => z.row === y.row && z.id === y.head); if (!y || !['NOUN', 'PROPN'].includes(y.upos)) break; out.push(y.lemma); if (y.rel !== 'compound') { out.push(...words.filter((z) => z.row === y.row && z.head === y.id && z.rel === 'nmod' && ['NOUN', 'PROPN'].includes(z.upos)).map((z) => z.lemma)); break; } } return out; };
+  const amounts = words.filter((x) => x.upos === 'NUM' && x.rel === 'nummod').map((x) => [x.start, x.end, counted(x)]);
+  return { schema: SCHEMA, asks, amounts, things, says, maybe, words: words.map((x) => [x.start, x.end, x.upos, x.lemma]), language, languageName: (w.language && w.language.autonym) || language, ms, short: w.skipped === 'too_short', capacities: { used: used.length, of: available.length, missing: available.filter((x) => !used.includes(x)) },
     sentences, names, pronouns, does, gaps: (w.gaps || []).map((g) => (typeof g === 'string' ? { gap: g, detail: '' } : { gap: String(g.gap || ''), detail: String(g.detail || '').slice(0, 300) })) };
 }
 
