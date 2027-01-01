@@ -23,7 +23,7 @@ export const SEARCH = {
 };
 
 /** pages that belong to the browser itself, never loaded as a web page */
-export const INTERNAL = ['newtab', 'bookmarks', 'history', 'downloads', 'settings'];
+export const INTERNAL = ['newtab', 'bookmarks', 'history', 'downloads', 'settings', 'elinor'];
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i; // regex-ok: address syntax
 const HOST_PORT = /^[^/\s]+:\d+(\/|$)/; // regex-ok: "localhost:3000" begins like a scheme but is a host and a port
