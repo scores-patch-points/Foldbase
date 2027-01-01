@@ -87,7 +87,7 @@ test('every page that had a row in the old menu can be reached from the new one'
   for (const [what, go] of [['Apps', "goSection('apps')"], ['Storage', "goSection('storage')"], ['My cloud', "goSection('cloud')"], ['Recycle bin', "goSection('bin')"], ['Actions', "goSection('actions')"], ['Branches', "goSection('branches')"], ['Activity log', "goSection('log')"]]) {
     assert.ok(text(tools).includes(what), what); assert.ok(tools.includes(go), go);
   }
-  const apps = vm.runInNewContext(fs.readFileSync(new URL('../apps.js', import.meta.url), 'utf8') + ';vApps()', { SECTIONS: vm.runInNewContext(cut('const SECTIONS=', '\nfunction menuPrefs(') + '\n;SECTIONS', { window: {} }), shows: () => true, ic: () => '' });
+  const apps = vm.runInNewContext(fs.readFileSync(new URL('../apps.js', import.meta.url), 'utf8') + ';appStores = () => "";vApps()', { SECTIONS: vm.runInNewContext(cut('const SECTIONS=', '\nfunction menuPrefs(') + '\n;SECTIONS', { window: {} }), shows: () => true, ic: () => '', esc: (x) => x, appsRun: () => [{ repo: 'a/b', name: 'Ran once' }] });
   for (const [what, id] of [['Calendar', 'calendar'], ['Contacts', 'contacts'], ['Mail', 'mail'], ['Automations', 'auto'], ['SQL', 'sql'], ['Portals', 'portals'], ['Notes', 'notes'], ['Design', 'design']]) { assert.ok(text(apps).includes(what), what); assert.ok(apps.includes(`openApp('${id}')`), id); }
   const vp = cut('function vProfile(){', '/* ---- who can see what');
   assert.ok(vp.includes('toolsHtml()'), 'and the list is in Settings');
