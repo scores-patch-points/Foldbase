@@ -23,7 +23,7 @@ import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 
-export const WAYS = ['line', 'priority', 'share', 'lower', 'pause'];
+export const WAYS = ['line', 'priority', 'share', 'lower'];
 const MIN = 60_000;
 export const STRETCH = 10 * MIN, SETTLE = 2 * MIN, LOOK = 20_000, NOTICE = 1.2, ODDS = 20, PROOF = 2 * ODDS, PAIRS = 20, LEARNED = 20, SEEN = 100, REST = 12, MOST_REST = 1000, FEWEST = 3, LATE = 6;
 const middle = (l) => { const s = [...l].sort((a, b) => a - b), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : null; };
@@ -145,7 +145,7 @@ export function makeWorth({ dir, store = onDisk(dir), sense, busy = () => os.loa
   }
   return { on, look, asked, watch, report };
 }
-const NAMED = { line: 'waiting in line', priority: 'lowest priority', share: 'a quarter of the processors', lower: 'lowering other scripts', pause: 'pausing scripts left behind' };
+const NAMED = { line: 'waiting in line', priority: 'lowest priority', share: 'a quarter of the processors', lower: 'lowering other scripts' };
 const WHY = { served: 'things were served sooner', jobs: 'jobs ended sooner', slower: 'things were served later', 'jobs later': 'jobs ended later and nothing was served sooner', 'no difference': 'no difference shown' };
 /** the report in words, one line each */
 export function inWords({ rows, cost }, at = Date.now()) {

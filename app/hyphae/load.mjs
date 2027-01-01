@@ -90,7 +90,7 @@ export function makeEase({ load, lower = lowest, hold = pause, gap, cores = os.c
     for (const x of all) {
       if (over <= 0 || !(x.now > 0)) break; over -= x.now;
       if (!eased.has(x.pid) && uses('lower')) { eased.add(x.pid); lower(x.pid); acted = true; continue; }   // the gentlest first
-      if (x.left && uses('pause')) { const n = (paused.get(x.pid) || 0) + 1; paused.set(x.pid, n); hold(x.pid, Math.min(2 ** (n - 1), MOST_PAUSED * gap() / 1000)); acted = true; }
+      if (x.left) { const n = (paused.get(x.pid) || 0) + 1; paused.set(x.pid, n); hold(x.pid, Math.min(2 ** (n - 1), MOST_PAUSED * gap() / 1000)); acted = true; }
     }
     for (const m of [eased, paused]) for (const pid of m.keys()) if (!here.has(pid)) m.delete(pid);   // it ended, and its number may be another's
     return acted;
