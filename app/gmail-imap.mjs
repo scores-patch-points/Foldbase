@@ -4,7 +4,7 @@
 import { parseMessage, decodeWords } from './mime.mjs';
 
 export const GMAIL_IMAP = { host: 'imap.gmail.com', port: 993 };
-const MOST = 1_500_000, WAIT_MS = 30000;   // typed in, not measured: a message longer than this is shown cut
+const MOST = 4_000_000, WAIT_MS = 30000;   // typed in, not measured: a message longer than this is shown cut
 /** what Google shows as four groups of four letters, without the spaces; '' when it is not one, so an ordinary password never leaves the page */
 export const appPassword = (s) => { const p = String(s || '').replace(/\s+/g, ''); return /^[a-z]{16}$/i.test(p) ? p : ''; };   // regex-ok: Google's app password format
 export const mailAddress = (s) => { const a = String(s || '').trim(); return /^[^\s@"\\]+@[^\s@"\\]+\.[^\s@"\\]+$/.test(a) ? a : ''; };   // regex-ok: address framing
@@ -65,25 +65,25 @@ export function imapLine({ address, pass, token = null, dial, wait = WAIT_MS, op
 export const countOf = (parts) => Number((parts.map((p) => /^\* (\d+) EXISTS/.exec(p.text)).find(Boolean) || [])[1] || 0);   // regex-ok: IMAP status
 
 export function imapReader({ address, pass, dial, wait = WAIT_MS }) {
-  const open = async (l) => { l.count = countOf(await l.run('EXAMINE INBOX')); }, { ask, close } = imapLine({ address, pass, dial, wait, opened: open });
+  const open = async (l) => { const box = await l.run('EXAMINE INBOX'); l.count = countOf(box); l.born = (box.map((p) => /UIDVALIDITY (\d+)/.exec(p.text)).find(Boolean) || [])[1] || ''; }, { ask, close } = imapLine({ address, pass, dial, wait, opened: open });
   const field = (words, name) => { const lines = words.replace(/\r\n[ \t]+/g, ' ').split('\r\n'), at = lines.find((l) => l.toLowerCase().startsWith(`${name}:`)); return at ? decodeWords(at.slice(name.length + 1).trim()) : ''; };   // regex-ok: folded header lines
   return {
     address: () => ask(async () => address),
     async inbox({ page = '', max = 25 } = {}) {
       return ask(async (l) => {
         if (!page) await open(l);
-        const [last, below] = page ? page.split(':').map(Number) : [l.count, Infinity]; if (!last) return { items: [], next: '' };
-        const first = Math.max(1, last - max + 1), got = await l.run(`FETCH ${first}:${last} (UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])`);
+        const [last, below] = page ? page.split(':').map(Number) : [l.count, Infinity]; if (!last) return { items: [], next: '', born: l.born };
+        const first = Math.max(1, last - max + 1), got = await l.run(`FETCH ${first}:${last} (UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])`);
         const items = got.filter((p) => p.bytes.length).map((p) => {
           const words = new TextDecoder().decode(p.bytes[0]), uid = Number((/\bUID (\d+)/.exec(p.text) || [])[1]), at = new Date((/INTERNALDATE "([^"]+)"/.exec(p.text) || [])[1] || field(words, 'date'));   // regex-ok: IMAP attributes
-          return { id: String(uid), from: field(words, 'from'), subject: field(words, 'subject'), date: Number.isNaN(at.getTime()) ? '' : at.toISOString(), snippet: '', unread: !/\\Seen\b/.test(p.text) };   // regex-ok: IMAP flag
+          return { id: String(uid), from: field(words, 'from'), subject: field(words, 'subject'), date: Number.isNaN(at.getTime()) ? '' : at.toISOString(), snippet: '', size: Number((/RFC822\.SIZE (\d+)/.exec(p.text) || [])[1] || 0), unread: !/\\Seen\b/.test(p.text) };   // regex-ok: IMAP flag
         }).filter((m) => Number(m.id) && Number(m.id) < below).sort((a, b) => b.id - a.id);
-        return { items, next: first > 1 && items.length ? `${first - 1}:${items.at(-1).id}` : '' };
+        return { items, next: first > 1 && items.length ? `${first - 1}:${items.at(-1).id}` : '', born: l.born };   // born: a mailbox made anew numbers from the start, so what was kept under the old numbers is not these
       });
     },
     message: (id) => ask(async (l) => {
       if (!/^\d+$/.test(String(id))) return null;   // regex-ok: an IMAP number
-      const p = (await l.run(`UID FETCH ${id} (BODY.PEEK[]<0.${MOST}>)`)).find((x) => x.bytes.length); return p ? parseMessage(p.bytes[0]) : null;
+      const p = (await l.run(`UID FETCH ${id} (BODY.PEEK[]<0.${MOST}>)`)).find((x) => x.bytes.length); return p ? { ...parseMessage(p.bytes[0], { page: true }), ...(p.bytes[0].length >= MOST ? { cut: true } : {}) } : null;
     }),
     close,
   };

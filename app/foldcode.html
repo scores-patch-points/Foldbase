@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https://api.anthropic.com https://api.openai.com https://openrouter.ai; img-src 'self' data:; frame-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https://api.anthropic.com https://api.openai.com https://openrouter.ai http://127.0.0.1:* http://localhost:*; worker-src 'self'; img-src 'self' data:; font-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
 <title>foldcode</title>
 <style>
 :root{--bg:#fff;--ink:#141416;--mut:#6b6b73;--line:#e4e4e8;--s2:#f4f4f6;--bad:#c0392b}
@@ -18,9 +18,37 @@ header{display:flex;gap:8px;padding:6px 10px;padding-top:max(6px,env(safe-area-i
 header select{flex:1;min-width:0}
 main{flex:1;min-height:0;display:flex;flex-direction:column}
 #door{flex:1;justify-content:center;gap:12px;padding:24px;width:100%;max-width:440px;margin:0 auto;display:flex;flex-direction:column}
-#door h1{font-size:28px;font-weight:600}
-#door p,#door label{color:var(--mut);font-size:14px}
-#door label{display:flex;gap:8px;align-items:center}
+/* the foldcode wordmark: "fold" in IM Fell English Italic rises and hovers, then the pixel letters of "code" drop in */
+@font-face{font-family:'IM Fell English';font-style:italic;src:url(./fold-web/IMFellEnglish-Italic.woff2) format('woff2')}
+#logo{display:block;width:100%;max-width:300px;margin:0 auto 8px;overflow:visible;fill:currentColor}
+#logo .fold{font:italic 50px 'IM Fell English','Iowan Old Style',Georgia,serif}
+#logo .code{fill:var(--mut)}
+#logo .fold,#logo .code>*{transform-box:fill-box;transform-origin:center}
+#logo .fold{animation:levitate 1400ms cubic-bezier(.3,.7,.3,1) both}
+#logo .code>*{animation:drop 450ms cubic-bezier(.5,0,.75,0) both}
+#logo .code>:nth-child(1){animation-delay:500ms}
+#logo .code>:nth-child(2){animation-delay:600ms}
+#logo .code>:nth-child(3){animation-delay:700ms}
+#logo .code>:nth-child(4){animation-delay:800ms}
+@keyframes levitate{0%{transform:translateY(30px);opacity:0}50%{transform:translateY(-8px);opacity:1}75%{transform:translateY(-3px)}100%{transform:none}}
+@keyframes drop{from{transform:translateY(-40px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){#logo *{animation:none!important}}
+#service{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#service{flex-wrap:wrap}
+.gone{visibility:hidden}
+#goes,#why{min-height:2.8em}
+#status:empty{display:none}
+#status{padding:0 14px}
+#other{display:block;font-size:13px}
+#other input{display:block;width:100%;margin-top:4px}
+#service legend{position:absolute;clip-path:inset(50%)}
+#door #service label{flex:1 0 50%;display:block;position:relative;text-align:center}
+#service input{position:absolute;opacity:0;inset:0;width:100%;height:100%;min-height:0}
+#service span{display:block;line-height:44px}
+#service input:checked+span{background:var(--ink);color:var(--bg)}
+#service input:focus-visible+span{outline:2px solid var(--mut);outline-offset:-4px}
+#door p,#door .tick{color:var(--mut);font-size:14px}
+#door .tick{display:flex;gap:8px;align-items:center}
 #door input[type=checkbox]{min-height:20px;min-width:20px}
 #why{color:var(--bad)!important}
 #log{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
@@ -46,11 +74,26 @@ dialog::backdrop{background:#0008}
 </head>
 <body>
 <main id="door" hidden>
-  <h1>foldcode</h1>
-  <input id="key" type="password" placeholder="Paste your API key" aria-label="API key" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <h1><svg id="logo" viewBox="0 -2 206 54" role="img" aria-label="foldcode">
+    <defs>
+      <symbol id="l-c" viewBox="0 0 24 42"><path d="M24 12H6V30H24V36H0V6H24V12Z"/></symbol>
+      <symbol id="l-o" viewBox="0 0 24 42"><path d="M18 12H6V30H18V12ZM24 36H0V6H24V36Z"/></symbol>
+      <symbol id="l-d" viewBox="0 0 24 42"><path d="M18 12H6V30H18V12ZM24 36H0V6H18V0H24V36Z"/></symbol>
+      <symbol id="l-e" viewBox="0 0 24 42"><path d="M24 24H6V30H24V36H0V6H24V24ZM6 18H18V12H6V18Z"/></symbol>
+    </defs>
+    <text class="fold" x="11" y="36">fold</text>
+    <g class="code"><use href="#l-c" x="90" width="24" height="42"/><use href="#l-o" x="120" width="24" height="42"/><use href="#l-d" x="150" width="24" height="42"/><use href="#l-e" x="180" width="24" height="42"/></g>
+  </svg></h1>
+  <fieldset id="service"><legend>Service</legend>
+    <label><input type="radio" name="service" value="local" checked><span>Elinor</span></label>
+    <label><input type="radio" name="service" value="anthropic"><span>Anthropic</span></label>
+    <label><input type="radio" name="service" value="openai"><span>OpenAI</span></label>
+    <label><input type="radio" name="service" value="openrouter"><span>OpenRouter</span></label>
+  </fieldset>
+  <input id="key" type="password" placeholder="No key needed" disabled aria-label="API key" autocomplete="off" autocapitalize="off" spellcheck="false">
   <button id="enter" class="go">Start</button>
-  <label><input id="remember" type="checkbox">Remember it on this device</label>
-  <p>Anthropic, OpenAI or OpenRouter. It goes only to them.</p>
+  <label class="tick gone" id="tick"><input id="remember" type="checkbox">Remember it on this device</label>
+  <p id="goes">Small models, in this browser or on your computer. Nothing you write leaves.</p>
   <p id="why" role="alert"></p>
 </main>
 <div id="work" hidden>
@@ -59,7 +102,7 @@ dialog::backdrop{background:#0008}
     <button id="more" aria-label="More">⋯</button>
   </header>
   <main>
-    <div id="chat"><div id="log" aria-live="polite"></div>
+    <div id="chat"><div id="log" aria-live="polite"></div><p id="status" class="step" role="status"></p>
       <form id="say"><textarea id="text" placeholder="What should it make?" aria-label="Your ask" rows="1"></textarea><button id="send" class="go">Send</button></form>
     </div>
     <div id="shown" hidden><iframe id="view" title="Preview" sandbox="allow-scripts allow-forms allow-modals"></iframe></div>
@@ -69,6 +112,7 @@ dialog::backdrop{background:#0008}
 </div>
 <dialog id="menu">
   <select id="model" aria-label="Model"></select>
+  <label id="other" hidden>Another model server on this computer<input id="extra" inputmode="url" placeholder="http://127.0.0.1:8000" autocomplete="off"></label>
   <button id="new">New project</button>
   <button id="drop">Delete this project</button>
   <button id="forget">Forget my key</button>

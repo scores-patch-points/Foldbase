@@ -95,7 +95,7 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
   })();
 
   // ---- what this device can see of its places, with no listing of its own ----
-  const placesNow = () => { try { return space.routeList().filter((r) => r && typeof r.uri === 'string' && !r.uri.startsWith('webrtc:') && !String(r.error || '').startsWith('refused:')); } catch (e) { return []; } };
+  const placesNow = () => { try { return space.routeList().filter((r) => r && typeof r.uri === 'string' && !r.uri.startsWith('webrtc:') && operatorOf(r.uri) && !String(r.error || '').startsWith('refused:')); } catch (e) { return []; } };
   const goneNow = () => new Set([...leaving, ...silent.keys()]);
   const noteSeen = (c, places) => {   // what a place that answered holds, so that one that stops answering can still be credited with it
     for (const p of places) if (p.ok === true) { const held = new Set(); for (const [h, us] of Object.entries(c.locations || {})) if (us.includes(p.uri)) held.add(h); lastSeen.set(p.uri, held); }
@@ -220,7 +220,7 @@ export function makeRedundancy(space, { copies, keep = null, reserve = makeReser
     for (const f of c.files) {
       const listed = (c.locations || {})[f.hash] || [];
       if (!listed.some((u) => out.has(u)) && ![...out].some((u) => (lastSeen.get(u) || new Set()).has(f.hash))) continue;   // the leaving place never had it
-      const left = new Set(listed.filter((u) => !out.has(u)).map(operatorOf));
+      const left = new Set(listed.filter((u) => !out.has(u)).map(operatorOf).filter(Boolean));
       if (left.size >= 2) continue;
       const size = Math.max(1, Number(f.size) || 0);
       for (const cand of reserve.candidates()) {

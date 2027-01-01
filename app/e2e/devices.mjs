@@ -15,7 +15,8 @@ const freePort = () => new Promise((res, rej) => { const s = net.createServer();
 export async function waitFor(what, fn, ms = 60000) { const end = Date.now() + ms * (Number(process.env.SLOW) || 1);   // SLOW=4: for a loaded machine
    let last; for (;;) { try { last = await fn(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`timed out waiting for ${what}: ${String(last)}`); await sleep(150); } }
 
-export async function start() {
+/** `args`: more switches for Chrome; `env`: for the app server */
+export async function start({ args = [], env = {} } = {}) {
   if (!CHROME) { console.log('skipped: no Chrome found. Set CHROME=/path/to/chrome to run this.'); process.exit(0); }
   const dir = await mkdtemp(path.join(tmpdir(), 'e2e-devices-')), profile = path.join(dir, 'profile'), errors = [], wire = [];
   await mkdir(profile);
@@ -24,9 +25,9 @@ export async function start() {
   const srv = relay.server || relay; srv.prependListener?.('request', (q, a) => {
     const row = { at: Date.now(), from: q.socket.remotePort, method: q.method, url: q.url, headers: { ...q.headers }, sent: [] }; wire.push(row); const push = q.push; q.push = function (c, ...r) { if (c) row.sent.push(Buffer.from(c)); return push.call(this, c, ...r); };
   });
-  const app = spawn(process.execPath, ['app/serve.mjs', String(port)], { cwd: APP, stdio: 'ignore', env: { ...process.env, EODB_NO_BRIDGES: '1', EODB_BRIDGE_TOKEN: 'e2e-bridge' } });
+  const app = spawn(process.execPath, ['app/serve.mjs', String(port)], { cwd: APP, stdio: 'ignore', env: { ...process.env, EODB_NO_BRIDGES: '1', EODB_BRIDGE_TOKEN: 'e2e-bridge', ...env } });
   await waitFor('the app server', async () => (await fetch(base)).ok, 30000);
-  const browser = await launch(profile, { args: ['--disable-background-networking', '--disable-component-update', '--disable-sync', '--password-store=basic', ...(process.env.LIVE ? [] : ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost']), '--window-size=1200,900'] });
+  const browser = await launch(profile, { args: ['--disable-background-networking', '--disable-component-update', '--disable-sync', '--password-store=basic', ...(process.env.LIVE ? [] : ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost']), '--window-size=1200,900', ...args] });
   const { send, on } = await connect(browser.version.webSocketDebuggerUrl);
   const cdp = (method, params, sessionId) => { let t; return Promise.race([send(method, params, sessionId), new Promise((_res, rej) => { t = setTimeout(() => rej(new Error('Chrome did not answer ' + method + ' in 120s')), 120000); })]).finally(() => clearTimeout(t)); };
   on((m) => { if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); });

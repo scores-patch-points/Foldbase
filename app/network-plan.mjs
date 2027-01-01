@@ -40,6 +40,7 @@ export const PLACE_KINDS = {
   direct: K('direct', 'Direct link', 'live', 'node', 'Devices connect straight to each other. Both must be on at the same moment.'),
   webrtc: K('webrtc', 'Straight between devices', 'live', 'node', 'Devices connect straight to each other. Both must be on at the same moment.'),
   nearby: K('nearby', 'Phone nearby', 'live', 'node', 'Over Bluetooth, only while the phones are beside each other.'),
+  others: K('others', 'Other people\'s devices', 'everyone', 'personal', 'Locked pieces, each on several strangers\' devices. They come and go.'),
   file: K('file', 'A sealed file', 'hand', 'node', 'Changes travel when you carry a sealed file between devices.'),
 };
 const BRIDGE = K('bridge', 'Bridge on this computer', 'bridge', 'personal', 'A program on this computer reaches it for you. Other devices need a bridge of their own to the same place.');

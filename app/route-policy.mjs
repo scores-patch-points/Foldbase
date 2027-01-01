@@ -10,7 +10,7 @@
 // says it, from its own command line and files; nothing in the log, a link or another device does. It narrows both origins (unreachableHere). The page
 // says nothing, and what it dials is as above: a browser resolves names itself (Tor Browser reaches .onion without being told).
 
-const LOGGABLE = new Set(['relay', 'http', 'mailbox', 'lora', 'reticulum', 'nostr', 'nostrbox', 'ap', 'atproto', 'outlook', 'jmap', 'gdrive']);   // schemes a log entry may add
+const LOGGABLE = new Set(['relay', 'http', 'mailbox', 'lora', 'reticulum', 'nostr', 'nostrbox', 'ap', 'atproto', 'outlook', 'jmap', 'gdrive', 'others']);   // schemes a log entry may add
 import { parseRoute as outlookRoute } from './outlook.mjs';
 import { parseRoute as driveRoute } from './gdrive.mjs';
 import { HOSTS as JMAP_HOSTS } from './jmap.mjs';
@@ -72,6 +72,7 @@ export function routeHost(uri) {
 const NOT_OVER_TOR = {
   direct: 'a direct connection to another device is not made over Tor',
   webrtc: 'browser to browser connections show each side the other\'s network address',
+  others: 'other people\'s devices are connected to straight, and see this one\'s network address',
   nearby: 'a phone beside this one is reached by radio, not through Tor',
   reticulum: 'the Reticulum bridge sends over its own networks, not through Tor',
   lxmf: 'the LXMF daemon sends over its own networks, not through Tor',
@@ -104,6 +105,7 @@ export function vetRoute(uri, { origin = 'log', trusted = [], onion } = {}) {
   if (onion === false && dials !== null && isOnionHost(dials)) return { ok: false, why: 'a .onion address needs Tor, and this node does not use it' };
   if (origin === 'link') return { ok: true };
   if (!LOGGABLE.has(scheme)) return { ok: false, why: `scheme "${scheme}" cannot be added from the log (only a share link or the owner may add it)` };
+  if (scheme === 'others') return uri === 'others:devices' ? { ok: true } : { ok: false, why: 'that is not other people\'s devices' };   // names nobody: they are found (others-meet.mjs)
   if (scheme === 'outlook') return outlookRoute(uri.slice('outlook:'.length)) ? { ok: true } : { ok: false, why: 'outlook route is not a Microsoft tenant and application id' };   // only ever talks to Microsoft
   if (scheme === 'gdrive') return driveRoute(uri.slice('gdrive:'.length)) ? { ok: true } : { ok: false, why: 'gdrive route is not a Google client id' };   // only ever talks to Google; like outlook, the id names the app a sign-in is asked of
   if (scheme === 'jmap') return JMAP_HOSTS.has(uri.slice('jmap:'.length)) ? { ok: true } : { ok: false, why: 'jmap route names a host Foldbase does not talk to' };   // only a listed mail host

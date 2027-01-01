@@ -38,6 +38,8 @@ export function verifyEvent(e) {
     return e.id === eventId(e) && schnorr.verify(unhex(e.sig), unhex(e.id), unhex(e.pubkey));
   } catch (err) { return false; }
 }
+/** the cheap look before the dear one (a signature): an event of no known form fits nothing */
+const fits = (f, e) => { try { return !!e && matches(f, e); } catch (x) { return false; } };
 /** a NIP-01 filter against one event: ids, authors, kinds, since, until, and #x tag filters */
 export function matches(f, e) {
   if (f.ids && !f.ids.some((p) => e.id.startsWith(p))) return false;
@@ -79,7 +81,8 @@ export function relay(url, { WebSocket: WS = globalThis.WebSocket, openMs = 5000
       };
     }));
   }
-  const touch = () => { clearTimeout(idle); idle = setTimeout(() => api.close(), idleMs); idle.unref?.(); };
+  const watches = new Set();   // while anything is watched the socket is kept
+  const touch = () => { clearTimeout(idle); if (watches.size) return; idle = setTimeout(() => api.close(), idleMs); idle.unref?.(); };
   const ask = (key, send, handlers) => new Promise((resolve, reject) => {
     const t = setTimeout(() => { waiting.delete(key); reject(new Error('the relay did not answer')); }, answerMs); t.unref?.();
     waiting.set(key, { ...handlers, done: (v) => { clearTimeout(t); waiting.delete(key); resolve(v); }, fail: (e) => { clearTimeout(t); waiting.delete(key); reject(e); } });
@@ -96,9 +99,24 @@ export function relay(url, { WebSocket: WS = globalThis.WebSocket, openMs = 5000
       const s = await open(); touch(); const sub = 'q' + (++n) + Math.random().toString(36).slice(2, 8), got = [];
       try { await ask('sub:' + sub, () => s.send(JSON.stringify(['REQ', sub, filter])), { event: (e) => { if (got.length < 200) got.push(e); } }); }
       finally { try { if (s.readyState === 1) s.send(JSON.stringify(['CLOSE', sub])); } catch (e) { /* gone */ } }
-      return got.filter((e) => verifyEvent(e) && matches(filter, e));
+      return got.filter((e) => fits(filter, e) && verifyEvent(e));
     },
-    close() { clearTimeout(idle); const s = ws; ws = null; if (s) { try { s.close(); } catch (e) { /* gone */ } } bye('closed'); },
+    /** hear every event that fits, as it comes, until the function given back is called. Opened again when the relay goes, ever less often (typed gap: 2 s, doubling to 5 minutes) */
+    watch(filter, on) {
+      let over = false, key = '', timer = null, wait = 2000; const w = { end };
+      const again = () => { key = ''; if (over) return; clearTimeout(timer); timer = setTimeout(go, wait); timer.unref?.(); wait = Math.min(300_000, wait * 2); };
+      async function go() {
+        try {
+          const s = await open(); if (over) return touch(); clearTimeout(idle);
+          const sub = 'w' + (++n) + Math.random().toString(36).slice(2, 8); key = 'sub:' + sub;
+          waiting.set(key, { event: (e) => { if (!over && fits(filter, e) && String(e.content).length <= 65536 && verifyEvent(e)) on(e); }, done: () => { wait = 2000; }, fail: () => { waiting.delete('sub:' + sub); again(); } });
+          s.send(JSON.stringify(['REQ', sub, filter]));
+        } catch (e) { again(); }
+      }
+      function end() { if (over) return; over = true; clearTimeout(timer); watches.delete(w); if (key) { waiting.delete(key); try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(['CLOSE', key.slice(4)])); } catch (e) { /* gone */ } } touch(); }
+      watches.add(w); go(); return end;
+    },
+    close() { clearTimeout(idle); for (const w of [...watches]) w.end(); clearTimeout(idle); const s = ws; ws = null; if (s) { try { s.close(); } catch (e) { /* gone */ } } bye('closed'); },
   };
   return api;
 }

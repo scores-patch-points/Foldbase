@@ -9,7 +9,10 @@ try {
   const t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(1) + 's';
   const b = await S.device(url, { name: 'new device', width: 390 });
   const asks = (d) => waitFor('the password asked on ' + d.name, () => d.ev('!!document.getElementById("sec1")'), 120000), shown = (d) => d.ev('document.getElementById("cxnumber")?.innerText.replace(/\\D/g, "") || ""');
-  await asks(b); ok('no figures before signing in there', (await shown(b)) === ''); await b.shot('typed-proof'); await b.type('#sec1', PW);
+  await asks(b);
+  // saving the password is made slow here (typed in: 1.5 s), so a page that starts again without waiting for it asks for the password a second time and never shows the note
+  await b.ev('window.EODB_STAY = { ...EODB_STAY, keep: ((k) => async (...x) => { await new Promise((r) => setTimeout(r, 1500)); return k(...x); })(EODB_STAY.keep) }; 1');
+  ok('no figures before signing in there', (await shown(b)) === ''); await b.shot('typed-proof'); await b.type('#sec1', PW);
   const figures = await waitFor('the six figures', () => b.ev('document.getElementById("cxnumber")?.innerText.replace(/\\D/g, "") || ""'), 120000);
   ok('the new device shows six figures', figures.length === 6, at()); ok('and nothing else', await b.ev('(() => { const e = document.elementFromPoint(20, innerHeight - 20); return !!document.getElementById("addcover") && !e.closest("#main, #side, nav"); })()')); await b.shot('typed-new-device');
   const t1 = Date.now(); await a.shot('typed-mine');

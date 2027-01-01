@@ -247,6 +247,7 @@ export const STAYS = {
 
 /** modules in app/ that use a cipher, a key derivation or a signature and are NOT placed by an act above. The list is a ratchet: the test finds the same set by reading app/ and fails if it grows or shrinks. */
 export const UNPLACED = {
+  'gmail-keep.mjs': 'seals the mail kept on this device, so that Mail opens at once, with AES-GCM under a key held in this Foldbase\'s sealed settings; signing out removes the key and what was kept',
   'once.mjs': 'not placed: sealed names and bytes for once-only job claims kept as write-once objects on a relay; it opens nothing of a space and signs nothing',
   'own-model.mjs': 'not placed: it seals one thing, the person\'s own model keys, under a non-extractable key of this browser; it opens nothing of a space and signs nothing',
   'accounts.js': 'per-account browser storage; cell uncertain: reading needed',
@@ -278,6 +279,8 @@ export const UNPLACED = {
   'messages-ui.js': 'page glue: hands the recovery key a person typed to the Matrix client (matrix-chat.mjs), which checks it; not a key act of its own',
   'nearby.mjs': 'placed: see STAYS',
   'net.mjs': 'placed: see STAYS',
+  'others-meet.mjs': 'the introduction between two devices that do not know each other: a WebRTC offer and answer sealed (AES-GCM) under a secret of two throwaway keys; no cell chosen: reading needed',
+  'others-place.mjs': 'a transport (sealed pieces on strangers\' devices): a seal, names and a pass of its own for each holder, over what is sealed already, under a key made from the space key; the act is the relay box\'s and is mapped there',
   'nostr-shelf.mjs': 'a transport (sealed pieces on a public relay): its own seal over what is sealed already, under a key made from the space key and a secret told in the log; the act is the relay box\'s and is mapped there',
   'nostr.mjs': 'placed: see STAYS',
   'peers.mjs': 'placed: see STAYS',

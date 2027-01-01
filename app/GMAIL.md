@@ -1,9 +1,11 @@
 # Sign in with Gmail, in Mail
 
-Mail's inbox has **Sign in with Gmail**. After Google's consent screen, your Gmail inbox is listed there and messages open as words.
+Mail's inbox has **Sign in with Gmail**. After Google's consent screen, your Gmail inbox is listed there and messages open as their sender laid them out.
 
 - **Read-only, unless you pick Full access.** The plain sign-in asks for `https://www.googleapis.com/auth/gmail.readonly` only. The desktop app's **Full access instead** asks for everything in Gmail, Drive, Calendar and Contacts ([GOOGLE-APP.md](GOOGLE-APP.md)); the app still only reads mail and touches its own Drive folder. Either way, opening a message here does not mark it read in Gmail.
-- **On this device only.** Nothing read is written into a space, so it is not synced, shared, searched or summed up, and it is gone on reload or sign-out.
+- **On this device only.** Nothing read is written into a space, so it is not synced, shared, searched or summed up.
+- **Kept, so that it opens at once.** In a saved Foldbase the inbox, the newest 25 messages and those you opened are kept on this device (`gmail-keep.mjs`, up to 96 MB), each sealed with a key held in this Foldbase's own sealed settings. That is as strong as the Foldbase: with no password, or with one this device remembers (**Ask for it every time** off), a program running as you could open both. Mail shows them, then asks Gmail what is new. A message that leaves the inbox list leaves the device; signing out removes the key and all of it. In a Foldbase that is not saved, nothing is kept. In the Mac's vault it is held in memory only.
+- **Nothing in a message runs.** Its page is cleaned (`gmail-page.mjs`) and shown in a frame with no scripts and no way to reach Foldbase. Pictures from the web stay off until you press **Show** or **Always show**, because loading them tells the sender. Pictures the message carries are shown. Tried in a real browser against a stand-in: `e2e/gmail-kept.mjs`; not yet with a real Gmail account.
 - **Your password is typed at Google**, never in Foldbase.
 - **Tokens.** Web: a token that lasts about an hour, in the page's memory, so a reload asks again. Desktop app: the long-lived token is sealed with the computer's own key (`gmail.json` in the app's data folder) and stays in the app's main process.
 
@@ -18,7 +20,7 @@ Mail → **Show unread with no setup**. If the app is not signed in to Google ye
 - **Signing in inside Browse may be refused.** Google [says](https://support.google.com/accounts/answer/7675428) it might stop sign-ins from browsers that are embedded in another application or controlled by software.
 - First signed-in account only. With "keep history and sign-ins" off in Browse, you sign in again after each restart.
 
-The code: `gmail-read.mjs`, `gmail-ui.js`, `setup/own-app.mjs`, `google-callback.html`, `../desktop/gmail-signin.cjs`. Google is not banned in this repo: the first integration was stripped out on 2026-12-13 because it had become messy, to start fresh. `test/old-google-code.test.mjs` only keeps that old code from drifting back.
+The code: `gmail-read.mjs`, `gmail-keep.mjs`, `gmail-page.mjs`, `gmail-ui.js`, `setup/own-app.mjs`, `google-callback.html`, `../desktop/gmail-signin.cjs`. Google is not banned in this repo: the first integration was stripped out on 2026-12-13 because it had become messy, to start fresh. `test/old-google-code.test.mjs` only keeps that old code from drifting back.
 
 ## Set up in Google: each person makes their own app
 

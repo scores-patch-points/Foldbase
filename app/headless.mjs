@@ -277,8 +277,8 @@ if (flags.infer || flags.work || flags.running) {
 // the queue between the person's own devices (work-net.mjs): this computer takes a part when hyphae's load manager says there is room (hyphae/load.mjs), and what it does then holds a place in the same line as all heavy work here. Commands (work-run.mjs) are asked for there only, never by an entry in the log:
 // a member of the space who is not this person cannot ask for one
 if (flags['work-run']) {
-  const { runKind, holds } = await import('./work-run.mjs'), no = await holds();
-  if (no) process.stderr.write(`--work-run: commands are not run here: ${no}. They can still be sent from here.\n`); else queued.push(runKind);
+  const { runKinds, holds } = await import('./work-run.mjs'), no = await holds();
+  if (no) process.stderr.write(`--work-run: commands are not run here: ${no}. They can still be sent from here.\n`); else queued.push(...runKinds);
 }
 if (queued.length || flags['work-run']) {
   const { joinWork } = await import('./work-net.mjs'), { makeLoad } = await import('./hyphae/load.mjs'), load = makeLoad(), { keepWork } = await import('./work-keep.mjs');
@@ -287,7 +287,7 @@ if (queued.length || flags['work-run']) {
   const book = path.join(dir, 'work-times.json'); let held = []; try { held = JSON.parse(fs.readFileSync(book, 'utf8')); } catch { /* none yet */ }
   const past = new Map(Array.isArray(held) ? held : []), set = past.set.bind(past); let later = null;
   past.set = (k, v) => { past.delete(k); set(k, v); later ||= setTimeout(() => { later = null; try { fs.writeFileSync(`${book}.new`, JSON.stringify([...past].slice(-2000)), { mode: 0o600 }); fs.renameSync(`${book}.new`, book); } catch (e) { onError(e); } }, 2000); return past; };
-  const work = await joinWork(space, { past, disk: keepWork(path.join(dir, 'jobs'), space.jobKey(), { onError }), kinds: queued.map((k) => load.placed(k)), room: (wanting) => (flags['work-at-once'] ? Number(flags['work-at-once']) || 0 : load.spare(wanting)), onError, note });
+  const work = await joinWork(space, { past, disk: keepWork(path.join(dir, 'jobs'), space.jobKey(), { onError }), kinds: queued.map((k) => load.placed(k)), room: (wanting) => (flags['work-at-once'] ? Number(flags['work-at-once']) || 0 : load.spare(wanting)), onError, note, show: (list) => load.jobs(list) });
   if (flags['work-run']) { const { listenPut } = await import('./work-put.mjs'); await listenPut(work, dir).then((at) => process.stdout.write(JSON.stringify({ workRun: { here: queued.some((k) => k.name === 'run'), at } }) + '\n'), onError); }
 }
 

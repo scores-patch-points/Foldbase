@@ -1,0 +1,345 @@
+{
+ "copied": "2026-12-29",
+ "commits": {
+  "coding-agent": "9d175aa",
+  "tekne": "c30306e"
+ },
+ "note": "sha256 is of the file as it was before any path or name was changed here",
+ "files": {
+  "session.mjs": {
+   "repo": "coding-agent",
+   "path": "session.mjs",
+   "sha256": "c91361d65f7067ecac1697787c377177fccd913225c45af4590eaaebb5f92e4a"
+  },
+  "agent.mjs": {
+   "repo": "coding-agent",
+   "path": "agent.mjs",
+   "sha256": "0bf80e80a60edb5a59f2c6a51c0752ba95cc306b0ef041423df24eb48a6a3a9b"
+  },
+  "deps.mjs": {
+   "repo": "coding-agent",
+   "path": "deps.mjs",
+   "sha256": "39ad66003204c2db758588308f79f767abf6924f431ba3f016f5d33b918b662b"
+  },
+  "threads.mjs": {
+   "repo": "coding-agent",
+   "path": "threads.mjs",
+   "sha256": "d568e2d29fe4bd6f0b65ebdd6d51a33ee1b3f9d64f19f8cafbb7c0d3876c96a1"
+  },
+  "tools.mjs": {
+   "repo": "coding-agent",
+   "path": "tools.mjs",
+   "sha256": "54b3cac03d8953bc09a9575a5032313e810c235712359fa038be630b00d1a342"
+  },
+  "box-node.mjs": {
+   "repo": "coding-agent",
+   "path": "box-node.mjs",
+   "sha256": "c27123996a10ad662ad5ea8b6cf6808ad78ec6558871b3aed8b868b3849232d7"
+  },
+  "tap.mjs": {
+   "repo": "coding-agent",
+   "path": "tap.mjs",
+   "sha256": "8ad29255009af5110bb406d42d7b69db25c2d616413652837de1718d78f04672"
+  },
+  "look.mjs": {
+   "repo": "coding-agent",
+   "path": "look.mjs",
+   "sha256": "e8091a60e3e6f0500f34a257ebe46c9a36d3ee2ef6e4aee7c652057f3bf307c3"
+  },
+  "guard.mjs": {
+   "repo": "coding-agent",
+   "path": "guard.mjs",
+   "sha256": "85cc26067ea47873e439ddee3057a4ae8859d303307f543e7a87b212c6d2f0c4"
+  },
+  "log.mjs": {
+   "repo": "coding-agent",
+   "path": "log.mjs",
+   "sha256": "2e8ed0ddbb97cfc85963ad3d2603239849b758d51604b257d27a7cc59a757545"
+  },
+  "diff.mjs": {
+   "repo": "coding-agent",
+   "path": "diff.mjs",
+   "sha256": "2d8b362a1b4ca50ec1a404cb225b708563704b96f876766aa6a108f23bc24b4b"
+  },
+  "rivals.mjs": {
+   "repo": "coding-agent",
+   "path": "rivals.mjs",
+   "sha256": "4b3f23e16f1addf78b8f42850d6bddb40db06e528030dc1784133fe005f07f34"
+  },
+  "writer.mjs": {
+   "repo": "coding-agent",
+   "path": "writer.mjs",
+   "sha256": "c2c756359bb68e6aca52a034912945628deb7121b1d313289b87699646103d25"
+  },
+  "find.mjs": {
+   "repo": "coding-agent",
+   "path": "find.mjs",
+   "sha256": "a950e9f22b42ec061f69c3fe80cdc545cf4604bda542e8a1fa17194b4fd8d7eb"
+  },
+  "audrey.mjs": {
+   "repo": "coding-agent",
+   "path": "elinor-code.mjs",
+   "sha256": "bf3162a7dd62211e41f1d732f814a31fac7dcc58c1c67079b197ac80ee94e958"
+  },
+  "propose/random.mjs": {
+   "repo": "coding-agent",
+   "path": "propose/random.mjs",
+   "sha256": "fa25765333d476950803d4c3c46bef7d9caa389a54b2032e8b046c6717a583ef"
+  },
+  "propose/common.mjs": {
+   "repo": "coding-agent",
+   "path": "propose/common.mjs",
+   "sha256": "7462d7b9e16c53b67e887e95124b166f6f8d700afa4c5324568b73aa5a4817e2"
+  },
+  "propose/compose-paths.mjs": {
+   "repo": "coding-agent",
+   "path": "propose/compose-paths.mjs",
+   "sha256": "325b37e2e37c7fda5da2e01a66c1b4277b837d370b9c83eee1cdd36b92d0564a"
+  },
+  "propose/near.mjs": {
+   "repo": "coding-agent",
+   "path": "propose/near.mjs",
+   "sha256": "c73a145a7f790ae2bf96216478b89119c472324d58706062e49b3a110f336b1b"
+  },
+  "propose/mechanical.mjs": {
+   "repo": "coding-agent",
+   "path": "propose/mechanical.mjs",
+   "sha256": "c119dda2437c50fdbcbe2cc42df129efcc61c1c62f5a7c7e61c1f3e29711d25a"
+  },
+  "propose/constant.mjs": {
+   "repo": "coding-agent",
+   "path": "propose/constant.mjs",
+   "sha256": "1778d4b4754d14d421e642ecb40c44e0b6edc6fe8fc8c69c9c9850edb71f4fb6"
+  },
+  "propose/token.mjs": {
+   "repo": "coding-agent",
+   "path": "propose/token.mjs",
+   "sha256": "26308f2facf7602a9d09cced6e0877c29d8e5c98dc856fed2f5599854f339c1f"
+  },
+  "propose/compose.mjs": {
+   "repo": "coding-agent",
+   "path": "propose/compose.mjs",
+   "sha256": "82570e7b61d96ab978f5fe1f75ea49c59d7c02020e1afa52ee9a92e28c3fb706"
+  },
+  "propose/writer.mjs": {
+   "repo": "coding-agent",
+   "path": "propose/writer.mjs",
+   "sha256": "35c6926da7512f213493266b4bf871b3846f9b5e40d738c2f6385b8c39e3d331"
+  },
+  "propose/arity.mjs": {
+   "repo": "coding-agent",
+   "path": "propose/arity.mjs",
+   "sha256": "abd5c6266a9c89d9fde9034dc81e5d20cfdc89fa24d76cf0da517d5709ddfa5f"
+  },
+  "propose/weave.mjs": {
+   "repo": "coding-agent",
+   "path": "propose/weave.mjs",
+   "sha256": "775c11b0fce9bf7e7528ea8bddd42cd2300a2088dc34188d3de408550b233715"
+  },
+  "propose/search.mjs": {
+   "repo": "coding-agent",
+   "path": "propose/search.mjs",
+   "sha256": "2f450e05e49e17f1c9229a95a38aa24e0f9639584837104ad869ec979464d5e4"
+  },
+  "propose/compose-score.mjs": {
+   "repo": "coding-agent",
+   "path": "propose/compose-score.mjs",
+   "sha256": "8a8e0043905d2ee68356ef60ade10f326fd43f58418525202dbaedb950d9903d"
+  },
+  "vendor/loom.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/loom.mjs",
+   "sha256": "281e0a734dcd366234d07383a75536cec0617eccdad1b59b11509589e1fa69b1"
+  },
+  "vendor/writer/exam/lib/score.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/exam/lib/score.mjs",
+   "sha256": "c404784cb7c2e1de5982efbcc651582b85074a5007bdf862a95c5a8d61b33042"
+  },
+  "vendor/writer/exam/lib/run.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/exam/lib/run.mjs",
+   "sha256": "464fe5ee5b06682d080322bb0bac699112be0359de095d0b1b1fe18e16523a4f"
+  },
+  "vendor/writer/exam/lib/exam.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/exam/lib/exam.mjs",
+   "sha256": "aca618180dfd66ed75ffdb6882d78f0f4110f4718e74e91e31c7552a02f46223"
+  },
+  "vendor/writer/exam/lib/judge.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/exam/lib/judge.mjs",
+   "sha256": "aa72c1293a4344f5c5a62d9d80b8d85cc9d00e111c1450788d4ec1fb070d3283"
+  },
+  "vendor/writer/exam/lib/load.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/exam/lib/load.mjs",
+   "sha256": "ab34de7a05d2b6ddcaf07eb0f067d26f7c76f3c7a0eae4526bf0fd1e90960e65"
+  },
+  "vendor/writer/exam/lib/same.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/exam/lib/same.mjs",
+   "sha256": "a6d0a0cb59ee74fb857f6d6df19678be112fd7e7241f6f273807f9b4a916720c"
+  },
+  "vendor/writer/exam/lib/watch.pl": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/exam/lib/watch.pl",
+   "sha256": "5152b8479e4e85228da3887bf5adaeff5813316700d4e1368aa0e0197193e84e"
+  },
+  "vendor/writer/audrey/learn.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/learn.mjs",
+   "sha256": "c6b25fd34aed2f03aed149b6a838f3d342d29456505761189742976d01bd6c04"
+  },
+  "vendor/writer/audrey/solve.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/solve.mjs",
+   "sha256": "ce7ce3a55b1c0b1f60357d91f7b88af86dd16b4aa97581a1bc0b9b268f946397"
+  },
+  "vendor/writer/audrey/mend/read.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/mend/read.mjs",
+   "sha256": "f939fcb8025a09e98064dfc6450369edef7d684d7f8d9c9b72c052cf70ce293c"
+  },
+  "vendor/writer/audrey/mend/fill.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/mend/fill.mjs",
+   "sha256": "8d1a41f8586039529fe6ad9a87f92e21a051a04e1ac1c19c34f906e4a3ea3308"
+  },
+  "vendor/writer/audrey/mend/mend.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/mend/mend.mjs",
+   "sha256": "9137ada17e59621ae80886e6ebcedfa5b62e6543fbd381060afcbd64fff7dd0b"
+  },
+  "vendor/writer/audrey/mend/codec-ts.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/mend/codec-ts.mjs",
+   "sha256": "d508f26a00261cb5d43730c4fa9fc02876aacc5557edab455e8608920dec3505"
+  },
+  "vendor/writer/audrey/mend/watch.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/mend/watch.mjs",
+   "sha256": "2e258ec7c5404d2d13174b08caa5d3aad74b28c9d83f93cfa9efbc4a1856840c"
+  },
+  "vendor/writer/audrey/mend/box/load.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/mend/box/load.mjs",
+   "sha256": "cc7244e8aaad4fc18d86dc7f6642151b5d5972e058ab24c0b078b20f2b2795f2"
+  },
+  "vendor/writer/audrey/mend/box/same.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/mend/box/same.mjs",
+   "sha256": "a73a8310bb1766544550124d3570026c333cd4be175977c52c20a2ae34dd6e0d"
+  },
+  "vendor/writer/audrey/grow/voids.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/grow/voids.mjs",
+   "sha256": "22cbe628691252f433b5fdfb81d218047e214bd681484f4ce085e22bcc49b5fa"
+  },
+  "vendor/writer/audrey/grow/learned.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/grow/learned.mjs",
+   "sha256": "f90bb7819b014143b9fad53799da242d5c143ec56dd2db037cc210030d8cf675"
+  },
+  "vendor/writer/audrey/grow/bank.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/grow/bank.mjs",
+   "sha256": "0c4ce66de1fe22a4a092caaefbd12609037fd09c04d8d81339ab89dbb1e96a3f"
+  },
+  "vendor/writer/audrey/grow/grow.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/grow/grow.mjs",
+   "sha256": "3b71d44344df83ede5a3895b509bca72b1943b840b9dbb99fbca463c6ef34ca0"
+  },
+  "vendor/writer/audrey/grow/lang.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/grow/lang.mjs",
+   "sha256": "66ca1d9866f63b9e18908425e2241b4b01c52d00945974f90770e60e5d340596"
+  },
+  "vendor/writer/audrey/turn/random.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/turn/random.mjs",
+   "sha256": "26fe32a899e97bf1fc9c69ec0d995750a9a1c0bf842c47ce08b2264434e86fa7"
+  },
+  "vendor/writer/audrey/turn/worker.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/turn/worker.mjs",
+   "sha256": "f6f7d04a73990425cc5ecdf30ab3a193ee5e4f84769959ce78bfc95c2589c4bf"
+  },
+  "vendor/writer/audrey/turn/run.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/turn/run.mjs",
+   "sha256": "5dd9ffd12f95fc6e8c2eff2665d85e4bfe470ff352a8ef9e2679f6905b223ae9"
+  },
+  "vendor/writer/audrey/turn/settings.json": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/turn/settings.json",
+   "sha256": "587f955be58403538bba5863c68a494232358b3837739ab303be2d087ca15b3d"
+  },
+  "vendor/writer/audrey/turn/writeout.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/turn/writeout.mjs",
+   "sha256": "9425b6788b429b0c20df4a71cdcab0952a693a0be12c1303cf2ca2a4965dbd88"
+  },
+  "vendor/writer/audrey/turn/common.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/turn/common.mjs",
+   "sha256": "8d55336d87a870a1e968bd967e55d4397987370406dee53dcbcfcdb255c29c81"
+  },
+  "vendor/writer/audrey/turn/load.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/turn/load.mjs",
+   "sha256": "6abeb788bf748c72bcfe44fcac8558f923ab3073a1346e6590868e2822953f15"
+  },
+  "vendor/writer/audrey/turn/same.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/turn/same.mjs",
+   "sha256": "e8c2293ad12f64be3f04e1f7c3729e395eaa979c6caf3e7cc276f32f1c5a70eb"
+  },
+  "vendor/writer/audrey/turn/watch.pl": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/turn/watch.pl",
+   "sha256": "bfcacdbf312924a61f04e3925eb35bdfe3ff06696c4cead40c29f6585838fd7c"
+  },
+  "vendor/writer/audrey/tongue/types.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/tongue/types.mjs",
+   "sha256": "ed4e259efaeb1a40c494d0d46baa0b9517d0062dbf19e7ba526c25fa207fc40a"
+  },
+  "vendor/writer/audrey/tongue/tongue.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/tongue/tongue.mjs",
+   "sha256": "09a0b23b2afd0334e36759ef6fc69cd38c3ccb39a75445dc1ab32e165f97deef"
+  },
+  "vendor/writer/audrey/tongue/pieces.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/tongue/pieces.mjs",
+   "sha256": "9ef21beb61d29f0c1ef556e2c9648d9f3f28ab1d83eb84db2bf2cc35c3e62979"
+  },
+  "vendor/writer/audrey/tongue/draw.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/tongue/draw.mjs",
+   "sha256": "9a4a8853a5fd7a2f45bb7eec1737849c79a24d11226224af969590d6c75abb35"
+  },
+  "vendor/writer/audrey/doubt/lacking.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/doubt/lacking.mjs",
+   "sha256": "f239fbd837e0e127577d87afa09c939f555ba92aa45b6d7e3aff8699469f4b72"
+  },
+  "vendor/writer/audrey/doubt/doubt.mjs": {
+   "repo": "coding-agent",
+   "path": "vendor/writer/audrey/doubt/doubt.mjs",
+   "sha256": "808e7d10f3d28519ad4e9ab4c927e9caa6305a59de254e6802f7cf8936346674"
+  },
+  "lib/sandbox.mjs": {
+   "repo": "tekne",
+   "path": "modules/audrey/lib/sandbox.mjs",
+   "sha256": "13901ba7a43ec9a38e8ae32461b68f5b09326cb8cad49b9e2783286ac4bb6460"
+  },
+  "codecs/ts.mjs": {
+   "repo": "tekne",
+   "path": "modules/audrey/codecs/ts.mjs",
+   "sha256": "f9b233eb470cd57aaee6cdadb3a29bd0b7a41c14a298795aeae0e015cdb838da"
+  }
+ }
+}

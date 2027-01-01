@@ -17,7 +17,7 @@ export const PUBLIC_ROUTES = PUBLIC_RELAYS.map((u) => `nostrbox:${u}`);
  */
 export function outlive({ places = [], reach = '', people = 1, direct = false, devices = 1 } = {}) {
   const serves = (p) => { const k = placeKind(p.uri); return p.ok !== false && p.uri !== reach && roleOf(p.uri, p.role) !== 'live' && (k.reaches === 'everyone' || (k.reaches === 'same-account' && people <= 1)); };
-  const good = places.filter(serves), theirs = good.filter((p) => !isOurs(p.uri)), companies = (l) => new Set(l.map((p) => operatorOf(p.uri)));
+  const good = places.filter(serves), theirs = good.filter((p) => !isOurs(p.uri)), companies = (l) => new Set(l.map((p) => operatorOf(p.uri)).filter(Boolean));
   const bridges = places.filter((p) => p.ok !== false && placeKind(p.uri).reaches === 'bridge').length, home = !!reach && places.some((p) => p.uri === reach && p.ok !== false);
   const n = companies(theirs).size, all = companies(good).size, few = [home && 'while the computer that is a server is on', bridges && 'between devices that have the same folder or bridge', direct && 'while two devices are on together'].filter(Boolean);
   const ours = n >= 2 ? { level: 'yes', say: `Yes, through ${n} other places.` } : n === 1 ? { level: 'some', say: 'Yes, through one other place.' }

@@ -11,7 +11,7 @@
 // robots. Do not make this drive those pages without the owner deciding that with those two facts in front of them.
 
 /** what gets switched on in the person's project. Switching one on grants nothing: a sign-in still asks for its own permissions. */
-export const APIS = ['gmail.googleapis.com', 'drive.googleapis.com', 'calendar-json.googleapis.com', 'people.googleapis.com'];
+export const APIS = ['gmail.googleapis.com', 'drive.googleapis.com', 'calendar-json.googleapis.com', 'people.googleapis.com', 'forms.googleapis.com'];
 
 /** what the desktop app's "Full access" sign-in asks for: everything in Gmail, Drive, Calendar and Contacts. drive.appdata is named beside drive because the app's own
  *  hidden folder is not part of drive. What the app itself does with it is narrower, and desktop/gmail-signin.cjs holds its page to that. */
@@ -62,7 +62,7 @@ export function steps({ project, redirect = WEB_CALLBACK, at }) {
   return [
     { id: 'twostep', title: 'Turn on 2-Step Verification', open: at.twoStep, done: 'person', say: ['Google’s console requires it. If yours is already on, go on.'] },
     { id: 'project', title: 'Make the project', open: at.shell, command: shellCommand(project), done: 'person',
-      say: ['Copy the command, paste it into Cloud Shell and press Enter. It makes your project and switches on Gmail, Drive, Calendar and Contacts.', 'If Google asks you to accept its terms or to authorize Cloud Shell, that is yours to decide.'] },
+      say: ['Copy the command, paste it into Cloud Shell and press Enter. It makes your project and switches on Gmail, Drive, Calendar, Contacts and Forms.', 'If Google asks you to accept its terms or to authorize Cloud Shell, that is yours to decide.'] },
     { id: 'consent', title: 'Say what the app is', open: console_('/auth/overview'), done: 'person',
       say: [`Press Get started. App name: ${name}. Support email: yours. Audience: External. Contact: yours. Agree if you do, then Create.`,
         `Branding: home ${origin}/ , privacy ${origin}/privacy.html , terms ${origin}/terms.html , domain ${new URL(origin).hostname}. Save.`, 'Audience: Publish app, Confirm.'] },

@@ -67,6 +67,7 @@ export const GIVE_UP_MS = 15_000, BYTES_PER_MS = 32;   // net.mjs: manyCarrier's
 /** the kinds of place a sweep tries, and the kinds it leaves alone with the reason (a route scheme names them: installs.mjs ROUTES) */
 export const SWEPT = Object.freeze(['relay', 'http', 'mailbox', 'outlook', 'jmap', 'matrix', 'gdrive']);
 export const LEFT_ALONE = Object.freeze({
+  others: 'other people\'s devices: each piece is read back from the one that holds it as it is used (others-place.mjs), and one that loses pieces is left',
   nostrbox: 'a public relay run by somebody else: a canary there would be one more thing it cannot be made to delete, and its keeper sees each one',
   gmail: 'the person\'s own mailbox: Google allows only so many lines and bytes a day, and the person\'s mail needs them',
   webdav: 'a folder of the person\'s own server: the sweep has not been tried there',

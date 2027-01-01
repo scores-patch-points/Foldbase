@@ -12,7 +12,7 @@
   if (keep) window.EODB_KEEP = { ask: (...a) => keep.ask(...a), set: (...a) => keep.set(...a), account: () => prefix() };
   const both = (under) => ({ getItem: (k) => under.getItem(k), setItem: (k, v) => { under.setItem(k, v); keep.set(String(k), String(v)); }, removeItem: (k) => { under.removeItem(k); keep.set(String(k), null); }, key: (i) => under.key(i), get length() { return under.length; } });
   const real = { local: keep ? both(window.localStorage) : window.localStorage, session: window.sessionStorage, idb: window.indexedDB };
-  const DEVICE = new Set(['eodb-space', 'eodb-spaces', 'eodb-space-tags', 'eodb-joined', 'eodb-drop', 'eodb-first', 'eodb-labels', 'eodb-theme', 'eodb-lock', 'eodb-ask', 'eodb-askpw', 'eodb-private', 'eodb-level', 'eodb-menu', 'eodb-section-order', 'eodb-section-shut', 'eodb-nlgd', 'foldbase-device-account', 'foldbase-account-approve', 'eodb-portable-space', 'eodb-signin-answer', 'eodb-bring', 'eodb-theirs', 'eodb-brought', 'eodb-space-roots', 'eodb-space-account', 'eodb-google-start', 'eodb-google-token', 'eodb-link-key']);   // eodb-nlgd: the "no lifeguard on duty" strip someone closed. What a browser lacks is about the device, and it is read before any account opens.
+  const DEVICE = new Set(['eodb-space', 'eodb-spaces', 'eodb-space-tags', 'eodb-joined', 'eodb-drop', 'eodb-first', 'eodb-labels', 'eodb-theme', 'eodb-lock', 'eodb-ask', 'eodb-askpw', 'eodb-private', 'eodb-level', 'eodb-menu', 'eodb-section-order', 'eodb-section-shut', 'eodb-nlgd', 'foldbase-device-account', 'foldbase-account-approve', 'eodb-portable-space', 'eodb-signin-answer', 'eodb-bring', 'eodb-theirs', 'eodb-brought', 'eodb-space-roots', 'eodb-space-account', 'eodb-google-start', 'eodb-google-token', 'eodb-link-key', 'eodb-hold', 'eodb-hold-gb', 'eodb-hold-key', 'eodb-hold-told', 'eodb-others-on']);   // eodb-nlgd: the "no lifeguard on duty" strip someone closed. What a browser lacks is about the device, and it is read before any account opens.
   const framed = new URLSearchParams(location.search).get('framed');
   const list = () => { try { return JSON.parse(real.local.getItem('eodb-spaces') || '[]'); } catch (e) { return []; } };
   const account = () => window.__SPACE || framed || real.session.getItem('eodb-space') || real.local.getItem('eodb-space') || list()[0] || 'Work';
@@ -121,7 +121,7 @@
   const session = { get: (k) => (tokens.has(k) ? tokens.get(k) : null), set: (k, v) => tokens.set(k, v), del: (k) => tokens.delete(k), keys: () => [...tokens.keys()] };
 
   // the spaces' own stores are already named by space
-  const dbName = (n) => (/^eodb-(log|blobs|nearby)-/.test(n) ? n : prefix() + n);   // regex-ok: database name
+  const dbName = (n) => (/^eodb-((log|blobs|nearby|others)-|holding)/.test(n) ? n : prefix() + n);   // regex-ok: database name
   const idb = real.idb && {
     open: (n, v) => (v === undefined ? real.idb.open(dbName(n)) : real.idb.open(dbName(n), v)),
     deleteDatabase: (n) => real.idb.deleteDatabase(dbName(n)),
@@ -143,7 +143,7 @@
     }
     loginsDone(space);
     const names = (k, gone) => { try { const m = JSON.parse(real.local.getItem(k)); if (!m || typeof m !== 'object') return; for (const x of Object.keys(m)) if (gone(m[x], x, m)) delete m[x]; real.local.setItem(k, JSON.stringify(m)); } catch (e) { /* nothing kept there */ } };
-    names('eodb-labels', (_, x) => x === space); names('eodb-space-tags', (v) => v === space);
+    names('eodb-labels', (_, x) => x === space); names('eodb-space-tags', (v) => v === space); names('eodb-others-on', (_, x) => x === space);
     names('eodb-joined', (v) => v && v.name === space); names('eodb-joined', (v, x, m) => x.startsWith('code:') && !(v && m[v.net]));   // and the codes that led to it
     for (const k of ['foldbase-device-account', 'eodb-portable-space']) if (real.local.getItem(k) === space) real.local.removeItem(k);
     const known = real.idb.databases ? (await real.idb.databases()).map((d) => d.name) : [];

@@ -46,6 +46,8 @@ export const ROUTES = [
     address: 'webdav:https://<host>/<folder>  (each device gives its own sign-in with setDavSignIn; no screen adds one yet, and a page can use it only where the server allows other sites to ask)' },
   { scheme: 'nostrbox', carrier: 'a public Nostr relay that keeps events, as a place for sealed pieces of up to 128 KB: no account, run by somebody else', runtimes: ['browser', 'node'], file: 'app/nostr-shelf.mjs', test: 'app/test/nostr-shelf.test.mjs', status: 'tested',
     address: 'nostrbox:wss://<relay>  (Settings > Copies and files > Public relays; on by itself for a space that already goes over the internet; its secret is in the log and never in a link; tried once against four public relays on 2026-12-24, with invented data: one refused for sending too fast; what a relay was given it cannot be made to delete)' },
+  { scheme: 'others', carrier: 'other people\'s devices: sealed pieces, each with three strangers who are found through public Nostr relays and spoken to straight', runtimes: ['browser'], file: 'app/others-place.mjs', test: 'app/test/others.test.mjs', status: 'tested',
+    address: 'others:devices  (Settings > Copies and files > Other people\'s devices; never tried between networks, only on one computer; strangers come and go, so it is never counted as a copy)' },
   { scheme: 'file', carrier: 'the whole space sealed into one file you move yourself: USB stick, AirDrop, email', runtimes: ['browser'], file: 'app/space-file.mjs', test: 'app/test/space-file.test.mjs', status: 'tested',
     address: 'file:by-hand  (Settings > Move by file; a password lets a device not yet linked open it; run between two browser origins on one computer, never between two devices or through a real share sheet)' },
 ];
