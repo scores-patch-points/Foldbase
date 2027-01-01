@@ -127,7 +127,7 @@ test('Bluetooth: bytes go both ways, a lost radio is noticed, and a refused one 
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const ui = (x = {}) => { const ctx = vm.createContext({ window: {}, document: { addEventListener() {}, getElementById: () => null }, navigator: { bluetooth: { requestDevice() {} } }, setInterval() {}, setTimeout, clearTimeout, console, Date, Math, Map, Set, Promise, Number, String, esc, ic: () => '', U: { sel: 'messages' }, LOG: [], MSG: { open: null }, render() {}, ...x });
-  vm.runInContext(fs.readFileSync(path.join(here, '..', 'mesh-ui.js'), 'utf8') + '\nglobalThis.MESH=MESH;globalThis.talks=meshTalks;globalThis.rows=meshRows;', ctx); return ctx; };
+  vm.runInContext('const talkLog=()=>LOG,talkIn=()=>(typeof ENGINE==='undefined'?{settle(){}}:ENGINE),privReady=async()=>talkIn(),talkPut=(o,b)=>appendQ(o,b);', ctx); vm.runInContext(fs.readFileSync(path.join(here, '..', 'mesh-ui.js'), 'utf8') + '\nglobalThis.MESH=MESH;globalThis.talks=meshTalks;globalThis.rows=meshRows;', ctx); return ctx; };
 test('the screen: a stranger’s name is shown, never run; wrong settings are named; each message says what became of it', async () => {
   const bad = '<img src=x onerror=alert(1)>\');alert(1)//', s = standIn({ name: bad }), r = await M.openRadio(s.link); s.push(node(0x8a, 'c4'.repeat(32), 1, bad.slice(0, 31))); s.chans[1] = [bad.slice(0, 31), Buffer.alloc(16, 1)];
   const r2 = await M.openRadio(s.link); s.push(node(0x8a, 'c4'.repeat(32), 1, bad.slice(0, 31))); void r;

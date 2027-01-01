@@ -18,7 +18,7 @@ function meshWords() {
   return MESH.words;
 }
 /** messages that came packed with the model before it was here: read now */
-async function meshReopen() { const C = await import('./mesh-chat.mjs'), F = await import('./few-bytes.mjs'); MESH.late = MESH.late || new Map(); for (const e of LOG) if (e.op === 'mesh+' && e.body.wire && !MESH.late.has(e.body.wire)) await meshWords().read(e.body.wire, C.heldWith(LOG, e.body.peer, F.saysOf(e.body.wire).talk)).then((r) => MESH.late.set(e.body.wire, r.text), () => {}); if (MESH.late.size) meshDraw(true); }
+async function meshReopen() { const C = await import('./mesh-chat.mjs'), F = await import('./few-bytes.mjs'); MESH.late = MESH.late || new Map(); for (const e of talkLog()) if (e.op === 'mesh+' && e.body.wire && !MESH.late.has(e.body.wire)) await meshWords().read(e.body.wire, C.heldWith(talkLog(), e.body.peer, F.saysOf(e.body.wire).talk)).then((r) => MESH.late.set(e.body.wire, r.text), () => {}); if (MESH.late.size) meshDraw(true); }
 /** how much of one radio message is left, packed again at every change: a share, never letters, as how many fit depends on the words still to come */
 let meshSized = 0;
 document.addEventListener('input', (e) => {
@@ -26,7 +26,7 @@ document.addEventListener('input', (e) => {
   setTimeout(async () => { if (mine !== meshSized) return; const r = await meshSize(o.id, x).catch(() => null), el = document.getElementById('meshroom'); if (el && mine === meshSized) el.textContent = !x || !r ? '' : r.used > r.most ? 'Too long for one radio message' : Math.floor(100 * (r.most - r.used) / r.most) + '% left'; }, 150);
 });
 async function meshSize(peer, x) {
-  const M = await import('./meshcore.mjs'), C = await import('./mesh-chat.mjs'), { bytes } = await C.dressed(LOG, peer, M.carried(x), { words: meshWords() });
+  const M = await import('./meshcore.mjs'), C = await import('./mesh-chat.mjs'), { bytes } = await C.dressed(talkLog(), peer, M.carried(x), { words: meshWords() });
   return { used: bytes, most: M.roomFor(peer, MESH.radio ? MESH.radio.info.name : 'x'.repeat(31)) };   // another device's radio: room is left for the longest name
 }
 
@@ -59,7 +59,7 @@ function meshStop() { MESH.want = false; clearTimeout(MESH.again); const r = MES
 /** changes of this Foldbase over the radio (mesh-data.mjs). What is on, and the time used, is kept on this device, under the Foldbase's own name */
 function meshDataOf(space, radio) {
   const k = 'foldbase-mesh-data:' + space.logName, store = { get: () => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (o) => { try { if (Object.keys(o.on).length || o.spent.length) localStorage.setItem(k, JSON.stringify(o)); } catch { /* no room: it starts again after a reload */ } } };
-  const waits = () => { const done = new Set(LOG.filter((e) => e.op === 'mesh-done+').map((e) => e.body.of)); return LOG.some((e) => e.op === 'mesh-out+' && !done.has(e.body.id)); };
+  const waits = () => { const L = talkLog(), done = new Set(L.filter((e) => e.op === 'mesh-done+').map((e) => e.body.of)); return L.some((e) => e.op === 'mesh-out+' && !done.has(e.body.id)); };
   return MESH.D.meshData(space, radio, { store, busy: () => UNSAVED || !!space.mirror || waits() });
 }
 /** every so often: one piece, if a good neighbour may (MESH.data.tick says) */
@@ -84,20 +84,20 @@ async function meshQueue(peer) {
     + (rows.length || going.length ? '<div class="ibox">' + going.map((a) => line(a, '<span class="note">Sending</span>')).join('') + rows.slice(0, 30).map((a, i) => line(a, '<button class="b" onclick="meshNext(\'' + esc(peer) + '\',' + i + ')">Send next</button>')).join('') + '</div>' + (rows.length > 30 ? '<p class="note">and ' + (rows.length - 30) + ' more</p>' : '') : '');
 }
 async function meshNext(peer, i) { const a = MESH.queue[i]; if (a) await MESH.data.first(peer.slice(2), a.entries); return meshQueue(peer); }
-async function meshIs(peer, i) { closeM(); const p = i < 0 ? null : MESH.people[i]; return msgTry(async () => { await (await import('./mesh-chat.mjs')).isWhose(ENGINE, peer, p); refreshLog(); }); }
+async function meshIs(peer, i) { closeM(); const p = i < 0 ? null : MESH.people[i]; return msgTry(async () => { await (await import('./mesh-chat.mjs')).isWhose(talkIn(), peer, p); refreshLog(); }); }
 /** the private talk this radio belongs to, or '' */
-const meshKnown = (peer) => { const e = LOG.findLast((x) => x.op === 'mesh-key+' && x.body.peer === peer && 'pair' in x.body); return e ? e.body.pair : ''; };
+const meshKnown = (peer) => { const e = talkLog().findLast((x) => x.op === 'mesh-key+' && x.body.peer === peer && 'pair' in x.body); return e ? e.body.pair : ''; };
 /** is what goes there locked by Foldbase itself */
-const meshLocked = (peer) => !!meshKnown(peer) || LOG.some((e) => e.op === 'mesh-key+' && e.body.peer === peer && e.body.k);
-const meshLog = () => { if (MESH.space !== ENGINE || MESH.of !== MESH.radio) { MESH.space = ENGINE; MESH.of = MESH.radio; MESH.data = meshDataOf(ENGINE, MESH.radio); MESH.chat = MESH.C.meshChat(ENGINE, MESH.radio, { data: MESH.data, words: meshWords(), people: async () => (await meshPeople()).map(({ name, ...p }) => p) }); } return MESH.chat; };
+const meshLocked = (peer) => !!meshKnown(peer) || talkLog().some((e) => e.op === 'mesh-key+' && e.body.peer === peer && e.body.k);
+const meshLog = () => { if (MESH.space !== ENGINE || MESH.talk !== talkIn() || MESH.of !== MESH.radio) { MESH.space = ENGINE; MESH.talk = talkIn(); MESH.of = MESH.radio; MESH.data = meshDataOf(ENGINE, MESH.radio); MESH.chat = MESH.C.meshChat(talkIn(), MESH.radio, { data: MESH.data, words: meshWords(), people: async () => (await meshPeople()).map(({ name, ...p }) => p) }); } return MESH.chat; };
 /** what the radio heard goes into the log, and what is waiting goes out */
 async function meshTick() {
-  const r = MESH.radio; if (!r || MESH.busy || !ENGINE || FRAMED || ENGINE.mirror) return; MESH.busy = true;
+  const r = MESH.radio; if (!r || MESH.busy || !ENGINE || FRAMED || ENGINE.mirror || !talkIn()) return; MESH.busy = true;   // locked: what came waits in the radio
   try {
     let n = 0;
-    if (r.waiting) { if (UNSAVED && !await keepNow()) return; n += await meshLog().take(); }
+    if (r.waiting) { if (UNSAVED && !await keepNow()) return; if (!await privReady()) return; n += await meshLog().take(); }
     n += await meshLog().flush();
-    if (n) { refreshLog(); render(); }
+    if (n) { await talkIn().settle(); refreshLog(); render(); }
   } catch (e) { console.warn('mesh:', e && e.message || e); } finally { MESH.busy = false; }
 }
 setInterval(meshTick, 4000);
@@ -146,9 +146,9 @@ function meshDraw(all) {
 }
 
 /* ---- as talks in Messages ---- */
-const meshRows = () => { const out = new Map(), done = new Map(), off = new Set(LOG.filter((e) => e.op === 'retract').map((e) => e.body.of)); for (const e of LOG) if (e.op === 'mesh-done+') done.set(e.body.of, e.body);
-  for (const e of LOG) if ((e.op === 'mesh+' || e.op === 'mesh-out+') && !off.has(e.id)) { const b = e.body, mine = e.op === 'mesh-out+', d = mine ? done.get(b.id) : null, peer = String(b.peer);
-    (out.get(peer) || out.set(peer, []).get(peer)).push({ eid: e.id, mine, x: String((b.wire && MESH.late && MESH.late.get(b.wire)) || b.x), at: e.ts, name: mine || peer.startsWith('n:') ? '' : String(b.who || 'No name'), who: peer.startsWith('n:') ? b.who : '',
+const meshRows = () => { const L = talkLog(), out = new Map(), done = new Map(), off = new Set(L.filter((e) => e.op === 'retract').map((e) => e.body.of)); for (const e of L) if (e.op === 'mesh-done+') done.set(e.body.of, e.body);
+  for (const e of L) if ((e.op === 'mesh+' || e.op === 'mesh-out+') && !off.has(e.id)) { const b = e.body, mine = e.op === 'mesh-out+', d = mine ? done.get(b.id) : null, peer = String(b.peer);
+    (out.get(peer) || out.set(peer, []).get(peer)).push({ eid: e.id, mine, x: String((b.wire && MESH.late && MESH.late.get(b.wire)) || b.x), at: b.was || e.ts, name: mine || peer.startsWith('n:') ? '' : String(b.who || 'No name'), who: peer.startsWith('n:') ? b.who : '',
       state: mine ? (!d ? (MESH.radio ? 'sending' : 'waiting for a radio') : !d.ok ? String(d.why) : (d.got === true ? 'delivered' : d.got === false ? 'sent, no receipt' : 'sent') + (d.b ? ', ' + Number(d.b) + ' bytes' : '')) : b.cut && !b.wire ? 'the end may be missing' : b.missed ? Number(b.missed) + ' before this did not arrive' : b.rekeyed ? 'their lock changed: a new device, or someone else' : b.bare ? 'without Foldbase’s encryption' : b.hops ? 'passed on ' + Number(b.hops) + '×' : '' }); }
   return out; };
 function meshTalks() {
@@ -165,7 +165,7 @@ async function meshSay(o, x) {
   if (!C.PEER(o.id)) throw new Error('The radio has not heard enough of them to write back yet.');
   const s = await meshSize(o.id, x); if (s.used > s.most) throw new Error('Too long for one radio message: it would take ' + (s.used / s.most).toFixed(1) + ' of them.');
   if (MESH.radio && o.id.startsWith('c:#')) await MESH.radio.joinChannel(o.id.slice(2));   // written to by name: joined first
-  await appendQ('mesh-out+', { id: newId(), peer: o.id, x, ...(o.id.startsWith('n:') ? { who: meshName(o.id, o.name) } : {}) }); meshTick();
+  await talkPut('mesh-out+', { id: newId(), peer: o.id, x, ...(o.id.startsWith('n:') ? { who: meshName(o.id, o.name) } : {}) }); meshTick();
 }
-const meshNote = (c) => '<p class="note iday">' + (c.id.startsWith('c:#') || c.id === 'c:Public' ? 'Anyone on the mesh can read this channel, and use any name on it.' : c.id.startsWith('c:') ? 'Everyone with this channel’s key can read it, and use any name on it.' : (meshKnown(c.id) ? 'Locked by Foldbase for ' + esc((pairOf(meshKnown(c.id)) || { name: 'this person' }).name) + '. Nobody else can read it, even with their radio.' : meshLocked(c.id) ? 'Locked by Foldbase with a key that came by radio.' : 'Encrypted by the radio for this person.') + (LOG.some((e) => e.op === 'mesh+' && e.body.fb && e.body.peer === c.id) ? ' They use Foldbase too, so more fits in each message.' : '')) + '</p><p class="note iday" id="meshroom" role="status"></p>';
+const meshNote = (c) => '<p class="note iday">' + (c.id.startsWith('c:#') || c.id === 'c:Public' ? 'Anyone on the mesh can read this channel, and use any name on it.' : c.id.startsWith('c:') ? 'Everyone with this channel’s key can read it, and use any name on it.' : (meshKnown(c.id) ? 'Locked by Foldbase for ' + esc((pairOf(meshKnown(c.id)) || { name: 'this person' }).name) + '. Nobody else can read it, even with their radio.' : meshLocked(c.id) ? 'Locked by Foldbase with a key that came by radio.' : 'Encrypted by the radio for this person.') + (talkLog().some((e) => e.op === 'mesh+' && e.body.fb && e.body.peer === c.id) ? ' They use Foldbase too, so more fits in each message.' : '')) + '</p><p class="note iday" id="meshroom" role="status"></p>';
 const meshBar = () => (MESH.radio ? '<button class="b g" onclick="goSection(\'logins\')">' + ic('broadcast') + ' ' + esc(meshNet() || 'Mesh radio') + ' connected</button>' : '');

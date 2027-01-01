@@ -27,24 +27,24 @@ async function mxOpen(session, password) {
   const mine = !navigator.locks || await new Promise((ok) => { navigator.locks.request('foldbase-matrix', { ifAvailable: true }, (l) => { ok(!!l); return l ? new Promise((end) => { MSG.unlock = end; }) : null; }); });
   if (!mine) throw new Error('Matrix is open in another tab.');
   try { MSG.mx = await M.openChat(session, { password, onChange: () => { clearTimeout(MSG.soon); MSG.soon = setTimeout(msgDraw, 150); } }); }
-  catch (e) { if (MSG.unlock) MSG.unlock(); if (e.code === 'SIGNED_OUT') await ENGINE.keepSecret(MX_KEPT, null); throw e; }
+  catch (e) { if (MSG.unlock) MSG.unlock(); if (e.code === 'SIGNED_OUT') await talkIn().keepSecret(MX_KEPT, null); throw e; }
   MSG.ok = await MSG.mx.verified().catch(() => false);
 }
 /** on opening Messages: sign back in from what this device kept, or finish a sign-in that went through the server's own page */
 async function mxResume() {
-  if (MSG.resumed || MSG.mx || !ENGINE || typeof ENGINE.keptSecret !== 'function') return;
+  if (MSG.resumed || MSG.mx || !talkIn()) return;
   MSG.resumed = true;   // once: what it draws calls here again
   MSG.mxBusy = 'Matrix…'; MSG.mxErr = '';
   try {
     const back = JSON.parse(sessionStorage.getItem('eodb-matrix-sso') || 'null');
     if (back && back.token) { sessionStorage.removeItem('eodb-matrix-sso'); await mxKeep(await (await import('./matrix-chat.mjs')).signIn({ server: back.server, loginToken: back.token })); }
-    else { const s = await ENGINE.keptSecret(MX_KEPT); if (s) await mxOpen(s); }
+    else { const s = await talkIn().keptSecret(MX_KEPT); if (s) await mxOpen(s); }
   } catch (e) { MSG.mxErr = String(e.message || e); }
   MSG.mxBusy = ''; msgDraw();
 }
 async function mxKeep(session, password) {
   if (window.keepNow && !await keepNow()) throw new Error('This Foldbase could not be saved.');
-  await ENGINE.keepSecret(MX_KEPT, session);
+  await talkIn().keepSecret(MX_KEPT, session);
   await mxOpen(session, password);
   const k = MSG.mx.recovery();
   if (k) openSheet('<h3>Matrix recovery key</h3><p><code class="u-wrap">' + esc(k) + '</code></p><button class="b p" onclick="navigator.clipboard.writeText(\'' + esc(k) + '\');closeM()">Copy</button>');
@@ -62,25 +62,25 @@ function mxSso() {
     location.href = M.ssoUrl(server, location.origin + location.pathname);
   });
 }
-function mxSignOut() { return msgTry(async () => { if (!confirm('Sign out of Matrix on this device?')) return; await MSG.mx.signOut(); await ENGINE.keepSecret(MX_KEPT, null); MSG.mx = null; MSG.open = null; if (MSG.unlock) MSG.unlock(); }); }
+function mxSignOut() { return msgTry(async () => { if (!confirm('Sign out of Matrix on this device?')) return; await MSG.mx.signOut(); await talkIn().keepSecret(MX_KEPT, null); MSG.mx = null; MSG.open = null; if (MSG.unlock) MSG.unlock(); }); }
 function mxVerify() { const k = val('mxrk'); return msgTry(async () => { await MSG.mx.verify(k); MSG.ok = await MSG.mx.verified(); closeM(); }); }
 
 /* ---- Foldbase: two people (pairs.mjs) ---- */
 /** the talks of the Foldbase that is open now. Made again when that changes */
 async function pairsNow() {
-  if (MSG.pairs && MSG.pairsOf === ENGINE) return MSG.pairs;
-  const P = await import('./pairs.mjs'); if (MSG.pairs && MSG.pairsOf === ENGINE) return MSG.pairs;
+  const at = await privReady(); if (!at) throw new Error('Messages are locked.'); if (MSG.pairs && MSG.pairsOf === at) return MSG.pairs;
+  const P = await import('./pairs.mjs'); if (at !== talkIn()) return pairsNow(); if (MSG.pairs && MSG.pairsOf === at) return MSG.pairs;
   if (MSG.pairs) MSG.pairs.close();
-  MSG.lib = P; MSG.pairsOf = ENGINE;
-  return (MSG.pairs = P.pairs(ENGINE, { routes: () => [...phoneWays(), ...(window.EODB_MEET || [])], base: inviteBase, onChange: () => { refreshLog(); talksNow(); msgDraw(); msgTick(); } }));
+  MSG.lib = P; MSG.pairsOf = at;
+  return (MSG.pairs = P.pairs(at, { routes: () => [...phoneWays(), ...(window.EODB_MEET || [])], base: inviteBase, onChange: () => { refreshLog(); talksNow(); msgDraw(); msgTick(); } }));
 }
 /* ---- find me (find.mjs): off until turned on ---- */
 const findAt = () => window.EODB_FIND || 'https://matrix.foldbase.org/find';
 async function findNow() {
   const P = await pairsNow(); if (MSG.find && MSG.findOf === P) return MSG.find; const F = await import('./find.mjs'); if (MSG.find && MSG.findOf === P) return MSG.find;
-  MSG.findLib = F; MSG.findOf = P; return (MSG.find = F.finder(ENGINE, P, { at: findAt, places: meetAt, onChange: () => { refreshLog(); msgDraw(); msgTick(); } }));
+  MSG.findLib = F; MSG.findOf = P; return (MSG.find = F.finder(talkIn(), P, { at: findAt, places: meetAt, onChange: () => { refreshLog(); msgDraw(); msgTick(); } }));
 }
-const findAsks = () => (MSG.find && MSG.findOf === MSG.pairs && MSG.pairsOf === ENGINE ? MSG.find.asks() : []);
+const findAsks = () => (MSG.find && MSG.findOf === MSG.pairs && talkIn() && MSG.pairsOf === talkIn() ? MSG.find.asks() : []);
 function findMe() {
   return msgTry(async () => {
     const m = (await findNow()).me();
@@ -130,10 +130,10 @@ async function checkDone(same, name, of) {
 }
 /** where an invite link opens: an installed app's own address means nothing to anybody else, so it names the website */
 const inviteBase = () => window.EODB_SITE || linkBase() || location.href;
-function talksNow() { if (MSG.pairs && MSG.pairsOf === ENGINE) MSG.talks = MSG.pairs.list(); return MSG.talks; }
+function talksNow() { if (MSG.pairs && talkIn() && MSG.pairsOf === talkIn()) MSG.talks = MSG.pairs.list(); return MSG.talks; }
 /** collect and send: often while Messages is open, now and then otherwise (a relay that can tells at once: push-watch.mjs) */
 async function pairTick() {
-  if (!window.ENGINE && typeof ENGINE === 'undefined' || !ENGINE || !ENGINE.role || FRAMED || UNSAVED || ENGINE.mirror) return;
+  if (!window.ENGINE && typeof ENGINE === 'undefined' || !ENGINE || !ENGINE.role || FRAMED || UNSAVED || ENGINE.mirror || !talkIn()) return;
   const P = await pairsNow(), t = talksNow(); if (Date.now() - (MSG.findAt || 0) > 61_000) { MSG.findAt = Date.now(); findNow().then((F) => F.tick()).catch((e) => console.warn('find me:', (e && e.message) || e)); }
   if (!t.pairs.length && !t.invites.length) return;
   if (!MSG.landed) { MSG.landed = true; if (t.pairs.length && U.sel === 'home' && !hashNow().has('doc') && !hashNow().has('note') && !ENGINE.view().some((e) => e.op === 'doc+' || e.op === 'file+')) goSection('messages'); }
@@ -305,8 +305,8 @@ const msgKey = (cur, m) => (cur.via === 'pair' ? (m.eid ? 'pair|' + cur.id + '|'
 function msgMore(key) {
   const [via, chat, id] = key.split('|');
   if (via === 'matrix') { const m = MSG.mx && MSG.mx.messages(chat).find((x) => x.id === id); return delMore(id, { local: true, takeBack: m && m.mine ? () => msgTry(() => MSG.mx.takeBack(chat, id)) : null }); }
-  if (via === 'lora') return delMore(id, { del: true });
-  const m = pairOf(chat)?.messages.find((x) => x.id === id); if (!m) return;
+  if (via === 'lora') return PRIV.area ? privMsg(id) : delMore(id, { del: true });
+  const m = pairOf(chat)?.messages.find((x) => x.id === id); if (!m) return; if (PRIV.area) return privMsg(m.eid, m.mine ? () => msgTry(async () => { await (await pairsNow()).takeBack(chat, id); }) : null);
   delMore(m.eid, { del: true, takeBack: m.mine ? () => msgTry(async () => { await (await pairsNow()).takeBack(chat, id); }) : null });
 }
 
@@ -320,20 +320,20 @@ function personBlock(id, on) { closeM(); if (on && !confirm('Block ' + pairOf(id
 function personIntro(id) { msgSheet('Introduce ' + pairOf(id).name + ' to', '<div class="ibox">' + MSG.talks.pairs.filter((x) => x.id !== id && !x.blocked).map((p) => '<button class="irow" onclick="closeM();msgTry(async()=>{await (await pairsNow()).introduce(\'' + id + '\',\'' + p.id + '\')})">' + avatar(p.name) + '<b>' + esc(p.name) + '</b></button>').join('') + '</div>'); }
 
 /* ---- radio ---- */
-const radioRows = () => { const out = new Map(), done = new Map(), off = new Set(LOG.filter((e) => e.op === 'retract').map((e) => e.body.of)); for (const e of LOG) if (e.op === 'radio-done+') done.set(e.body.of, e.body);
-  for (const e of LOG) if ((e.op === 'radio+' || e.op === 'radio-out+') && !off.has(e.id)) { const mine = e.op === 'radio-out+', d = mine ? done.get(e.body.id) : null;
-    (out.get(e.body.peer) || out.set(e.body.peer, []).get(e.body.peer)).push({ eid: e.id, mine, x: String(e.body.x), at: e.ts, state: mine ? (!d ? 'waiting for a radio' : d.ok ? '' : d.why) : '' }); }
+const radioRows = () => { const L = talkLog(), out = new Map(), done = new Map(), off = new Set(L.filter((e) => e.op === 'retract').map((e) => e.body.of)); for (const e of L) if (e.op === 'radio-done+') done.set(e.body.of, e.body);
+  for (const e of L) if ((e.op === 'radio+' || e.op === 'radio-out+') && !off.has(e.id)) { const mine = e.op === 'radio-out+', d = mine ? done.get(e.body.id) : null;
+    (out.get(e.body.peer) || out.set(e.body.peer, []).get(e.body.peer)).push({ eid: e.id, mine, x: String(e.body.x), at: e.body.was || e.ts, state: mine ? (!d ? 'waiting for a radio' : d.ok ? '' : d.why) : '' }); }
   return out; };
 /** on the desktop app this window carries: it writes what the radio heard, and sends what is waiting */
 async function radioTick() {
   const h = window.foldbaseHost && window.foldbaseHost.radio;
-  if (!h || !h.take || !ENGINE || FRAMED || ENGINE.mirror || MSG.radioBusy) return; MSG.radioBusy = true;
+  if (!h || !h.take || !ENGINE || FRAMED || ENGINE.mirror || MSG.radioBusy || (!UNSAVED && !talkIn())) return; MSG.radioBusy = true;
   try {
     const s = await h.status(); MSG.radio = s;
     if (!s.on) return;
-    const R = await import('./radio-chat.mjs'), rc = MSG.carrier || (MSG.carrier = R.radioChat(ENGINE, { send: (to, text) => window.foldbaseHost.radio.send(to, text) }));
+    const R = await import('./radio-chat.mjs'), rc = (MSG.carrierOf === talkIn() && MSG.carrier) || (MSG.carrierOf = talkIn(), MSG.carrier = R.radioChat(talkIn(), { send: (to, text) => window.foldbaseHost.radio.send(to, text) }));
     const got = await h.take(0);
-    if (got.length) { if (!await keepNow()) return; for (const m of got) rc.incoming(m.from, m.text); await ENGINE.settle(); await h.take(got.length); }
+    if (got.length) { if (!await keepNow() || !await privReady()) return; if (rc !== MSG.carrier || MSG.carrierOf !== talkIn()) { MSG.carrier = null; return; } for (const m of got) rc.incoming(m.from, m.text); await talkIn().settle(); await h.take(got.length); }
     const sent = await rc.flush();
     if (got.length || sent) { refreshLog(); render(); }
   } catch (e) { console.warn('radio:', e && e.message || e); } finally { MSG.radioBusy = false; }
@@ -357,7 +357,7 @@ const TOLD = new Map();
 /** every few seconds, wherever the person is: count what is new */
 function msgTick() {
   if (!window.ENGINE || !ENGINE.role || FRAMED) return;
-  if (ENGINE.keptSecret && !MSG.resumed) mxResume();
+  if (talkIn() && !MSG.resumed) mxResume();
   if (MSG.meet && document.getElementById('main')) { const c = MSG.meet; MSG.meet = false; if (c === true) numberSheet(); else scanGo(c); }
   if (MSG.ask && !MSG.ask.shown && document.getElementById('main')) { MSG.ask.shown = true; msgAsk(); }
   talksNow();
@@ -413,7 +413,7 @@ function msgNewList() {
   else if (q.length === 32 && [...q].every((c) => '0123456789abcdef'.includes(c))) add(typed.slice(0, 8), 'Radio', () => { closeM(); MSG.open = { via: 'lora', id: q }; msgDraw(); }, 'broadcast');
   else {
     const talks = msgList().filter((c) => !c.out && !c.blocked && hit(c.name)), all = msgList().filter((c) => !c.out);
-    for (const c of talks.slice(0, 50)) add(c.name, VIA[c.via] ? VIA[c.via][1] : '', () => { closeM(); MSG.open = { via: c.via, id: c.id }; MSG.draft = ''; MSG.focus = true; msgDraw(); });
+    for (const c of talks.slice(0, 50)) add(c.name, platOf(c)[1], () => { closeM(); MSG.open = { via: c.via, id: c.id }; MSG.draft = ''; MSG.focus = true; msgDraw(); });
     for (const c of PIM().contacts.filter((x) => x.name && !talkWith(all, x.name, x.id) && hit(x.name)).slice(0, 100)) { const out = talkWith(MSG.talks.invites.filter((i) => !i.over && !i.title), c.name, c.id); add(c.name, out ? 'Invited' : '', () => { closeM(); if (!out) return inviteTo(c.name, c.id); MSG.open = { via: 'invite', id: out.id }; msgDraw(); }); }
     if ([...typed].length > 1) add('Find \u201c' + typed + '\u201d', 'Public list', () => findPeople(typed), 'magnifying-glass');
     if (typed && !rows.some((x) => x.name.toLowerCase() === q)) add(typed, 'New', () => { closeM(); inviteTo(typed); }, 'plus');
@@ -442,8 +442,17 @@ function msgList() {
   out.push(...meshTalks());
   return out.sort((a, b) => (b.at || 0) - (a.at || 0));
 }
-const VIA = { matrix: ['chat-text', 'Matrix'], lora: ['broadcast', 'Radio'], mesh: ['broadcast', 'Mesh radio'] };
-const viaMark = (c) => (c.via === 'mesh' && c.id[0] === 'n' && meshLocked(c.id) ? '<i class="ivia" title="Foldbase" role="img" aria-label="Locked by Foldbase">' + ic('lock-simple') + ' Foldbase</i>' : VIA[c.via] ? '<i class="ivia" title="' + VIA[c.via][1] + '" role="img" aria-label="' + VIA[c.via][1] + '">' + ic(VIA[c.via][0]) + '</i>' : '');
+/** what a chat goes through, and who can read it there: [icon, name, the words under the box]. Said on every row, over the chat, in the box and on the button that sends */
+function platOf(c) {
+  if (c.via === 'matrix') return ['chat-text', 'Matrix', 'Goes through Matrix, not Foldbase.'];
+  if (c.via === 'mesh' && c.id[0] === 'n') return meshLocked(c.id) ? ['lock-simple', 'Foldbase by radio', 'Locked by Foldbase. Goes by radio.'] : ['broadcast', 'Radio', 'Goes by radio, locked by the radio only.'];
+  if (c.via === 'mesh') return ['broadcast', 'Open radio', 'Anyone on this radio channel can read it.'];
+  if (c.via === 'lora') return ['broadcast', 'Radio', 'Goes by radio.'];
+  return ['lock-simple', 'Foldbase', 'Locked by Foldbase. Only the two of you can read it.'];
+}
+const viaMark = (c) => { const [i, n] = platOf(c); return '<i class="ivia"' + (n === 'Foldbase by radio' ? ' aria-label="Locked by Foldbase"' : '') + ' data-by="' + c.via + '">' + ic(i) + ' ' + n + '</i>'; };
+const sendBtn = (c) => '<button class="isend" onclick="msgSend()"><span>Send</span><small>' + platOf(c)[1] + '</small></button>';
+const sendSays = (c) => '<p class="note isays">' + platOf(c)[2] + '</p>';
 const msgWhen = (at) => { const d = new Date(at), days = (new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5; return !at ? '' : days < 1 ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : days < 7 ? d.toLocaleDateString([], { weekday: 'short' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
 const msgOpenAt = (i) => { const c = MSG.shown[i]; MSG.open = { via: c.via, id: c.id }; MSG.draft = ''; MSG.focus = matchMedia('(pointer:fine)').matches; markSeen({ ...c, at: c.inAt || c.at }); msgDraw(); window.scrollTo(0, 0); };
 const msgBack = () => { MSG.open = null; msgDraw(); };
@@ -456,7 +465,7 @@ function msgSend() {
       if (o.via === 'matrix') await MSG.mx.send(o.id, x);
       else if (o.via === 'pair') await (await pairsNow()).send(o.id, x);
       else if (o.via === 'mesh') await meshSay(o, x);
-      else { await appendQ('radio-out+', { id: newId(), peer: o.id, x: x.slice(0, 500) }); radioTick(); }
+      else { await talkPut('radio-out+', { id: newId(), peer: o.id, x: x.slice(0, 500) }); radioTick(); }
     } catch (e) { MSG.draft = x; throw e; }
   });
 }
@@ -464,7 +473,7 @@ const msgRow = (c, i) => '<button class="irow' + (MSG.open && MSG.open.via === c
 function inboxHtml(list) {
   const q = (MSG.q || '').toLowerCase(), rows = list.map((c, i) => [c, i]).filter(([c]) => !q || (c.name + ' ' + c.last).toLowerCase().includes(q)), asks = rows.filter(([c]) => c.request), rest = rows.filter(([c]) => !c.request && !c.blocked), shut = rows.filter(([c]) => c.blocked);
   const part = (t, l) => (l.length ? '<div class="gt">' + t + '</div>' + l.map(([c, i]) => msgRow(c, i)).join('') : '');
-  return '<div class="phead"><h1>Messages</h1><span class="pact"><button class="tool solid" onclick="msgNew()">' + ic('plus') + ' New</button></span></div>' + meshBar()
+  return '<div class="phead"><h1>Messages</h1><span class="pact"><button class="tool solid" onclick="msgNew()">' + ic('plus') + ' New</button></span></div>' + privBar() + meshBar()
     + (MSG.mxBusy ? '<div class="note">' + MSG.mxBusy + '</div>' : '') + (MSG.mxErr ? '<div class="note">' + esc(MSG.mxErr) + '</div>' : '') + (MSG.mx && !MSG.ok ? '<button class="b" onclick="mxAskKey()">Verify Matrix</button>' : '')
     + (list.length > 7 || MSG.q ? '<input class="txt" id="msgfind" placeholder="Search" aria-label="Search messages" value="' + esc(MSG.q || '') + '" oninput="MSG.q=this.value;render();focusId(\'msgfind\')">' : '')
     + (list.length ? part('REQUESTS', asks) + (asks.length && rest.length ? '<div class="gt">CHATS</div>' : '') + rest.map(([c, i]) => msgRow(c, i)).join('') + part('BLOCKED', shut) : '<div class="iask">' + ic('chat-text') + '<h1>No messages yet</h1><button class="b p" onclick="inviteSheet()">Connect with a user</button><button class="b" onclick="numberSheet()">I have a number</button></div>');
@@ -474,7 +483,7 @@ const tickOf = (m) => (m.got ? ic('check-circle').replace('<svg ', '<svg role="i
 function beforeHtml(cur) {
   const i = cur.via === 'invite' ? MSG.talks.invites.find((x) => x.id === cur.id) : null, m = i, card = m ? m.card : cur.card;
   const head = '<div class="msg-head"><button class="cicon sm iback" aria-label="Back" onclick="msgBack()">' + ic('arrow-left') + '</button>' + avatar(cur.name) + '<b>' + esc(cur.name) + '</b></div>', doc = card ? '<div class="icard">' + ic('file-text') + '<b>' + esc(card.title) + '</b></div>' : '';
-  if (!m) return head + '<div class="ithread" id="ithread">' + (doc ? '<div class="ib me has">' + doc + '</div>' : '') + '</div><div class="msg-foot"><textarea id="msgq" rows="1" aria-label="Message" placeholder="Message" onfocus="MSG.focus=true" oninput="MSG.draft=this.value;msgFit(this)" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey&&!event.isComposing){event.preventDefault();msgSend()}">' + esc(MSG.draft) + '</textarea><button class="cicon isend" aria-label="Send" onclick="msgSend()">' + ic('arrow-right') + '</button></div>';
+  if (!m) return head + '<div class="ithread" id="ithread">' + (doc ? '<div class="ib me has">' + doc + '</div>' : '') + '</div><div class="msg-foot"><textarea id="msgq" rows="1" aria-label="Message" placeholder="Message" onfocus="MSG.focus=true" oninput="MSG.draft=this.value;msgFit(this)" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey&&!event.isComposing){event.preventDefault();msgSend()}">' + esc(MSG.draft) + '</textarea>' + sendBtn(cur) + '</div>' + sendSays(cur);
   return head + '<div class="ithread" id="ithread">' + (m.x || doc ? '<div class="ib me' + (doc && !m.x ? ' has' : '') + '">' + doc + (m.x ? '<span>' + esc(m.x) + '</span>' : '') + '</div>' : '')
     + '<p class="note iday">' + (i.over ? 'The invite ran out' : 'Waiting for ' + esc(cur.name)) + '</p>'
     + (i ? '<div class="iwait">' + (i.over || i.found ? '' : '<button class="b" onclick="inviteAgain(MSG.open.id)">Invite again</button>') + '<button class="b g" onclick="inviteEnd(MSG.open.id)">Cancel</button></div>' : '') + '</div>';
@@ -483,14 +492,14 @@ function threadHtml(cur) {
   if (cur.via === 'new' || cur.via === 'invite') return beforeHtml(cur);
   if (cur.via === 'ask') return '<div class="msg-head"><button class="cicon sm iback" aria-label="Back" onclick="msgBack()">' + ic('arrow-left') + '</button>' + avatar(cur.name) + '<b>' + esc(cur.name) + '</b></div><div class="ithread" id="ithread"><p class="note iday">Wants to connect</p>' + (cur.x ? '<div class="ib them"><span>' + esc(cur.x) + '</span></div>' : '') + '<div class="iwait"><button class="b p" onclick="findYes(MSG.open.id)">Accept</button><button class="b g" onclick="findNo(MSG.open.id)">Ignore</button></div></div>';
   const p = cur.via === 'pair' ? pairOf(cur.id) : null; let day = '';
-  const rows = p ? p.messages : cur.via === 'matrix' ? (cur.invite ? [] : MSG.mx.messages(cur.id).filter((m) => !ENGINE.outOfView().all.has(m.id)))  : cur.via === 'mesh' ? meshRows().get(cur.id) || [] : radioRows().get(cur.id) || [], foot = !(cur.invite || (p && p.blocked));
+  const rows = p ? p.messages : cur.via === 'matrix' ? (cur.invite ? [] : MSG.mx.messages(cur.id).filter((m) => !(talkIn() || ENGINE).outOfView().all.has(m.id)))  : cur.via === 'mesh' ? meshRows().get(cur.id) || [] : radioRows().get(cur.id) || [], foot = !(cur.invite || (p && p.blocked));
   return '<div class="msg-head"><button class="cicon sm iback" aria-label="Back" onclick="msgBack()">' + ic('arrow-left') + '</button>' + avatar(cur.name) + '<b>' + esc(cur.name) + viaMark(cur) + '</b>' + (p && p.found && !p.checked && !p.blocked ? '<button class="link" onclick="checkPerson(\'' + p.id + '\')">Not checked</button>' : '') + (p ? '<button class="cicon sm u-push" aria-label="More" onclick="personOpts(\'' + p.id + '\')">' + ic('dots') + '</button>' : '') + (cur.via === 'mesh' && cur.id[0] === 'n' ? '<button class="cicon sm u-push" aria-label="Whose radio is this?" title="Whose radio is this?" onclick="msgTry(()=>meshWho(MSG.open.id))">' + ic('dots') + '</button>' : '') + '</div>'
     + (cur.invite ? '<div class="msg-form"><button class="b p" onclick="msgTry(()=>MSG.mx.join(MSG.open.id))">Accept</button><button class="b" onclick="msgTry(async()=>{await MSG.mx.leave(MSG.open.id);MSG.open=null})">Decline</button></div>' : '')
     + '<div class="ithread" id="ithread">' + (cur.via === 'matrix' && !cur.invite ? '<button class="b g" onclick="msgTry(()=>MSG.mx.older(MSG.open.id))">Earlier</button>' : '') + (p && !rows.length ? '<p class="note iday">Connected. Only the two of you can read this.</p>' : '')
     + rows.map((m) => { const d = new Date(m.at).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }), head = d !== day ? '<div class="iday">' + esc(d) + '</div>' : ''; day = d;
       return head + '<div class="ib ' + (m.mine ? 'me' : 'them') + (m.card && !m.x ? ' has' : '') + '"' + (msgKey(cur, m) ? ' data-menu="msg" data-key="' + esc(msgKey(cur, m)) + '"' : '') + '>' + (!m.mine && (cur.via === 'matrix' || (cur.via === 'mesh' && m.name)) ? '<small>' + esc(m.name) + '</small>' : '') + (p ? cardHtml(p, m) : '') + (m.x && !(m.card && m.card.k === 'thing' && m.x === m.card.t) ? '<span>' + esc(m.x) + '</span>' : '') + '<em' + (msgKey(cur, m) ? ' role="button" tabindex="0" aria-label="More" data-key="' + esc(msgKey(cur, m)) + '" onclick="msgMore(this.dataset.key)"' : '') + '>' + esc(new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + (p && m.mine ? tickOf(m) : '') + (m.state ? ' ' + esc(m.state) : '') + '</em></div>'; }).join('')
     + (p && p.blocked ? '<p class="note iday">Blocked</p>' : '') + (cur.via === 'mesh' ? meshNote(cur) : '') + '</div>'
-    + (foot ? '<div class="msg-foot">' + (p && canSend() ? '<button class="cicon" aria-label="Send a file, photo or note" title="Send a file, photo or note" onclick="sendPick(\'' + p.id + '\')">' + ic('plus') + '</button>' : '') + '<textarea id="msgq" rows="1" aria-label="Message" placeholder="Message" onfocus="MSG.focus=true" onblur="setTimeout(()=>{if(this.isConnected)MSG.focus=false})" oninput="MSG.draft=this.value;msgFit(this)" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey&&!event.isComposing){event.preventDefault();msgSend()}">' + esc(MSG.draft) + '</textarea><button class="cicon isend" aria-label="Send" onclick="msgSend()">' + ic('arrow-right') + '</button></div>' : '');
+    + (foot ? '<div class="msg-foot">' + (p && canSend() ? '<button class="cicon" aria-label="Send a file, photo or note" title="Send a file, photo or note" onclick="sendPick(\'' + p.id + '\')">' + ic('plus') + '</button>' : '') + '<textarea id="msgq" rows="1" aria-label="Message" placeholder="Message" onfocus="MSG.focus=true" onblur="setTimeout(()=>{if(this.isConnected)MSG.focus=false})" oninput="MSG.draft=this.value;msgFit(this)" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey&&!event.isComposing){event.preventDefault();msgSend()}">' + esc(MSG.draft) + '</textarea>' + sendBtn(cur) + '</div>' + sendSays(cur) : '');
 }
 /** a thread fills what is left between what stands above it and a phone's tabs, and gets smaller with the keyboard */
 function msgRoom() {
@@ -500,7 +509,8 @@ function msgRoom() {
 (window.visualViewport || window).addEventListener('resize', msgRoom);
 const msgFit = (el) => { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 140) + 'px'; };
 function vMessages() {
-  mxResume(); if (ENGINE && !MSG.pairs && !UNSAVED) pairsNow().then(() => { talksNow(); msgDraw(); }).catch(() => {});
+  const shut = privGate(); if (shut) return shut;
+  mxResume(); if (talkIn() && !MSG.pairs && !UNSAVED) pairsNow().then(() => { talksNow(); msgDraw(); }).catch(() => {});
   talksNow(); if (MSG.ask) return vAsk(MSG.ask);
   const list = MSG.shown = msgList();
   // the chat that was waiting for them becomes their chat once they answer
