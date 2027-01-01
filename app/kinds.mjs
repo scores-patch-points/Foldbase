@@ -113,6 +113,10 @@ export const APP_KINDS = [
   { op: 'radio+', kind: 'radio', cell: 'INS·Figure', addr: (b) => `radio:${b.id}` },
   { op: 'radio-out+', kind: 'radio-out', cell: 'INS·Figure', addr: (b) => `radio-out:${b.id}` },
   { op: 'radio-done+', kind: 'radio-done', cell: 'INS·Figure', addr: (b) => `radio-done:${b.of}` },
+  // the same three for a MeshCore radio (mesh-chat.mjs): a channel or a person on its mesh
+  { op: 'mesh+', kind: 'mesh', cell: 'INS·Figure', addr: (b) => `mesh:${b.id}` },
+  { op: 'mesh-out+', kind: 'mesh-out', cell: 'INS·Figure', addr: (b) => `mesh-out:${b.id}` },
+  { op: 'mesh-done+', kind: 'mesh-done', cell: 'INS·Figure', addr: (b) => `mesh-done:${b.of}` },
   // talks between two people (pairs.mjs), in the person's own space: who, an invite still out, what came, what was said, and what became of it. The secrets are for the owner's devices only
   { op: 'dm-pair+', kind: 'dm-pair', cell: 'INS·Figure', addr: (b) => `dm-pair:${b.id}`, owners: { paths: [['s'], ['k'], ['who']], bind: (b) => `dm-pair|${b.id}` } },
   { op: 'dm-pair=', kind: 'dm-pair-set', cell: 'DEF·Figure', addr: (b) => `dm-pair:${b.id}:set`, owners: { paths: [['who']], bind: (b) => `dm-pair-set|${b.id}` } },

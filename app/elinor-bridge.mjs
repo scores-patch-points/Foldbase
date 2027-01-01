@@ -138,18 +138,18 @@ export function makeElinor({ dir = path.join(os.homedir(), '.foldbase', 'elinor'
     c.on('error', (e) => { if (c === child) end('ENDED', `the reader could not be started: ${e.message}`); });
     child = c; childOf = inst.id; childLog = log; return c;
   }
-  const ask = (inst, text, log) => new Promise((resolve, reject) => {
+  const ask = (inst, text, log, thread) => new Promise((resolve, reject) => {
     if (child && (childOf !== inst.id || childLog !== log)) end('ENDED', 'another reader is begun');
     clearTimeout(idle); const c = child || start(inst, log), id = ++seq;
     wait = { id, resolve, reject, timer: setTimeout(() => end('TOO_SLOW', 'the read took too long and was stopped'), readMs) };
-    c.stdin.write(JSON.stringify({ id, text }) + '\n');
+    c.stdin.write(JSON.stringify(thread ? { id, text, thread } : { id, text }) + '\n');
   });
   const rm = (p) => { try { files.rmSync(p, { recursive: true, force: true }); } catch { /* nothing there */ } };
   const sizeOf = (d) => { try { return files.readdirSync(d).reduce((n, f) => n + files.statSync(path.join(d, f)).size, 0); } catch { return 0; } };
   /** end the process and wait until it is gone, so that it writes nothing more, then delete its log */
   async function goneThen(c, log) { if (c && c.exitCode === null && c.signalCode === null) { const gone = new Promise((r) => { c.once('exit', r); setTimeout(r, 5000); }); if (c === child) end('LEFT', 'stopped'); await gone; } else if (c && c === child) end('LEFT', 'stopped'); if (log) rm(log); }
-  /** read a text: { read, from: 'reader' }. `remember` false: its process and log are its own and end with it; true: the process stays a while for the next one. `signal` ends the read when the person leaves. */
-  async function read(text, { remember = false, signal = null } = {}) {
+  /** read a text: { read, from: 'reader' }. `remember` false: its process and log are its own and end with it; true: the process stays a while for the next one. `signal` ends the read when the person leaves. `thread`: the language of the talk a short message is part of, used only when the message itself does not tell. */
+  async function read(text, { remember = false, signal = null, thread = '' } = {}) {
     if (typeof text !== 'string' || !text.trim()) throw fail('EMPTY', 'there is no text to read');
     if (text.length > maxChars) throw fail('TOO_LONG', `the page has ${text.length} characters, and one reading takes at most ${maxChars}`);
     const first = find(); if (first.gap) throw fail('NOT_READY', first.why, { gap: first.gap });
@@ -163,7 +163,7 @@ export function makeElinor({ dir = path.join(os.homedir(), '.foldbase', 'elinor'
       const log = warm ? childLog : path.join(passing, `${process.pid}-${Date.now()}-${seq + 1}`);
       let c = null; const left = () => end('LEFT', 'stopped'); if (signal) signal.addEventListener('abort', left, { once: true });
       try {
-        const began = Date.now(), asked = ask(inst, text, log); c = child; if (c) c.warm = remember; const out = await asked;
+        const began = Date.now(), asked = ask(inst, text, log, thread); c = child; if (c) c.warm = remember; const out = await asked;
         if (out.capacities.missing.length) throw fail('PARTLY', `the reader left out ${out.capacities.missing.join(', ')}`);
         rate = Math.round((Date.now() - began) / Math.max(1, text.length / 1000));
         return out;

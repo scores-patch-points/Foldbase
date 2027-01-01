@@ -61,6 +61,33 @@ const GOLDEN = {
    "thin": "radio-done:v_of"
   }
  },
+ "mesh+": {
+  "kind": "mesh",
+  "cell": "INS·Figure",
+  "addr": {
+   "full": "mesh:v_id",
+   "empty": "mesh:undefined",
+   "thin": "mesh:v_id"
+  }
+ },
+ "mesh-out+": {
+  "kind": "mesh-out",
+  "cell": "INS·Figure",
+  "addr": {
+   "full": "mesh-out:v_id",
+   "empty": "mesh-out:undefined",
+   "thin": "mesh-out:v_id"
+  }
+ },
+ "mesh-done+": {
+  "kind": "mesh-done",
+  "cell": "INS·Figure",
+  "addr": {
+   "full": "mesh-done:v_of",
+   "empty": "mesh-done:undefined",
+   "thin": "mesh-done:v_of"
+  }
+ },
  "dm-pair+": {
   "kind": "dm-pair",
   "cell": "INS·Figure",
@@ -1259,7 +1286,7 @@ test('2. every operation gives an entry the address it gave before the cut, for 
   for (const [op, g] of Object.entries(GOLDEN)) for (const [vn, body] of Object.entries(VARIANTS)) {
     assert.equal(norm(table.addr(op, body), table.addr(op, body)), g.addr[vn], `${op} (${vn})`); n++;
   }
-  assert.equal(n, 136 * 3);
+  assert.equal(n, 139 * 3);
 });
 
 test('3. the operations that are always new end in a nonce and the rest do not', () => {
@@ -1273,7 +1300,7 @@ test('4. Hyphae writes twenty kinds of its own (the sealed list of own devices a
   assert.deepEqual(HYPHAE_KINDS.map((k) => k.op).sort(), ['acct-ai+', 'acct-ask+', 'acct-join+', 'acct-journal+', 'acct-pair+', 'acct-rec+', 'acct-way+', 'dev=', 'head=', 'keep=', 'lock=', 'own=', 'retract', 'rule=', 'sinv+', 'space=', 'splice+', 'splice-key+', 'step+', 'tomb+'].sort());
   const app = new Set(APP_KINDS.map((k) => k.op));
   for (const k of HYPHAE_KINDS) assert.equal(app.has(k.op), false, k.op);
-  assert.equal(HYPHAE_KINDS.length + APP_KINDS.length, 136);
+  assert.equal(HYPHAE_KINDS.length + APP_KINDS.length, 139);
 });
 
 test('5. a table refuses what would make two entries mean one thing', () => {
