@@ -2807,7 +2807,7 @@ async function joinTarget(B){const base=B.joinSpace&&B.joinSpace();if(!base)retu
 function rememberSpace(n,prev){try{const s=listSpaces();if(!s.length&&prev&&prev!==n)s.push(prev);if(!s.includes(n)){s.push(n);localStorage.setItem('eodb-spaces',JSON.stringify(s));}pickSpace(n);}catch{}}
 /* ---- which spaces open without asking: any lock switch says no, and so does having just been locked ---- */
 function staysSignedIn(space){return !window.EODB_PASSKEY?.locks(space)&&!guard('lock',space)&&!guard('askpw',space)&&!sealsAway(space)&&localStorage.getItem('eodb-locked:'+space)!=='1';}
-function unlocked(space,password,ask){localStorage.removeItem('eodb-locked:'+space);if(ask!==undefined&&ask!==guard('askpw',space))localStorage.setItem('eodb-askpw:'+space,ask?'on':'off');if(staysSignedIn(space))window.EODB_STAY?.keep(space,password);}
+function unlocked(space,password,ask){localStorage.removeItem('eodb-locked:'+space);if(ask!==undefined&&ask!==guard('askpw',space))localStorage.setItem('eodb-askpw:'+space,ask?'on':'off');if(staysSignedIn(space))return window.EODB_STAY?.keep(space,password);}
 const wrongPassword=()=>/wrong passphrase/i.test((window.__ENGINE_ERROR&&window.__ENGINE_ERROR.message)||'');   // regex-ok: our own error text
 async function boot(){
  // the one-file app (portable/bundle.mjs): which .phr, and its key, are asked first
