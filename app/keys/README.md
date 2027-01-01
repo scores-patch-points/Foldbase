@@ -330,7 +330,7 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/nearby.mjs`: placed: see STAYS
 - `app/net.mjs`: placed: see STAYS
 - `app/others-meet.mjs`: the introduction between two devices that do not know each other: a WebRTC offer and answer sealed (AES-GCM) under a secret of two throwaway keys; no cell chosen: reading needed
-- `app/others-place.mjs`: a transport (sealed pieces on strangers' devices): a seal, names and a pass of its own for each holder, over what is sealed already, under a key made from the space key; the act is the relay box's and is mapped there
+- `app/others-place.mjs`: a transport (sealed pieces on the devices of strangers, or of people the person knows): a seal, names and a pass of its own for each holder, over what is sealed already, under a key made from the space key; the act is the relay box's and is mapped there
 - `app/nostr-shelf.mjs`: a transport (sealed pieces on a public relay): its own seal over what is sealed already, under a key made from the space key and a secret told in the log; the act is the relay box's and is mapped there
 - `app/nostr.mjs`: placed: see STAYS
 - `app/peers.mjs`: placed: see STAYS

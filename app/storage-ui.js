@@ -95,12 +95,32 @@ function netDav(i) {
    The program is fetched the first time. A failure is said on the card, not in a box, and tried again later. */
 const IPFS = { busy: false, error: '', failed: 0 };
 const IPFS_AGAIN_MS = 10 * 60_000;   // typed gap: how long after a failure, hand-set
-let IPFS_CIRCLE = null;
-/** the devices of this space tell each other where their IPFS programs are, and this computer's is told whom to know */
+let IPFS_CIRCLE = null, CIRCLE_AT = 0;
+/** the devices of this space tell each other where their IPFS programs are, and this computer's is told whom to know; and under which key each holds locked pieces for people it knows (others.mjs). With no `host` (a tab, a phone, IPFS off) only the second */
 async function ipfsPeople(host, secret) {
-  if (!host.people) return;   // an older desktop app
-  if (!IPFS_CIRCLE || IPFS_CIRCLE.secret !== secret || IPFS_CIRCLE.space !== ENGINE) { if (IPFS_CIRCLE) IPFS_CIRCLE.stop(); IPFS_CIRCLE = null; const M = await import('./ipfs-circle.mjs'); IPFS_CIRCLE = { secret, space: ENGINE, ...M.circle(ENGINE, (l) => host.people(secret, l)) }; }
+  if (host && !host.people) host = null;   // an older desktop app
+  CIRCLE_AT = Date.now();
+  if (!IPFS_CIRCLE || IPFS_CIRCLE.secret !== secret || IPFS_CIRCLE.space !== ENGINE) { if (IPFS_CIRCLE) IPFS_CIRCLE.stop(); IPFS_CIRCLE = null; const M = await import('./ipfs-circle.mjs'); IPFS_CIRCLE = { secret, space: ENGINE, ...M.circle(ENGINE, async (l) => (host ? host.people(secret, l) : {}), peopleSides(ENGINE)) }; }
   await IPFS_CIRCLE.tick().catch((e) => console.warn('IPFS:', e.message));
+}
+/** devices of other people in this space: not this one, and not the person's own */
+const peopleHere = (E = ENGINE) => E.members().filter((m) => !m.self && !m.mine && !m.changed).map((m) => m.pub);
+/** what holds for others on this device: one for the device, in the app's own window */
+const deviceOthers = () => { try { return window.EODB_OTHERS || accountsHost().EODB_OTHERS || null; } catch { return null; } };
+/** what the page does in each shared space: says this device's key, and keeps whom it heard */
+const peopleSides = (E, there = () => peopleHere(E)) => ({ hold: () => (deviceOthers() ? deviceOthers().peopleId : ''), heard: (m) => { const O = deviceOthers(); if (O) O.setPeople(E.name, m, there()); } });
+/** every shared space and folder this window has open, for holding only: where IPFS has its own circle that one says both. At most one for each, at most every two and a half minutes for the space shown */
+const FOLDER_CIRCLES = new Map();
+async function peopleCircles() {
+  if (!window.ENGINE || UNSAVED || guard('private') || !navigator.onLine || !deviceOthers()) return;
+  if (ENGINE.report().share && !ENGINE.mirror && Date.now() - CIRCLE_AT > 150_000) await ipfsPeople(null, null);
+  const F = !FRAMED && typeof CX !== 'undefined' && CX.of === ENGINE && CX.F, L = F ? F.list().filter((r) => !r.out && !ACCOUNTS.has(r.name)) : [];
+  for (const [n, c] of FOLDER_CIRCLES) if (!L.some((r) => r.name === n)) { c.stop(); FOLDER_CIRCLES.delete(n); }
+  for (const r of L) try {
+    const E = await F.engine(r.id); let c = FOLDER_CIRCLES.get(r.name); if (c && c.of !== E) { c.stop(); c = null; }
+    if (!c) { const M = await import('./ipfs-circle.mjs'); c = { of: E, at: 0, there: [] }; const one = c; Object.assign(c, M.circle(E, async () => ({}), peopleSides(E, () => one.there))); FOLDER_CIRCLES.set(r.name, c); }
+    if (Date.now() - c.at > 55_000) { c.at = Date.now(); c.there = (await F.people(r.id)).filter((p) => !p.self).map((p) => p.pub); await c.tick(); }
+  } catch (e) { console.warn('people:', e && e.message || e); }
 }
 async function ipfsKeep() {
   const host = window.foldbaseHost && window.foldbaseHost.places;
