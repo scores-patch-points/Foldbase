@@ -54,7 +54,7 @@ export function frontierFetch({ url, key = '', model = '', base, window = null, 
     // could copy back into a file): the model never sees the value, and an edit that quotes it still lands on the real bytes.
     const sealed = frontier ? sealer.sealMessages(folded.messages) : folded.messages;
     const door = agentDoor.hand(sealed, { model: model || body.model || '', maxTokens: folded.maxTokens, material: messages.length ? 1 : 0, window: folded.report.window, own: folded.own, kind: frontier ? 'agent-frontier' : 'agent-local' });
-    if (door.refused.length) throw Object.assign(new Error(`Gary refused the prompt (${door.refused.map((x) => x.rule).join(', ')}): ${door.refused.map((x) => x.detail).join('; ').slice(0, 200)}`), { code: 'GARY_REFUSED', rules: door.refused.map((x) => x.rule) });
+    if (door.refused.length) throw Object.assign(new Error(`Elinor refused the prompt (${door.refused.map((x) => x.rule).join(', ')}): ${door.refused.map((x) => x.detail).join('; ').slice(0, 200)}`), { code: 'GARY_REFUSED', rules: door.refused.map((x) => x.rule) });
 
     const asked = {
       model: model || body.model || '',

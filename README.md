@@ -44,7 +44,7 @@ claude mcp add foldbase -e FOLDBASE_LEASE_TOKEN=LEASE -- npx -y -p github:scores
 
 **What it sees:** how many tables, rows and fields there are; numbers, dates and yes/no from fields of their own; a stand-in for every address, long number, name and word that could name someone. The same thing is always the same stand-in. Passwords and keys are taken out for good. Text is withheld altogether until this computer has a name reader: `foldbase reader install` (about 560 MB; it needs Python 3.12 to 3.14). It cannot search, open notes or files, or change anything.
 
-All of it leaves in one shape, EOT: a line for each thing, named by a referent that says nothing (`INS·Figure row row-1f… in table-9c…`, `DEF·Figure cell field-3a… in row-1f… = 900`). Gary reads every answer before it goes, strikes a key if one is left, and sends nothing he refuses. MCP, the HTTP API and AI Chat's external models use the same way out ([`app/hyphae/ai-eot.mjs`](app/hyphae/ai-eot.mjs)); no field and no lease is an exception.
+All of it leaves in one shape, EOT: a line for each thing, named by a referent that says nothing (`INS·Figure row row-1f… in table-9c…`, `DEF·Figure cell field-3a… in row-1f… = 900`). Elinor reads every answer before it goes, strikes a key if one is left, and sends nothing refused. MCP, the HTTP API and AI Chat's external models use the same way out ([`app/hyphae/ai-eot.mjs`](app/hyphae/ai-eot.mjs)); no field and no lease is an exception.
 
 **What it saw:** `foldbase audit`, by `--assistant` and `--since`; `--check` says whether the record was changed. What you asked a model in the app is there too, once the app has been open while this is unlocked.
 

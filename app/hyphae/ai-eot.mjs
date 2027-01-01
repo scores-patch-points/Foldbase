@@ -58,7 +58,7 @@ export async function noteLines(gate, docs) {
 /** Gary's door: the lines, read with the words that go with them. Returns what may be sent, or throws and nothing is. */
 export function handOver(lines, { own = HOW, kind = 'ai-eot', model = null } = {}) {
   const read = agentDoor.hand([{ role: 'system', content: own }, { role: 'user', content: lines.join('\n') }], { model, material: lines.length, own, kind });
-  if (read.refused.length) throw Object.assign(new Error(`Gary did not hand it over: ${read.refused.map((f) => f.rule).join(', ')}`), { code: 'GARY_REFUSED' });
+  if (read.refused.length) throw Object.assign(new Error(`Elinor did not hand it over: ${read.refused.map((f) => f.rule).join(', ')}`), { code: 'GARY_REFUSED' });
   return read.messages[1].content;
 }
 

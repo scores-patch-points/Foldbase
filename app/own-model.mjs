@@ -60,7 +60,7 @@ export function makeOwnModel({ fetch: f = (...a) => fetch(...a), store = globalT
     const wall = docs.length ? makeWall({ key: crypto.getRandomValues(new Uint8Array(32)), judge }) : null;
     const { lines, kept } = wall ? await noteLines(makeGate({ id: 'chat', agent: row.model, mode: 'gated' }, { wall }), docs) : { lines: [], kept: 0 };
     const read = agentDoor.hand([...(lines.length ? [{ role: 'system', content: HOW + '\n\n' + handOver(lines, { kind: 'chat-external', model: row.model }) }] : []), { role: 'user', content: q }], { model: row.model, material: 1, own: lines.length ? HOW : '', kind: 'chat-external' });
-    if (read.refused.length) throw new Error('Gary did not hand it over');
+    if (read.refused.length) throw new Error('Elinor did not hand it over');
     const key = td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un(row.iv) }, await sealKey(), un(row.sealed))), content = read.messages.map((m) => m.content).join('\n\n');
     const note = { at: now(), id: row.id, to: new URL(row.url).host, model: row.model, sent: content.slice(0, 2000), chars: content.length, notes: lines.length > 0 };
     write(SENT, [note, ...stored(SENT, [])].slice(0, MOST));   // noted before it goes, so a call that fails is noted too

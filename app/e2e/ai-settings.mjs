@@ -20,6 +20,7 @@ try {
   await a.ev("ENGINE.landTable({ name: 'Tenants', columns: ['Name', 'Rent'], rows: [{ Name: 'Ada Quillon', Rent: 900 }], ws: 'w1' }); refreshLog(); D = fold(); 1"); await waitFor('the table', () => a.ev("Relational.materialize(ENGINE.view()).tables.length > 0")); await go(a);
   await waitFor('what it sees', async () => /INS·Figure row/.test(await text('#aisees'))); const sees = await text('#aisees');
   ok('the road has its four stops', (await a.ev("document.querySelectorAll('.airoad li').length")) === 4); ok('beside the real row, the AI\'s has no word of it', !/Quillon|Tenants|Ada/.test(sees) && /Ada Quillon/.test(await text('.aisees')), sees);
+  ok('it is Elinor who reads it, and no archon is named', /Elinor/.test(await text('.airoad')) && !/Gary/.test(await text('#assistantcard')));
   ok('five ways in', (await a.ev("document.querySelectorAll('.aiways button').length")) === 5); await a.shot('ai-settings');
   await a.ev("fetch('./pair/bridge', { method: 'POST', headers: { authorization: 'Bearer e2e-bridge' } }).then((r) => r.status)");
   await a.ev("[...document.querySelectorAll('.aiways button')].find((b) => b.innerText.includes('Claude Code')).click(); 1");

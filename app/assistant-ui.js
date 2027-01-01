@@ -25,7 +25,7 @@
   const step = (n, title, body) => '<li class="aistep"><span class="ain">' + n + '</span><div><b>' + title + '</b>' + body + '</div></li>';
 
   /* ---- the road: no arrow goes round the middle two ---- */
-  const road = () => '<ol class="airoad" aria-label="What stands between an AI and this Foldbase">' + [['archive', 'Foldbase', 'Your words'], ['lock-simple', 'EOT', 'Names off'], ['shield-check', 'Gary', 'Reads it all'], ['sparkle', 'AI', 'Stand-ins']]
+  const road = () => '<ol class="airoad" aria-label="What stands between an AI and this Foldbase">' + [['archive', 'Foldbase', 'Your words'], ['lock-simple', 'EOT', 'Names off'], ['shield-check', 'Elinor', 'Reads it all'], ['sparkle', 'AI', 'Stand-ins']]
     .map(([i, t, d]) => '<li>' + ic(i) + '<b>' + t + '</b><small>' + d + '</small></li>').join('') + '</ol>';
 
   /* ---- what it sees: the person's own rows, through the same functions every door uses. Worked out in this page and sent nowhere ---- */

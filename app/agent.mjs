@@ -112,7 +112,7 @@ async function chat({ url, key, model, messages, tools, signal, fetchImpl, strea
   // A fetchImpl that is itself a door (agent-door's spaceFetch, agent-frontier's frontierFetch) folds and reads the prompt after this point, so the
   // pre-door is skipped there: a credential is sealed restorably for a frontier model instead of being struck one-way here (run() sets preDoor).
   const door = preDoor ? agentDoor.hand(messages, { model, maxTokens: 0, material: messages?.length ? 1 : 0, window: null, own: '', kind: 'agent-page' }) : { messages, findings: [], gaps: [], refused: [], struck: 0 };
-  if (door.refused.length) throw Object.assign(new Error(`Gary refused the prompt (${door.refused.map((x) => x.rule).join(', ')}): ${door.refused.map((x) => x.detail).join('; ').slice(0, 200)}`), { code: 'GARY_REFUSED', rules: door.refused.map((x) => x.rule) });
+  if (door.refused.length) throw Object.assign(new Error(`Elinor refused the prompt (${door.refused.map((x) => x.rule).join(', ')}): ${door.refused.map((x) => x.detail).join('; ').slice(0, 200)}`), { code: 'GARY_REFUSED', rules: door.refused.map((x) => x.rule) });
   const at = String(url || '').replace(/\/+$/, '');
   const headers = { 'content-type': 'application/json', ...(key ? { authorization: 'Bearer ' + key } : {}) };
   const body = { model, messages: door.messages, ...(tools?.length ? { tools, tool_choice: 'auto' } : {}) };
