@@ -38,7 +38,7 @@ function page(space, disk) {
   const cx = {
     ENGINE: space, U: { ws: 'w1' }, window: {}, console,
     fold() { const gone = new Set(space.viewAll().filter((e) => e.op === 'retract').map((e) => e.body.of)); return { files: space.viewAll().filter((e) => e.op === 'file+' && !gone.has(e.id)).map((e) => ({ ...e.body, eid: e.id })) }; },
-    isIn: (_hash, own, pid) => own === pid, sha: async (b) => sha(Buffer.from(b)), PROJ: () => ({ name: 'Film' }),
+    isIn: (_hash, own, pid) => own === pid, sha: async (b) => sha(Buffer.from(b)), PROJ: () => ({ name: 'Film of the otters' }),
   };
   cx.window.foldbaseHost = { disk: Object.fromEntries(['open', 'close', 'list', 'manifest', 'put', 'read', 'remove', 'status'].map((k) => [k, async (...a) => structuredClone(await disk[k](...a))])) };
   vm.createContext(cx);
@@ -59,11 +59,11 @@ test('a project disk: only that project, only after a yes, sealed when closed, c
   let yes = false, app;
   const disk = make({ approve: async () => { if (!yes) throw new Error('not approved'); }, beforeClose: (i) => app.diskSave(i) });
   app = page(space, disk);
-  await assert.rejects(disk.open({ id, key, name: 'Film', minutes: 60 }), /not approved/);
+  await assert.rejects(disk.open({ id, key, name: 'Film of the otters', minutes: 60 }), /not approved/);
   assert.equal(fs.readdirSync(root).length, 0, 'nothing is made before the yes');
   await assert.rejects(async () => disk.put(id, 'x', 0, Buffer.from('x')), /not open/);
   yes = true;
-  const { path: at } = await disk.open({ id, key, name: 'Film', minutes: 60 });
+  const { path: at } = await disk.open({ id, key, name: 'Film of the otters', minutes: 60 });
   app.DISKS.set(id, 'p1');
   assert.equal((await app.diskFill(id)).length, 0);
   assert.deepEqual(fs.readdirSync(at).filter((f) => !f.startsWith('.')).sort(), ['Scratch', 'clip.mov', 'cut.prproj']);
@@ -92,18 +92,18 @@ test('a project disk: only that project, only after a yes, sealed when closed, c
   assert.deepEqual(Array.from(now, (f) => f.name).sort(), ['clip.mov', 'cut.prproj', 'export.mp4']);
   assert.equal(Buffer.from(space.blobs.get(now.find((f) => f.name === 'cut.prproj').hash).bytes).toString(), mark + ' second cut');
   assert.ok(space.blobs.get(sha(cut)), 'the version before is kept');
-  for (const b of raw(root)) for (const s of [mark, 'cut.prproj', 'clip.mov', 'preview.cache', 'Film']) assert.ok(!b.includes(s), `${s} is readable at rest`);
+  for (const b of raw(root)) for (const s of [mark, 'cut.prproj', 'clip.mov', 'preview.cache', 'Film of the otters']) assert.ok(!b.includes(s), `${s} is readable at rest`);
   assert.ok(!raw(root).some((b) => b.includes(key)), 'the password is nowhere');
   assert.deepEqual(disk.status().log.map((e) => e.what), ['opened', 'closed']);
 
   // again: scratch is still there; a file that left the project leaves the disk
   const clipNow = app.fold().files.find((f) => f.name === 'clip.mov'); space.append('retract', { of: clipNow.eid }); app.D = app.fold();
-  await disk.open({ id, key, name: 'Film', minutes: 60 }); app.DISKS.set(id, 'p1');
+  await disk.open({ id, key, name: 'Film of the otters', minutes: 60 }); app.DISKS.set(id, 'p1');
   await app.diskFill(id);
   assert.equal(fs.existsSync(path.join(at, 'clip.mov')), false);
   assert.equal(fs.readFileSync(path.join(at, 'Scratch', 'preview.cache'), 'utf8'), 'cache');
   assert.deepEqual(await disk.closeAll('test'), []);
-  await assert.rejects(disk.open({ id, key: 'wrong', name: 'Film', minutes: 60 }));
+  await assert.rejects(disk.open({ id, key: 'wrong', name: 'Film of the otters', minutes: 60 }));
   assert.equal(attached(at), false, 'the wrong password opens nothing');
   await disk.drop(id);
   assert.equal(disk.status().images.length, 0);
