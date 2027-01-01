@@ -22,13 +22,14 @@ const GH = 'https://github.com/'; export const TOOLS = { arm64: [
   { name: 'lima', url: GH + 'lima-vm/lima/releases/download/v2.3.2/lima-2.3.2-Darwin-x86_64.tar.gz', sha256: 'ee8fdd7001c04ae27056b212cef451a5453fa9533858a2d74773dc8a179f9f6f' },
   { name: 'docker', url: 'https://download.docker.com/mac/static/stable/x86_64/docker-29.10.2.tgz', sha256: '9c6e016313cca6e838e902a8506e3da2aed0ebcbe0f1d40ca483e65e5523a14d' }] };
 const PLACES = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/Applications/Docker.app/Contents/Resources/bin', path.join(os.homedir(), '.orbstack/bin'), path.join(os.homedir(), '.rd/bin')];   // an app started from the Finder has no PATH of the person's
+/* the person's own Docker settings are left as they are: Foldbase's machine has homes of its own, and what is asked of theirs is not saved */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** the line of a failed command that says why: Docker ends with a pointer to its help */
 export const whyOf = (t) => { const L = String(t).split('\n').map((l) => l.trim()).filter(Boolean); return (L.filter((l) => !l.startsWith("Run 'docker")).pop() || L.pop() || 'it failed').replace(/^docker: /, ''); };   // regex-ok: Docker's own first word
 
 export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), get = fetch, bin = null, context = null, places = PLACES } = {}) {
-  const at = (...p) => path.join(dir, ...p), own = at('.tools'), jobs = new Map(), gates = new Map(), jars = new Map(), ours = { COLIMA_HOME: path.join(own, 'colima'), LIMA_HOME: path.join(own, 'lima-home') }; let docker = bin ? { bin, context } : null, starting = null, woke = null;
+  const at = (...p) => path.join(dir, ...p), own = at('.tools'), jobs = new Map(), gates = new Map(), jars = new Map(), ours = { COLIMA_HOME: path.join(own, 'colima'), LIMA_HOME: path.join(own, 'lima-home'), DOCKER_CONFIG: path.join(own, 'docker-home') }; let docker = bin ? { bin, context } : null, starting = null, woke = null;
   const env = () => ({ ...process.env, ...(places.length ? {} : ours), PATH: [path.join(own, 'bin'), ...places, process.env.PATH || ''].join(':') });
   const sh = (cmd, args, { ms = 60_000, onLine } = {}) => new Promise((res, rej) => {
     if (!onLine) return execFile(cmd, args, { env: env(), timeout: ms, maxBuffer: 16 << 20 }, (e, out, err) => (e ? rej(new Error(whyOf(err || e.message))) : res(out.trim())));
@@ -50,7 +51,7 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
   const ready = (say) => (starting ||= (async () => {
     if (!bin && MAC && fs.existsSync(oursBin('colima'))) { if (docker?.host !== oursSock()) docker = null; if (!await awake() || docker.host !== oursSock()) { docker = null; await wakeOurs(say); } }   // once Foldbase has its own, its apps stay there
     else if (await awake()) return;
-    else if (MAC && which('colima')) { say('Starting Docker'); await sh(which('colima'), ['start', '--activate=false'], { ms: 600_000, onLine: () => {} }); woke = which('colima'); }
+    else if (MAC && which('colima')) { say('Starting Docker'); await sh(which('colima'), ['start', '--activate=false', '--save-config=false'], { ms: 600_000, onLine: () => {} }); woke = which('colima'); }
     else if (MAC && fs.existsSync('/Applications/Docker.app')) { say('Starting Docker'); await sh('/usr/bin/open', ['-g', '-j', '-a', 'Docker']); }
     else if (MAC) { await bringTools(say); await wakeOurs(say); }
     else throw new Error(which('docker') ? 'Docker is here but not running. Start it, then try again.' : 'This computer has no Docker. Install it, then try again.');
@@ -68,7 +69,7 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
     if (woke) { await sh(woke, ['stop'], { ms: 120_000 }).catch(() => {}); woke = null; } if (!fs.existsSync(oursBin('colima'))) await bringTools(say); await ready(say); await bring(DOOR, (_, p) => say('Downloading', p)); if (!await sees()) throw new Error('Docker here cannot use Foldbase\u2019s folder.');
   }
   const oursBin = (n) => path.join(own, 'bin', n), oursSock = () => 'unix://' + path.join(ours.COLIMA_HOME, 'default', 'docker.sock');
-  async function wakeOurs(say) { say('Starting Docker'); await new Promise((res, rej) => { let last = ''; const p = spawn(oursBin('colima'), ['start', '--activate=false', '--mount', dir + ':w'], { env: { ...env(), ...ours }, stdio: ['ignore', 'pipe', 'pipe'] }); for (const s of [p.stdout, p.stderr]) s.on('data', (x) => { last = String(x).trim().split('\n').pop() || last; }); p.on('error', rej); p.on('exit', (c) => (c ? rej(new Error('Docker did not start: ' + last)) : res())); }); }
+  async function wakeOurs(say) { say('Starting Docker'); for (const f of Object.values(ours)) fs.mkdirSync(f, { recursive: true, mode: 0o700 }); /* Colima passes over a home that is not there, and would write in the person's own */ await new Promise((res, rej) => { let last = ''; const p = spawn(oursBin('colima'), ['start', '--activate=false', '--ssh-config=false', '--mount', dir + ':w'], { env: { ...env(), ...ours }, stdio: ['ignore', 'pipe', 'pipe'] }); for (const s of [p.stdout, p.stderr]) s.on('data', (x) => { last = String(x).trim().split('\n').pop() || last; }); p.on('error', rej); p.on('exit', (c) => (c ? rej(new Error('Docker did not start: ' + last)) : res())); }); }
   /** brought into a folder beside, checked, and only then put in its place whole */
   async function bringTools(say) {
     const list = TOOLS[process.arch]; if (!list) throw new Error('This computer has no Docker. Install it, then try again.'); const to = own + '~', put = path.join(to, 'bin'); fs.rmSync(to, { recursive: true, force: true }); fs.mkdirSync(put, { recursive: true, mode: 0o700 });
