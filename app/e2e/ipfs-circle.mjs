@@ -23,7 +23,7 @@ try {
   ok('b has what a shares, by itself', await has('b', 'w1/one.seg'), `${Date.now() - t} ms`);
   await C.b.putNew('w1/two.seg', Buffer.from('from b')); t = Date.now(); ok('and a what b shares', await has('a', 'w1/two.seg'), `${Date.now() - t} ms`);
   ok('one who was not chosen has nothing, with the secret and the address both', (await names_('x')).length === 0);
-  const peersOf = (n) => { const pid = fs.readFileSync(path.join(root, n, 'ipfs', 'pid'), 'utf8'); return execFileSync('lsof', ['-nP', '-a', '-p', pid, '-i', 'TCP', '-sTCP:ESTABLISHED']).toString(); };
+  const peersOf = (n) => { const s = path.join(root, n, 'ipfs', 's'), pid = fs.readFileSync(path.join(s, fs.readdirSync(s)[0], 'pid'), 'utf8'); return execFileSync('lsof', ['-nP', '-a', '-p', pid, '-i', 'TCP', '-sTCP:ESTABLISHED']).toString(); };
   let out = ''; try { out = peersOf('a'); } catch { /* none */ } const far = [...out.matchAll(/->\[?([0-9a-f.:]+)\]?:\d+/g)].map((m) => m[1]), own = new Set(Object.values(os.networkInterfaces()).flat().map((i) => i.address)); ok('the program is connected to nothing outside this computer', far.every((h) => own.has(h)), far.filter((h) => !own.has(h)).join());   // regex-ok: lsof's own lines
   // a stops and is started again: it remembers b
   hosts.a.end(); await sleep(4000); make('a'); await hosts.a.restore(); await C.b.putNew('w1/three.seg', Buffer.from('later')); t = Date.now(); ok('after a restart the two find each other again with no page open', await has('a', 'w1/three.seg'), `${Date.now() - t} ms`);
