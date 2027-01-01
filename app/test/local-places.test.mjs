@@ -87,6 +87,34 @@ test('looking for the name takes as long as it takes, and list, get and put answ
     while (!looks) await new Promise((r) => setTimeout(r, 5)); await soon(c.list()); assert.equal(looks, 1, 'and one look at a time, however often it is asked');
   } finally { c.stop(); srv.closeAllConnections(); srv.close(); }
 });
+test('only what was read here and is a whole piece is taken in, a big folder comes in several goes, and a piece put meanwhile stays', async () => {
+  const files = new Map(), net = new Map(), asked = []; let said = 0, during = null;   // a stand-in for the program; `net`: hash -> what lies under it
+  const srv = http.createServer(async (req, res) => {
+    const u = new URL(req.url, 'http://x'), cmd = u.pathname.slice('/api/v0/'.length), arg = u.searchParams.get('arg') || '', say = (o) => res.end(JSON.stringify(o)), chunks = []; for await (const c of req) chunks.push(c);
+    const none = () => { res.statusCode = 500; say({ Message: 'file does not exist' }); }, base = path.basename(arg); asked.push(cmd);
+    if (cmd === 'name/resolve') return say({ Path: '/ipfs/folder' }); if (cmd === 'ls') return say({ Objects: [{ Links: [...net].map(([Hash, x]) => ({ Hash, Name: x.name })) }] });
+    if (cmd === 'cat') { const b = net.get(base).bytes; if (during && base === 'h3') { const f = during; during = null; await f(); } return res.end(b.subarray(0, Number(u.searchParams.get('length')))); }
+    if (cmd === 'files/mkdir') return res.end(); if (cmd === 'key/list') return say({ Keys: [] }); if (cmd === 'key/import') return say({ Id: 'k51' });
+    if (cmd === 'files/ls') return say({ Entries: [...files].map(([k, b]) => ({ Name: k, Size: b.length })) });
+    if (cmd === 'files/stat') return base.endsWith('.fbp') ? (files.has(base) ? say({ Hash: 'x' }) : none()) : say({ Hash: `root${files.size}` });
+    if (cmd === 'files/write') { const raw = Buffer.concat(chunks), from = raw.indexOf('\r\n\r\n') + 4, edge = raw.subarray(0, raw.indexOf('\r\n')); files.set(base, raw.subarray(from, raw.lastIndexOf(edge) - 2)); return res.end(); }
+    if (cmd === 'files/read') { const b = files.get(base); return b ? res.end(b) : none(); }
+    if (cmd === 'name/publish') { said = files.size; return say({}); }
+    res.statusCode = 500; say({ Message: cmd });
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const lay = (hash, name, bytes) => net.set(hash, { name, bytes }), good = (n) => lay(`h${n}`, fileFor(`w/${n}`), pack(`w/${n}`, Buffer.from(`piece ${n}`)));
+  for (let i = 0; i < 510; i++) lay(`junk${i}`, fileFor(`j/${i}`), Buffer.from('not a piece'));
+  lay('other', fileFor('w/asked'), pack('w/different', Buffer.from('x'))); const cut = pack('w/cut', Buffer.alloc(5000, 7)); lay('cut', fileFor('w/cut'), cut.subarray(0, 4000)); lay('hello', `${'c'.repeat(64)}.fbn`, Buffer.alloc(90_000));
+  for (let i = 0; i < 700; i++) good(i);
+  const c = ipfsCarrier({ secret: 'd'.repeat(64), api: `http://127.0.0.1:${srv.address().port}`, circle: true });
+  try {
+    during = () => { files.set(fileFor('w/3'), pack('w/3', Buffer.from('put here first'))); };
+    await c.say(); assert.equal(files.size, 700, 'the 700 whole ones, past 513 that are not'); assert.equal(said, 700, 'and it speaks only when it has them all');
+    assert.equal(String(await c.get('w/3')), 'put here first'); assert.equal(String(await c.get('w/699')), 'piece 699'); assert.ok(!files.has(fileFor('w/asked')) && !files.has(fileFor('w/cut')));
+    assert.ok(!asked.includes('files/cp'), 'no hash is taken on trust'); assert.equal(asked.filter((x) => x === 'name/resolve').length, 3, 'in goes of 500');
+  } finally { c.stop(); srv.closeAllConnections(); srv.close(); }
+});
 test('REAL IPFS: two programs find each other\u2019s pieces by a name nobody told them, and each keeps what the other had', { skip: !process.env.IPFS_BIN && 'IPFS_BIN is not set', timeout: 100_000 }, async () => {
   const bin = process.env.IPFS_BIN, swarm = `/key/swarm/psk/1.0.0/\n/base16/\n${crypto.randomBytes(32).toString('hex')}\n`;   // a private network of these two: nothing reaches the public one
   const mk = async (n) => { const home = folder(`ipfs-${n}`), api = await port(), tcp = await port(), env = { IPFS_PATH: home, LIBP2P_FORCE_PNET: '1', IPFS_TELEMETRY: 'off' }, run = (...a) => execFileSync(bin, a, { env: { HOME: tmp, ...env }, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(), set = (k, v) => run('config', '--json', k, JSON.stringify(v));
