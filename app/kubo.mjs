@@ -1,4 +1,4 @@
-// kubo.mjs: IPFS inside the desktop app. Kubo (ipfs/kubo, MIT and Apache-2.0) is fetched once, at exactly the version and bytes named here, and run for this app alone: its own folder, its controls on
+// kubo.mjs: IPFS inside the desktop app. Kubo (ipfs/kubo, MIT and Apache-2.0) is fetched once, at exactly the version and bytes named here, and run for this app alone: its own folder (one for each space: desktop/reach.cjs), its controls on
 // this computer only, at a file in its own locked folder where no web page and no other login can reach (its debugging pages ask for no word: 31 Dec 2026), and behind a word only this run knows, no web gateway, ports picked free so that another IPFS program on this computer is left alone. 
 // IT KNOWS ONLY WHO IT IS TOLD (ipfs-circle.mjs): no directory, no meeting points, no strangers' traffic, no word said on the Wi-Fi, and a connection from anyone not named is dropped as soon as they say who they are. Only the second
 // one, for what the person makes public (public-ipfs.mjs, `open`), joins the public network, while something is published.

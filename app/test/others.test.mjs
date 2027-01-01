@@ -112,7 +112,8 @@ test('8b. a device that was off, or cut off, for days gives up none of its holde
 
 test('9. a holder that loses or changes what it holds is found out and left', async () => {
   const w = await world(4), p = w.place(secretOf(), { restMs: 0 }), k = name(), v = rand(9000); await p.putNew(k, v); await p.look();
-  const bad = []; for (const h of w.holders) if (h.shelf.held()) { h.shelf.get = async () => rand(16384); bad.push(h); if (bad.length === 1) break; }
+  const bad = []; for (const h of w.holders) if (h.shelf.count() > 1) {   // a piece, and not the list of holders alone, which all four have
+    h.shelf.get = async () => rand(16384); bad.push(h); if (bad.length === 1) break; }
   for (let i = 0; i < 4; i++) await p.look(); const st = await p.state(); assert.equal(st.holders, 3); assert.equal(st.safe, 1, st.said); assert.deepEqual(await p.get(k), v);
 });
 

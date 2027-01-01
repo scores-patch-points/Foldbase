@@ -3,12 +3,15 @@
 // themselves when nothing has been asked for `rest` seconds, and their memory with them. One that stops while a question is open is started again, five times for each question, and each time is said.
 // Without the step (a reader from before 2026-12-25 has none) nobody can be asked, and that is said too. TYPED GAPS: how many stand (two: each holds up to 1.9 GB while a question is open, and a third would take more memory than the reader did when it ran inside this process), and how long they rest, are hand-set.
 import fs from "node:fs"; import os from "node:os"; import { spawn } from "node:child_process"; import { offers } from "./place.mjs";
+// ONE WHERE MEMORY IS SHORT (2027-01-01: a machine shared with others ran out of it, with two of these and as many again elsewhere). How many stand is settled when the first is started: one, if less than ROOM of the machine's
+// memory, or of what this process may have, is free; `many` otherwise, or where that is not told (not Linux). ROOM is hand-set.
+const ROOM = 0.35, room = () => { try { const m = fs.readFileSync("/proc/meminfo", "utf8"), kb = (k) => Number(m.split("\n").find((l) => l.startsWith(k + ":")).slice(k.length + 1).trim().split(" ")[0]), all = process.constrainedMemory?.() ?? 0, own = all > 0 && all < kb("MemTotal") * 1024 ? process.availableMemory() / all : 1; return Math.min(own, kb("MemAvailable") / kb("MemTotal")) >= ROOM; } catch { return true; } };
 /** readerSteps({ dir, env }) → { dir, wake() → done() } or null. dir: the log folder to ask on. wake(): a question is open, and the steps stand; done(): it is answered. `env`: the settings the reader is run with */
-export function readerSteps({ dir, env = process.env, step = offers["reader.asked"] ?? "", many = Math.min(2, Math.max(1, os.cpus().length >> 1)), rest = 600, say = console.error, again = 5, pause = 1000, signal = null }) {
+export function readerSteps({ dir, env = process.env, step = offers["reader.asked"] ?? "", many = Math.min(2, Math.max(1, os.cpus().length >> 1)), rest = 600, say = console.error, again = 5, pause = 1000, signal = null, roomy = room }) {
   if (!fs.existsSync(step)) { say("gap: this reader has no step that reads on the log what another part asks for"); return null; }
-  const up = Array(many).fill(null); let open = 0, left = again;
-  const start = (i) => { const c = (up[i] = spawn(process.execPath, [step, dir, "--stay", "--running", "--rest", String(rest), "--share", `${i}/${many}`], { env, stdio: ["pipe", "ignore", "pipe"] })); let err = "";
+  let up = Array(many).fill(null); let open = 0, left = again;
+  const start = (i) => { const c = (up[i] = spawn(process.execPath, ["--optimize-for-size", step, dir, "--stay", "--running", "--rest", String(rest), "--share", `${i}/${up.length}`], { env, stdio: ["pipe", "ignore", "pipe"] })); let err = "";
     c.stderr.on("data", (b) => { err = (err + b).slice(-400); }); c.stdin.on("error", () => {}); for (const x of [c, c.stdin, c.stderr]) x.unref(); c.on("error", (e) => { err = String(e.message); });
     signal?.addEventListener("abort", () => c.kill(), { once: true }); c.on("close", (code) => { if (up[i] === c) up[i] = null; if (signal?.aborted) return; if (code === 0 && !open) return; /* it had rested long enough */ const more = open > 0 && left > 0; if (more) left--; say(`gap: the reader's step on the log stopped (${code}): ${err.trim().split("\n").at(-1) || "it said nothing"}${more ? "; started again" : ""}`); if (more) setTimeout(() => { if (!up[i]) start(i); }, pause).unref(); }); };
-  return { dir, wake: () => { open++; left = again; up.forEach((c, i) => c ?? start(i)); let said = false; return () => { if (!said) { said = true; open--; } }; } };
+  return { dir, wake: () => { open++; left = again; if (!up.some(Boolean)) up = Array(many > 1 && !roomy() ? 1 : many).fill(null); up.forEach((c, i) => c ?? start(i)); let said = false; return () => { if (!said) { said = true; open--; } }; } };
 }

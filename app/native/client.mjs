@@ -1,6 +1,6 @@
 // client.mjs: AI Chat's reader when no computer's Elinor is here and her files are on this device: her own chat door (chat.mjs --turns), parts and dictionary door, in workers. The same { available, ask } the page already asks.
 import { installed, PORT } from './store.mjs';
-import { replyOf } from '../elinor-reply.mjs';
+import { replyOf, doingOf } from '../elinor-reply.mjs';
 const here = (f) => new URL(f, import.meta.url), START_MS = 180_000, REPLY_MS = 600_000;
 export const STARTING = 'Elinor is starting.', ELSEWHERE = 'Elinor is open in another tab.';
 
@@ -40,20 +40,23 @@ export function makeNativeElinor() {
     await until(() => (lines.some((l) => l.includes('"ready"')) ? true : undefined), START_MS);
     return {
       end: () => { navigator.serviceWorker.removeEventListener('message', asked); for (const w of workers) w.terminate(); },
-      say: async (id, message) => {
+      say: async (id, message, on = () => {}) => {
         lines.length = 0; chat.postMessage({ t: 'in', s: JSON.stringify({ id, text: message }) + '\n' });
-        await until(() => (lines.includes('{"end":true}') ? true : undefined), REPLY_MS);
+        let n = 0; const so = [];
+        await until(() => {
+          for (; n < lines.length; n++) { let x; try { x = JSON.parse(lines[n]); } catch { continue; } if (x.end) return true; so.push(x); const doing = doingOf(x); if (doing) on({ doing }); else { const t = replyOf(so); if (t) on({ so: t }); } }
+        }, REPLY_MS);
         return lines.map((l) => JSON.parse(l)).filter((x) => !x.end);
       },
     };
   }
-  async function one(message, id) {
-    try { running ??= start(); const out = await (await running).say(id, message); return { answered: true, text: replyOf(out) || 'Elinor said nothing.', cites: [], lines: out }; }
+  async function one(message, id, on) {
+    try { if (!running) on?.({ doing: STARTING }); running ??= start(); const out = await (await running).say(id, message, on); return { answered: true, text: replyOf(out) || 'Elinor said nothing.', cites: [], lines: out }; }
     catch (e) { const why = String(e.message ?? e).split('\n')[0]; stop(); return { answered: false, text: why === ELSEWHERE ? ELSEWHERE : `Elinor stopped: ${why.slice(0, 200)}`, cites: [] }; }
   }
   return {
     available: async () => !!(await installed()),
-    ask: (q, view, at) => { const next = turn.then(() => one(String(q).slice(0, 8000), String(at))); turn = next.catch(() => {}); return next; },
+    ask: (q, view, at, { on } = {}) => { const next = turn.then(() => one(String(q).slice(0, 8000), String(at), on)); turn = next.catch(() => {}); return next; },
     close: stop,
   };
 }

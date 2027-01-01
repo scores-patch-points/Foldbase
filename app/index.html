@@ -124,7 +124,7 @@ import * as AccountPlaces from './account-places.mjs';window.EODB_PLACES=Account
 import {prepare as prepareStorage,dropboxStart} from './inbox-storage.mjs';window.EODB_SIGNIN={prepare:prepareStorage,dropboxStart};import * as BigPlaces from './bulk-places.mjs';import {laneFor,amount} from './bulk-lane.mjs';import {walkFolder} from './big-folder.mjs';window.EODB_BIG={...BigPlaces,laneFor,amount,walkFolder};
 import * as Link from './keys/ins-figure/link.mjs';window.EODB_LINK=Link;import * as PimTrust from './pim-trust.mjs';window.PIM_TRUST=PimTrust;import * as PimSeal from './keys/ins-figure/pim-seal.mjs';window.PIM_SEAL=PimSeal;
 import * as Chat from './chat.mjs';window.Chat=Chat;
-import * as AskReader from './vendor/chat/reader-client.mjs';import {withElinorHere} from './elinor-here.mjs';window.READER=withElinorHere(AskReader.makeReaderAsk());
+import * as AskReader from './vendor/chat/reader-client.mjs';import {withElinorHere,heardLive,wholeOf} from './elinor-here.mjs';const live=heardLive();window.READER=withElinorHere(AskReader.makeReaderAsk({fetch:live}),live);window.ELINOR_WHOLE=wholeOf;
 import * as Web from './vendor/foldchat/web.mjs';window.Web=Web;
 import * as Browser from './vendor/pharos/browser-store.mjs';import * as VaultPage from './vault-page.mjs';const B=VaultPage.inVault()?{...Browser,autoBackend:VaultPage.autoBackend}:Browser;   // kept in the Mac's vault, where there is one
 const cells=await (await fetch('./vendor/pharos/cells.json')).json();
@@ -143,7 +143,7 @@ const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
  for(const n of drop)try{await (await (await navigator.storage.getDirectory()).getDirectoryHandle('foldbase-big')).removeEntry(encodeURIComponent(n),{recursive:true});}catch{}   // large files this device kept for it (bulk-places.mjs privateFolder)
  if(VaultPage.inVault())for(const n of drop)await VaultPage.dropSpace(n);
  for(const n of drop)try{await window.EODB_PURGE(n);}catch{}
- try{for(const n of drop)localStorage.removeItem('eodb-passkey:'+n);for(const k of ['eodb-hold-people','eodb-people-on']){const o=JSON.parse(localStorage.getItem(k)||'{}');for(const n of drop)delete o[n];localStorage.setItem(k,JSON.stringify(o));}localStorage.removeItem('eodb-drop');}catch{}}
+ try{for(const n of drop)localStorage.removeItem('eodb-passkey:'+n);for(const k of ['eodb-hold-people','eodb-hold-salts','eodb-people-on']){const o=JSON.parse(localStorage.getItem(k)||'{}');for(const n of drop)delete o[n];localStorage.setItem(k,JSON.stringify(o));}localStorage.removeItem('eodb-drop');}catch{}}
 // spaces are host-level: each is its own pharos with its own keys and its own IndexedDB store, encrypted separately.
 // Each tab keeps its own space (sessionStorage), so several can be open side by side; localStorage only says where a NEW tab starts. A link with
 // ?space=Name opens that one (if this device has it).
@@ -5766,52 +5766,68 @@ async function externalSave(){
   try{localStorage.setItem(CHAT_EXT,r.id);localStorage.setItem(CHAT_MODE,'external');}catch{}
   closeM();render();}
  catch(e){says(String(e&&e.message||e));}}
-async function ask(q,att,c,onChunk){
+const chatGap=text=>({answer:text,cites:[],checks:[],account:{mode:'tell',asked:'person',parts:[{text,standing:'gap'}],refused:[]}});
+// ELINOR ALWAYS ANSWERS. She starts on every message at once, on this device. A model the person chose is asked beside her: what it says is the reply when it comes, under hers if she has finished one by then;
+// if it fails, is not there or none is chosen, hers is the reply, and the account under it says what happened to the model
+async function ask(q,att,c,onChunk,on=()=>{}){
  if(U.chatBackend==='code')return await askCode(q,att,c,onChunk);
  if(U.chatBackend==='agent')return await askAgent(q,att,onChunk);
- const gap=(text)=>{if(onChunk)onChunk(text);return {answer:text,cites:[],checks:[],account:{mode:'tell',asked:'person',parts:[{text,standing:'gap'}],refused:[]}};};
- const mode=chatMode();
+ const mode=chatMode();if(mode==='elinor')return await askElinor(q,att,on);
+ const stop=new AbortController();let hers=null;
+ const her=askElinor(q,att,on,stop.signal).catch(e=>chatGap('The chat could not answer: '+String(e&&e.message||e))).then(r=>hers=r);
+ let r,why='';try{r=await askChosen(mode,q,att,c);if(!String(r.answer||'').trim())throw new Error('it gave no answer');}catch(e){r=null;why=String(e&&e.message||e);}
+ if(!r){r=await her;const p=r.account&&r.account.parts||[];
+  if(r.absent)return chatGap(why+'\n\n'+r.answer);
+  return {...r,account:{...r.account,parts:p.map((x,i)=>i?x:{...x,step:(x.step||'answered by Elinor')+'. '+why})}};}
+ if(!hers||!hers.hers){stop.abort();WEB_OFFER=null;return {...r,later:!!(hers&&hers.later)};}
+ const text=hers.answer+'\n\n---\n\n'+r.answer;
+ return {...r,answer:text,cites:hers.cites,later:hers.later,account:Chat.follows(text,hers.cites,'answered by Elinor, then '+r.account.parts[0].step)};}
+/* the model the person chose, asked; what is wrong with it is thrown, in words */
+async function askChosen(mode,q,att,c){
+ const gap=text=>{throw new Error(text);};
  if(mode==='local'){
   const opt=chatLocalChosen();
   if(opt.startsWith('ollama:')){
    const model=opt.slice(7);
    try{EODB_DOORS.refuseOffDevice(EODB_OWN.OLLAMA,{base:location.href,model});aiNoted('chat-local',model);
-    const text=await EODB_OWN.local(model,q);if(onChunk)onChunk(text);
+    const text=await EODB_OWN.local(model,q);
     return {answer:text,cites:[],checks:[],account:Chat.follows(text,[],'answered by '+model+' on this computer')};}
    catch(e){return gap('The local model did not answer: '+String(e&&e.message||e));}
   }
   if(opt.startsWith('device:')){
    const model=opt.slice(7);
-   if(onChunk)onChunk('Asking '+model+' on a connected device\u2026');
    try{const answer=await EODB_FAR.chatFar(ENGINE,{model,history:c&&c.msgs,q,files:att&&att.length?attachFacts(att):[],...(model===EODB_FAR.OPENCODE?{waitMs:330000}:{})});
     return {answer,cites:[],checks:[],account:Chat.follows(answer,[],'answered by '+model+' on a connected device')};}
    catch(e){return gap('The other device did not answer: '+String(e&&e.message||e));}
   }
-  return gap('Choose a local model above the chat.');
+  return gap('No local model is chosen.');
  }
  if(mode==='external'){
   const id=chatExtSaved(),entry=id&&window.EODB_OWN?EODB_OWN.entries().find(x=>x.id===id):null;
-  if(!entry)return gap('Add an external model above the chat to use one.');
+  if(!entry)return gap('No external model is set up.');
   try{
    EODB_DOORS.refuseOffDevice(entry.url,{base:location.href,model:entry.model,sealed:true});
    aiNoted('chat-external',entry.model);
    let notes='',sealer=null;
    if(notesToo()){const given=await chatGiven(q,att);notes=given.docs.map(d=>d.paras.join('\n')).join('\n\n').slice(0,30000);if(notes&&window.AgentFrontier){sealer=window.AgentFrontier.makeSealer();notes=sealer.sealText(notes);}}
    const r=await EODB_OWN.ask(q,{notes,id:entry.id});
-   const text=sealer?sealer.restoreText(r.text):r.text;if(onChunk)onChunk(text);
+   const text=sealer?sealer.restoreText(r.text):r.text;
    return {answer:text,cites:[],checks:[],account:Chat.follows(text,[],'answered by '+r.model+' at '+r.to+', with your key')};
   }catch(e){return gap('The external model did not answer: '+String(e&&e.message||e));}
  }
- const local=await READER.available();
+ return gap('No model is chosen.');}
+async function askElinor(q,att,on=()=>{},signal=null){
+ const gap=chatGap,local=await READER.available();
  if(!local){const any=(window.EODB_FAR&&ENGINE?EODB_FAR.offers(ENGINE).length:0)||(window.EODB_OWN?EODB_OWN.entries().length:0);
-  return gap(any?'Elinor is not on this device. Choose a local model or an external model above the chat.':'The chat is not running on this device, and no local or external model is set up.');}
+  return {...gap(any?'Elinor is not on this device. Choose a local model or an external model above the chat.':'The chat is not running on this device, and no local or external model is set up.'),absent:true};}
  if(att&&att.some(a=>a.kind==='table'))return gap('The chat cannot read tables yet.');
  const view=await chatGiven(q,att);
- let r;try{r=await READER.ask(q,view,chatKey()+':'+(att||[]).map(a=>a.id).join(','),{voice:talking()});}catch(e){return gap('The chat could not answer: '+String(e&&e.message||e));}
+ let r;try{r=await READER.ask(q,view,chatKey()+':'+(att||[]).map(a=>a.id).join(','),{voice:talking(),on,signal});}catch(e){return gap('The chat could not answer: '+String(e&&e.message||e));}
+ if(signal&&signal.aborted)return gap('');
  await webOffer();
- if(!r.answered){const said=r.text||'The chat gave no answer.';return await fileCards(q,{docs:chatSources(att)},said,onChunk)||gap(said);}
- const answer=r.text+r.cites.map(a=>' ['+a+']').join('');if(onChunk)onChunk(answer);
- return {answer,cites:r.cites,checks:[],account:Chat.follows(answer,r.cites,'answered by the chat')};}
+ if(!r.answered){const said=r.text||'The chat gave no answer.';return await fileCards(q,{docs:chatSources(att)},said)||gap(said);}
+ const answer=r.text+r.cites.map(a=>' ['+a+']').join('');
+ return {hers:!r.none&&!r.later,later:r.later,answer,cites:r.cites,checks:[],account:Chat.follows(answer,r.cites,'answered by the chat')};}
 /* the conversations sit beside the thread. Where there is no room for both (a phone, or a narrow window with the sidebar showing) they are two screens, and opening the list is a step the back gesture undoes. */
 const chatNarrow=()=>matchMedia('(max-width:999px)').matches&&!document.body.classList.contains('sidehide');
 const chatListHtml=()=>chatTree()||'<div class="cempty">No conversations yet.</div>';
@@ -5822,10 +5838,20 @@ addEventListener('popstate',()=>{if(U.sel==='chat'&&U.clist&&!(history.state&&hi
 // Elinor's offer to look on the web: the exact words are shown, and nothing is sent until the button is pressed
 let WEB_OFFER=null;
 async function webOffer(){try{const r=await fetch('./reader/api/offer',{cache:'no-store'});WEB_OFFER=r.ok?(await r.json()).offer:null;}catch(e){WEB_OFFER=null;}if(WEB_OFFER)WEB_OFFER.chat=U.chatId;}
-const webOfferHtml=()=>WEB_OFFER&&WEB_OFFER.chat===U.chatId?'<div class="note" id="weboffer" style="padding:4px 12px">Send to the web: “'+esc(WEB_OFFER.sends)+'” <button class="chipb" onclick="webLook()">Look it up</button></div>':'';
-async function webLook(){const o=WEB_OFFER;if(!o||asking)return;asking=true;WEB_OFFER=null;const n=document.getElementById('weboffer');if(n)n.textContent='Looking…';
- try{const r=await (await fetch('./reader/api/look',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:o.id})})).json();
-  await putEntry(Chat.msgEntry(o.chat,uid('m'),{role:'sys',text:String(r.text||'Nothing came back.'),checks:[],facts:[],tools:[],cites:[],sources:[],statements:[]}));D=fold();}
+const webOfferHtml=()=>WEB_OFFER&&WEB_OFFER.chat===U.chatId?'<div class="note" id="weboffer" style="padding:4px 12px">'+(WEB_OFFER.sends?'Send to the web: “'+esc(WEB_OFFER.sends)+'” <button class="chipb" onclick="webLook()">Look it up</button> ':'')+(WEB_OFFER.books?'<button class="chipb" onclick="webLook(true)">Search the books (about a minute)</button>':'')+'</div>':'';
+// what she was still working on when the page stopped waiting: it is put in the conversation it was asked in, when it is there
+const LATER=new Set();
+async function laterAnswer(chat){if(LATER.size)return;LATER.add(chat);
+ try{for(let bad=0;bad<5;){await new Promise(r=>setTimeout(r,2000));let j;try{const r=await fetch('./reader/api/later',{cache:'no-store'});if(!r.ok)throw 0;j=await r.json();bad=0;}catch{bad++;continue;}
+  if(j.waiting)continue;if(!j.out)return;
+  const said=(j.out.cites||[]).map(c=>c.quote).filter(Boolean),cites=said.length?chatSources([]).filter(d=>{const t=d.paras.join('\n');return said.some(s=>t.includes(s));}).map(d=>d.addr):[];
+  await elinorSays(chat,'To “'+j.q+'”:\n\n'+j.out.text+cites.map(a=>' ['+a+']').join(''),cites);await webOffer();if(WEB_OFFER)WEB_OFFER.chat=chat;if(U.sel==='chat'&&!asking){render();const b=document.getElementById('cmsgs');if(b&&U.chatId===chat)b.scrollTop=b.scrollHeight;}return;}
+ }finally{LATER.delete(chat);}}
+async function elinorSays(chat,text,cites=[]){await putEntry(Chat.msgEntry(chat,uid('m'),{role:'sys',text,checks:[],facts:[],tools:[],cites,sources:[],statements:[]}));D=fold();}
+async function webLook(books=false){const o=WEB_OFFER;if(!o||asking)return;asking=true;WEB_OFFER=null;const n=document.getElementById('weboffer');if(n)n.textContent='Looking…';
+ try{const r=await fetch('./reader/api/look',{method:'POST',headers:{'content-type':'application/json',accept:'application/x-ndjson'},body:JSON.stringify({id:o.id,books})}).then(x=>window.ELINOR_WHOLE(x,l=>{if(n)n.textContent=l.so||l.doing||n.textContent;}));
+  await elinorSays(o.chat,String(r.text||'Nothing came back.'));await webOffer();if(WEB_OFFER)WEB_OFFER.chat=o.chat;}
+ catch(e){await elinorSays(o.chat,'I could not finish that. Ask again.');}
  finally{asking=false;render();}}
 function vChat(){const c=curChat();
  const hd='<div class="chead"><button class="cicon sm cback" title="Conversations" aria-label="Conversations" onclick="chatList(true)">'+ic('arrow-left')+'</button><span class="ctitle">'+esc(c?c.title||'New chat':'New chat')+'</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center">'+'</span></div>'+chatModesHtml();
@@ -5841,18 +5867,21 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  const user={role:'user',text:q,att};
  // the message is on the page before anything is stored or computed
  let box=document.getElementById('cmsgs');if(box){const w=box.querySelector('.welcome');if(w)w.remove();box.insertAdjacentHTML('beforeend',Chat.messageHtml(user,{esc,md,ic,badge:srcBadge})+Chat.messageHtml({role:'sys',text:'',pending:true},{esc,md,ic,badge:srcBadge}));box.scrollTop=box.scrollHeight;}
- const bubble=box&&[...box.querySelectorAll('.cmsg.cs .cbody')].pop();
+ let bubble=box&&[...box.querySelectorAll('.cmsg.cs .cbody')].pop();
+ // saving what was said can draw the chat again, which leaves the waiting reply outside the page: it is put back where it was
+ const inPage=()=>{if(bubble&&bubble.isConnected)return true;const b=document.getElementById('cmsgs');if(!b||!c||U.sel!=='chat'||U.chatId!==c.id)return false;b.insertAdjacentHTML('beforeend',Chat.messageHtml({role:'sys',text:'',pending:true},{esc,md,ic,badge:srcBadge}));box=b;b.scrollTop=b.scrollHeight;bubble=[...b.querySelectorAll('.cmsg.cs .cbody')].pop();return !!bubble;};
  if(!c){const d=U.draft||{};const id=uid('c');await putEntry(Chat.chatEntry({id,title:Chat.titleOf(q),projectId:d.projectId,parentId:d.parentId}));D=fold();U.chatId=id;U.draft=null;c=curChat();fresh=true;}
  await putEntry(Chat.msgEntry(c.id,uid('m'),user));
  if(fresh){side();chatListPaint();}
  let text='',raf=0;const paint=()=>{raf=0;if(bubble){bubble.innerHTML=md(text);if(box)box.scrollTop=box.scrollHeight;}};
- // the reader answers once, so nothing is shown until the reply and its account are in the log; Code speaks as it works
+ // Code speaks as it works, and so does Elinor: what she is doing, then what she has said so far. What is kept is the whole reply with its account, logged when it is done
  const onTok=(t)=>{if((U.chatBackend!=='agent'&&U.chatBackend!=='opencode'&&U.chatBackend!=='code')||!t)return;text+=t;paint();};
  let r;
- r=await ask(q,att,c,onTok);
+ let so='';const onHer=x=>{if(x.so)so=x.so;if(!inPage())return;if(so)text=so;if(so&&x.so){if(!raf)raf=requestAnimationFrame(paint);}else if(!so&&x.doing)bubble.innerHTML='<span class="think">'+esc(x.doing)+'</span>';};
+ r=await ask(q,att,c,onTok,onHer);
  if(raf)cancelAnimationFrame(raf);
  const sys={role:'sys',text:r.answer,checks:(r.checks||[]).map(x=>({...x,s:nameAddrs(x.s)})),facts:r.facts||[],tools:r.tools||[],cites:r.cites||[],sources:withHow(r.sources),statements:r.statements||[],account:r.account||null,reworded:r.reworded||null};
- await putEntry(Chat.msgEntry(c.id,uid('m'),sys));D=fold();U.askMode='tell';   // logged first; a lie or invention is asked for one reply at a time
+ await putEntry(Chat.msgEntry(c.id,uid('m'),sys));D=fold();U.askMode='tell';if(r.later)laterAnswer(c.id);   // logged first; a lie or invention is asked for one reply at a time
  // something kept while this ran (a space making itself, a pass folding the log) re-renders the chat mid-send and leaves this bubble
  // outside the page: patching it would change nothing the person sees, so the chat is rendered again from what was kept instead
  if(bubble&&bubble.isConnected)bubble.outerHTML=Chat.messageHtml(sys,{esc,md,ic,badge:srcBadge}).replace(/^<div class="cmsg cs">/,'').replace(/<\/div>$/,'');
