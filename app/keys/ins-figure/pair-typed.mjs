@@ -20,13 +20,13 @@ const open = async (key, bytes) => { const b = new Uint8Array(bytes); return JSO
 const LOOK_MS = 3000, LATE_MS = 60_000;   // typed in: how long one look is waited for, and how long its answer may still come
 const QUICK_MS = 15_000, QUICK_LOOK = 120;   // typed in: an answer nobody types comes at once, so it is looked for often at first, then every lookMs
 /** the drops one meeting uses, each collected once. `relays`: the same list on both devices */
-async function meeting(secret, relays, { waitMs = 600_000, soonMs = 30_000, lookMs = 500, stopped = () => false } = {}) {
+export async function meeting(secret, relays, { waitMs = 600_000, soonMs = 30_000, lookMs = 500, stopped = () => false } = {}) {
   const key = await aes(secret, 'drop'), id = async (step) => (await sha(`foldbase-typed/1|${secret}|${step}`)).slice(0, 32);
   return {
     /** what the other device sends by itself, with nobody typing: where it does not come soon, that device was closed or reloaded */
     async soon(step) { try { return await this.hear(step, soonMs); } catch (e) { throw e.code === 'LATE' ? fail('LEFT', 'The other device has gone. Make a new code.') : e; } },
     link: await sha(`foldbase-typed/1|link|${secret}`),
-    async say(step, value) { await leave(relays, await id(step), await seal(key, value), {}, (status) => fail('RELAY', `The relay would not take it (${status})`)); },
+    async say(step, value) { await leave(relays, await id(step), await seal(key, value), {}, (status) => Object.assign(fail('RELAY', `The relay would not take it (${status})`), { status })); },
     async hear(step, ms = waitMs) {
       // a relay gives a message once and then has it no more: so a look that is slow is not given up, only no longer waited for before the next one, and what it brings still counts
       const at = await id(step); let came = null;

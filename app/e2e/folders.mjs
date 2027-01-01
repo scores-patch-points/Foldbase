@@ -23,8 +23,7 @@ try {
   const a = await device('Ada'); await S.begin(a);
   // ---- connected
   await a.ev(`goSection('messages'); 1`); await a.press('Connect with a user'); await has(a, 'Add a device I control'); 
-  await a.ev(`closeM(); keepMyName('Ada'); draftChat('Bea', ''); 1`); await waitFor('the empty chat', () => a.ev('!!document.getElementById("msgq")')); await a.ev(`document.getElementById('msgq').value = 'hi Bea'; msgSend(); 1`); await waitFor('the ways to send', () => a.ev('!!MSG.sending'));
-  const link = (await a.ev('MSG.sending.link')).replace(/^https?:\/\/[^/]+\//, S.base); await a.ev('closeM(); 1');
+  await a.ev(`closeM(); keepMyName('Ada'); 1`); const link = await S.linkInviteHere(a, 'Bea', 'hi Bea');
   const b = await device('Bea'); await b.go(link); await has(b, 'hi Bea'); await b.ev(`askYes(); 1`); await waitFor('the chat', () => b.ev('!!document.getElementById("msgq")'));
   await waitFor('connected for Ada', async () => { await beat(a); return a.ev('MSG.talks.pairs.length === 1'); }); 
   // ---- Ada makes a folder, copies a note in and adds Bea

@@ -14,9 +14,7 @@ try {
   await S.cdp('Page.addScriptToEvaluateOnNewDocument', { source: config + local }, a.tab);
   await S.cdp('Page.navigate', { url: S.base }, a.tab); await S.begin(a);
   ok('the space syncs to no server', await a.ev(`JSON.stringify(phoneWays()) === '["nearby:"]'`));
-  await a.ev(`goSection('messages'); draftChat('Bea', ''); 1`); await waitFor('the chat', () => a.ev('!!document.getElementById("msgq")'));
-  await a.ev(`document.getElementById('msgq').value = 'from the app'; msgSend(); 1`); await waitFor('the ways to send', () => a.ev('!!MSG.sending'));
-  const link = await a.ev('MSG.sending.link'); ok('the link opens on the website', link.startsWith(S.base + 'link.html#i='), link.slice(0, 60));
+  const link = await S.linkInvite(a, 'Bea', 'from the app'); ok('the link opens on the website', link.startsWith(S.base + 'link.html#i='), link.slice(0, 60));
   const b = await S.device('about:blank', { name: 'a browser', width: 390 });
   await S.cdp('Page.navigate', { url: link }, b.tab);
   await waitFor('the message', () => b.ev('document.body.innerText.includes("from the app")'), 90000);

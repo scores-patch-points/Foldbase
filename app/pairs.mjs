@@ -1,7 +1,9 @@
 // pairs.mjs: talks between two people, with no address either of them has. Accepting an invite makes a secret only those two hold; everything else
 // (where their messages are left on a relay, under what names, with what key) is worked out from it, so nothing about a person is the same in two talks.
 //
-//   the invite   <app>/link.html#i=  1 | n | relay... | S (32 bytes). One person can take it, and it ends after a week.
+//   by voice     two people on the phone: a number said, six figures read back (keys/ins-figure/meet.mjs), and then `propose` and `join` below. This is how somebody is invited.
+//   the invite   only for an introduction, inside a talk that is already sealed, and for links older copies sent: whoever holds one gets in.
+//                <app>/link.html#i=  1 | n | relay... | S (32 bytes). One person can take it, and it ends after a week.
 //                in a box on the relay made from S:  key/offer  (who asks, what for, a one-time public key), taken away once it is accepted or ended
 //                                                    accept     (the other's name, and R sealed to that key). A relay never writes over a name: first come
 //   the secret   made from S and R. Who only carried the link (another chat app, a mail server) has S and not R, and cannot read the talk. Whoever OPENS it
@@ -335,9 +337,10 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
 
   /* ---- a talk made over a link two devices already have (connect.mjs) ---- */
   /** begin one: gives { id, text }; `text` goes to the other end over the link, and what comes back goes to `learn` */
-  async function propose({ me, name }) {
-    mine(); const relays = relaysOf(routes()); if (!relays.length) throw new PairError('place'); const s = hex(random(32)), k = await newKeys(), id = await pairId(s);
-    await putPair({ id, name: short(name) || 'Someone', me: short(me), side: 'a', relays, at: now(), s, k: JSON.stringify(k) }); await wrote();
+  /** `places`: where the talk goes when this Foldbase names no relay that somebody elsewhere can reach */
+  async function propose({ me, name, ct = '', places = null }) {
+    mine(); const all = relaysOf(routes()), far = all.filter((r) => r.startsWith('https:')), relays = places && !far.length ? relaysOf(places) : places ? far : all; if (!relays.length) throw new PairError('place'); const s = hex(random(32)), k = await newKeys(), id = await pairId(s);
+    await putPair({ id, name: short(name) || 'Someone', me: short(me), side: 'a', relays, at: now(), ...(ct ? { ct } : {}), s, k: JSON.stringify(k) }); await wrote();
     return { id, text: JSON.stringify({ s, relays, name: short(me), ...pubOf(k) }) };
   }
   async function join(text, { me, name }) {
@@ -345,7 +348,8 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     if (!list().pairs.some((p) => p.id === id)) { await putPair({ id, name: short(o.name) || short(name) || 'Someone', me: short(me), side: 'b', relays, at: now(), s: o.s, k: JSON.stringify({ ...k, ...toldBoth(peer) }) }); await wrote(); }
     return { id, text: JSON.stringify({ name: short(me), ...pubOf(keysOf(find(id))) }) };
   }
-  async function learn(id, text) { const p = find(id), o = parse(text), k = keysOf(p); if (!peerIn(o) || k.peer) return; await say(p, { ...(short(o.name) ? { name: short(o.name) } : {}), k: JSON.stringify({ ...k, ...toldBoth(o) }) }); await wrote(); }
+  /** `keep`: the name this person gave them stays, and what they call themselves is kept beside it */
+  async function learn(id, text, { keep = false } = {}) { const p = find(id), o = parse(text), k = keysOf(p); if (!peerIn(o) || k.peer) return; await say(p, { ...(short(o.name) ? { [keep ? 'said' : 'name']: short(o.name) } : {}), k: JSON.stringify({ ...k, ...toldBoth(o) }) }); await wrote(); }
   /** 32 bytes only this side of this talk holds, the same on each of the person's devices */
   const ownBits = async (id, info) => { const k = keysOf(find(id)); return k.one ? hex(await bits(k.one, info)) : null; };
   const keysHere = async (p) => { if (!p.k) await say(p, { k: JSON.stringify(await newKeys()) }); };   // a talk from before both sides had keys of their own
