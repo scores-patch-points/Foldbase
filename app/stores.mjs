@@ -13,7 +13,7 @@
 
 export const PLACES = [
   { id: 'browser', name: 'Browser' }, { id: 'android', name: 'Android' }, { id: 'iphone', name: 'iPhone' },
-  { id: 'mac', name: 'Mac' }, { id: 'windows', name: 'Windows' }, { id: 'linux', name: 'Linux' }, { id: 'server', name: 'Needs a server' },
+  { id: 'mac', name: 'Mac' }, { id: 'windows', name: 'Windows' }, { id: 'linux', name: 'Linux' }, { id: 'server', name: 'Needs a computer' },
 ];
 export const placeName = (id) => (PLACES.find((p) => p.id === id) || {}).name || id;
 
@@ -32,7 +32,7 @@ export const STORES = [
 export const storeOf = (id) => STORES.find((s) => s.id === id) || null;
 
 const on = (place, sure, why) => ({ place, sure, why });
-const ON_A_SERVER = (store) => [on('server', true, 'Every app in ' + store + ' runs in Docker on a server')];
+const ON_A_SERVER = (store) => [on('server', true, 'Every app in ' + store + ' runs in Docker on a computer that stays on')];
 
 // ---- the stores' own files ----
 /** the value of a key at one depth of a YAML file: what these two stores' files need of YAML, and no more. A block or a nested value reads as '' */
