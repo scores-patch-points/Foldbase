@@ -162,7 +162,7 @@ async function cxMove(id, r, pw) {
   } finally { J.close(); }
   localStorage.setItem('eodb-own-root:' + root, '1');   // the password was typed here: what own-share.mjs asks on a device that joined
   if (r.extra && r.extra.code) { const t = await EODB_LINK.takeExtra(r.extra.code, r.extra.relay); if (t) sessionStorage.setItem('eodb-link-key', t); }
-  if (locked) { unlocked(n, locked, false); if (locked === pw) alert('From now on this device opens with your Foldbase password.'); } cxShut();
+  if (locked) { await Promise.resolve(unlocked(n, locked, false)).catch(() => {}); if (locked === pw) alert('From now on this device opens with your Foldbase password.'); } cxShut();
   rememberSpace(n, prev);
   const kept = await cxSettleOld(B, own, prev, sum); own.close(); if (kept === null) pickSpace(n);
   if (window.EODB_AT) EODB_AT.show(n); LOCKING = true; location.reload();
@@ -286,6 +286,7 @@ async function addTypedOpen() {
       stage: (s) => { if (s === 'there') early = ready().catch(() => {});   // where it failed, way() does it again and says why
         if (s === 'login') { const f = document.getElementById('addform'), q = document.getElementById('addqr'); if (f) f.remove(); if (q && cxMoving()) q.outerHTML = cxMoving(); }   // both have done their part
         say(s === 'there' ? 'The new device is there. Type the six figures it shows.' : s === 'checking' ? 'Checking the code\u2026' : s === 'login' ? 'The code is right. Checking the sign-in\u2026' : 'Copying. Keep both open.'); } });
+    if (v.ok) forageRoutes();   // the two may connect straight from now on, not at the next minute's look
     cxSheet(v.ok ? 'It worked' : v.missing ? 'Not complete' : 'It did not work', '<div class="note" id="cxend">' + esc(v.ok ? 'The new device has all ' + v.records + ' records of ' + spaceLabel() + '. Files open there when tapped.' : v.missing ? v.missing + ' of ' + v.records + ' records are not there yet.' : v.why) + '</div>' + cxWide('Close', 'closeM()'));
   } catch (e) { if (e && e.code === 'GONE') return; cxSheet('It did not work', '<div class="note" id="cxend">' + esc((e && e.message) || e) + '</div>' + cxWide('Close', 'closeM()')); }
 }
@@ -318,7 +319,7 @@ async function addScanned(secret) {
       sum = await EODB_GOOGLE_ONE.bringIn(J, here, { uid }); await J.settle(); await Promise.race([J.syncOnce().catch(() => {}), new Promise((ok) => setTimeout(ok, 15000))]);
     }
     J.close(); J = null;
-    if (locked) unlocked(name, locked, false);
+    if (locked) await Promise.resolve(unlocked(name, locked, false)).catch(() => {});   // kept before the page starts again, or it would ask for the password a second time
     rememberSpace(name, here ? prev : null);
     if (here && (await cxSettleOld(B, here, prev, sum)) === null) pickSpace(name);
     if (window.EODB_AT) EODB_AT.show(name); LOCKING = true; addMark(false); location.reload();

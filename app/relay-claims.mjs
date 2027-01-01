@@ -23,7 +23,8 @@ export function claimBook(file = '', { warn = console.warn } = {}) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       let text = ''; try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
       for (const line of text.split('\n')) { const m = LINE.exec(line); if (m && !claims.has(m[1])) claims.set(m[1], m[2]); }   // a line cut off by a stop is not a claim
-      fs.appendFileSync(file, text && !text.endsWith('\n') ? '\n' : '', { mode: 0o600 });   // and can it be written
+      fs.accessSync(text ? file : path.dirname(file), fs.constants.W_OK);   // can it be written. The file is made with the first claim: a relay nobody claims on leaves nothing behind
+      if (text && !text.endsWith('\n')) fs.appendFileSync(file, '\n');
     } catch (e) { off(e); }
   }
   return {
@@ -32,7 +33,7 @@ export function claimBook(file = '', { warn = console.warn } = {}) {
     set(box, pub) {
       if (claims.has(box)) return;
       claims.set(box, pub);
-      if (on && claims.size <= MOST) { try { fs.appendFileSync(file, `${box} ${pub}\n`); } catch (e) { off(e); } }
+      if (on && claims.size <= MOST) { try { fs.appendFileSync(file, `${box} ${pub}\n`, { mode: 0o600 }); } catch (e) { off(e); } }
     },
   };
 }

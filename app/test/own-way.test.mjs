@@ -6,7 +6,7 @@ import net from 'node:net';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { usePure, generateKey, signBytes } from '../vendor/pharos/identity-pure.mjs';
-import { homeEnd } from '../home-line.mjs';
+import { homeEnd, homeTag } from '../home-line.mjs';
 import { ipfsHome, ipfsAway } from '../ipfs-line.mjs';
 import { ownWay } from '../own-way.mjs';
 import { serve } from '../pipe/server.mjs';
@@ -33,7 +33,7 @@ const way = async (o) => { const took = [], p = await ownWay({ acct, home: home.
 
 test('by the relay while it is there; by IPFS when it is not; and straight there next time', { timeout: 30000 }, async () => {
   const relay = await serve({ homes: true }), at = `ws://127.0.0.1:${relay.port}/`; closers.push(() => relay.close());
-  const call = program(), H = await ipfsHome(call), A = await ipfsAway(call, PEER); closers.push(() => H.stop(), () => A.stop());
+  const call = program(), tag = await homeTag(acct, home.pub), H = await ipfsHome(call, { tag }), A = await ipfsAway(call, PEER, { tag }); closers.push(() => H.stop(), () => A.stop());
   serving(at); serving('', H.WS); await new Promise((r) => setTimeout(r, 300));
   const one = await way({ relay: at, Second: () => A.WS }); assert.equal(await visit(one.p), 'site says hello'); assert.deepEqual(one.took, ['relay']);
   const two = await way({ relay: 'ws://127.0.0.1:9/', Second: () => A.WS }); assert.equal(await visit(two.p), 'site says hello'); assert.equal(await visit(two.p), 'site says hello'); assert.deepEqual(two.took, ['ipfs', 'ipfs']);
