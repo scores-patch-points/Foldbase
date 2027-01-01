@@ -13,7 +13,7 @@ const path = require('node:path');
 const { isProgram, isWebUrl, originOf, permissionName, shortcutOf, uniquePath, TOR_PROXY, torError, torDown, privateIcon, looksLikeSignIn, isSignInPage } = require('./browser-rules.cjs');
 const { createSignins } = require('./signins.cjs');
 const { createWatch } = require('./page-watch.cjs');
-const { createNetLog, kindFor } = require('./net-status.cjs');
+const { createNetLog, kindFor, sentBytes, secureUrl } = require('./net-status.cjs');
 const { plainUserAgent, VISIBLE_IN_PAGE } = require('./page-rules.cjs');
 
 const OUTCOME = { completed: 'done', cancelled: 'cancelled', interrupted: 'failed' };   // how a download ended, as the screen says it
@@ -101,13 +101,14 @@ function createBrowsers({ emit, downloads, passwords, netLog, ways = () => null,
     // Quiet questions a page can ask without prompting (can I go full screen, may I write to the clipboard): the rest is "no" until asked properly.
     part.setPermissionCheckHandler((_c, permission) => permission === 'fullscreen' || permission === 'clipboard-sanitized-write');
     part.setDevicePermissionHandler(() => false);
+    const place = jar && jar.isPrivate ? 'Private tab' : jar && jar.tor ? (jar.tor === 'home' ? 'Tab, through home' : 'Tab, through Tor') : 'Browser tab';   // Heimdall's Network list
     // Tabs browse the web: their traffic never touches Foldbase data, so it is
     // counted as web (dir in/out) and never in the foldbase strip. Denied here: nothing.
     part.webRequest.onBeforeRequest((details, cb) => {
       let host = '';
       try { host = new URL(details.url).host; } catch { host = details.url; }
       talked(details, host);
-      net.log({ tabId: details.webContentsId, origin: details.initiator || '(nav)', action: 'net:' + details.resourceType, target: host, bytes: 0, dir: 'out', kind: kindFor(host, false), encrypted: false, keyId: '-', verdict: 'allow' });
+      net.log({ tabId: details.webContentsId, origin: details.initiator || '(nav)', action: 'net:' + details.resourceType, target: host, bytes: sentBytes(details), secure: secureUrl(details.url), place, dir: 'out', kind: kindFor(host, false), encrypted: false, keyId: '-', verdict: 'allow' });
       cb({});
     });
     part.webRequest.onCompleted((details) => {
@@ -117,7 +118,7 @@ function createBrowsers({ emit, downloads, passwords, netLog, ways = () => null,
         const h = details.responseHeaders && (details.responseHeaders['content-length'] || details.responseHeaders['Content-Length']);
         if (Array.isArray(h) && h[0]) bytes = parseInt(h[0], 10) || 0;
       } catch { bytes = 0; }
-      net.log({ tabId: details.webContentsId, origin: '(remote)', action: 'net:response', target: host, bytes, dir: 'in', kind: kindFor(host, false), encrypted: false, keyId: '-', verdict: 'allow' });
+      net.log({ tabId: details.webContentsId, origin: '(remote)', action: 'net:response', target: host, bytes, secure: secureUrl(details.url), place, dir: 'in', kind: kindFor(host, false), encrypted: false, keyId: '-', verdict: 'allow' });
     });
     if (jar && !jar.isPrivate) part.cookies.on('changed', (_event, cookie, _cause, removed) => { cookieChanged(jar, cookie, removed).catch(() => {}); });
     part.on('will-download', (_event, item, contents) => {

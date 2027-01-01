@@ -15,8 +15,9 @@ const { isWebUrl } = require('./browser-rules.cjs');
 const { systemInfo, computerName, systemName } = require('./system-info.cjs');
 const { createUpdates, oldShell, TYPED, PAGE_SAFE } = require('./updates.cjs');
 const hyphae = require('./hyphae-drive.cjs').createHyphaeDrives({ BrowserWindow, shell, spawn: require('node:child_process').spawn, fs: require('node:fs'), path, dir: path.join(__dirname, '..') });
-const updates = createUpdates({ fs: require('node:fs'), path, spawn: require('node:child_process').spawn, execPath: process.execPath, dir: path.join(__dirname, '..') });
-const { createNetLog, kindFor, parseFirewallOutput, vpnStatus } = require('./net-status.cjs');
+const updates = createUpdates({ fs: require('node:fs'), path, spawn: require('node:child_process').spawn, execPath: process.execPath, dir: path.join(__dirname, '..'), asked: (host) => updateAsked(host) });
+let traffic = null; const askedEarly = [], updateAsked = (host) => (traffic ? traffic.add({ host, who: 'Update check', how: 'TLS', secure: true }, { sized: false }) : askedEarly.push(host));   // traffic: app/traffic.mjs, once the server is loaded
+const { createNetLog, sentBytes, kindFor, parseFirewallOutput, vpnStatus } = require('./net-status.cjs');
 // One traffic ledger for the whole app: the main window's Foldbase sync (locked
 // bytes to providers) and every tab's web traffic share counters, but the top
 // strip counts only foldbase-sync in/out. Blocked counts denials anywhere.
@@ -38,6 +39,8 @@ function osFirewall() {
   });
 }
 const LOCAL = new Set(['127.0.0.1', 'localhost', '::1']);
+// Every session Chromium makes, the small windows' too (a sign-in at archive.org, a drive): one that has a record of its own, as a tab has, sets it after this and it takes this one's place.
+app.on('session-created', (ses) => wireFoldbaseTraffic(ses));
 function wireFoldbaseTraffic(ses) {
   // Foldbase's own page syncs sealed bytes to providers (relay/mailbox/mail);
   // loopback to its own server is local and never counted.
@@ -45,7 +48,7 @@ function wireFoldbaseTraffic(ses) {
     let host = '', name = '', proto = '';
     try { const u = new URL(details.url); host = u.host; name = u.hostname; proto = u.protocol; } catch { host = details.url; name = details.url; }
     if (LOCAL.has(name)) return cb({}); // hostname, not host: '[::1]:8893'.split(':')[0] is '[', hostname is '::1'
-    netLog.log({ tabId: details.webContentsId, origin: details.initiator || '(sync)', action: 'net:' + details.resourceType, target: host, bytes: 0, dir: 'out', kind: kindFor(host, true), encrypted: proto === 'https:' || proto === 'wss:', keyId: '(space-key)', verdict: 'allow' });
+    netLog.log({ tabId: details.webContentsId, origin: details.initiator || '(sync)', action: 'net:' + details.resourceType, target: host, bytes: sentBytes(details), secure: proto === 'https:' || proto === 'wss:', dir: 'out', kind: kindFor(host, true), encrypted: proto === 'https:' || proto === 'wss:', keyId: '(space-key)', verdict: 'allow' });
     cb({});
   });
   ses.webRequest.onCompleted((details) => {
@@ -82,6 +85,7 @@ app.on('second-instance', () => showWindow());
 
 async function startServer() {
   const { server, signInBack, useKey } = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'serve.mjs')).href);
+  ({ traffic } = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'traffic.mjs')).href)); for (const e of netLog.ledger) traffic.fromWindow(e); netLog.also = traffic.fromWindow; askedEarly.splice(0).forEach(updateAsked);
   if (vault && vault.on) { bridgeKey = require('node:crypto').randomBytes(32).toString('hex'); useKey(bridgeKey); process.env.FOLDBASE_PANINI_CACHE = 'none'; }
   const fs = require('node:fs'), dir = app.getPath('userData'), given = Number(process.env.FOLDBASE_PORT) || 0;
   const listen = (port) => new Promise((resolve) => { const bad = () => resolve(false), ok = () => { server.off('error', bad); resolve(true); }; server.once('error', bad); server.once('listening', ok); server.listen(port, '127.0.0.1'); });

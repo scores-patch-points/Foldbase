@@ -249,7 +249,8 @@ export function sourceFromEnv(env) {
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {   // real paths: the system may spell the same folder two ways (/var and /private/var)
   const dir = process.argv[2];
   if (!dir) { console.error('usage: node update.mjs <install folder> [--rollback]'); process.exit(0); }
-  const result = process.argv.includes('--rollback') ? await rollback(dir).catch((e) => ({ status: 'failed', why: say(e) })) : await updateOnce({ dir, source: sourceFromEnv(process.env) });
-  console.log(JSON.stringify(result));
+  const asked = [];
+  const result = process.argv.includes('--rollback') ? await rollback(dir).catch((e) => ({ status: 'failed', why: say(e) })) : await updateOnce({ dir, source: sourceFromEnv(process.env), fetch: (url, o) => { asked.push(new URL(url).hostname); return fetch(url, o); } });
+  console.log(JSON.stringify({ ...result, ...(asked.length ? { asked } : {}) }));   // whom it asked, for Heimdall: it is over too soon to be seen running
   process.exit(0);
 }

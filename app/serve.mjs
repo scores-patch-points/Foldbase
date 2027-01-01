@@ -39,6 +39,9 @@ import { execFile } from 'node:child_process';
 import os from 'node:os';
 import { serialize, deserialize } from 'node:v8';
 import { stay } from './local/stay.mjs';
+import { traffic, watchTraffic } from './traffic.mjs';
+
+watchTraffic();   // Heimdall's Network list
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const relay = relayCalls({ ownerKey: process.env.EODB_RELAY_KEY || '', limits: fromVars(process.env, 'EODB_'), work: process.env.EODB_WORK === '1' ? workFromVars(process.env, 'EODB_') : null, pairWork: process.env.EODB_WORK !== '0', pairsPerSource: process.env.EODB_PAIRS_PER_SOURCE, trustProxy: process.env.EODB_TRUST_PROXY === '1', claimsFile: process.argv[1] && process.argv[1].endsWith('serve.mjs') ? claimsFileFrom(process.env, process.argv[2] || 8852) : '' });   // the same boxes, passes, pairing drops and limits (limits.mjs) as relay.mjs
@@ -239,9 +242,11 @@ function bridges(req, res, u) {
 }
 
 /** /ai-record: what was asked of a model in the page, handed to the Foldbase unlocked on this computer, for `foldbase audit`. Rows only go in; nothing comes back but how many.
+ *  /ai-record/traffic (a list) and /traffic-record (Zeek's conn.log, to save): the connections of this process and of the desktop window (traffic.mjs): addresses and sizes, in memory only.
  *  /ai-record/watch, /look and /end: Heimdall's screen. The words are handed on to that Foldbase, which checks them, and are kept nowhere here. */
 const HEIMDALL = { watch: ({ words }) => ({ words: String(words) }), look: ({ view, since }) => ({ view: String(view), since }), end: ({ view, which }) => ({ view: String(view), which: String(which) }) };
 async function aiRecord(req, res, what = '') {
+  if (what === 'traffic' || what === 'traffic-record') return req.method === 'POST' ? say(res, 200, what === 'traffic' ? traffic.snapshot() : { record: traffic.record() }) : say(res, 405, { error: 'method' });
   if (what && !Object.hasOwn(HEIMDALL, what)) return say(res, 404, { error: 'not found' });
   if (req.method !== 'POST') return say(res, 405, { error: 'method' });
   let body; try { let all = ''; for await (const c of req) { all += c; if (all.length > 512 * 1024) return say(res, 413, { error: 'too many at once' }); } const j = JSON.parse(all); body = what ? { op: what, ...HEIMDALL[what](j) } : { op: 'app', rows: j.rows }; } catch { return say(res, 400, { error: 'need rows as JSON' }); }   // typed gap: 512 KB

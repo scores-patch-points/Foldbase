@@ -31,6 +31,7 @@ test('firewall output parses, VPN is interface presence only', () => {
   assert.equal(net.parseFirewallOutput('Firewall is enabled.').state, 'on');
   assert.equal(net.parseFirewallOutput('Firewall is disabled.').state, 'off');
   assert.equal(net.parseFirewallOutput('').state, 'unknown');
-  assert.deepEqual(net.vpnStatus({ lo0: [], utun3: [] }).active, true);
+  assert.equal(net.vpnStatus({ lo0: [], utun3: [{ address: '10.2.0.2' }] }).active, true);
+  assert.equal(net.vpnStatus({ utun0: [{ address: 'fe80::1' }], utun1: [] }).active, false, 'macOS\'s own');
   assert.equal(net.vpnStatus({ lo0: [], en0: [] }).active, false);
 });
