@@ -101,7 +101,8 @@ test('the worker itself, run for real over a made-up reader: it reads through re
   const dir = tmp(), e = makeElinor({ dir, get: door(), find: () => ({ ...INST, env: { ...ENV, PANINI_HOME: home, PHAROS_HOME: pharos } }) });
   const { read } = await e.read('June was warm.', { remember: true }); assert.equal(read.sentences.length, 1); assert.match(read.gaps[0].detail, /refused: the reader may not (look up|reach) example\.com/); assert.match(read.gaps[0].detail, /refused: the reader may not reach 93\.184\.216\.34/); assert.ok(!/got out/.test(read.gaps[0].detail)); // regex-ok: reading our own test's note
   assert.match(read.gaps[0].detail, /\{\}$/, 'no option of the reader is set: nothing is turned down'); // regex-ok: the same
-  assert.match(read.gaps[0].detail, /sealed first/); await assert.rejects(e.read('???'), (x) => x.code === 'LANGUAGE'); e.close();
+  assert.match(read.gaps[0].detail, /sealed first/); await assert.rejects(e.read('???'), (x) => x.code === 'LANGUAGE');
+  const own = (await e.read('June was warm.', { thread: 'deu' })).read, told = (await e.read('???', { thread: 'deu' })).read; assert.equal(own.language, 'eng', 'a message that tells its own language is read in it'); assert.equal(told.language, 'deu', 'one that does not is read in the talk\'s'); assert.ok(told.gaps[0].detail.endsWith('{"language":"deu"}')); e.close();
   const old = makeElinor({ dir: tmp(), get: door(), find: () => ({ ...INST, env: { ...ENV, PANINI_HOME: home } }) }); await assert.rejects(old.read('June was warm.'), (x) => x.code === 'UNSEALED', 'an Elinor that cannot seal its log reads nothing'); old.close();
   for (const h of ['localhost', '127.0.0.1', '::1']) assert.equal(isHere(h), true); for (const h of ['127.0.0.1.example.com', 'example.com', '', '10.0.0.2']) assert.equal(isHere(h), false, h);
 });

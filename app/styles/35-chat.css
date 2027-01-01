@@ -766,6 +766,7 @@ section.main#main > .content:has(.inbox.open) { padding-bottom: 0!important; }
 .ib { max-width: 78%; padding: 8px 12px; border-radius: 18px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .ib.them { align-self: flex-start; background: var(--sel); border-bottom-left-radius: 5px; }
 .ib.me { align-self: flex-end; background: var(--acc); color: var(--bg); border-bottom-right-radius: 5px; }
+.ib > small { display: block; font-size: 12px; font-weight: 600; opacity: .75; }   /* who wrote it, on its own line above the words */
 .ib.has { background: var(--sel); color: var(--ink); }
 .ib em { display: inline-flex; gap: 3px; align-items: center; float: right; margin: 6px 0 0 10px; font-style: normal; font-size: 11px; opacity: .7; }
 .icard { display: flex; gap: 10px; align-items: center; width: 100%; min-height: 44px; padding: 4px; background: none; border: 0; color: inherit; font: inherit; text-align: left; }

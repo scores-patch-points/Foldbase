@@ -50,6 +50,7 @@ const INFO_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
   <key>CFBundleVersion</key><string>2</string>
   <key>CFBundleShortVersionString</key><string>2.0</string>
   <key>LSUIElement</key><true/>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>Foldbase talks to a mesh radio you connect.</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
 </dict>
 </plist>

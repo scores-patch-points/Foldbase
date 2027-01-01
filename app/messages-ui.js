@@ -199,7 +199,7 @@ function cardHtml(p, m) {
   return '<div class="icard"><span><b>Meet ' + esc(c.name) + '</b></span>' + (asksMe(p, m) ? '<button class="b p" onclick="cardTap(\'' + m.id + '\')">Accept</button>' : ic('check')) + '</div>';
 }
 /* ---- one message: delete, take back, hide ---- */
-const msgKey = (cur, m) => (cur.via === 'pair' ? (m.eid ? 'pair|' + cur.id + '|' + m.id : '') : cur.via === 'matrix' ? 'matrix|' + cur.id + '|' + m.id : m.eid ? 'lora|' + cur.id + '|' + m.eid : '');
+const msgKey = (cur, m) => (cur.via === 'pair' ? (m.eid ? 'pair|' + cur.id + '|' + m.id : '') : cur.via === 'matrix' ? 'matrix|' + cur.id + '|' + m.id : m.eid ? 'lora|' + (cur.via === 'lora' ? cur.id : '') + '|' + m.eid : '');
 function msgMore(key) {
   const [via, chat, id] = key.split('|');
   if (via === 'matrix') { const m = MSG.mx && MSG.mx.messages(chat).find((x) => x.id === id); return delMore(id, { local: true, takeBack: m && m.mine ? () => msgTry(() => MSG.mx.takeBack(chat, id)) : null }); }
@@ -281,7 +281,7 @@ function msgSettingsCard() {
   mxResume();
   return '<div class="gt">MATRIX</div><div class="card"><div class="mrow">' + ic('chat-text') + '<span><b>' + esc(MSG.mx ? MSG.mx.me : 'Matrix') + '</b></span>'
     + (MSG.mx ? (MSG.ok ? '' : '<button class="b" onclick="mxAskKey()">Verify</button>') + '<button class="b g" onclick="mxSignOut()">Sign out</button>' : '<button class="b p" onclick="mxAsk()">Sign in</button>') + '</div></div>'
-    + (MSG.radio && MSG.radio.address ? '<div class="gt">RADIO</div><div class="card"><code class="u-wrap">' + esc(MSG.radio.address) + '</code></div>' : '');
+    + vMesh() + (MSG.radio && MSG.radio.address ? '<div class="gt">RADIO</div><div class="card"><code class="u-wrap">' + esc(MSG.radio.address) + '</code></div>' : '');
 }
 const mxAskKey = () => openSheet('<h3>Verify this device</h3><div class="msg-form"><input class="txt" id="mxrk" placeholder="Matrix recovery key"><button class="b p" onclick="mxVerify()">Verify</button></div>');
 
@@ -302,6 +302,7 @@ function msgNewList() {
   if (typed.includes('#i=')) add('Open invite', '', () => { closeM(); MSG.ask = { link: typed.slice(typed.indexOf('#i=')).split(' ')[0] }; msgAsk(); }, 'envelope');
   else if (typed.startsWith('FBQ1.') || typed.startsWith('FBH1.') || EODB_LINK.readPasted(typed)) add(typed.includes('eodb-join:') || typed.includes('pjoin=') ? 'Not an invite. Opens a whole Foldbase' : 'Not an invite. A device code', '', () => notInvite(typed), 'device-mobile');
   else if ('@#!'.includes(typed[0] || ' ') && typed.includes(':')) add(typed, 'Matrix', () => (MSG.mx ? msgTry(async () => { const id = typed[0] === '@' ? await MSG.mx.start(typed) : await MSG.mx.join(typed); closeM(); MSG.open = { via: 'matrix', id }; }) : mxAsk()), 'chat-text');
+  else if (typed[0] === '#' && typed.length > 1 && !typed.includes(' ')) add(typed, 'Mesh radio channel', () => { closeM(); meshOpen('c:' + typed, typed); }, 'broadcast');
   else if (q.length === 32 && [...q].every((c) => '0123456789abcdef'.includes(c))) add(typed.slice(0, 8), 'Radio', () => { closeM(); MSG.open = { via: 'lora', id: q }; msgDraw(); }, 'broadcast');
   else {
     const talks = msgList().filter((c) => !c.out && !c.blocked && hit(c.name)), all = msgList().filter((c) => !c.out);
@@ -329,10 +330,11 @@ function msgList() {
   if (MSG.mx) for (const r of MSG.mx.rooms()) out.push({ via: 'matrix', id: r.id, name: r.name, last: r.invite ? 'Invite' : r.last, at: r.at, invite: r.invite, request: r.invite, mine: r.mine });
   for (const [peer, m] of radioRows()) { const l = m[m.length - 1]; out.push({ via: 'lora', id: peer, name: peer.slice(0, 8), last: l.x, at: l.at, mine: l.mine }); }
   if (MSG.open && MSG.open.via === 'lora' && !out.some((c) => c.via === 'lora' && c.id === MSG.open.id)) out.push({ via: 'lora', id: MSG.open.id, name: MSG.open.id.slice(0, 8), last: '', at: Date.now(), mine: true });
+  out.push(...meshTalks());
   return out.sort((a, b) => (b.at || 0) - (a.at || 0));
 }
-const VIA = { matrix: ['chat-text', 'Matrix'], lora: ['broadcast', 'Radio'] };
-const viaMark = (c) => (VIA[c.via] ? '<i class="ivia" title="' + VIA[c.via][1] + '" role="img" aria-label="' + VIA[c.via][1] + '">' + ic(VIA[c.via][0]) + '</i>' : '');
+const VIA = { matrix: ['chat-text', 'Matrix'], lora: ['broadcast', 'Radio'], mesh: ['broadcast', 'Mesh radio'] };
+const viaMark = (c) => (c.via === 'mesh' && c.id[0] === 'n' && meshLocked(c.id) ? '<i class="ivia" title="Foldbase" role="img" aria-label="Locked by Foldbase">' + ic('lock-simple') + ' Foldbase</i>' : VIA[c.via] ? '<i class="ivia" title="' + VIA[c.via][1] + '" role="img" aria-label="' + VIA[c.via][1] + '">' + ic(VIA[c.via][0]) + '</i>' : '');
 const msgWhen = (at) => { const d = new Date(at), days = (new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5; return !at ? '' : days < 1 ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : days < 7 ? d.toLocaleDateString([], { weekday: 'short' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
 const msgOpenAt = (i) => { const c = MSG.shown[i]; MSG.open = { via: c.via, id: c.id }; MSG.draft = ''; MSG.focus = matchMedia('(pointer:fine)').matches; markSeen({ ...c, at: c.inAt || c.at }); msgDraw(); window.scrollTo(0, 0); };
 const msgBack = () => { MSG.open = null; msgDraw(); };
@@ -344,6 +346,7 @@ function msgSend() {
     try {
       if (o.via === 'matrix') await MSG.mx.send(o.id, x);
       else if (o.via === 'pair') await (await pairsNow()).send(o.id, x);
+      else if (o.via === 'mesh') await meshSay(o, x);
       else { await appendQ('radio-out+', { id: newId(), peer: o.id, x: x.slice(0, 500) }); radioTick(); }
     } catch (e) { MSG.draft = x; throw e; }
   });
@@ -352,7 +355,7 @@ const msgRow = (c, i) => '<button class="irow' + (MSG.open && MSG.open.via === c
 function inboxHtml(list) {
   const q = (MSG.q || '').toLowerCase(), rows = list.map((c, i) => [c, i]).filter(([c]) => !q || (c.name + ' ' + c.last).toLowerCase().includes(q)), asks = rows.filter(([c]) => c.request), rest = rows.filter(([c]) => !c.request && !c.blocked), shut = rows.filter(([c]) => c.blocked);
   const part = (t, l) => (l.length ? '<div class="gt">' + t + '</div>' + l.map(([c, i]) => msgRow(c, i)).join('') : '');
-  return '<div class="phead"><h1>Messages</h1><span class="pact"><button class="tool solid" onclick="msgNew()">' + ic('plus') + ' New</button></span></div>'
+  return '<div class="phead"><h1>Messages</h1><span class="pact"><button class="tool solid" onclick="msgNew()">' + ic('plus') + ' New</button></span></div>' + meshBar()
     + (MSG.mxBusy ? '<div class="note">' + MSG.mxBusy + '</div>' : '') + (MSG.mxErr ? '<div class="note">' + esc(MSG.mxErr) + '</div>' : '') + (MSG.mx && !MSG.ok ? '<button class="b" onclick="mxAskKey()">Verify Matrix</button>' : '')
     + (list.length > 7 || MSG.q ? '<input class="txt" id="msgfind" placeholder="Search" aria-label="Search messages" value="' + esc(MSG.q || '') + '" oninput="MSG.q=this.value;render();focusId(\'msgfind\')">' : '')
     + (list.length ? part('REQUESTS', asks) + (asks.length && rest.length ? '<div class="gt">CHATS</div>' : '') + rest.map(([c, i]) => msgRow(c, i)).join('') + part('BLOCKED', shut) : '<div class="iask">' + ic('chat-text') + '<h1>No messages yet</h1><button class="b p" onclick="inviteSheet()">Connect with a user</button></div>');
@@ -370,13 +373,13 @@ function beforeHtml(cur) {
 function threadHtml(cur) {
   if (cur.via === 'new' || cur.via === 'invite') return beforeHtml(cur);
   const p = cur.via === 'pair' ? pairOf(cur.id) : null; let day = '';
-  const rows = p ? p.messages : cur.via === 'matrix' ? (cur.invite ? [] : MSG.mx.messages(cur.id).filter((m) => !ENGINE.outOfView().all.has(m.id))) : radioRows().get(cur.id) || [], foot = !(cur.invite || (p && p.blocked));
-  return '<div class="msg-head"><button class="cicon sm iback" aria-label="Back" onclick="msgBack()">' + ic('arrow-left') + '</button>' + avatar(cur.name) + '<b>' + esc(cur.name) + viaMark(cur) + '</b>' + (p ? '<button class="cicon sm u-push" aria-label="More" onclick="personOpts(\'' + p.id + '\')">' + ic('dots') + '</button>' : '') + '</div>'
+  const rows = p ? p.messages : cur.via === 'matrix' ? (cur.invite ? [] : MSG.mx.messages(cur.id).filter((m) => !ENGINE.outOfView().all.has(m.id)))  : cur.via === 'mesh' ? meshRows().get(cur.id) || [] : radioRows().get(cur.id) || [], foot = !(cur.invite || (p && p.blocked));
+  return '<div class="msg-head"><button class="cicon sm iback" aria-label="Back" onclick="msgBack()">' + ic('arrow-left') + '</button>' + avatar(cur.name) + '<b>' + esc(cur.name) + viaMark(cur) + '</b>' + (p ? '<button class="cicon sm u-push" aria-label="More" onclick="personOpts(\'' + p.id + '\')">' + ic('dots') + '</button>' : '') + (cur.via === 'mesh' && cur.id[0] === 'n' ? '<button class="cicon sm u-push" aria-label="Whose radio is this?" title="Whose radio is this?" onclick="msgTry(()=>meshWho(MSG.open.id))">' + ic('dots') + '</button>' : '') + '</div>'
     + (cur.invite ? '<div class="msg-form"><button class="b p" onclick="msgTry(()=>MSG.mx.join(MSG.open.id))">Accept</button><button class="b" onclick="msgTry(async()=>{await MSG.mx.leave(MSG.open.id);MSG.open=null})">Decline</button></div>' : '')
     + '<div class="ithread" id="ithread">' + (cur.via === 'matrix' && !cur.invite ? '<button class="b g" onclick="msgTry(()=>MSG.mx.older(MSG.open.id))">Earlier</button>' : '') + (p && !rows.length ? '<p class="note iday">Connected. Only the two of you can read this.</p>' : '')
     + rows.map((m) => { const d = new Date(m.at).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }), head = d !== day ? '<div class="iday">' + esc(d) + '</div>' : ''; day = d;
-      return head + '<div class="ib ' + (m.mine ? 'me' : 'them') + (m.card && !m.x ? ' has' : '') + '"' + (msgKey(cur, m) ? ' data-menu="msg" data-key="' + esc(msgKey(cur, m)) + '"' : '') + '>' + (!m.mine && cur.via === 'matrix' ? '<small>' + esc(m.name) + '</small>' : '') + (p ? cardHtml(p, m) : '') + (m.x && !(m.card && m.card.k === 'thing' && m.x === m.card.t) ? '<span>' + esc(m.x) + '</span>' : '') + '<em' + (msgKey(cur, m) ? ' role="button" tabindex="0" aria-label="More" data-key="' + esc(msgKey(cur, m)) + '" onclick="msgMore(this.dataset.key)"' : '') + '>' + esc(new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + (p && m.mine ? tickOf(m) : '') + (m.state ? ' ' + esc(m.state) : '') + '</em></div>'; }).join('')
-    + (p && p.blocked ? '<p class="note iday">Blocked</p>' : '') + '</div>'
+      return head + '<div class="ib ' + (m.mine ? 'me' : 'them') + (m.card && !m.x ? ' has' : '') + '"' + (msgKey(cur, m) ? ' data-menu="msg" data-key="' + esc(msgKey(cur, m)) + '"' : '') + '>' + (!m.mine && (cur.via === 'matrix' || (cur.via === 'mesh' && m.name)) ? '<small>' + esc(m.name) + '</small>' : '') + (p ? cardHtml(p, m) : '') + (m.x && !(m.card && m.card.k === 'thing' && m.x === m.card.t) ? '<span>' + esc(m.x) + '</span>' : '') + '<em' + (msgKey(cur, m) ? ' role="button" tabindex="0" aria-label="More" data-key="' + esc(msgKey(cur, m)) + '" onclick="msgMore(this.dataset.key)"' : '') + '>' + esc(new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + (p && m.mine ? tickOf(m) : '') + (m.state ? ' ' + esc(m.state) : '') + '</em></div>'; }).join('')
+    + (p && p.blocked ? '<p class="note iday">Blocked</p>' : '') + (cur.via === 'mesh' ? meshNote(cur) : '') + '</div>'
     + (foot ? '<div class="msg-foot">' + (p && canSend() ? '<button class="cicon" aria-label="Send a file, photo or note" title="Send a file, photo or note" onclick="sendPick(\'' + p.id + '\')">' + ic('plus') + '</button>' : '') + '<textarea id="msgq" rows="1" aria-label="Message" placeholder="Message" onfocus="MSG.focus=true" onblur="setTimeout(()=>{if(this.isConnected)MSG.focus=false})" oninput="MSG.draft=this.value;msgFit(this)" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey&&!event.isComposing){event.preventDefault();msgSend()}">' + esc(MSG.draft) + '</textarea><button class="cicon isend" aria-label="Send" onclick="msgSend()">' + ic('arrow-right') + '</button></div>' : '');
 }
 /** a thread fills what is left between what stands above it and a phone's tabs, and gets smaller with the keyboard */

@@ -61,6 +61,42 @@ const GOLDEN = {
    "thin": "radio-done:v_of"
   }
  },
+ "mesh+": {
+  "kind": "mesh",
+  "cell": "INS·Figure",
+  "addr": {
+   "full": "mesh:v_id",
+   "empty": "mesh:undefined",
+   "thin": "mesh:v_id"
+  }
+ },
+ "mesh-out+": {
+  "kind": "mesh-out",
+  "cell": "INS·Figure",
+  "addr": {
+   "full": "mesh-out:v_id",
+   "empty": "mesh-out:undefined",
+   "thin": "mesh-out:v_id"
+  }
+ },
+ "mesh-done+": {
+  "kind": "mesh-done",
+  "cell": "INS·Figure",
+  "addr": {
+   "full": "mesh-done:v_of",
+   "empty": "mesh-done:undefined",
+   "thin": "mesh-done:v_of"
+  }
+ },
+ "mesh-key+": {
+  "kind": "mesh-key",
+  "cell": "INS·Figure",
+  "addr": {
+   "full": "mesh-key:v_id",
+   "empty": "mesh-key:undefined",
+   "thin": "mesh-key:v_id"
+  }
+ },
  "dm-pair+": {
   "kind": "dm-pair",
   "cell": "INS·Figure",
@@ -1248,7 +1284,7 @@ const VARIANTS = { full, empty: {}, thin: without('event', 'sigElder', 'nodes') 
 const table = kindTable(HYPHAE_KINDS, APP_KINDS);
 const norm = (a, again) => (a === again ? a : a.replace(/:[0-9a-z]+$/, ':<n>'));   // regex-ok: a nonce at the end of an address
 
-test('1. the table has the same 136 operations (one for where one\'s own computer is reached, one for what a person has hidden, two for the devices of one person: the sealed list and a step on a link, one for what an AI was shown, seven for talks between two people, one for a podcast place, four for messages and radio, two since for feeds, two for saved table views, two for big folders, the one-file app\'s version note) (the 86 it had, the three for sharing a login, the public website\'s two, the document link\'s one and the portals\' four, the Splicer\'s agreement and the key it then hands to each of the other pocket\'s devices, the founder\'s rule, the writer\'s head, what a person says is the same referent, the Resealer\'s lock card, the remote drive\'s ask and tell, and the account\'s access journal, what a device lends, a document\'s forks, minus the removed script link), each weaving the kind and cell it did before the cut', () => {
+test('1. the table has the same 137 operations (one for the keys radio messages are locked with, one for where one\'s own computer is reached, one for what a person has hidden, two for the devices of one person: the sealed list and a step on a link, one for what an AI was shown, seven for talks between two people, one for a podcast place, four for messages and radio, two since for feeds, two for saved table views, two for big folders, the one-file app\'s version note) (the 86 it had, the three for sharing a login, the public website\'s two, the document link\'s one and the portals\' four, the Splicer\'s agreement and the key it then hands to each of the other pocket\'s devices, the founder\'s rule, the writer\'s head, what a person says is the same referent, the Resealer\'s lock card, the remote drive\'s ask and tell, and the account\'s access journal, what a device lends, a document\'s forks, minus the removed script link), each weaving the kind and cell it did before the cut', () => {
   assert.deepEqual(Object.keys(table.ops).sort(), Object.keys(GOLDEN).sort());
   for (const [op, g] of Object.entries(GOLDEN)) assert.deepEqual(table.ops[op], [g.kind, g.cell], op);
   assert.deepEqual(Object.keys(OPS).sort(), Object.keys(GOLDEN).sort(), 'and the default OPS the catalog reads is the same table');
@@ -1259,7 +1295,7 @@ test('2. every operation gives an entry the address it gave before the cut, for 
   for (const [op, g] of Object.entries(GOLDEN)) for (const [vn, body] of Object.entries(VARIANTS)) {
     assert.equal(norm(table.addr(op, body), table.addr(op, body)), g.addr[vn], `${op} (${vn})`); n++;
   }
-  assert.equal(n, 136 * 3);
+  assert.equal(n, 140 * 3);
 });
 
 test('3. the operations that are always new end in a nonce and the rest do not', () => {
@@ -1273,7 +1309,7 @@ test('4. Hyphae writes twenty kinds of its own (the sealed list of own devices a
   assert.deepEqual(HYPHAE_KINDS.map((k) => k.op).sort(), ['acct-ai+', 'acct-ask+', 'acct-join+', 'acct-journal+', 'acct-pair+', 'acct-rec+', 'acct-way+', 'dev=', 'head=', 'keep=', 'lock=', 'own=', 'retract', 'rule=', 'sinv+', 'space=', 'splice+', 'splice-key+', 'step+', 'tomb+'].sort());
   const app = new Set(APP_KINDS.map((k) => k.op));
   for (const k of HYPHAE_KINDS) assert.equal(app.has(k.op), false, k.op);
-  assert.equal(HYPHAE_KINDS.length + APP_KINDS.length, 136);
+  assert.equal(HYPHAE_KINDS.length + APP_KINDS.length, 140);
 });
 
 test('5. a table refuses what would make two entries mean one thing', () => {

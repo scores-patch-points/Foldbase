@@ -213,7 +213,7 @@ const callsInside = (body) => {
 };
 const aiName = (name) => { if (name !== 'ai-audit' && name !== 'ai-leases') throw new Error('no such AI record'); return name; };
 // what a person's own mail accounts leave in a space (pim.mjs): a space with any of it is not opened to other people (setAudience)
-const PERSONAL_KINDS = new Set(['dm-pair', 'dm-invite', 'dm-in', 'dm-out', 'radio', 'radio-out', 'mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct', 'acct-rec', 'acct-join', 'acct-journal', 'acct-ai', 'acct-way']);   // what a space holds that must stay among the person's own devices: their mail, and the list of those devices (the account's own log)
+const PERSONAL_KINDS = new Set(['dm-pair', 'dm-invite', 'dm-in', 'dm-out', 'radio', 'radio-out', 'mesh', 'mesh-out', 'mesh-key', 'mail', 'mail-out', 'cal', 'cal-out', 'contact', 'contact-out', 'pim-cred', 'pim-key', 'pim-acct', 'acct-rec', 'acct-join', 'acct-journal', 'acct-ai', 'acct-way']);   // what a space holds that must stay among the person's own devices: their mail, and the list of those devices (the account's own log)
 const FOUNDER_ONLY = new Set(['frame', 'kind', 'device-name', 'rekey', 'ice-set', 'device-set']);   // the last says where devices send and which are admins/always-on
 // a file passed by hand (space-file.mjs) is a route only while someone is holding it: a sync pass never dials it
 const BY_HAND = 'file:by-hand';
@@ -2518,12 +2518,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
        bundles of what it lacks, the most important first; `takeDelta` takes a bundle in through importFile, so every entry is checked as ever. Log entries
        only: no file contents. Everything is sealed under the space key; a summary sealed under an earlier key (a device that has not heard of the change)
        is answered with the change itself and nothing else, which is what a saved file gives such a device. */
-    async deltaSummary({ detail = [] } = {}) {
+    async deltaSummary({ detail = [], without = null } = {}) {      // without: ids to leave out, for what another device is known to hold (mesh-data.mjs)
       if (!share || share.removed) throw new core.PharosError('REMOVED', 'there is nothing this device may say here');
       await alone(async () => { signNow(); await store.flush(); });
-      return N.sealBytes(await getKey(), 'eodb-have/1', 'have', Delta.padded(await Delta.squeeze(Delta.json(Delta.haveOf(core.awake(h), { detail })))));
+      return N.sealBytes(await getKey(), 'eodb-have/1', 'have', Delta.padded(await Delta.squeeze(Delta.json(Delta.haveOf(without ? core.awake(h).filter((e) => !without.has(e.id)) : core.awake(h), { detail })))));
     },
-    async deltaFor(summary, { most = 48 * 1024 } = {}) {
+    async deltaFor(summary, { most = 48 * 1024, guess = 0, first = [] } = {}) {      // first: entries the person wants sent before others. guess: the first so many bundles also as what the other side could not have guessed (mesh-guess.mjs), null where that does not serve
       if (!share || share.removed) throw new core.PharosError('REMOVED', 'this device was removed from the space');
       return alone(async () => {
         ensureBox(); signNow(); await store.flush();
@@ -2534,21 +2534,36 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
         const seen = new Set(), all = core.awake(h).filter((e) => !seen.has(e.id) && seen.add(e.id));
         let { send: missing, unsure } = Delta.lacking(all, have);
         if (old) { const change = new Set(all.filter((e) => e.kind === 'rekey' && e.body && e.body.from === keyId(old)).map((e) => e.id)); missing = all.filter((e) => change.has(e.id) || (e.kind === 'signature' && (e.body?.ids || []).some((id) => change.has(id)))); unsure = []; }
-        const bundles = [];
-        for (const group of Delta.byImportance(missing)) {
+        const bundles = [], short = [], sent = [], lack = new Set(missing.map((e) => e.id)), guessing = guess && !old && await import('./mesh-guess.mjs'), G = guessing && missing.length <= guessing.MOST ? { ...guessing, ...await import('./mesh-seal.mjs'), by: new Map(all.map((e) => [e.id, e])), key: await spaceKeyHexOf() } : null;
+        const want = new Set(first), [urgent, rest] = Delta.byImportance(missing), by = guessing ? guessing.units(missing) : null, hasOne = (ids) => (u) => u.some((e) => ids.has(e.id));
+        if (by) { const u = new Set(urgent.map((e) => e.id)), [x, more] = [by.filter(hasOne(u)), by.filter((g) => !hasOne(u)(g))]; by.splice(0, by.length, x, more.filter(hasOne(want)), more.filter((g) => !hasOne(want)(g))); }
+        for (const group of by || [urgent, rest].map((g) => g.map((e) => [e]))) {
           let batch = [], size = 0;
-          const close = async () => { if (batch.length) bundles.push(await N.sealBytes(key, 'eodb-delta/1', 'delta', Delta.padded(await Delta.squeeze(core.recordBytes(batch))))); batch = []; size = 0; };
-          for (const e of group) { const n = core.recordBytes([e]).length; if (size + n > most) await close(); batch.push(e); size += n; }
+          const close = async () => { if (batch.length) sent.push(batch.map((e) => e.id)); if (batch.length) bundles.push(await N.sealBytes(key, 'eodb-delta/1', 'delta', Delta.padded(await Delta.squeeze(core.recordBytes(batch)))));
+            if (G && batch.length) { await new Promise((ok) => setTimeout(ok, 0)); const g = bundles.length > guess ? null : G.guessed(batch, { get: (id) => G.by.get(id), has: (id) => !lack.has(id), last: all.findLast((e) => !lack.has(e.id))?.id }); short.push(g && await G.sealShort(G.key, 'foldbase mesh entries 1', g)); for (const e of batch) lack.delete(e.id); }
+            batch = []; size = 0; };
+          for (const unit of group) { const n = core.recordBytes(unit).length; if (size + n > most) await close(); batch.push(...unit); size += n; }
           await close();
         }
-        return { bundles, entries: missing.length, unsure };
+        return { bundles, entries: missing.length, unsure, ids: missing.map((e) => e.id), sent, short };
       });
+    },
+    /** a bundle as `short` gave it. Throws CANNOT_GUESS when what it was made on is not here: then the whole bundle is needed */
+    async takeShort(bundle) {
+      if (!share || share.removed) throw new core.PharosError('OTHER_SPACE', 'this belongs to another space');
+      const S = await import('./mesh-seal.mjs'), G = await import('./mesh-guess.mjs'), plain = await S.openShort(await spaceKeyHexOf(), 'foldbase mesh entries 1', bundle);
+      if (!plain) throw new core.PharosError('OTHER_SPACE', 'that did not open: it is not from this space, or it was altered or cut short');
+      const by = new Map(core.awake(h).map((e) => [e.id, e])); let ents; try { ents = G.unguessed(plain, { get: (id) => by.get(id), ids: [...by.keys()] }); } catch { throw new core.PharosError('CANNOT_GUESS', G.CANNOT); }
+      return this.takeRecords(core.recordBytes(ents));
     },
     async takeDelta(bundle) {
       if (!share) throw new core.PharosError('OTHER_SPACE', 'this belongs to another space');
       const key = await getKey(), plain = await N.openBytes(key, 'eodb-delta/1', 'delta', bundle), packed = Delta.unpadded(plain);
       if (!packed) throw new core.PharosError('OTHER_SPACE', 'that did not open: it is not from this space, or it was altered or cut short');
-      const records = await Delta.unsqueeze(packed), name = `delta/000001-1-${C.hash8(records)}.seg`;   // not this device’s own lane, which a fetch passes over
+      return this.takeRecords(await Delta.unsqueeze(packed));
+    },
+    async takeRecords(records) {
+      const key = await getKey(), name = `delta/000001-1-${C.hash8(records)}.seg`;   // not this device’s own lane, which a fetch passes over
       const { ents, damaged } = C.segmentEntries(name, records);
       if (damaged || !ents.length) throw new core.PharosError('OTHER_SPACE', 'the records in it are damaged');
       const objects = new Map();
