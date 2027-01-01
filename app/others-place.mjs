@@ -143,7 +143,7 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
 
   async function look() {
     if (wiping) return null; await ready(); spent.clear(); const st = S, T = now(), same = () => { if (S !== st || halt() || wiping) throw err(503, 'the key changed meanwhile'); };
-    if (wants) want = Math.max(1, wants()); if (meet.may) for (const [id, h] of alive()) if (!meet.may(id)) { h.dropped = T; h.has.clear(); lines.get(id)?.line.close(); lines.delete(id); }   // no longer one to be used: what is there ends by itself
+    if (meet.may) for (const [id, h] of alive()) if (!meet.may(id)) { h.dropped = T; h.has.clear(); lines.get(id)?.line.close(); lines.delete(id); }   // no longer one to be used: what is there ends by itself
     let heard = false; for (const [id, h] of S.holders) if (h.dropped && T - h.dropped > 30 * DAY) S.holders.delete(id);
     if (alive().length < most && T - foundAt >= Math.min(restMs, lookMs * 5)) {
       foundAt = T; const got = await meet.find().catch((e) => { said = e.message; return []; }); same(); heard = got.length > 0;
@@ -158,6 +158,7 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
     // what was left under an earlier key: every piece there that is this device's
     if (S.old.length) oldRun();
     const up = () => alive().filter(([id, h]) => !slow(id) && h.seen >= T && !(h.full && now() - h.full < 3600_000)).map(([id]) => id), net = (id) => S.holders.get(id)?.net || id;
+    if (wants) want = Math.max(1, Math.min(wants(), new Set(alive().map(([id]) => net(id))).size));   // one device may be met by several keys, one for each space: two that answer from one network are one copy
     // this device's book, where it is not yet: who holds, and what was taken back. The same words make the same book on every device.
     // It comes before anything is taken away: a device that looked in between would see copies gone, not know why, and place them again
     const ids = alive().filter(([, h]) => h.seen).map(([id]) => id).sort(), told = [...S.gone].filter(([, g]) => g.word).sort((a, b) => !!b[1].own - !!a[1].own || b[1].at - a[1].at).slice(0, GONE_TOLD).map(([k, g]) => [k.slice(0, k.lastIndexOf('|')), g.at, g.word]).sort((a, b) => (a[0] + a[2] < b[0] + b[2] ? -1 : 1)), text = JSON.stringify({ h: ids, g: told }), book = `${BOOK}${sha(text).slice(0, 16)}`;
@@ -183,7 +184,7 @@ export function othersPlace({ secret, meet, backend, own = () => null, want = WA
         const to = up().filter((id) => !has.includes(id) && !(now() - (S.holders.get(id).put.get(n) ?? -Infinity) < DAY)).map((id) => ({ id, r: sha(`${id}|${n}`) })).sort((a, b) => (a.r < b.r ? -1 : 1));
         if (to.length) {
           if (left-- <= 0) { more = true; return; } const b = await bytesOf(n);
-          while (b && to.length && having(n).length < want && !isGone(n) && S === st && !halt() && !wiping) { const used = having(n).map(net), i = Math.max(0, to.findIndex((x) => !used.includes(net(x.id)))), [{ id }] = to.splice(i, 1); if (up().includes(id)) await quiet(inTurn(id, () => timed(id, () => putAt(id, n, b))).then((took) => { if (took) placed++; })); }
+          while (b && to.length && having(n).length < want && !isGone(n) && S === st && !halt() && !wiping) { const used = having(n).map(net), found = to.findIndex((x) => !used.includes(net(x.id))); if (wants && found < 0) break; const i = Math.max(0, found), [{ id }] = to.splice(i, 1); if (up().includes(id)) await quiet(inTurn(id, () => timed(id, () => putAt(id, n, b))).then((took) => { if (took) placed++; })); }
         }
       }
       if (kept(n).length >= want) await outDrop(n);   // only when they have been seen to keep it is what waits here let go

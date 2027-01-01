@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { dmdWindow, dmdValue, depthsFor, beatsShuffleNull, derivedEqual, p95, mulberry32 } from '../commons-dmd.mjs';
+import { dmdWindow, dmdValue, depthsFor, beatsShuffleNull, derivedEqual, drawn, p95, mulberry32 } from '../commons-dmd.mjs';
 
 const R = mulberry32(7);
 const bern = (n, p) => Array.from({ length: n }, () => (R() < p ? 1 : 0));
@@ -67,4 +67,12 @@ test('9. the port agrees with Zenodotus kernel/activation.js dmdWindow (skipped 
     const o = bern(64, 0.3 + 0.03 * k), c = [4, 8, 16, 32];
     assert.equal(dmdWindow(o, majority, { candidates: c }).window, theirs(o, majority, { candidates: c }).window);
   }
+});
+
+test('how many draws of chance sets itself: a clear case ends soon, a close one goes on, and one that is reached ends at once', () => {
+  const list = (l) => { let i = 0; return () => l[Math.min(i++, l.length - 1)]; };
+  assert.deepEqual(drawn(4, list([1, 2, 1, 2, 2, 1, 1, 2]), 100), { observed: 100, max: 2, beats: true, draws: 8 });
+  assert.equal(drawn(4, list([1, 1, 1, 1, 3, 1, 1, 1, 1]), 4).draws, 16, 'the last doubling moved it by 2, and 1 is left: once more');
+  assert.deepEqual(drawn(4, list([1, 5]), 5), { observed: 5, max: 5, beats: false, draws: 2 });
+  assert.equal(drawn(0, () => 0, 1).beats, true); assert.equal(drawn(3, () => NaN, 1).draws, 6); assert.equal(drawn(3, () => 1, NaN).beats, false); assert.equal(drawn(4, () => 1, 2, { draws: 30 }).draws, 30);
 });

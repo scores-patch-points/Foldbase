@@ -5,7 +5,7 @@
 //   answers   does this route usually answer?          'answers' | 'silent' | 'changed' (no recent window reproduces the whole: a change of regime)
 //   sticks    does a repair on it stay repaired?        'sticks'  | 'refuses' | 'changed'   (a lagging shelf stays repaired; a refusing one does not: no signed head needed)
 //   timeout   how long should an answer be waited for?  the p95 of answered listings, over the shallowest window that gives the whole's value within its own noise
-//   flapping  does it change its mind more than chance? yes only if its transitions are strictly more than the most any of 499 seeded shuffles give
+//   flapping  does it change its mind more than chance? yes only if its transitions are strictly more than the most any of as many seeded shuffles as make a difference give
 // Every verdict is a typed gap when the material is too thin (`insufficient_history`), never a guess, and never a default.
 //
 // THE TYPED RULE IT IS COMPARED WITH: two misses in a row start a backoff (route-memory.mjs STREAK, on branch ask-plain). `differs` lists where the two disagree.

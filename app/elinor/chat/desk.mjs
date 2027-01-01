@@ -4,11 +4,12 @@
 //     space.item    { item, hash, type, title, rows? }   an item as it now is; its text is desk/items/<hash>. The same item again replaces it. rows: a table as it is, desk/items/<rows>, for counting over it
 //     space.gone    { item }                      it was deleted: what she worked out from the space is thrown away (it is all worked out again when asked)
 //     space.message { id, chat, text }            something said to her
+//     elinor.part   { re, blob }                 what she is doing and has said so far, as it comes (out lines, like elinor.reply's)
 //     elinor.reply  { re, chat, blob }            what she says to it; the words are desk/blobs/<blob>, for the courier to take and remove
 //     elinor.forgot { item }                      she has thrown away what she worked out since it went
 // What she is handed is a list of files; no word of an item is written in the log, so deleting the file is deleting it here.
 import fs from "node:fs"; import path from "node:path"; import { createHash } from "node:crypto";
-export const KINDS = { "space.item": "INS·Figure", "space.gone": "NUL·Ground", "space.message": "INS·Figure", "space.look": "INS·Figure", "space.mark": "EVA·Figure", "elinor.reply": "REC·Ground", "elinor.forgot": "NUL·Ground" };
+export const KINDS = { "space.item": "INS·Figure", "space.gone": "NUL·Ground", "space.message": "INS·Figure", "space.look": "INS·Figure", "space.mark": "EVA·Figure", "elinor.part": "SIG·Ground", "elinor.reply": "REC·Ground", "elinor.forgot": "NUL·Ground" };
 /** openDesk({ dir, P, writer }) → { entries, say, items, text, blob }: the desk, through the log library handed in */
 export function openDesk({ dir, P, writer }) {
   fs.mkdirSync(path.join(dir, "blobs"), { recursive: true }); fs.mkdirSync(path.join(dir, "items"), { recursive: true });
@@ -30,8 +31,9 @@ export function serveDesk({ desk, respond, forget, asks = "space.message", answe
       if (lost.length && forget) { await forget(); for (const g of lost) desk.say("elinor.forgot", `forgot:${g.id}`, { gone: g.id }); }
       const done = new Set(desk.entries().filter((e) => e.kind === answers).map((e) => e.body.re)), next = desk.entries().find((e) => e.kind === asks && !done.has(e.body.id));
       if (!next) return;
-      let reply; const t0 = Date.now(); try { reply = await respond(next.body); } catch (e) { say(e); reply = { text: "Something broke while I was answering." }; }
+      let reply, rest = null; const t0 = Date.now(), part = (out) => desk.say("elinor.part", `part:${next.body.id}:${Math.random()}`, { re: next.body.id, blob: desk.blob(JSON.stringify({ re: next.body.id, n: performance.now(), out })) }, [next.id]); try { ({ rest = null, ...reply } = (await respond(next.body, part)) ?? { none: true }); if (reply.none) reply = null; } catch (e) { say(e); reply = { text: "Something broke while I was answering." }; }
       if (reply) desk.say(answers, `reply:${next.body.id}`, { re: next.body.id, chat: next.body.chat, blob: desk.blob(JSON.stringify({ re: next.body.id, ...reply })) /* re: two same answers are two files, so taking one leaves the other */, ms: Date.now() - t0 }, [next.id]);
+      await rest; // answered before it was read whole: only the next saying waits for the reading
     } catch (e) { say(e); } finally { busy = false; }
   };
   const timer = setInterval(once, every); once(); return { once, stop: () => clearInterval(timer) };

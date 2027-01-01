@@ -260,6 +260,7 @@ export const UNPLACED = {
   'connect/api.mjs': 'a space over HTTP behind `foldbase serve`; its tokens are not read here',
   'doc-link.mjs': 'a document\'s link: one page sealed and signed for whoever holds the link; no cell chosen: reading needed (header read only)',
   'pairs.mjs': 'talks between two people: invites, messages and receipts sealed under a secret only those two hold, agreed through a one-time key (pq-wrap.mjs); and a new secret when a device is taken out, sealed to a key each side made for that talk alone and signed with another (P-256); no cell chosen yet',
+  'mesh-seal.mjs': 'messages and changes between two Foldbases over a MeshCore radio: keys from HKDF over X25519 (classical only: a recorded copy opens later) or, for a known person, over the secret of their private talk; HMAC-SHA256 cut to 8 bytes and AES-256-CTR; no ratchet; the first key that comes by radio is believed; no cell chosen',
   'engine.mjs': 'placed: see STAYS',
   'google-key.mjs': 'the person\'s own Google app key on its way to their other devices: sealed on the device under a key the browser will not give out, and on the way as a pairing drop or a locked file in their own mailbox; no cell chosen',
   'passkey-door.mjs': 'a passkey\'s secret, used in the person\'s browser and sealed (X-Wing, pq-wrap.mjs) to the desktop app that asked; no cell chosen: reading needed',
