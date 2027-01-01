@@ -97,6 +97,15 @@ const GOLDEN = {
    "thin": "dm-invite:v_id:set"
   }
  },
+ "dm-find=": {
+  "kind": "dm-find-set",
+  "cell": "DEF·Figure",
+  "addr": {
+   "full": "dm-find:v_id:set",
+   "empty": "dm-find:undefined:set",
+   "thin": "dm-find:v_id:set"
+  }
+ },
  "dm-in+": {
   "kind": "dm-in",
   "cell": "INS·Figure",

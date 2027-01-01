@@ -74,13 +74,68 @@ async function pairsNow() {
   MSG.lib = P; MSG.pairsOf = ENGINE;
   return (MSG.pairs = P.pairs(ENGINE, { routes: () => [...phoneWays(), ...(window.EODB_MEET || [])], base: inviteBase, onChange: () => { refreshLog(); talksNow(); msgDraw(); msgTick(); } }));
 }
+/* ---- find me (find.mjs): off until turned on ---- */
+const findAt = () => window.EODB_FIND || 'https://matrix.foldbase.org/find';
+async function findNow() {
+  const P = await pairsNow(); if (MSG.find && MSG.findOf === P) return MSG.find; const F = await import('./find.mjs'); if (MSG.find && MSG.findOf === P) return MSG.find;
+  MSG.findLib = F; MSG.findOf = P; return (MSG.find = F.finder(ENGINE, P, { at: findAt, places: meetAt, onChange: () => { refreshLog(); msgDraw(); msgTick(); } }));
+}
+const findAsks = () => (MSG.find && MSG.findOf === MSG.pairs && MSG.pairsOf === ENGINE ? MSG.find.asks() : []);
+function findMe() {
+  return msgTry(async () => {
+    const m = (await findNow()).me();
+    msgSheet('Find me', '<form class="msg-form stack" autocomplete="off" onsubmit="event.preventDefault();findMeOn()"><input class="txt" id="fmn" maxlength="80" placeholder="Name" aria-label="Name" value="' + esc(m.name || myName()) + '"><input class="txt" id="fma" maxlength="160" placeholder="About you (optional)" aria-label="About you" value="' + esc(m.about) + '"><p class="note" id="fmsaid" role="status">Anyone can see this.</p><button class="b p wide" id="fmgo" type="submit">' + (m.on ? 'Save' : 'Turn on') + '</button>' + (m.on ? '<button class="b wide" type="button" onclick="findMeOff()">Turn off</button>' : '') + '</form>');
+  });
+}
+const findSaid = (t) => { const e = document.getElementById('fmsaid'); if (e) e.textContent = t; };
+async function findMeOn() {
+  const go = document.getElementById('fmgo'), name = val('fmn'), about = val('fma'); if (!name) return findSaid('Add a name.'); go.disabled = true;
+  try { if (!await keepNow()) throw new Error('This Foldbase could not be saved.'); await (await findNow()).on({ name, about }); keepMyName(name); closeM(); snack('People can find you'); render(); } catch (e) { go.disabled = false; findSaid(e.message); }
+}
+async function findMeOff() { try { await (await findNow()).off(); closeM(); snack('Off'); render(); } catch (e) { findSaid(e.code === 'OFFLINE' ? 'No answer. It goes off when the list answers.' : e.message); } }
+/** looks on the public list, only when pressed: what is typed under New is otherwise looked for on this device alone */
+async function findPeople(q) {
+  const el = document.getElementById('nwl'), here = () => el.isConnected && val('nwq') === q, line = (t) => { el.innerHTML = '<p class="note" role="status">' + esc(t) + '</p>'; }; line('Looking\u2026');
+  try {
+    const r = await (await findNow()).search(q); if (!here()) return; if (!r.people.length) return line('Nobody by that name.');
+    MSG.rows = r.people.map((p) => ({ run: () => findAskSheet(p) })); el.innerHTML = r.people.map((p, i) => '<button class="irow" onclick="MSG.rows[' + i + '].run()">' + avatar(p.name) + '<span><b>' + esc(p.name) + '</b>' + (p.about ? '<small>' + esc(p.about) + '</small>' : '') + '</span></button>').join('') + (r.more ? '<p class="note">More. Type more of the name.</p>' : '');
+  } catch (e) { if (here()) line(e.message); }
+}
+function findAskSheet(p) {
+  msgSheet(p.name, (p.about ? '<p class="note">' + esc(p.about) + '</p>' : '') + '<form class="msg-form stack" autocomplete="off" onsubmit="event.preventDefault();MSG.askThem()"><input class="txt" id="fan" maxlength="80" placeholder="Your name" aria-label="Your name" value="' + esc(myName()) + '"><input class="txt" id="fax" maxlength="500" placeholder="Message (optional)" aria-label="Message"><button class="b p wide" id="fago" type="submit">Ask to connect</button></form><p class="note" id="fmsaid" role="status"></p>');
+  MSG.askThem = async () => {
+    const me = val('fan'), go = document.getElementById('fago'); if (!me) return findSaid('Add your name.'); go.disabled = true;
+    try { if (!await keepNow()) throw new Error('This Foldbase could not be saved.'); const id = await (await findNow()).ask(p, { me, x: val('fax') }); keepMyName(me); closeM(); talksNow(); MSG.open = { via: 'invite', id }; goSection('messages'); } catch (e) { go.disabled = false; findSaid(e.message); }
+  };
+}
+const findYes = (id) => msgTry(async () => { const F = await findNow(); MSG.open = { via: 'pair', id: await F.yes(id, { me: F.me().name }) }; talksNow(); MSG.at = 0; pairTick(); });
+const findNo = (id) => msgTry(async () => { await (await findNow()).no(id); MSG.open = null; });
+/* is it who they say? Only if somebody wants to know: a number said on a call, six figures read back, and both sides see whether it is one talk */
+function checkPerson(id) { msgSheet('Check ' + pairOf(id).name, '<p class="note">Do this on a call.</p><button class="b p wide" onclick="checkSay(\'' + id + '\')">Say a number</button><button class="b wide u-mt8" onclick="numberSheet()">They said a number</button>'); }
+function checkSay(id) {
+  return msgTry(async () => {
+    await findNow(); const M = await MEET(), P = await pairsNow(), F = MSG.findLib, number = M.newNumber(), name = pairOf(id).name; let over = false, give = null;
+    msgSheet('Say this', '<div class="meet-n" id="meetn" aria-label="' + esc([...number].join(' ')) + '">' + esc(M.spoken(number)) + '</div><p class="note">They press New and type it.</p><div id="meetback" hidden>' + figuresBox('meetq', 7, 'Number they see', 'Check', 'MSG.give()') + '</div>');
+    const at = document.getElementById('meetn'), here = () => at.isConnected && !over; window.KEEP_CLOSE = () => { over = true; if (give) give(null); };
+    MSG.give = () => { const v = [...val('meetq')].filter((c) => c >= '0' && c <= '9').join(''); if (v.length !== 6 || !give) return; document.getElementById('meetqgo').disabled = true; meetSaid('Checking\u2026'); const g = give; give = null; g(v); };
+    M.host(number, meetAt(), { stopped: () => over, way: async () => F.check(id), stage: () => { if (here()) { document.getElementById('meetback').hidden = false; document.getElementById('meetq').focus(); } },
+      typed: ({ wrong }) => new Promise((ok) => { if (!here()) return ok(null); give = ok; document.getElementById('meetqgo').disabled = false; if (wrong) { meetSaid('Not their number. Ask again.'); document.getElementById('meetq').value = ''; } }) })
+      .then((back) => checkDone(back === F.check(id) ? id : null, name, id), (x) => { if (!over) msgSheet('Not checked', '<p class="note">' + esc(x.message) + '</p><button class="b p wide" onclick="checkSay(\'' + id + '\')">Try again</button>'); });
+  });
+}
+/** `same`: the talk both sides have, or null. `of`: the one that was asked about, where this side knows */
+async function checkDone(same, name, of) {
+  if (same) { await (await pairsNow()).checked(same); talksNow(); MSG.open = { via: 'pair', id: same }; goSection('messages'); return msgSheet('Checked', '<p class="note">You are talking to the person on the call.</p>'); }
+  msgSheet('Not the same person', '<p class="note">The person on the call is not who this chat is with.</p>' + (of ? '<button class="b p wide" onclick="personBlock(\'' + of + '\',true)">Block ' + esc(name) + '</button>' : ''));
+}
 /** where an invite link opens: an installed app's own address means nothing to anybody else, so it names the website */
 const inviteBase = () => window.EODB_SITE || linkBase() || location.href;
 function talksNow() { if (MSG.pairs && MSG.pairsOf === ENGINE) MSG.talks = MSG.pairs.list(); return MSG.talks; }
 /** collect and send: often while Messages is open, now and then otherwise (a relay that can tells at once: push-watch.mjs) */
 async function pairTick() {
   if (!window.ENGINE && typeof ENGINE === 'undefined' || !ENGINE || !ENGINE.role || FRAMED || UNSAVED || ENGINE.mirror) return;
-  const P = await pairsNow(), t = talksNow(); if (!t.pairs.length && !t.invites.length) return;
+  const P = await pairsNow(), t = talksNow(); if (Date.now() - (MSG.findAt || 0) > 61_000) { MSG.findAt = Date.now(); findNow().then((F) => F.tick()).catch((e) => console.warn('find me:', (e && e.message) || e)); }
+  if (!t.pairs.length && !t.invites.length) return;
   if (!MSG.landed) { MSG.landed = true; if (t.pairs.length && U.sel === 'home' && !hashNow().has('doc') && !hashNow().has('note') && !ENGINE.view().some((e) => e.op === 'doc+' || e.op === 'file+')) goSection('messages'); }
   const wait = U.sel === 'messages' && !document.hidden ? 5000 : 30000; if (Date.now() - (MSG.at || 0) < wait) return;
   MSG.at = Date.now(); try { await P.tick(); await cxFromTalks(P); } catch (e) { console.warn('messages:', e && e.message || e); }
@@ -148,9 +203,10 @@ function numberGo() {
     const M = await MEET(), typed = val('meetnq'), number = M.readNumber(typed); if (!number) return meetSaid('12 figures.');
     const go = document.getElementById('meetnqgo'); if (go.disabled) return; go.disabled = true; meetSaid('Checking\u2026'); let over = false; const slow = setTimeout(() => { if (document.getElementById('meetnq')) meetSaid('Still looking. Is it right?'); }, 15_000); window.KEEP_CLOSE = () => { over = true; };
     try {
-      if (!await keepNow()) throw new Error('This Foldbase could not be saved.'); const P = await pairsNow(), me = myName();
-      const id = await M.guest(number, meetAt(), { stopped: () => over, take: async (way) => { const x = await P.join(way, { me }); return { back: x.text, result: x.id }; },
+      if (!await keepNow()) throw new Error('This Foldbase could not be saved.'); const P = await pairsNow(), me = myName(); await findNow(); const F = MSG.findLib;
+      const id = await M.guest(number, meetAt(), { stopped: () => over, take: async (way) => { if (F.isCheck(way)) { const p = F.checkWith(way, P.list().pairs); return { back: p ? F.check(p.id) : 'no', result: { same: p ? p.id : null } }; } const x = await P.join(way, { me }); return { back: x.text, result: x.id }; },
         show: (f) => { msgSheet('Read this to them', '<div class="meet-n" id="meetf" aria-label="' + esc([...f].join(' ')) + '">' + esc(M.spoken(f)) + '</div>'); window.KEEP_CLOSE = () => { over = true; }; } });
+      if (id && typeof id === 'object') return void await checkDone(id.same, '', null);
       if (!over) closeM(); MSG.open = { via: 'pair', id }; talksNow(); goSection('messages'); MSG.at = 0; pairTick();
     } catch (x) {
       if (over) return; console.warn('join:', x.code || '', x.message); if (!document.getElementById('meetnq')) numberSheet(); document.getElementById('meetnqgo').disabled = false;
@@ -257,7 +313,7 @@ function msgMore(key) {
 /* what can be done with a person */
 function personOpts(id) {
   const p = pairOf(id), others = MSG.talks.pairs.filter((x) => x.id !== id && !x.blocked), row = (icon, word, f, bad) => '<button class="srow' + (bad ? ' danger' : '') + '" onclick="' + f + '">' + ic(icon) + '<span>' + word + '</span></button>';
-  msgSheet(p.name, '<div class="ibox">' + (p.blocked ? '' : row('users-three', 'Shared', 'cxWith(\'' + id + '\')')) + row('note-pencil', 'Rename', 'personRename(\'' + id + '\')') + (others.length && !p.blocked ? row('users-three', 'Introduce', 'personIntro(\'' + id + '\')') : '') + row('prohibit', p.blocked ? 'Unblock' : 'Block', 'personBlock(\'' + id + '\',' + !p.blocked + ')', !p.blocked) + '</div>');
+  msgSheet(p.name, '<div class="ibox">' + (p.blocked ? '' : row('users-three', 'Shared', 'cxWith(\'' + id + '\')')) + row('note-pencil', 'Rename', 'personRename(\'' + id + '\')') + (p.found && !p.checked && !p.blocked ? row('check-circle', 'Check', 'checkPerson(\'' + id + '\')') : '') + (others.length && !p.blocked ? row('users-three', 'Introduce', 'personIntro(\'' + id + '\')') : '') + row('prohibit', p.blocked ? 'Unblock' : 'Block', 'personBlock(\'' + id + '\',' + !p.blocked + ')', !p.blocked) + '</div>');
 }
 function personRename(id) { const n = prompt('Name', pairOf(id).name); closeM(); if (n && n.trim()) return msgTry(async () => { await (await pairsNow()).rename(id, n); }); }
 function personBlock(id, on) { closeM(); if (on && !confirm('Block ' + pairOf(id).name + '? Nothing they send arrives.')) return; return msgTry(async () => { await (await pairsNow()).block(id, on); if (on) await cxDrop(id); }); }
@@ -326,7 +382,8 @@ function msgTo(name, ct) {
 /** Settings > Connected apps */
 function msgSettingsCard() {
   mxResume();
-  return '<div class="gt">MATRIX</div><div class="card"><div class="mrow">' + ic('chat-text') + '<span><b>' + esc(MSG.mx ? MSG.mx.me : 'Matrix') + '</b></span>'
+  return '<div class="gt">FIND ME</div><div class="card"><div class="mrow">' + ic('user') + '<span><b>' + (MSG.find && MSG.find.me().on ? esc(MSG.find.me().name) : 'Find me') + '</b></span><button class="b" onclick="findMe()">' + (MSG.find && MSG.find.me().on ? 'Change' : 'Turn on') + '</button></div></div>'
+    + '<div class="gt">MATRIX</div><div class="card"><div class="mrow">' + ic('chat-text') + '<span><b>' + esc(MSG.mx ? MSG.mx.me : 'Matrix') + '</b></span>'
     + (MSG.mx ? (MSG.ok ? '' : '<button class="b" onclick="mxAskKey()">Verify</button>') + '<button class="b g" onclick="mxSignOut()">Sign out</button>' : '<button class="b p" onclick="mxAsk()">Sign in</button>') + '</div></div>'
     + (MSG.radio && MSG.radio.address ? '<div class="gt">RADIO</div><div class="card"><code class="u-wrap">' + esc(MSG.radio.address) + '</code></div>' : '');
 }
@@ -335,7 +392,7 @@ const mxAskKey = () => openSheet('<h3>Verify this device</h3><div class="msg-for
 /* ---- the screen ---- */
 /** one field: a name, an invite somebody sent, or a Matrix or radio address. What was typed says which */
 function msgNew(title) {
-  msgSheet(title || 'New message', '<input class="txt" id="nwq" placeholder="Name or number" aria-label="Name or number" autocomplete="off" oninput="msgNewList()" onkeydown="if(event.key===\'Enter\'){const b=document.querySelector(\'#nwl .irow\');if(b)b.click();}"><div class="ibox nwl" id="nwl"></div><button class="link" onclick="closeM();addDeviceSheet()">Add a device I control</button>');
+  msgSheet(title || 'New message', '<input class="txt" id="nwq" placeholder="Name or number" aria-label="Name or number" autocomplete="off" oninput="msgNewList()" onkeydown="if(event.key===\'Enter\'){const b=document.querySelector(\'#nwl .irow\');if(b)b.click();}"><div class="ibox nwl" id="nwl"></div><button class="link" onclick="findMe()">Find me</button><button class="link" onclick="closeM();addDeviceSheet()">Add a device I control</button>');
   msgNewList(); if (matchMedia('(pointer:fine)').matches) document.getElementById('nwq').focus();
 }
 /** a device's code, or a link to a whole Foldbase, where a person's invite goes: explained, and used only on a second press */
@@ -357,6 +414,7 @@ function msgNewList() {
     const talks = msgList().filter((c) => !c.out && !c.blocked && hit(c.name)), all = msgList().filter((c) => !c.out);
     for (const c of talks.slice(0, 50)) add(c.name, VIA[c.via] ? VIA[c.via][1] : '', () => { closeM(); MSG.open = { via: c.via, id: c.id }; MSG.draft = ''; MSG.focus = true; msgDraw(); });
     for (const c of PIM().contacts.filter((x) => x.name && !talkWith(all, x.name, x.id) && hit(x.name)).slice(0, 100)) { const out = talkWith(MSG.talks.invites.filter((i) => !i.over && !i.title), c.name, c.id); add(c.name, out ? 'Invited' : '', () => { closeM(); if (!out) return inviteTo(c.name, c.id); MSG.open = { via: 'invite', id: out.id }; msgDraw(); }); }
+    if ([...typed].length > 1) add('Find \u201c' + typed + '\u201d', 'Public list', () => findPeople(typed), 'magnifying-glass');
     if (typed && !rows.some((x) => x.name.toLowerCase() === q)) add(typed, 'New', () => { closeM(); inviteTo(typed); }, 'plus');
   }
   MSG.rows = rows; el.innerHTML = rows.map((x, i) => '<button class="irow" onclick="MSG.rows[' + i + '].run()">' + (x.icon ? '<i class="av">' + ic(x.icon) + '</i>' : avatar(x.name)) + '<span><b>' + esc(x.name) + '</b>' + (x.sub ? '<small>' + x.sub + '</small>' : '') + '</span></button>').join('');
@@ -376,6 +434,7 @@ function msgList() {
     out.push({ via: 'pair', id: p.id, ct: p.ct || '', name: p.name, last: l ? l.x || cardWord(l.card) : 'Connected', at: l ? l.at : p.at, inAt: p.blocked ? -1 : i ? i.at : p.side === 'a' ? p.at : -1, mine: l ? l.mine : true, blocked: p.blocked, request: p.messages.some((m) => asksMe(p, m)) });
   }
   for (const i of MSG.talks.invites) out.push({ via: 'invite', id: i.id, name: i.name, ct: i.ct || '', last: i.x || 'Invited' + (i.title ? ' to ' + i.title : ''), at: i.at || i.until - 7 * 864e5, mine: true, out: true, inAt: -1 });
+  for (const a of findAsks()) out.push({ via: 'ask', id: a.id, name: a.name, last: 'Wants to connect', at: a.at, inAt: a.at, x: a.x, request: true, mine: false });
   if (MSG.mx) for (const r of MSG.mx.rooms()) out.push({ via: 'matrix', id: r.id, name: r.name, last: r.invite ? 'Invite' : r.last, at: r.at, invite: r.invite, request: r.invite, mine: r.mine });
   for (const [peer, m] of radioRows()) { const l = m[m.length - 1]; out.push({ via: 'lora', id: peer, name: peer.slice(0, 8), last: l.x, at: l.at, mine: l.mine }); }
   if (MSG.open && MSG.open.via === 'lora' && !out.some((c) => c.via === 'lora' && c.id === MSG.open.id)) out.push({ via: 'lora', id: MSG.open.id, name: MSG.open.id.slice(0, 8), last: '', at: Date.now(), mine: true });
@@ -415,13 +474,14 @@ function beforeHtml(cur) {
   if (!m) return head + '<div class="ithread" id="ithread">' + (doc ? '<div class="ib me has">' + doc + '</div>' : '') + '</div><div class="msg-foot"><textarea id="msgq" rows="1" aria-label="Message" placeholder="Message" onfocus="MSG.focus=true" oninput="MSG.draft=this.value;msgFit(this)" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey&&!event.isComposing){event.preventDefault();msgSend()}">' + esc(MSG.draft) + '</textarea><button class="cicon isend" aria-label="Send" onclick="msgSend()">' + ic('arrow-right') + '</button></div>';
   return head + '<div class="ithread" id="ithread">' + (m.x || doc ? '<div class="ib me' + (doc && !m.x ? ' has' : '') + '">' + doc + (m.x ? '<span>' + esc(m.x) + '</span>' : '') + '</div>' : '')
     + '<p class="note iday">' + (i.over ? 'The invite ran out' : 'Waiting for ' + esc(cur.name)) + '</p>'
-    + (i ? '<div class="iwait">' + (i.over ? '' : '<button class="b" onclick="inviteAgain(MSG.open.id)">Invite again</button>') + '<button class="b g" onclick="inviteEnd(MSG.open.id)">Cancel</button></div>' : '') + '</div>';
+    + (i ? '<div class="iwait">' + (i.over || i.found ? '' : '<button class="b" onclick="inviteAgain(MSG.open.id)">Invite again</button>') + '<button class="b g" onclick="inviteEnd(MSG.open.id)">Cancel</button></div>' : '') + '</div>';
 }
 function threadHtml(cur) {
   if (cur.via === 'new' || cur.via === 'invite') return beforeHtml(cur);
+  if (cur.via === 'ask') return '<div class="msg-head"><button class="cicon sm iback" aria-label="Back" onclick="msgBack()">' + ic('arrow-left') + '</button>' + avatar(cur.name) + '<b>' + esc(cur.name) + '</b></div><div class="ithread" id="ithread"><p class="note iday">Wants to connect</p>' + (cur.x ? '<div class="ib them"><span>' + esc(cur.x) + '</span></div>' : '') + '<div class="iwait"><button class="b p" onclick="findYes(MSG.open.id)">Accept</button><button class="b g" onclick="findNo(MSG.open.id)">Ignore</button></div></div>';
   const p = cur.via === 'pair' ? pairOf(cur.id) : null; let day = '';
   const rows = p ? p.messages : cur.via === 'matrix' ? (cur.invite ? [] : MSG.mx.messages(cur.id).filter((m) => !ENGINE.outOfView().all.has(m.id))) : radioRows().get(cur.id) || [], foot = !(cur.invite || (p && p.blocked));
-  return '<div class="msg-head"><button class="cicon sm iback" aria-label="Back" onclick="msgBack()">' + ic('arrow-left') + '</button>' + avatar(cur.name) + '<b>' + esc(cur.name) + viaMark(cur) + '</b>' + (p ? '<button class="cicon sm u-push" aria-label="More" onclick="personOpts(\'' + p.id + '\')">' + ic('dots') + '</button>' : '') + '</div>'
+  return '<div class="msg-head"><button class="cicon sm iback" aria-label="Back" onclick="msgBack()">' + ic('arrow-left') + '</button>' + avatar(cur.name) + '<b>' + esc(cur.name) + viaMark(cur) + '</b>' + (p && p.found && !p.checked && !p.blocked ? '<button class="link" onclick="checkPerson(\'' + p.id + '\')">Not checked</button>' : '') + (p ? '<button class="cicon sm u-push" aria-label="More" onclick="personOpts(\'' + p.id + '\')">' + ic('dots') + '</button>' : '') + '</div>'
     + (cur.invite ? '<div class="msg-form"><button class="b p" onclick="msgTry(()=>MSG.mx.join(MSG.open.id))">Accept</button><button class="b" onclick="msgTry(async()=>{await MSG.mx.leave(MSG.open.id);MSG.open=null})">Decline</button></div>' : '')
     + '<div class="ithread" id="ithread">' + (cur.via === 'matrix' && !cur.invite ? '<button class="b g" onclick="msgTry(()=>MSG.mx.older(MSG.open.id))">Earlier</button>' : '') + (p && !rows.length ? '<p class="note iday">Connected. Only the two of you can read this.</p>' : '')
     + rows.map((m) => { const d = new Date(m.at).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }), head = d !== day ? '<div class="iday">' + esc(d) + '</div>' : ''; day = d;

@@ -30,11 +30,13 @@ async function connections(take = false) {
 const cxMe = () => val('cxme') || myName();
 const cxPeople = { propose: async (x) => (await pairsNow()).propose({ ...x, me: cxMe() }), join: async (t, x) => (await pairsNow()).join(t, { ...x, me: cxMe() }), learn: async (id, t) => (await pairsNow()).learn(id, t), drop: async (id) => (await pairsNow()).drop(id) };
 /** the ways in that came over talks */
-async function cxFromTalks(P) { for (const p of P.list().pairs) if (p.links.length && !p.blocked) { const C = await connections(); if (!C) return; const r = await C.fromPair(p.id, p.links, await P.ownBits(p.id, 'link')).catch((e) => { console.warn('connection:', (e && e.message) || e); return null; }); if (r) cxListen(C, r.id); } }
+/** `asked`: the talk a person pressed something in. Somebody met on the public list and not checked opens no line to this device by themselves */
+async function cxFromTalks(P, asked = '') { for (const p of P.list().pairs) if (p.links.length && !p.blocked && (!p.found || p.checked || p.id === asked)) { const C = await connections(); if (!C) return; const r = await C.fromPair(p.id, p.links, await P.ownBits(p.id, 'link')).catch((e) => { console.warn('connection:', (e && e.message) || e); return null; }); if (r) cxListen(C, r.id); } }
 /** what is shared with somebody in Messages; the link is made the first time */
 async function cxWith(pair) {
   try {
     const P = await pairsNow(), p = P.list().pairs.find((x) => x.id === pair), C = await connections(true); if (!p || !C) return;
+    if (!C.ofPair(pair) && p.found) await cxFromTalks(P, pair);
     if (!C.ofPair(pair)) cxSheet(p.name, '<div class="note" role="status">Opening\u2026</div>');
     const r = await C.forPair(pair, { send: (card) => P.send(pair, 'I shared something with you. Update Foldbase to see it.', card), after: Math.max(0, ...p.links.map((m) => m.card.n)) }); cxListen(C, r.id); cxOpen(r.id);   // the words are for a copy too old to know what this is
   } catch (e) { cxFail(e); }
@@ -397,7 +399,7 @@ async function sendThing(pair, item) {
 async function thingOpen(pair, mid) {
   try {
     const m = (pairOf(pair) || { messages: [] }).messages.find((x) => x.id === mid), P = await pairsNow(); let C = await connections(true); if (!m || !C) return; const word = document.querySelector('#thing-' + mid + ' span'); if (word) word.textContent = 'Opening\u2026';
-    if (!C.ofPair(pair)) await cxFromTalks(P);
+    if (!C.ofPair(pair)) await cxFromTalks(P, pair);
     const r = C.ofPair(pair), got = r && await C.receive(r.id, m.card.src, { uid }); if (!got) return snack('Not here yet. Try again.'); if (got.gone) return snack('You deleted it.');
     refreshLog(); D = fold(); NAVOPEN = false;
     if (got.file) { const f = D.files.find((x) => x.hash === got.file); if (f && f.ws) U.ws = f.ws; openFile(got.file); }
