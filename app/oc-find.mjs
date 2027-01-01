@@ -1,7 +1,7 @@
 // oc-find.mjs: finding an OpenCode server from a page that has no server of its own — browser-safe, no files and no processes.
 //
 // In a browser alone nothing can be started and no service.json can be read, so discovery is only a question put to a few addresses:
-// this page's own /oc (when a server at this origin holds the password, serve.mjs), then where `opencode serve` is usually started.
+// this page's own /oc (serve.mjs, which starts an OpenCode kept to its project), and a pocket device's /oc when one is named.
 // The answers are told apart as far as a browser can tell them:
 //
 //   open     2xx: here, and answering; its info is returned
@@ -15,11 +15,7 @@
 export const isBridgeUrl = isBridge;
 
 export const CANDIDATES = [
-  '/oc',                              // this page's own server, when it is serve.mjs (it holds the password)
-  'http://127.0.0.1:4096',            // opencode serve's default
-  'http://localhost:4096',
-  'http://127.0.0.1:49374',           // the Foldcode/OpenCode dev app's service port, and the desktop app's
-  'http://127.0.0.1:49385',
+  '/oc',   // this page's own server, when it is serve.mjs: an OpenCode started any other way is not used (opencode.mjs)
 ];
 
 const tidy = (u) => String(u || '').replace(/\/+$/, '');

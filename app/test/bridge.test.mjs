@@ -10,6 +10,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { fakeOpencode } from './_opencode.mjs';
 
 const app = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-bridge-'));
@@ -30,8 +31,7 @@ const ask = (port, p, { method = 'GET', headers = {}, body } = {}) => new Promis
 });
 
 const opencode = await recorder();
-process.env.EODB_OPENCODE_URL = opencode.url;
-process.env.EODB_OPENCODE_PASSWORD = 'this-computers-password';
+process.env.EODB_OPENCODE_BIN = fakeOpencode(home, { up: opencode.url });
 const { server } = await import('../serve.mjs');
 const port = await listen(server);
 const host = `127.0.0.1:${port}`;
@@ -88,15 +88,15 @@ test('a browser given the key once uses both bridges as before, and what they fo
 
   // what the browser then sends by itself
   const cookie = `${jar[0].split(';')[0]}; eodb-api=the-key-of-another-server; other=1`;   // a browser sends a host's cookies to every port on it
-  const r = await ask(port, '/oc/api/info', { headers: { host, cookie, 'sec-fetch-site': 'same-origin' } });
+  const r = await ask(port, '/oc/api/session', { headers: { host, cookie, 'sec-fetch-site': 'same-origin' } });
   assert.equal(r.status, 200);
   const got = opencode.seen.at(-1).headers;
-  assert.equal(got.authorization, `Basic ${Buffer.from('opencode:this-computers-password').toString('base64')}`);
+  assert.match(got.authorization, /^Basic /, 'the password made for it, put there by the server');
   assert.equal(got.cookie, 'other=1');
   assert.ok(!JSON.stringify(got).includes(key()) && !JSON.stringify(got).includes('the-key-of-another-server'), 'no key, of this server or another of ours, goes on to OpenCode');
   assert.equal((await ask(port, '/mail/fetch', { headers: { host, ...withKey() } })).status, 503, 'past the door: mail is not set up here');
   // a program says it in a header instead
-  assert.equal((await ask(port, '/oc/api/info', { headers: { host, authorization: `Bearer ${key()}` } })).status, 200);
+  assert.equal((await ask(port, '/oc/api/session', { headers: { host, authorization: `Bearer ${key()}` } })).status, 200);
   assert.ok(!JSON.stringify(opencode.seen.at(-1).headers).includes(key()));
 });
 
@@ -122,9 +122,9 @@ test('a tunnel: its name is allowed by setting, and the key is asked all the sam
     assert.equal((await ask(port, '/oc/session', { headers: through({ ...withKey(), origin: 'https://evil.example' }) })).status, 403);
   } finally { delete process.env.EODB_BRIDGE_OPEN; }
 
-  process.env.FOLDBASE_ALLOW_HOST = tunnel; process.env.EODB_OPENCODE_PASSWORD = '';
+  process.env.FOLDBASE_ALLOW_HOST = tunnel;
   const second = await listen((await import('../serve.mjs?tunnel')).server);
-  delete process.env.FOLDBASE_ALLOW_HOST; process.env.EODB_OPENCODE_PASSWORD = 'this-computers-password';
+  delete process.env.FOLDBASE_ALLOW_HOST;
   const paired = await ask(second, '/pair/bridge', { method: 'POST', headers: through({ authorization: `Bearer ${key()}` }) });
   assert.equal(paired.status, 204);
   assert.ok(paired.headers['set-cookie'].every((c) => c.endsWith('; Secure')), 'over HTTPS the cookie stays on HTTPS');
@@ -132,7 +132,7 @@ test('a tunnel: its name is allowed by setting, and the key is asked all the sam
   // a proxy that rewrites Host: the browser still says the page is its own
   assert.equal((await ask(second, '/oc/session', { method: 'POST', headers: { host: `127.0.0.1:${second}`, origin: `https://${tunnel}`, 'sec-fetch-site': 'same-origin', ...withKey() } })).status, 200);
   assert.equal((await ask(second, '/oc/session', { headers: through({ authorization: `Bearer ${key()}` }) })).status, 200);
-  assert.equal(opencode.seen.at(-1).headers.authorization, undefined, 'with no password of its own to put there, the key is still not forwarded');
+  assert.ok(!JSON.stringify(opencode.seen.at(-1).headers).includes(key()), 'the key is not forwarded');
 });
 
 test('an email automation run by a program on this computer is let through, and the key goes nowhere else', async () => {

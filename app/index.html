@@ -2969,11 +2969,13 @@ const NO_LINK='This copy runs on this computer only, so another device cannot op
 const EODB_MODEL=window.EODB_MODEL||{url:'http://127.0.0.1:11434',model:'gemma2:2b'};
 /* ---- OpenCode remote: drive this machine's opencode over its HTTP API (Basic auth). Hidden behind ?dev in the URL. ---- */
 const isDev=()=>new URLSearchParams(location.search).has('dev');
+const ocOwn=u=>!!u&&/\/oc\/?$/.test(String(u));   // only the OpenCode a Foldbase started, kept to its project (opencode.mjs refuses any other)
+const OC_OWN_ONLY='Only an OpenCode that Foldbase starts is used: it is kept to its project. Its address ends in /oc.';
 function ocConfig(){
  try{if(CM){const aid=CM.activeChat(localStorage)||(CM.readConnection(localStorage,'opencode')?'opencode':null);
   if(aid){const c=CM.readConnection(localStorage,aid);
-   if(c&&c.url&&(isDev()||c.bridge))return {url:c.url,password:c.password||c.token||c.access_token||'',username:c.username||'opencode',cwd:c.cwd||'',...(c.bridge?{bridge:true}:{}),...(c.pocket?{pocket:c.pocket}:{})};}}}catch{}
- try{const s=JSON.parse(localStorage.getItem('eodb-opencode')||'null');if(s&&s.url&&(isDev()||s.bridge||s.pocket))return s;}catch{}
+   if(c&&ocOwn(c.url)&&(isDev()||c.bridge))return {url:c.url,password:c.password||c.token||c.access_token||'',username:c.username||'opencode',cwd:c.cwd||'',...(c.bridge?{bridge:true}:{}),...(c.pocket?{pocket:c.pocket}:{})};}}}catch{}
+ try{const s=JSON.parse(localStorage.getItem('eodb-opencode')||'null');if(s&&ocOwn(s.url)&&(isDev()||s.bridge||s.pocket))return s;}catch{}
  let auto=false;try{auto=localStorage.getItem('eodb-term-oc')==='1';}catch{}
  if(!isDev()&&!auto)return null;
  return {url:'/oc',password:'',username:'opencode',cwd:''};}
@@ -2992,8 +2994,8 @@ async function ocFind(quiet){
   ocSet({url:r.found.url,password:r.found.password,username:'opencode',cwd,...(bridge?{bridge:true}:{}),...(pocket?{pocket}:{})});U.chatBackend='opencode';OC_FIND='Found OpenCode at '+r.found.url+v+'.';
   closeM();render();return;}
  if(r.unencrypted&&r.unencrypted.length)OC_FIND=r.unencrypted[0]+' was not asked: it is not encrypted, so what is said to it would be readable on the way. Use https or an .onion address.';
- else if(r.locked.length){OC_FIND='An OpenCode answers at '+r.locked[0]+', but it asks for a password or a pairing code. Paste one below, or make a code there with: opencode pair';}
- else{OC_FIND='Nothing answered. Start one on this computer (OPENCODE_SERVER_PASSWORD=… opencode serve --cors '+location.host+'), or open this page from app/serve.mjs, whose /oc needs no CORS.';}
+ else if(r.locked.length){OC_FIND='OpenCode is there, but asks for the key: open /pair/bridge once in this browser.';}
+ else{OC_FIND='Nothing answered. Install OpenCode on the computer running Foldbase; Foldbase starts it, kept to its project.';}
  if(!quiet)openOcPanel();}
 function ocSet(c){try{localStorage.setItem('eodb-opencode',JSON.stringify(c));}catch{}
  try{if(CM&&c&&c.url)CM.writeConnection(localStorage,'opencode',{kind:c.bridge?'token':'basic',username:c.username||'opencode',password:c.password||'',url:c.url,cwd:c.cwd||'',bridge:c.bridge||undefined,pocket:c.pocket||undefined});}catch{}}
@@ -3002,22 +3004,23 @@ function ocSave(){const u=(document.getElementById('ocurl')||{}).value,p=(docume
  // the same rule the search and serve.mjs keep: an address on another machine is used only when it is encrypted
  const at=window.OcFind&&window.OcFind.place(u);
  if(at&&!at.encrypted){OC_FIND=u.trim()+' is not encrypted, so it was not used: what is said to it would be readable on the way. Use https, an .onion address, or this computer. Paste one below.';openOcPanel();return;}
- const bridge=!!(window.OcFind&&window.OcFind.isBridgeUrl(u));
+ if(!ocOwn(u.trim())){OC_FIND=OC_OWN_ONLY;openOcPanel();return;}
+ const bridge=true;
  // a device that is not this computer is a pocket: kept as the first place the search asks next time
  const pocket=at&&at.kind!=='this computer'?at.abs:'';
  ocSet({url:u.trim(),password:p,username:'opencode',cwd:d.trim()||'.',...(bridge?{bridge:true}:{}),...(pocket?{pocket}:{})});U.chatBackend='opencode';closeM();render();}
-function ocPanel(){const c=ocConfig()||{url:'http://127.0.0.1:4096',password:'',cwd:'.'};
+function ocPanel(){const c=ocConfig()||{url:'/oc',password:'',cwd:'.'};
  let h='<div class="fh"><h2>Connect to OpenCode</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>';
  h+='<p class="note">Best: a device in the pocket (this phone, a small box) runs <span class="tag">node app/serve.mjs</span> on an https address, and you open this app from there — the prompts never touch this computer or any server of ours. Leave the URL as <span class="tag">/oc</span> for that; once in each browser, <a href="/pair/bridge" target="_blank" rel="noopener">give it the server\'s key</a>.</p>';
  h+='<p class="note">An address on another machine is used only when it is encrypted: <span class="tag">https</span> or an <span class="tag">.onion</span>. A plain <span class="tag">http://</span> off this computer is refused, because the prompts, the files read and the answers would all be readable on the way. Credentials stay in this browser only.</p>';
- h+='<div class="field"><label class="note">URL</label><input id="ocurl" value="'+esc(c.url)+'" placeholder="http://127.0.0.1:4096 or /oc"></div>';
- h+='<div class="field"><label class="note">Password</label><input id="ocpw" type="password" value="'+esc(c.password)+'" placeholder="OPENCODE_SERVER_PASSWORD (blank for /oc)"></div>';
+ h+='<div class="field"><label class="note">URL</label><input id="ocurl" value="'+esc(c.url)+'" placeholder="/oc"></div>';
+ h+='<div class="field"><label class="note">Key</label><input id="ocpw" type="password" value="'+esc(c.password)+'" placeholder="blank on this computer"></div>';
  h+='<div class="field"><label class="note">Working directory</label><input id="occwd" value="'+esc(c.cwd||'.')+'" placeholder="."></div>';
  h+='<div class="fh u-mt2"><button class="b p" onclick="ocSave()">'+ic('check')+' Connect</button><button class="b" onclick="ocFind()">'+ic('search')+' Look for one on this computer</button></div>';
  if(OC_FIND)h+='<p class="note">'+esc(OC_FIND)+'</p>';
- h+='<div class="gt">Pair this device (no password)</div>';
- h+='<p class="note">On the connected machine run <span class="tag">opencode pair</span>, or generate a link below, then paste the code or link here.</p>';
- h+='<div class="mini u-m0"><input id="occod" placeholder="code, or /auth/connect/… link" onkeydown="if(event.key===\'Enter\')ocRedeem()"><button class="b p" onclick="ocRedeem()">'+ic('check')+' Redeem</button></div>';
+ h+='<div class="gt">Use another device\'s</div>';
+ h+='<p class="note">There, press Generate pairing link, then paste it here.</p>';
+ h+='<div class="mini u-m0"><input id="occod" placeholder="the link" aria-label="Link from the other device" onkeydown="if(event.key===\'Enter\')ocRedeem()"><button class="b p" onclick="ocRedeem()">'+ic('check')+' Connect</button></div>';
  if(c&&c.password)h+='<div class="u-mt10"><button class="b" onclick="ocPair()">'+ic('link')+' Generate pairing link for another device</button><div id="ocpair"></div></div>';
  return h;}
 function openOcPanel(){document.getElementById('sheet').innerHTML=ocPanel();document.getElementById('modal').classList.add('on');}
@@ -3043,11 +3046,11 @@ function codeUse(){const oc=ocConfig();let s=null;try{s=JSON.parse(localStorage.
 function codePanel(){const c=agentCfg(),oc=ocConfig();
  let h='<div class="fh"><h2>Code</h2><button class="b g u-push" onclick="closeM()">'+ic('x')+'</button></div>';
  h+='<p class="note">Ask for changes the way you ask anything else. Code picks how: OpenCode on your computer when it is connected, otherwise the agent here in this browser.</p>';
- h+=oc?'<p class="note">Using OpenCode'+(oc.url?' at '+esc(oc.url):'')+'. If you started it, it can open any file on that computer; the one Foldbase starts is kept to its project.'+(!isDev()?' (Found on the computer running Foldbase, from the terminal.)':'')+'</p>'
+ h+=oc?'<p class="note">Using OpenCode'+(oc.url?' at '+esc(oc.url):'')+'. It can use a shell, and reaches its project only.</p>'
   :'<p class="note">No OpenCode connected, so Code works here in this browser: it reads, searches, writes and edits text (agent v'+esc(window.Agent?window.Agent.VERSION:'?')+'), and it cannot run a shell, a test or git — a browser has no process.</p>';
  if(isDev()&&!oc)h+='<div class="fh"><button class="b" onclick="openOcPanel()">'+ic('code')+' Connect OpenCode</button></div>';
  h+='<div class="gt">Terminal on the computer running Foldbase</div>';
- h+='<p class="note">Open a shell on the computer where Foldbase\'s server runs (<span class="tag">serve.mjs</span>), from this device, if you hold its bridge key and it was started with <span class="tag">EODB_TERMINAL=1</span>. Run <span class="tag">opencode</span> there: the chat\'s Code mode uses the OpenCode server it starts.</p>';
+ h+='<p class="note">Open a shell on the computer where Foldbase\'s server runs (<span class="tag">serve.mjs</span>), from this device, if you hold its bridge key and it was started with <span class="tag">EODB_TERMINAL=1</span>.</p>';
  h+='<div class="fh u-mb8"><button class="b p" onclick="openTerminal()">'+ic('code')+' Open terminal</button></div>';
  h+='<p class="note">Sealed on this device: what rests in the workspace is ciphertext, held by this browser until a Foldbase opens, then under this Foldbase\'s own key. File names stay visible; what is in them does not. Keep in this Foldbase adopts the files into this Foldbase, where they are versioned and synced like any other file.</p>';
  const shared=sharedModelList(),from=U.codeFrom!=null?U.codeFrom:c.space?c.model:'',own=!from||!shared.length&&!c.space;
@@ -3240,48 +3243,31 @@ async function askAgent(q,att,onChunk){
   return {answer,mech:true,agent:true,tools,changes:r.changes||[],statements:[],account:{mode:'tell',asked:'agent',parts:[{text:answer.slice(0,140),standing:'stated'}],refused:[]}};
  }catch(e){return no('The agent could not answer: '+String(e&&e.message||e));}}
 window.askAgent=askAgent;
-async function ocRedeem(){const url=String((document.getElementById('ocurl')||{}).value||'').trim().replace(/\/+$/,''),raw=(document.getElementById('occod')||{}).value||'';
- const m=/auth\/connect\/([A-Za-z0-9_-]+)/.exec(raw);const code=m?m[1]:String(raw).trim().split('/').filter(Boolean).pop();
- if(!url||!code)return;
- const at=window.OcFind&&window.OcFind.place(url);
- if(at&&!at.encrypted){alert(url+' is not encrypted: use https, an .onion address, or this computer.');return;}
- // a /oc address is this app's own server: what it hands out is its key, used as it is; a plain OpenCode server hands a code to redeem
- if(window.OcFind&&window.OcFind.isBridgeUrl(url)){ocSet({url,password:code,username:'opencode',cwd:(document.getElementById('occwd')||{}).value||'.',bridge:true});U.chatBackend='opencode';closeM();render();return;}
- try{const r=await window.Opencode.connect({url},code);ocSet({url,password:r.token,username:'opencode',cwd:(document.getElementById('occwd')||{}).value||'.'});U.chatBackend='opencode';closeM();render();}
- catch(e){alert('Pair failed: '+(e&&e.message||e));}}
+function ocRedeem(){const raw=String((document.getElementById('occod')||{}).value||'').trim(),at=raw.indexOf('#oc='),hand=at>=0&&window.OcFind?window.OcFind.handoff(raw.slice(at)):null;
+ if(!raw)return;
+ if(!hand||!hand.code||!ocOwn(hand.url)){OC_FIND=OC_OWN_ONLY;openOcPanel();return;}
+ const p=window.OcFind.place(hand.url);
+ if(!p.encrypted){OC_FIND=hand.url+' is not encrypted: use https, an .onion address, or this computer.';openOcPanel();return;}
+ ocSet({url:p.abs,password:hand.code,username:'opencode',cwd:(document.getElementById('occwd')||{}).value||'.',pocket:p.abs,bridge:true});U.chatBackend='opencode';closeM();render();}
 async function ocPair(){const cfg=ocConfig();if(!cfg)return;
  // a /oc address is this app's own server: the thing to hand out is its key, with the address in the link, so a page on another host can
  // reach this device end to end (#oc=<url>#<key>). A plain OpenCode server hands out a one-use code to redeem instead.
- if(window.OcFind&&window.OcFind.isBridgeUrl(cfg.url)&&cfg.password){
+ if(cfg.password){
   const at=window.OcFind.place(cfg.url);const link=(at.encrypted?location.origin+location.pathname:'')+'#oc='+encodeURIComponent(at.abs)+'#'+encodeURIComponent(cfg.password);
   const el=document.getElementById('ocpair');if(!el)return;
   el.innerHTML='<div class="field u-mt10"><label class="note">Open this on the other device (it carries this device\'s address and key):</label><div class="mono" style="word-break:break-all">'+esc(link)+'</div></div>'+(window.QRCodeLib?'<div style="text-align:center;margin-top:8px"><img id="ocqr" alt="QR" style="width:180px;height:180px;border-radius:8px;border:1px solid var(--line)"></div>':'');
   if(window.QRCodeLib){try{document.getElementById('ocqr').src=await qrUrl(link,{margin:2,width:480,errorCorrectionLevel:'M'});}catch(e){}}
-  return;}
- try{const p=await window.Opencode.pair(cfg);const link=cfg.url.replace(/\/+$/,'')+'/auth/connect/'+p.code;
-  const el=document.getElementById('ocpair');if(!el)return;
-  el.innerHTML='<div class="field u-mt10"><label class="note">Pairing link (open on the other device):</label><div class="mono" style="word-break:break-all">'+esc(link)+'</div></div>'+(window.QRCodeLib?'<div style="text-align:center;margin-top:8px"><img id="ocqr" alt="QR" style="width:180px;height:180px;border-radius:8px;border:1px solid var(--line)"></div>':'');
-  if(window.QRCodeLib){try{const img=document.getElementById('ocqr');img.src=await qrUrl(link,{margin:2,width:480,errorCorrectionLevel:'M'});}catch(e){}}
- }catch(e){alert('Could not generate a pairing code: '+(e&&e.message||e));}}
+  return;}}
 async function ocAutoRedeem(){if(!isDev())return;
- // two shapes arrive in the link: a bare one-use code (#oc=abc), or a device's own address with its code (#oc=https://…#abc).
- // Only the second says where to go: it is a device in the pocket handing out a way to reach it, end to end, never through here.
+ // a link from a Foldbase on another device: its own /oc address and its key (#oc=https://…/oc#key), reached end to end, never through here
  const hand=window.OcFind?window.OcFind.handoff(location.hash):null;
- const m=/#(?:[^&]*&)?oc=([A-Za-z0-9_-]+)/.exec(location.hash);
- if(!hand&&!m){try{if(!JSON.parse(localStorage.getItem('eodb-opencode')||'null'))ocFind(true);}catch(e){ocFind(true);}return;}
+ if(!hand){try{if(!JSON.parse(localStorage.getItem('eodb-opencode')||'null'))ocFind(true);}catch(e){ocFind(true);}return;}
  if(ocConfig())return;   // already connected: a link in the address does not replace it
- if(hand&&hand.url){const at=window.OcFind.place(hand.url);
-  if(!at.encrypted){OC_FIND=hand.url+' is not encrypted, so it was not used: ask that device for an https or an .onion address.';openOcPanel();return;}
-  // a /oc address is this app's own server (serve.mjs), which takes its key as it is; a plain OpenCode server takes a code to redeem
-  const bridge=window.OcFind.isBridgeUrl(at.abs);
-  if(hand.code){try{
-    if(bridge){ocSet({url:at.abs,password:hand.code,username:'opencode',cwd:'.',pocket:at.abs,bridge:true});}
-    else{const tok=await window.Opencode.connect({url:at.abs},hand.code);ocSet({url:at.abs,password:tok.token,username:'opencode',cwd:'.',pocket:at.abs});}
-    U.chatBackend='opencode';history.replaceState(null,'',location.pathname+location.search);render();return;
-   }catch(e){OC_FIND='That pocket device did not take the code: '+(e&&e.message||e);openOcPanel();return;}}
-  OC_FIND='That device gave its address ('+at.abs+') but no code: ask it for a link that carries one, or paste a password below.';openOcPanel();return;}
- const code=(hand&&hand.code)||(m&&m[1]);if(!code)return;
- const cfg={url:ocConfig()?ocConfig().url:'/oc'};try{const r=await window.Opencode.connect({url:cfg.url},code);ocSet({url:cfg.url,password:r.token,username:'opencode',cwd:'.'});U.chatBackend='opencode';history.replaceState(null,'',location.pathname+location.search);render();}catch(e){OC_FIND='That code did not connect: '+(e&&e.message||e);openOcPanel();}}
+ if(!ocOwn(hand.url)){OC_FIND=OC_OWN_ONLY;openOcPanel();return;}
+ const at=window.OcFind.place(hand.url);
+ if(!at.encrypted){OC_FIND=hand.url+' is not encrypted, so it was not used: ask that device for an https or an .onion address.';openOcPanel();return;}
+ if(!hand.code){OC_FIND='That link has no key: make another on that device.';openOcPanel();return;}
+ ocSet({url:at.abs,password:hand.code,username:'opencode',cwd:'.',pocket:at.abs,bridge:true});U.chatBackend='opencode';history.replaceState(null,'',location.pathname+location.search);render();}
 /* ---- Terminal on the computer running Foldbase (term-ui.mjs, term-bridge.mjs, serve.mjs /term/*) ----
    A real shell in a pseudo-terminal on the host, reached through the same bridge key as mail and OpenCode. Sessions start in
    ~/.foldbase/opencode, the folder the OpenCode discovery also reads, so `opencode` typed here becomes the server the chat's
@@ -3311,10 +3297,10 @@ function termRefreshStat(){
  if(oc&&oc.url){
   try{localStorage.setItem('eodb-term-oc','1');}catch(e){}
   window.__TERM_OC=true;
-  termSetStat('OpenCode at '+oc.url+' — the chat\'s Code mode uses it'+host,true);
+  termSetStat('Code in the chat can use OpenCode, kept to its project'+host,true);
  }else{
   try{localStorage.removeItem('eodb-term-oc');}catch(e){}
-  termSetStat('OpenCode not started yet — run `opencode` here and the chat will use it'+host,false);
+  termSetStat('OpenCode is not installed here'+host,false);
  }
  const b=document.getElementById('termchat');if(b)b.style.display=oc&&oc.url?'':'none';
 }
@@ -3331,7 +3317,6 @@ async function openTerminal(far){far=far&&far.line?far:null;
  const modal=document.getElementById('modal'),sheet=document.getElementById('sheet');
  modal.classList.remove('bottom','ctx','center');modal.classList.add('on','ful','term');
  sheet.innerHTML='<div class="termwrap"><div class="tbar2"><b>Terminal</b><span id="termstat" class="tstatus">Connecting…</span><span class="u-push"></span>'
-  +(far?'':'<button class="b" id="termoc" onclick="termStartOpencode()">'+ic('code')+' Run opencode</button>')
   +'<button class="b" id="termchat" style="display:none" onclick="termUseInChat()">'+ic('code')+' Use in chat</button>'
   +'<button class="b g" onclick="closeM()">'+ic('x')+' Close</button></div>'
   +'<div id="termscreen" class="tscreen" tabindex="0" role="application" aria-label="Terminal on the computer running Foldbase"></div>'
@@ -3369,7 +3354,6 @@ async function openTerminal(far){far=far&&far.line?far:null;
   termSetStat(why,false);el.innerHTML='<div class="note" style="padding:16px;color:#e5e5e5">'+esc(why)+'</div>';
  }
 }
-function termStartOpencode(){if(TERM_UI.term)TERM_UI.term.send('opencode\r');}
 function termUseInChat(){
  window.__TERM_OC=true;try{localStorage.setItem('eodb-term-oc','1');}catch(e){}
  U.chatBackend='code';try{localStorage.setItem('eodb-backend','code');}catch(e){}
@@ -3384,7 +3368,7 @@ function closeTerminal(){
  const m=document.getElementById('modal');if(m)m.classList.remove('term');
  const s=document.getElementById('sheet');if(s)s.innerHTML='';
 }
-window.accountControl=accountControl;window.openTerminal=openTerminal;window.termStartOpencode=termStartOpencode;window.termUseInChat=termUseInChat;window.closeTerminal=closeTerminal;
+window.accountControl=accountControl;window.openTerminal=openTerminal;window.termUseInChat=termUseInChat;window.closeTerminal=closeTerminal;
 
 /* ---- askOpenCode: one continuing session per chat thread, streamed deltas. The link (thread -> server session)
    is kept in this browser beside the log (oc-session.mjs): a session id is meaningful only to the server that
@@ -3708,7 +3692,7 @@ async function connDetect(id){
       if(p.state==='open'){const el=document.getElementById('conn-'+id+'-url');if(el)el.value=p.url;U.connmsg='Found OpenCode at '+p.url+'.';render();return;}
       if(p.state==='locked')locked.push(p.url);
     }
-    U.connmsg=locked.length?'An OpenCode answers at '+locked[0]+' but asks for a password first: paste it below.':'Nothing answered on this computer. Start it first (OPENCODE_SERVER_PASSWORD=\u2026 opencode serve).';
+    U.connmsg=locked.length?'It is there, but asks for the key: paste it below.':'Nothing answered: install OpenCode on the computer running Foldbase.';
   }catch(e){U.connmsg='Not found: '+(e&&e.message||e);}
   render();
 }
@@ -5679,8 +5663,8 @@ async function farShare(on){SHARE_SAID=on?'Looking for a model on this computer�
 /* ---- OpenCode on this computer, shared with the space (remote-chat.mjs shareOpencode): my other devices chat with it through this Foldbase ---- */
 let OC_SHARE_SAID='';
 const ocShareOn=()=>{try{return localStorage.getItem('eodb-share-opencode')==='1';}catch(e){return false;}};
-function ocShareCfg(){try{if(CM){const aid=CM.activeChat(localStorage)||(CM.readConnection(localStorage,'opencode')?'opencode':null);if(aid){const c=CM.readConnection(localStorage,aid);if(c&&c.url)return {url:c.url,password:c.password||c.token||c.access_token||'',username:c.username||'opencode',cwd:c.cwd||'',bridge:!!c.bridge||/\/oc\/?$/.test(String(c.url)),...(c.bridge?{bridge:true}:{}),...(c.pocket?{pocket:c.pocket}:{})};}}}catch(e){}
- try{const s=JSON.parse(localStorage.getItem('eodb-opencode')||'null');if(s&&s.url)return s;}catch(e){}
+function ocShareCfg(){try{if(CM){const aid=CM.activeChat(localStorage)||(CM.readConnection(localStorage,'opencode')?'opencode':null);if(aid){const c=CM.readConnection(localStorage,aid);if(c&&/\/oc\/?$/.test(String(c.url)))return {url:c.url,password:c.password||c.token||c.access_token||'',username:c.username||'opencode',cwd:c.cwd||'',bridge:true,...(c.bridge?{bridge:true}:{}),...(c.pocket?{pocket:c.pocket}:{})};}}}catch(e){}
+ try{const s=JSON.parse(localStorage.getItem('eodb-opencode')||'null');if(s&&/\/oc\/?$/.test(String(s.url)))return s;}catch(e){}
  return {url:'/oc',bridge:true,password:'',username:'opencode',cwd:''};}
 async function ocShareToggle(on){try{localStorage.setItem('eodb-share-opencode',on?'1':'0');}catch(e){}OC_SHARE_SAID=on?'Checking OpenCode…':'';render();
  const said=await EODB_FAR.shareOpencode(ENGINE,on,ocShareCfg());OC_SHARE_SAID=said;

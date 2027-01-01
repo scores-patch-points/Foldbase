@@ -11,7 +11,6 @@ import { Screen } from '../term-screen.mjs';
 import { keyToBytes, pasteBytes, termBase, bearerFor, Terminal } from '../term-ui.mjs';
 import { openPty } from '../term-pty.mjs';
 import { makeTerm, cleanEnv } from '../term-bridge.mjs';
-import { serviceFiles, discover } from '../oc-local.mjs';
 
 const tempHome = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-term-'));
 process.env.HOME = process.env.USERPROFILE = tempHome;
@@ -19,7 +18,7 @@ for (const k of Object.keys(process.env)) if (k.startsWith('EODB_') || k.startsW
 const KEY = 'the-key-of-this-term-test';
 process.env.EODB_BRIDGE_TOKEN = KEY;
 process.env.EODB_TERMINAL = '1';
-process.env.EODB_OPENCODE_URL = 'http://127.0.0.1:1';   // a port nothing listens on: the terminal tests never start a server
+process.env.EODB_OPENCODE_BIN = '/nowhere/opencode';   // the terminal tests never start a server
 
 const closers = [];
 after(async () => { for (const c of closers) await c(); fs.rmSync(tempHome, { recursive: true, force: true }); });
@@ -191,25 +190,6 @@ test('the page-side Terminal speaks the bridge protocol and feeds the screen', a
   assert.ok(screen && screen.text().includes('hi there'));
   assert.equal(term.closed, true);
   assert.equal(await term.send('x'), false, 'a closed terminal takes no more input');
-});
-
-test('oc-local looks in ~/.foldbase/opencode, where a Foldbase terminal starts, so opencode typed there is found by the chat', async (t) => {
-  const files = serviceFiles({ env: {}, cwd: path.join(tempHome, 'elsewhere'), home: tempHome });
-  assert.ok(files.includes(path.join(tempHome, '.foldbase', 'opencode', 'service.json')));
-  const pw = 'pw-term-found';
-  const s = http.createServer((req, res) => {
-    const ok = req.headers.authorization === 'Basic ' + Buffer.from('opencode:' + pw).toString('base64');
-    if (!ok) return res.writeHead(401).end('{}');
-    if (req.url === '/api/info') return res.end(JSON.stringify({ version: '2.0.29' }));
-    res.writeHead(404).end();
-  });
-  const port = await listen(s);
-  const dir = path.join(tempHome, '.foldbase', 'opencode');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'service.json'), JSON.stringify({ url: `http://127.0.0.1:${port}`, password: pw }));
-  const found = await discover({ env: {}, cwd: path.join(tempHome, 'elsewhere'), home: tempHome });
-  assert.equal(found?.password, pw);
-  assert.equal(found?.where, path.join(dir, 'service.json'));
 });
 
 test('the shell environment keeps provider keys and terminal settings, and drops the server\'s own bridge secrets', () => {

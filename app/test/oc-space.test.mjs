@@ -39,7 +39,7 @@ const shutdown = (s) => { s.closeAllConnections ? s.closeAllConnections() : null
 function ocServer() {
   let n = 0; const waiting = [], asked = [];
   const s = http.createServer((req, res) => {
-    const u = new URL(req.url, 'http://x'); let body = '';
+    const u = new URL(req.url.replace('/oc/', '/'), 'http://x'); let body = '';
     req.on('data', (c) => { body += c; });
     req.on('end', () => {
       const send = (o) => res.end(JSON.stringify(o));
@@ -58,7 +58,7 @@ function ocServer() {
       res.writeHead(404); res.end();
     });
   });
-  return new Promise((r) => s.listen(0, '127.0.0.1', () => r({ s, asked, cfg: () => ({ url: `http://127.0.0.1:${s.address().port}`, username: 'opencode', password: '' }) })));
+  return new Promise((r) => s.listen(0, '127.0.0.1', () => r({ s, asked, cfg: () => ({ url: `http://127.0.0.1:${s.address().port}/oc`, username: 'opencode', password: '' }) })));
 }
 
 test('what OpenCode is told is the same conversation the space carried, as one text', () => {
@@ -97,7 +97,7 @@ test('a phone asks over the space and the OpenCode on this computer runs the tur
 
 test('sharing says in words why it cannot, and stops when switched off', async () => {
   const [A] = await world(2);
-  assert.match(await shareOpencode(A, true, { url: 'http://127.0.0.1:1', bridge: false }), /No OpenCode answered/);
+  assert.match(await shareOpencode(A, true, { url: 'http://127.0.0.1:1/oc' }), /No OpenCode answered/);
   assert.equal(sharingOpencode(), false);
   const oc = await ocServer();
   try {
@@ -141,9 +141,12 @@ test('the switch remembers that it is on, and forgets it when OpenCode cannot be
   const w = pageWorld();
   const cfg = JSON.parse(JSON.stringify(w.run('ocShareCfg()')));
   assert.deepEqual(cfg, { url: '/oc', bridge: true, password: '', username: 'opencode', cwd: '' }, 'no connection named: this app\'s own /oc (dev gate does not apply)');
-  // a saved OpenCode login in Connections is what is shared
-  w.ctx.CM = { activeChat: () => 'opencode', readConnection: () => ({ url: 'http://127.0.0.1:49375', password: 'pw', username: 'opencode', cwd: '' }) };
-  assert.deepEqual(JSON.parse(JSON.stringify(w.run('ocShareCfg()'))), { url: 'http://127.0.0.1:49375', password: 'pw', username: 'opencode', cwd: '', bridge: false });
+  // a saved login in Connections is what is shared, if a Foldbase started it
+  let url = 'https://pocket.example/oc';
+  w.ctx.CM = { activeChat: () => 'opencode', readConnection: () => ({ url, password: 'pw', username: 'opencode', cwd: '' }) };
+  assert.deepEqual(JSON.parse(JSON.stringify(w.run('ocShareCfg()'))), { url, password: 'pw', username: 'opencode', cwd: '', bridge: true });
+  url = 'http://127.0.0.1:49375';
+  assert.equal(w.run('ocShareCfg()').url, '/oc', 'one started any other way is passed over');
   w.ctx.says = '';
   await w.run('ocShareToggle(true)');
   assert.equal(w.kept.get('eodb-share-opencode'), '1');

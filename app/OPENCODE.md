@@ -1,38 +1,21 @@
 # Driving OpenCode from Foldbase
 
-The page drives an OpenCode server over HTTP (`opencode.mjs`). Whether it reaches one directly or through this app's own server
-changes only the address; the one server is the same, so the chat in the page and the coding agent share its sessions, its model
-and its workspace.
+The page drives an OpenCode server over HTTP (`opencode.mjs`), always through a Foldbase's own `/oc`.
 
-## Where it should run
+## Which OpenCode
 
-In this order, always:
+**Only one that Foldbase starts.** A coding agent gets a project's files and nothing else of yours, and only a program started inside the
+system's box can be held to that. So one you started yourself is not looked for and cannot be connected: `opencode.mjs` refuses any
+address that is not a `/oc`, before anything is sent. `EODB_OPENCODE_URL` and `EODB_OPENCODE_POCKET` are no longer used.
 
-1. **A device in the pocket.** It answers end to end (https, or an .onion), it holds the provider key, and the prompts never reach this
-   computer or any server of ours. `EODB_OPENCODE_POCKET=https://…` names it to serve.mjs; in the page it arrives as a link
-   (`#oc=<url>#<code>`) made by that device, which the space carries.
-2. **This computer**, where nothing leaves it at all (loopback needs no encryption; there is nowhere for it to go).
-3. **Anything else, only encrypted.** An address on another machine is used only when it is https or an .onion. A plain
-   `http://` address off this computer is refused, not warned about: the prompts, the files read and the answers would all be
-   readable on the way, which gives up the one thing the pocket is for.
+`node app/serve.mjs 8852` starts it when it is first asked for (`oc-local.mjs`): the one in `EODB_OPENCODE_BIN`, else a copy at
+`app/vendor/opencode/bin/opencode`, else the one installed on the computer. It runs in `~/.foldbase/opencode`, on a port and with a
+password made there, and stops with the server. The system (`project-box.mjs`, macOS only so far) refuses it your notes, tables, keys and
+the rest of your home folder, except OpenCode's own settings. `EODB_OPENCODE_DIRS` names more folders for it. Where the system has no
+box it is not started.
 
-The rule lives in the code, not in a habit: `place()` in `oc-find.mjs` says what an address is, `findOc()` skips and reports the
-unencrypted ones, and `resolveOc()` in `oc-local.mjs` throws rather than use one.
-
-## With this app's server (recommended)
-
-`node app/serve.mjs 8852` uses, in this order:
-
-1. the address in `EODB_OPENCODE_URL` (with `EODB_OPENCODE_PASSWORD`, `EODB_OPENCODE_USERNAME`);
-2. the server already running on this computer — each writes `service.json` where it was started, and the newest file whose
-   `/api/info` answers is used, password included, so nothing is typed;
-3. the copy bundled at `app/vendor/opencode/bin/opencode` (or `EODB_OPENCODE_BIN`), started in `~/.foldbase/opencode` on a port
-   this server picks and with a password it makes — not left to write a `service.json` of its own, which a copy started with
-   `--service` in a fresh folder may never do — and stopped, with the server it starts, when this server stops (`oc-local.mjs`).
-
-The copy Foldbase starts is kept to that folder by the system (`project-box.mjs`, macOS only so far): it cannot open your notes, tables,
-keys or the rest of your home folder. `EODB_OPENCODE_DIRS` names more folders for it. Where the system has no box it is not started. An
-OpenCode you started yourself is not in the box.
+It may run on a device in the pocket: that device's `/oc`, reached by https or an .onion, arrives as a link (`#oc=<address>/oc#<key>`). A
+plain `http://` address off this computer is refused: the prompts, the files read and the answers would be readable on the way.
 
 Put a copy there once with `node app/vendor/opencode/install.mjs --from <path or https url>`; `--check` says which one is there.
 
@@ -43,7 +26,7 @@ to give it the server's key.
 
 The chat in the page and the space's own connection meet here: a computer with an OpenCode server offers it to the other devices of the space the way it offers a model (`app/remote-chat.mjs`: `opencodeGenerate`, `shareOpencode`; the carrier is `app/infer.mjs`, sealed request and reply, nothing dialed).
 
-1. On the computer: the page is served by `app/serve.mjs` (or the desktop app), which finds the OpenCode server (`oc-local.mjs`) and proxies it at `/oc`.
+1. On the computer: the page is served by `app/serve.mjs` (or the desktop app), which starts OpenCode (`oc-local.mjs`) and proxies it at `/oc`.
 2. Settings, Connected apps: tick **Let my other devices chat with OpenCode here**. The page writes an `infer-node=` entry for the model named `opencode` (the OpenCode agent, running whichever model its own server is set to) and answers requests over the log; the tick is remembered and starts again when the page is reopened.
 3. On another device of the same Foldbase whose own chat cannot answer there (a phone: no Elinor), the AI Chat asks `opencode` once it has synced: one sealed `infer+` entry, the computer claims it, runs one OpenCode session per ask in the workspace of the server it is connected to (files and shell included) and writes the answer sealed back (`infer-done+`).
 
@@ -152,39 +135,21 @@ These were measured before requests were sealed; the log sizes below are smaller
 Over 80 agent steps the median step arrived with 27,000 characters of transcript and tools and sent the model 9,000 (most: 41,000 and
 11,000). 86 requests left about 3.6 MB of log on each device.
 
-## A terminal on the computer running Foldbase, and `opencode` typed in it
+## A terminal on the computer running Foldbase
 
 The server that holds the key can also give a browser on another device a shell on **its own computer** (`app/term-bridge.mjs`, `app/term-pty.mjs`, `app/term-pty.py`, `app/term-screen.mjs`, `app/term-ui.mjs`; the page's **Terminal** button in the Code panel or chat header). It is a real pseudo-terminal, so full-screen programs work.
 
-- **Off by default.** Start the server with `EODB_TERMINAL=1` to allow it, and open `/pair/bridge` once in each browser that should use it (or reach this device from a pocket page with the same key). `EODB_NO_BRIDGES=1` shuts it with the rest. The key is the permission; the shell's environment has `EODB_BRIDGE_TOKEN`, `EODB_RELAY_KEY` and `EODB_OPENCODE_PASSWORD` removed, so holding the key is the right to open a terminal, not a secret handed to every command.
+- **Off by default.** Start the server with `EODB_TERMINAL=1` to allow it, and open `/pair/bridge` once in each browser that should use it (or reach this device from a pocket page with the same key). `EODB_NO_BRIDGES=1` shuts it with the rest. The key is the permission; the shell's environment has `EODB_BRIDGE_TOKEN`, `EODB_RELAY_KEY` and the other keys removed, so holding the key is the right to open a terminal, not a secret handed to every command.
 - **How it runs.** `POST /term/open` starts a shell in `~/.foldbase/opencode` (or a folder the panel names); output travels over a Server-Sent Events stream (`GET /term/<id>/stream`), typing, resizing and closing are POSTs (`/input`, `/resize`, `/close`). `GET /term/status` says whether it is on, where it starts, and which OpenCode the host sees. Sessions end when the shell exits or the server stops; nothing is written to disk.
-- **The chat uses the OpenCode you start there.** `~/.foldbase/opencode` is one of the service files `oc-local.mjs` reads, and serve.mjs looks again every few seconds: run `opencode` in the terminal (the **Run opencode** button types it for you) and the next `/oc` request finds its `service.json`, stops the bundled fallback if one was started, and the chat's Code mode continues on that server. The terminal's status line says when it is found, and **Use in chat** sets the chat's backend.
+- **The chat does not use an OpenCode you start there.** The shell is yours and can open anything; the chat keeps to the one in the box. `GET /term/status` says whether there is one.
 - **From another device.** Open Foldbase from this server's https address (same origin, cookie from `/pair/bridge`), or from a page that has a pocket `#oc=<this server>/oc#<key>` link: the terminal derives `<this server>/term` and sends the same key as a Bearer token. A plain-`http` address off this computer is refused as everywhere else.
 
 The reply is a terminal screen, not a log: `term-screen.mjs` handles cursor movement, clear, scroll regions, the alternate screen and SGR colour (16, 256 and 24-bit). It does not implement mouse reporting, and a paste is sent as bracketed paste when the program asked for it.
 
 ## In a browser alone (no server behind the page)
 
-A page opened from a static host, or from `file://`, has no process to start and no `service.json` to read. It asks instead —
-`/oc`, `127.0.0.1:4096`, `localhost:4096`, `127.0.0.1:49374`, `127.0.0.1:49385` (`oc-find.mjs`), and tells three answers apart:
-
-- **open** — it answers, and the page keeps the address (and password) in this browser only;
-- **locked** — it answers 401: it is there and wants a password or a pairing code;
-- **nothing** — no answer the page may read. In a browser that also means "refused", almost always CORS.
-
-Three ways to make one answer:
-
-```
-OPENCODE_SERVER_PASSWORD=... opencode serve --cors <this page's host:port>   # direct: address + password in the page
-opencode pair                                                               # a one-use code; the page redeems it at /auth/connect
-node app/serve.mjs 8852, page opened from it                                 # /oc: no CORS, the server holds the password
-```
-
-`--cors` may be repeated, one origin at a time. Without it the browser is refused before any password is checked. If the page is
-opened on another machine, the password crosses the network: use a tunnel that encrypts.
-
-What a browser-only copy cannot do: start OpenCode, read a `service.json`, or keep a secret anywhere but this browser's storage.
-So `/oc` is the choice whenever a server is available; the direct and pair-code paths are for a page with no server behind it.
+A page opened from a static host, or from `file://`, cannot start a program, so it has no OpenCode of its own. It can use another device's
+`/oc` by that device's link; otherwise Code works in the browser, in its own workspace.
 
 ## The page somewhere else, OpenCode in the pocket
 
@@ -193,7 +158,7 @@ This is the shape that keeps "we see no data" true without asking anyone to trus
 ```
 phone or small box (the pocket)          browser anywhere (a static copy of the app, a hosted page)
   node app/serve.mjs 8852                   ──https──▶  https://pocket.example/oc/api/…
-    └─ opencode serve on 127.0.0.1:4096                    key in an Authorization header
+    └─ OpenCode, started in the box                        key in an Authorization header
     └─ the provider key, the workspace                     prompts never reach our servers
 ```
 
@@ -203,9 +168,7 @@ Two things make it work:
   `FOLDBASE_ALLOW_ORIGIN=https://app.example node app/serve.mjs 8852` (comma-separated for more). Then that page's preflight is
   answered, and its requests are read. The key is taken from an `Authorization` header and never from a cookie, so no other site
   can borrow the browser's — a cookie would be the one thing an allowed origin could pass on by accident.
-- **The app must know it is talking to `/oc`, not to OpenCode.** A URL ending in `/oc` takes the server's key as a Bearer token;
-  anything else takes a Basic password (`opencode`:`OPENCODE_SERVER_PASSWORD`). Both `oc-find.mjs` and `opencode.mjs` decide by
-  the address alone, so the same page can point at either without a mode switch.
+- **The address ends in `/oc`**, and takes that Foldbase's key as a Bearer token.
 
 If the page is opened *from* the pocket device (`https://pocket.example/`), none of this is needed: it is same-origin, `/oc` works,
 and `/pair/bridge` hands the browser its key. That is the simplest pocket setup and the one to reach for first.

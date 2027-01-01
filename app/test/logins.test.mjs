@@ -171,8 +171,8 @@ test('documented presets prewrite the endpoints, and OpenCode arrives with its a
   const tpl = connectionCard(serviceById('custom'), null, { esc, ic: () => '' });
   assert.ok(tpl.includes('conn-custom-preset') && tpl.includes('GitHub (your own app)'));
   const oc = connectionCard(serviceById('opencode'), null, { esc, ic: () => '' });
-  assert.ok(oc.includes('value="http://127.0.0.1:4096"') && oc.includes('Find it'));
-  assert.equal(serviceById('opencode').defaultUrl, 'http://127.0.0.1:4096');
+  assert.ok(oc.includes('value="/oc"') && oc.includes('Find it'));
+  assert.equal(serviceById('opencode').defaultUrl, '/oc');
 });
 
 test('the card says what is saved and what it may do, and never draws a secret', () => {

@@ -9,7 +9,7 @@ import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { boxed, canBox, rules } from '../project-box.mjs';
 import { makeWork } from '../codenode/work.mjs';
-import { startBundled } from '../oc-local.mjs';
+import { startOpencode } from '../oc-local.mjs';
 import { opfsFs } from '../agent-fs.mjs';
 
 const skip = canBox() ? false : 'no box on this system';
@@ -66,7 +66,7 @@ test('the OpenCode that Foldbase starts is kept to its own folder', { skip }, as
   fs.writeFileSync(bin, `#!${process.execPath}
 const fs=require('fs'),port=process.argv[process.argv.indexOf('--port')+1];let got;try{got=fs.readFileSync(${JSON.stringify(note)},'utf8')}catch(e){got=e.code}
 fs.writeFileSync('said',got);require('http').createServer((q,s)=>{s.setHeader('content-type','application/json');s.end('{"version":"1"}')}).listen(port,'127.0.0.1');`, { mode: 0o755 });
-  const oc = await startBundled({ env: { EODB_OPENCODE_BIN: bin }, home, waitMs: 8000 }); t.after(() => oc.stop());
+  const oc = await startOpencode({ env: { EODB_OPENCODE_BIN: bin }, home, waitMs: 8000 }); t.after(() => oc.stop());
   assert.equal(fs.readFileSync(path.join(home, '.foldbase', 'opencode', 'said'), 'utf8'), 'EPERM');
 });
 
