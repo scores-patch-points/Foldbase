@@ -2,7 +2,7 @@
 let DZM = null, DZ = null, DZ_KEPT = { log: null, n: -1, last: null, all: [] };   // DZ: the open design { id, stage, page, sel, undo, redo, ... }
 const DZ_THUMBS = new Map(), DZ_PICS = new Map(); let DZ_LIB = null, DZ_GONE = null;
 import('./design.mjs').then((m) => { DZM = m; if (typeof U !== 'undefined' && U.sel === 'design') render(); }).catch((e) => console.warn('design:', (e && e.message) || e));
-const dzLib = () => (DZ_LIB ||= new Promise((y, n) => { const s = document.createElement('script'); s.src = './vendor/konva/konva.min.js'; s.onload = () => { Konva.autoDrawEnabled = true; y(); }; s.onerror = () => { DZ_LIB = null; n(new Error('The editor could not be opened.')); }; document.head.append(s); }).then(() => Promise.all(DZM.FONTS.flatMap((f) => [document.fonts.load(`400 20px '${f}'`), document.fonts.load(`700 20px '${f}'`)]))));
+const dzLib = () => (DZ_LIB ||= new Promise((y, n) => { const s = document.createElement('script'); s.src = './vendor/konva/konva.min.js'; s.onload = () => { Konva.autoDrawEnabled = true; y(); }; s.onerror = () => { DZ_LIB = null; n(new Error('The editor could not be opened.')); }; document.head.append(s); }).then(() => Promise.allSettled(DZM.FONTS.flatMap((f) => [document.fonts.load(`400 20px '${f}'`), document.fonts.load(`700 20px '${f}'`)]))));
 /** every design in the log, folded once for each state of it */
 function dzAll() { const n = LOG.length, last = LOG[n - 1]; if (DZ_KEPT.n !== n || DZ_KEPT.last !== last) DZ_KEPT = { n, last, all: DZM.designsOf(LOG) }; return DZ_KEPT.all; }
 const dzOf = (id) => dzAll().find((d) => d.id === id);
@@ -104,7 +104,7 @@ async function dzOpen(id) {
 }
 async function dzClose() { const me = DZ; if (!me) return; await dzWordsEnd(); DZ = null; document.removeEventListener('keydown', me.keys); if (me.size) me.size.disconnect(); if (me.stage) me.stage.destroy(); me.box.remove(); presenceTick(); render(); }
 function dzFit() {
-  const me = DZ, d = me && dzOf(me.id); if (!d || !me.stage) return; const m = me.box.querySelector('.dzwork'), W = m.clientWidth, H = m.clientHeight, low = dzSmall(), pad = low ? 16 : 32, top = low ? 16 : 72, side = me.box.querySelector('.dzside'), foot = !low ? 32 : side.hidden ? (W < 700 ? 122 : 78) : side.offsetHeight + 14, k = Math.max(0.02, Math.min((W - 2 * pad) / d.w, (H - top - foot) / d.h)); me.k = k; me.at = [(W - d.w * k) / 2, top + (H - top - foot - d.h * k) / 2];
+  const me = DZ, d = me && dzOf(me.id); if (!d || !me.stage) return; const m = me.box.querySelector('.dzwork'), W = m.clientWidth, H = m.clientHeight, low = dzSmall(), pad = low ? 16 : 32, top = low ? 16 : 72, side = me.box.querySelector('.dzside'), bar = me.box.querySelector('.dztools'), room = me.bar = Math.max(me.barW === W ? me.bar || 0 : 0, bar.offsetHeight ? bar.offsetHeight + 20 : 0, W < 700 ? 122 : 78), foot = !low ? 32 : side.hidden ? room : side.offsetHeight + 14, k = Math.max(0.02, Math.min((W - 2 * pad) / d.w, (H - top - foot) / d.h)); me.k = k; me.barW = W; me.at = [(W - d.w * k) / 2, top + (H - top - foot - d.h * k) / 2];
   me.stage.size({ width: W, height: H }); me.page.setAttrs({ x: me.at[0], y: me.at[1], scaleX: k, scaleY: k, clipWidth: d.w, clipHeight: d.h }); me.paper.setAttrs({ width: d.w, height: d.h }); me.wh = d.w + 'x' + d.h; if (me.tr) me.tr.forceUpdate(); if (me.edit) dzWordsPlace();
 }
 /** the screen follows the log. What the person has hold of right now is left alone until they let go */
@@ -191,6 +191,7 @@ function dzTools() {
   live('[type=color]', 'fill', String); live('[type=range]', 'opacity', (v) => v / 100); if (q('select')) q('select').onchange = (e) => { all('font', e.target.value); e.target.blur(); }; if (q('[type=number]')) q('[type=number]').onchange = (e) => { const v = DZM.clean('fs', Number(e.target.value)); e.target.blur(); if (v) all('fs', v); };
   if (q('[type=color]')) q('[type=color]').onchange = (e) => { e.target.blur(); dzSet(L.filter((y) => y.t !== 'pic').map((y) => [y.id, 'fill', e.target.value])); }; q('[type=range]').onchange = (e) => { e.target.blur(); all('op', Number(e.target.value) / 100); };
   const run = { bold: () => all('bold', !x.bold), ital: () => all('ital', !x.ital), align: () => all('align', { left: 'center', center: 'right', right: 'left' }[x.align]), up: () => dzStep(true), down: () => dzStep(false), twice: dzTwice, gone: dzRemove }; for (const b of el.querySelectorAll('[data-k]')) b.onclick = run[b.dataset.k];
+  if (dzSmall() && el.offsetHeight + 20 > (me.bar || 0)) dzFit();   // the bar took more lines than there was room for
 }
 
 /* ---- what can be added ---- */
@@ -215,6 +216,7 @@ function dzWordsPlace() { const me = DZ, { id, t } = me.edit, x = dzOf(me.id).al
 /** what was typed since the last time, as letters put in and taken out */
 async function dzWordsOut() {
   const me = DZ, e = me && me.edit; if (!e) return; clearTimeout(e.timer); e.timer = 0; if (e.t.value === e.had) return; await dzLine; if (me.edit !== e) return; dzWordsIn(); const x = dzOf(me.id).all.get(e.id), now = e.t.value, op = DZM.typed(x.L, now, uid('o')); e.had = now; if (op) await dzDo([{ op: 'elt+', body: { d: me.id, id: e.id, ...op } }]);
+  presenceMoved();   // the letters are with the others now, so the caret among them is said again
 }
 /** what others typed meanwhile goes into the box, around what is not written yet; the caret stays by its letter */
 function dzWordsIn() {
