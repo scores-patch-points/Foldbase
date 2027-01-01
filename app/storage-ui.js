@@ -107,8 +107,12 @@ async function ipfsPeople(host, secret) {
 const peopleHere = (E = ENGINE) => E.members().filter((m) => !m.self && !m.mine && !m.changed).map((m) => m.pub);
 /** what holds for others on this device: one for the device, in the app's own window */
 const deviceOthers = () => { try { return window.EODB_OTHERS || accountsHost().EODB_OTHERS || null; } catch { return null; } };
+/** a person's name, or '' where they have given none: a code is not a name to pick by */
+const nameOnly = (x) => nicks()[x.id] || x.name || '';
+/** the same by name, for the person to pick from: [what the space is called, [{ pub, name }]] */
+const saidPeopleOf = (E) => { const on = new Set(peopleHere(E)); return [labels()[E.name] || '', E.members().filter((m) => on.has(m.pub)).map((m) => ({ pub: m.pub, name: nameOnly(m) }))]; };
 /** what the page does in each shared space: says this device's key, and keeps whom it heard */
-const peopleSides = (E, there = () => peopleHere(E)) => ({ hold: () => { const O = deviceOthers(); if (!O) return ''; if (there().length && !E.report().share?.removed) return O.peopleId(E.name, E.keySecret('others-hold')); O.notPeople(E.name); return ''; }, heard: (m) => { const O = deviceOthers(); if (O) O.setPeople(E.name, m, there()); } });
+const peopleSides = (E, there = () => peopleHere(E), who = () => saidPeopleOf(E)) => ({ hold: () => { const O = deviceOthers(); if (!O) return ''; if (there().length && !E.report().share?.removed) return O.peopleId(E.name, E.keySecret('others-hold')); O.notPeople(E.name); return ''; }, heard: (m) => { const O = deviceOthers(); if (O) { O.setPeople(E.name, m, there()); O.seen(E.name, ...who()); } } });
 /** every shared space and folder this window has open, for holding only: where IPFS has its own circle that one says both. At most one for each, at most every two and a half minutes for the space shown */
 const FOLDER_CIRCLES = new Map();
 async function peopleCircles() {
@@ -119,8 +123,8 @@ async function peopleCircles() {
   for (const [n, c] of FOLDER_CIRCLES) if (!L.some((r) => r.name === n)) { c.stop(); FOLDER_CIRCLES.delete(n); }
   for (const r of L) try {
     const E = await F.engine(r.id); let c = FOLDER_CIRCLES.get(r.name); if (c && c.of !== E) { c.stop(); c = null; }
-    if (!c) { const M = await import('./ipfs-circle.mjs'); c = { of: E, at: 0, there: [] }; const one = c; Object.assign(c, M.circle(E, async () => ({}), peopleSides(E, () => one.there))); FOLDER_CIRCLES.set(r.name, c); }
-    if (Date.now() - c.at > 55_000) { c.at = Date.now(); c.there = (await F.people(r.id)).filter((p) => !p.self).map((p) => p.pub); await c.tick(); }
+    if (!c) { const M = await import('./ipfs-circle.mjs'); c = { of: E, at: 0, title: '', there: [] }; const one = c; Object.assign(c, M.circle(E, async () => ({}), peopleSides(E, () => one.there.map((p) => p.pub), () => [one.title, one.there]))); FOLDER_CIRCLES.set(r.name, c); }
+    if (Date.now() - c.at > 55_000) { c.at = Date.now(); c.title = r.title; c.there = (await F.people(r.id)).filter((p) => !p.self).map((p) => ({ pub: p.pub, name: nameOnly({ id: p.pub.slice(0, 8), name: p.name }) })); await c.tick(); }
   } catch (e) { console.warn('people:', e && e.message || e); }
 }
 async function ipfsKeep() {

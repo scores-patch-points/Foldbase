@@ -143,7 +143,7 @@ const file=new URLSearchParams(location.hash.slice(1)).get('file')||undefined;
  for(const n of drop)try{await (await (await navigator.storage.getDirectory()).getDirectoryHandle('foldbase-big')).removeEntry(encodeURIComponent(n),{recursive:true});}catch{}   // large files this device kept for it (bulk-places.mjs privateFolder)
  if(VaultPage.inVault())for(const n of drop)await VaultPage.dropSpace(n);
  for(const n of drop)try{await window.EODB_PURGE(n);}catch{}
- try{for(const n of drop)localStorage.removeItem('eodb-passkey:'+n);for(const k of ['eodb-hold-people','eodb-hold-salts','eodb-people-on']){const o=JSON.parse(localStorage.getItem(k)||'{}');for(const n of drop)delete o[n];localStorage.setItem(k,JSON.stringify(o));}localStorage.removeItem('eodb-drop');}catch{}}
+ try{for(const n of drop)localStorage.removeItem('eodb-passkey:'+n);for(const k of ['eodb-hold-people','eodb-hold-salts','eodb-hold-picked','eodb-people-on']){const o=JSON.parse(localStorage.getItem(k)||'{}');for(const n of drop)delete o[n];localStorage.setItem(k,JSON.stringify(o));}localStorage.removeItem('eodb-drop');}catch{}}
 // spaces are host-level: each is its own pharos with its own keys and its own IndexedDB store, encrypted separately.
 // Each tab keeps its own space (sessionStorage), so several can be open side by side; localStorage only says where a NEW tab starts. A link with
 // ?space=Name opens that one (if this device has it).

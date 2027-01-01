@@ -1,7 +1,9 @@
 // others.mjs: what the page does about other people's devices (others-hold.mjs, others-place.mjs, others-meet.mjs), the same in a tab, on a phone and in the desktop app.
 //   HOLDING FOR OTHERS is on by itself: it is what using Foldbase means (the owner, 30 Dec 2026). It begins only when the person has been told, once, and stops when they say so; then what was held is let go.
 //   PEOPLE THE PERSON KNOWS hold for each other in the same way, by the same switch, room and rules (`others:people`; the owner, 31 Dec 2026). Who they are: the devices of other people in a space that is shared with them. Each
-//   device has a key for this that no public note names, and tells it to them only (ipfs-circle.mjs). Only they are called; one who is in no shared space any more is not used, and what they hold ends within 30 days.
+//   device has a key for this that no public note names, and tells it to them only (ipfs-circle.mjs). Of those, only the ones the person has
+//   picked by name are used (the owner, 1 Jan 2027): sharing a space with somebody is not yet choosing them, and a new device of somebody picked is not picked. One who is picked no more is asked to give the pieces back; one who is in no
+//   shared space any more is not called at all, and what they hold ends within 30 days.
 //   KEEPING WITH OTHERS is a place like any other (`others:devices`), added by the person, and used by each device only once its person has said yes on it: those devices see its network address.
 // Neither with "Use no outside services", nor when the browser is asked to save data, nor on mobile data. A phone holds only on Wi-Fi and while charging; where a phone cannot say so, only if the person asked for it by name.
 // One tab does it for the device. It holds only while Foldbase is open.
@@ -37,14 +39,15 @@ export function makeOthers({ relays, ice, outside = () => true, backendFor, keep
   const read = (k) => { try { return JSON.parse(keep.getItem(k) || '{}') || {}; } catch { return {}; } };
   /** the keys of devices of people the person knows, told in the spaces they share */
   const gone = () => { const l = read('eodb-drop'); return new Set(Array.isArray(l) ? l : []); };   // spaces being given up
-  const people = () => new Set(Object.entries(read('eodb-hold-people')).filter(([k]) => !gone().has(k)).flatMap(([, x]) => Object.values(x || {})).filter((x) => /^[0-9a-f]{64}$/.test(x)));   // regex-ok: a key's hex format
+  const keysOf = (ok) => new Set(Object.entries(read('eodb-hold-people')).filter(([k]) => !gone().has(k)).flatMap(([k, x]) => Object.entries(x || {}).filter(([d]) => ok(k, d)).map(([, key]) => key)).filter((x) => /^[0-9a-f]{64}$/.test(x)));   // regex-ok: a key's hex format
+  const isPicked = (space, d) => read('eodb-hold-picked')[space]?.[d] === 1, people = () => keysOf(isPicked), known = () => keysOf(() => true), met = new Map();   // met: space -> { title, list: [{ pub, name }] }, in memory only: no name is written down here
   // A KEY OF ITS OWN FOR EACH SHARED SPACE, made from this device's and the space's (`salt`, which is a new one when somebody is taken out). So one who was taken out can call no longer and is told no address, and people of two
   // spaces cannot see that it is one device. Kept: space -> salt, so that it is answered also before that space has been opened again
   const SPACES = 16, salts = () => Object.entries(read('eodb-hold-salts')).filter(([k, x]) => !gone().has(k) && typeof x === 'string').slice(-SPACES), told2 = new Map();   // SPACES: how many at most; typed gap, hand-set
   const peopleKey = (space, salt) => sha256(new TextEncoder().encode(`foldbase-others-people/2|${keep.getItem('eodb-hold-key')}|${space}|${salt}`));
   /** what is answered under now is what `salts` says, no more and no less */
   const answer = () => { if (!holding) return; const now = new Map(salts().map(([k, x]) => [k, peopleKey(k, x)])); const ids = new Map([...now].map(([k, key]) => [k, holding.also(key, true)])); for (const [k, id] of told2) if (ids.get(k) !== id) { holding.not(id); for (const [c, x] of lines) if (x.at === id) c.close(); } told2.clear(); for (const [k, id] of ids) told2.set(k, id); };
-  const chosen = { find: async () => [...people()].map((id) => ({ id, room: 1 })), may: (id) => people().has(id), call: (id) => (people().has(id) ? M.call(id) : Promise.reject(new Error('not one of the people chosen'))) };
+  const chosen = { find: async () => [...people()].map((id) => ({ id, room: 1 })), may: (id) => people().has(id), back: (id) => known().has(id), call: (id) => (known().has(id) ? M.call(id) : Promise.reject(new Error('not one of the people chosen'))) };
   const keeping = () => { try { return JSON.parse(keep.getItem('eodb-others-on') || '{}') || {}; } catch { return {}; } }, on = (k) => (isPeople(k) ? read('eodb-people-on')[spaceOf(k)] === 1 : keeping()[k] === 1), refused = new Set(), leaving = new Map();   // leaving: space -> what it left is being asked back
   const may = (space) => outside() && (on(space) || leaving.has(space));
   /** one tab for the device; another takes over when it closes */
@@ -118,6 +121,20 @@ export function makeOthers({ relays, ice, outside = () => true, backendFor, keep
       if (was === JSON.stringify(all)) return false; keep.setItem('eodb-hold-people', JSON.stringify(all)); return true;
     },
     people: () => people().size,
+    /** who is in a shared space now, by name, so that the person can pick: `list` of { pub, name } */
+    seen(space, title, list) { met.set(space, { title, list: list.map(({ pub, name }) => ({ pub, name: String(name || '') })) }); },
+    /** everybody who can be picked, and whether they are. `holds`: their device has said that it holds. One that was picked and has not been seen since this page was opened has no name here */
+    pickable() {
+      const out = [], keys = read('eodb-hold-people'), no = gone(); for (const [space, { title, list }] of met) if (!no.has(space)) for (const x of list) out.push({ space, title, pub: x.pub, name: x.name, holds: !!keys[space]?.[x.pub], picked: isPicked(space, x.pub) });
+      for (const [space, x] of Object.entries(keys)) if (!no.has(space) && !met.has(space)) for (const pub of Object.keys(x || {})) if (isPicked(space, pub)) out.push({ space, title: '', pub, name: '', holds: true, picked: true }); return out;
+    },
+    /** the person's own choice of one device. What was left with one that is picked no more is asked back at the next look, which is now */
+    pick(space, pub, yes) {
+      const all = read('eodb-hold-picked'), l = { ...all[space] }; if (yes) l[pub] = 1; else delete l[pub]; all[space] = l; keep.setItem('eodb-hold-picked', JSON.stringify(all));
+      return Promise.all([...places].filter(([k]) => isPeople(k)).map(([, p]) => p.anew().catch(() => {})));
+    },
+    /** has the person picked, or picked off, anybody yet */
+    hasPicked: () => keep.getItem('eodb-hold-picked') !== null,
     /** no longer, from this moment: nothing more is left with anyone, and what was left is asked back meanwhile */
     leave(space) {
       const p = places.get(space), k = keeping(); places.delete(space); if (p) { const x = { p }; leaving.set(space, x); x.done = p.wipe().catch(() => {}).finally(() => { p.close(); leaving.delete(space); }); }
