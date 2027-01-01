@@ -5853,7 +5853,9 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  const user={role:'user',text:q,att};
  // the message is on the page before anything is stored or computed
  let box=document.getElementById('cmsgs');if(box){const w=box.querySelector('.welcome');if(w)w.remove();box.insertAdjacentHTML('beforeend',Chat.messageHtml(user,{esc,md,ic,badge:srcBadge})+Chat.messageHtml({role:'sys',text:'',pending:true},{esc,md,ic,badge:srcBadge}));box.scrollTop=box.scrollHeight;}
- const bubble=box&&[...box.querySelectorAll('.cmsg.cs .cbody')].pop();
+ let bubble=box&&[...box.querySelectorAll('.cmsg.cs .cbody')].pop();
+ // saving what was said can draw the chat again, which leaves the waiting reply outside the page: it is put back where it was
+ const inPage=()=>{if(bubble&&bubble.isConnected)return true;const b=document.getElementById('cmsgs');if(!b||!c||U.sel!=='chat'||U.chatId!==c.id)return false;b.insertAdjacentHTML('beforeend',Chat.messageHtml({role:'sys',text:'',pending:true},{esc,md,ic,badge:srcBadge}));box=b;b.scrollTop=b.scrollHeight;bubble=[...b.querySelectorAll('.cmsg.cs .cbody')].pop();return !!bubble;};
  if(!c){const d=U.draft||{};const id=uid('c');await putEntry(Chat.chatEntry({id,title:Chat.titleOf(q),projectId:d.projectId,parentId:d.parentId}));D=fold();U.chatId=id;U.draft=null;c=curChat();fresh=true;}
  await putEntry(Chat.msgEntry(c.id,uid('m'),user));
  if(fresh){side();chatListPaint();}
@@ -5861,7 +5863,7 @@ async function askSend(){const el=document.getElementById('cq');const q=(el&&el.
  // Code speaks as it works, and so does Elinor: what she is doing, then what she has said so far. What is kept is the whole reply with its account, logged when it is done
  const onTok=(t)=>{if((U.chatBackend!=='agent'&&U.chatBackend!=='opencode'&&U.chatBackend!=='code')||!t)return;text+=t;paint();};
  let r;
- let so='';const onHer=x=>{if(x.so)so=x.so;if(!bubble||!bubble.isConnected)return;if(so)text=so;if(so&&x.so){if(!raf)raf=requestAnimationFrame(paint);}else if(!so&&x.doing)bubble.innerHTML='<span class="think">'+esc(x.doing)+'</span>';};
+ let so='';const onHer=x=>{if(x.so)so=x.so;if(!inPage())return;if(so)text=so;if(so&&x.so){if(!raf)raf=requestAnimationFrame(paint);}else if(!so&&x.doing)bubble.innerHTML='<span class="think">'+esc(x.doing)+'</span>';};
  r=await ask(q,att,c,onTok,onHer);
  if(raf)cancelAnimationFrame(raf);
  const sys={role:'sys',text:r.answer,checks:(r.checks||[]).map(x=>({...x,s:nameAddrs(x.s)})),facts:r.facts||[],tools:r.tools||[],cites:r.cites||[],sources:withHow(r.sources),statements:r.statements||[],account:r.account||null,reworded:r.reworded||null};
