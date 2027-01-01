@@ -115,11 +115,19 @@ export const APP_KINDS = [
   { op: 'radio+', kind: 'radio', cell: 'INS·Figure', addr: (b) => `radio:${b.id}` },
   { op: 'radio-out+', kind: 'radio-out', cell: 'INS·Figure', addr: (b) => `radio-out:${b.id}` },
   { op: 'radio-done+', kind: 'radio-done', cell: 'INS·Figure', addr: (b) => `radio-done:${b.of}` },
+  // the same three for a MeshCore radio (mesh-chat.mjs): a channel or a person on its mesh
+  { op: 'mesh+', kind: 'mesh', cell: 'INS·Figure', addr: (b) => `mesh:${b.id}` },
+  { op: 'mesh-out+', kind: 'mesh-out', cell: 'INS·Figure', addr: (b) => `mesh-out:${b.id}` },
+  { op: 'mesh-done+', kind: 'mesh-done', cell: 'INS·Figure', addr: (b) => `mesh-done:${b.of}` },
+  // the keys Foldbase locks those messages with (mesh-seal.mjs): this person's own pair (`s` is for the owner's devices only), each public half another person gave, and whose radio one is (`pair`), with the secret those two share (`q`)
+  { op: 'mesh-key+', kind: 'mesh-key', cell: 'INS·Figure', addr: (b) => `mesh-key:${b.id}`, owners: { paths: [['s'], ['q']], bind: (b) => `mesh-key|${b.id}` } },
   // talks between two people (pairs.mjs), in the person's own space: who, an invite still out, what came, what was said, and what became of it. The secrets are for the owner's devices only
   { op: 'dm-pair+', kind: 'dm-pair', cell: 'INS·Figure', addr: (b) => `dm-pair:${b.id}`, owners: { paths: [['s'], ['k'], ['who']], bind: (b) => `dm-pair|${b.id}` } },
   { op: 'dm-pair=', kind: 'dm-pair-set', cell: 'DEF·Figure', addr: (b) => `dm-pair:${b.id}:set`, owners: { paths: [['who']], bind: (b) => `dm-pair-set|${b.id}` } },
   { op: 'dm-invite+', kind: 'dm-invite', cell: 'INS·Figure', addr: (b) => `dm-invite:${b.id}`, owners: { paths: [['s'], ['who']], bind: (b) => `dm-invite|${b.id}` } },
   { op: 'dm-invite=', kind: 'dm-invite-set', cell: 'DEF·Figure', addr: (b) => `dm-invite:${b.id}:set` },
+  // find me (find.mjs): whether this person is on the public list, as what, and the keys made for it
+  { op: 'dm-find=', kind: 'dm-find-set', cell: 'DEF·Figure', addr: (b) => `dm-find:${b.id}:set`, owners: { paths: [['k']], bind: (b) => `dm-find-set|${b.id}` } },
   { op: 'dm-in+', kind: 'dm-in', cell: 'INS·Figure', addr: (b) => `dm-in:${b.pair}:${b.id}` },
   { op: 'dm-out+', kind: 'dm-out', cell: 'INS·Figure', addr: (b) => `dm-out:${b.pair}:${b.id}` },
   { op: 'dm-done+', kind: 'dm-done', cell: 'INS·Figure', addr: (b) => `dm-done:${b.pair}:${b.of}:${b.st}` },

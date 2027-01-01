@@ -26,7 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFile } from 'node:child_process';
 import { makeImmune, STARTLE } from './commons-immune.mjs';
-import { gapOf as lookGap, makeEase, makeLoad, homeOf, pause, lowest, programOf, RUNS_OTHERS } from './hyphae/load.mjs';
+import { gapOf as lookGap, makeEase, makeLoad, lineHere, homeOf, lowest, programOf, RUNS_OTHERS } from './hyphae/load.mjs';
 
 export const HOUR = 3600_000, ODDS = 20, KEEP = 24 * 60, RECENT = 8;
 /** ms until the next look (hyphae/load.mjs gapOf). finds: when looks found something, oldest first; from: when looking began */
@@ -82,7 +82,7 @@ async function jobsHere() {
   return [];
 }
 
-export { pause, programOf };
+export { programOf };
 
 // ---- the log of what is normal ----
 /** what the log says: program -> { n, cpu, memory } over the hours before `now`; job -> { needed }; and what the person said */
@@ -118,7 +118,7 @@ export function judge(rows, jobs, normal, { uid, spare = [], offers = null }) {
     g.now += r.now; g.memory += r.memory; g.fixed ||= r.system || spare.includes(r.pid); g.parts.push({ pid: r.pid, started: Math.round(r.started) });
     if (held.has(r.pid)) g.job = held.get(r.pid);
     const script = RUNS_OTHERS.has(r.program.split(' ')[0]) && !held.has(r.pid) && offers && !offers.has(r.pid);   // no job holds it, and it serves nobody. A shell somebody types in runs no file: it is not made to wait, or all that is started from it would
-    if (script && (r.program.includes(' ') || r.ppid === 1)) g.scripts.push({ pid: r.pid, now: r.now, left: r.ppid === 1 }); if (script && r.ppid === 1) g.left = true;
+    if (script && (r.program.includes(' ') || r.ppid === 1)) g.scripts.push({ pid: r.pid, now: r.now }); if (script && r.ppid === 1) g.left = true;
     const p = up; if (p && p.program !== r.program) { const by = p.pid > 1 ? p.program : ''; g.by = g.by === null || g.by === by ? by : ''; }   // said only when every part of it agrees
   }
   const programs = [...groups.values()].map(({ left, ...g }) => {
@@ -136,7 +136,7 @@ export function judge(rows, jobs, normal, { uid, spare = [], offers = null }) {
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 /** ask each to end, give it a moment, then end it; and say which are truly gone */
 export async function stop(list, { graceMs = 2000 } = {}) {
-  for (const p of list) try { process.kill(p.pid, 'SIGTERM'); process.kill(p.pid, 'SIGCONT'); } catch { /* gone already */ }   // a paused one hears nothing until it goes on
+  for (const p of list) try { process.kill(p.pid, 'SIGTERM'); process.kill(p.pid, 'SIGCONT'); } catch { /* gone already */ }   // a stopped one hears nothing until it goes on
   const t = Date.now(); while (Date.now() - t < graceMs && list.some((p) => alive(p.pid))) await sleep(100);
   for (const p of list) if (alive(p.pid)) try { process.kill(p.pid, 'SIGKILL'); } catch { /* gone */ }
   await sleep(200);
@@ -144,7 +144,7 @@ export async function stop(list, { graceMs = 2000 } = {}) {
 }
 
 /** this computer's watcher. `dir`: where its log is. `lookMs`: a fixed time between looks (tests; 0: only when asked); without it, gapOf's */
-export function makeRunning({ dir, lookMs = null, see = look, jobsOf = jobsHere, switchJob = quiet, offersOf = offering, uid = process.getuid?.() ?? -1, now = Date.now, load = () => os.loadavg()[0] / os.cpus().length, lower = lowest, hold = pause, line: lineDir = homeOf() } = {}) {
+export function makeRunning({ dir, lookMs = null, see = look, jobsOf = jobsHere, switchJob = quiet, offersOf = offering, uid = process.getuid?.() ?? -1, now = Date.now, load = () => os.loadavg()[0] / os.cpus().length, lower = lowest, line: lineDir = homeOf(), judged = false, worth = judged ? lineHere(lineDir).worth : null } = {}) {
   const file = path.join(dir, 'running.jsonl'), readable = process.platform !== 'win32';
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   let entries = []; try { entries = fs.readFileSync(file, 'utf8').split('\n').flatMap((l) => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } }); } catch { /* the first time */ }
@@ -170,7 +170,8 @@ export function makeRunning({ dir, lookMs = null, see = look, jobsOf = jobsHere,
     return j;
   }
   const lineNow = () => { try { const l = makeLoad({ dir: lineDir, make: false }), s = l.show(), jobs = l.jobsNow(); for (const l of [s.running, s.line]) for (const x of l) { delete x.name; delete x.sig; } return { running: s.running, waiting: s.line, jobs }; } catch { return { running: [], waiting: [], jobs: [] }; } };   // no line was ever kept here
-  const giveWay = makeEase({ load, lower, hold, gap }), ease = (j) => { const l = lineNow(), ours = new Set([...l.running, ...l.waiting].map((x) => x.pid)); return giveWay(j.programs.flatMap((p) => (p.why === 'kept' || p.fixed ? [] : p.scripts)).filter((x) => !ours.has(x.pid))); };
+  let unwatch = null; const watching = () => { const crowded = load() > 1; if (!worth || crowded === Boolean(unwatch)) return; if (crowded) unwatch = worth.watch(); else { unwatch(); unwatch = null; } };   // making others give way is held to what it is good for too (hyphae/worth.mjs)
+  const giveWay = makeEase({ load, lower, uses: (way) => !worth || worth.on(way) }), ease = (j) => { watching(); const l = lineNow(), ours = new Set([...l.running, ...l.waiting].map((x) => x.pid)); return giveWay(j.programs.flatMap((p) => (p.why === 'kept' || p.fixed ? [] : p.scripts)).filter((x) => !ours.has(x.pid))); };
   const offNow = () => [...normalOf(entries).said].filter(([, x]) => x === 'quiet').map(([j]) => j);   // turned off from here, and not on again
   let line = Promise.resolve(); const turn = (f) => { const p = line.then(f, f); line = p.catch(() => {}); return p; };
   const tick = () => turn(pass).then((j) => { if (!j) return; if (ease(j) || j.programs.some((p) => p.why === 'unusual')) { finds.push(now()); if (finds.length > RECENT) finds.shift(); } }).catch((e) => console.warn('running:', e && e.message || e));
@@ -196,7 +197,7 @@ export function makeRunning({ dir, lookMs = null, see = look, jobsOf = jobsHere,
       }
       return { error: 'not-this' };
     }),
-    pass: () => turn(pass), tick, entries: () => entries, gap, stop: () => { over = true; clearTimeout(timer); },
+    pass: () => turn(pass), tick, entries: () => entries, gap, stop: () => { over = true; clearTimeout(timer); unwatch?.(); unwatch = null; },
   };
 }
 /** the system stops starting this job (its file stays where it is), or may again */

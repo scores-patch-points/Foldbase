@@ -78,8 +78,7 @@ try {
   await a.ev('closeM(); 1'); await a.ev(`U.sel = 'net'; render(); 1`);
   // messages: somebody invited to talk
   const d = await S.device('about:blank', { name: 'the friend', width: 390, scale: 2 }); who.push(d);
-  await a.ev(`closeM(); keepMyName('Ada'); goSection('messages'); draftChat('Bea', ''); 1`); await waitFor('the empty chat', () => a.ev('!!document.getElementById("msgq")')); await a.ev(`document.getElementById('msgq').value = 'lunch friday'; msgSend(); 1`);
-  await waitFor('an invite', () => a.ev('!!MSG.sending'), 90000); const inv = (await a.ev('MSG.sending.link')).replace(/^https?:\/\/[^/]+\//, S.base); await a.ev('closeM(); 1');
+  await a.ev(`closeM(); keepMyName('Ada'); goSection('messages'); 1`); const inv = await S.linkInviteHere(a, 'Bea', 'lunch friday');
   await S.cdp('Page.navigate', { url: inv }, d.tab); await waitFor('the words on the friend', async () => (await d.ev('document.body.innerText')).includes('lunch friday'), 90000);
   await d.ev(`document.getElementById('askq').value = 'yes please'; askYes(); 1`); await waitFor('the chat', () => d.ev('!!document.getElementById("msgq")'), 90000);
   const beat = (x) => x.ev('MSG.at = 0; pairTick().then(() => 1)');

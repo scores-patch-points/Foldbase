@@ -6,16 +6,6 @@
  },
  {
   "rule": "sibling",
-  "file": "app/schoolyard/study.mjs",
-  "text": "const Alhazen = require('/Users/user/Downloads/workspace/Alhazen/alhazen.js');"
- },
- {
-  "rule": "absolute",
-  "file": "app/schoolyard/study.mjs",
-  "text": "const Alhazen = require('/Users/user/Downloads/workspace/Alhazen/alhazen.js');"
- },
- {
-  "rule": "sibling",
   "file": "app/serve-reader.mjs",
   "text": "const LOOKED = [process.env.THE_FOLD, path.resolve(APP, '..', '..', 'the-fold'), path.resolve(APP, '..', 'the-fold')].filter(Boolean).map((d) => path.resolve(d));"
  },

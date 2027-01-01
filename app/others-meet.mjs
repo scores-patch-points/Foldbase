@@ -82,7 +82,7 @@ export function makeMeet({ relays, ice = () => [], connect = Nostr.relay, channe
         },
       } });
       if (!allowed()) { c.close(); throw stopped(); } live.add(c); c.onClose?.(() => live.delete(c));
-      c.calledAt = id; c.net = async () => netOf(c.far ? await c.far() : ''); return c;
+      c.calledAt = id; c.net = async () => (near ? '' : netOf(c.far ? await c.far() : '')); return c;   // `near`, in tests: all are in one network, which says nothing
     } finally { for (const end of ends) end(); leave(as); }
   }
 
@@ -106,7 +106,9 @@ export function makeMeet({ relays, ice = () => [], connect = Nostr.relay, channe
     };
     const listen = (id) => { const l = relays(), some = id === own ? l : l.map((_, i) => l[(parseInt(id.slice(0, 4), 16) + i) % l.length]).slice(0, 2); for (const u of some) ends.push(at(u, id === own ? '' : `back ${id}`).watch({ kinds: [CALL_KIND], '#p': [id], since: secs() - 5 }, heard)); }; listen(own); const timer = setInterval(() => note().catch(() => {}), againMs); timer.unref?.();
     note().catch(() => {});
-    return { id: own, tell: note, also(k, lasts = false) { const id = Nostr.publicKey(k); if (lasts) lasting.add(id); if (!keys.has(id) && !over) { if (keys.size > 12 + lasting.size - 1) { const old = [...keys.keys()].find((x) => !lasting.has(x)); keys.delete(old); leave(`back ${old}`); } keys.set(id, k); listen(id); } return id; }, stop(quiet = false) { over = true; clearInterval(timer); for (const end of ends) end(); for (const id of keys.keys()) if (id !== own) leave(`back ${id}`); return quiet ? Promise.resolve() : note().catch(() => {}).finally(() => leave('')); } };
+    return { id: own, tell: note, also(k, lasts = false) { const id = Nostr.publicKey(k); if (lasts) lasting.add(id); if (!keys.has(id) && !over) { if (keys.size > 12 + lasting.size - 1) { const old = [...keys.keys()].find((x) => !lasting.has(x)); keys.delete(old); leave(`back ${old}`); } keys.set(id, k); listen(id); } return id; },
+      /** answer under that one no more */
+      not(id) { if (id === own || !keys.delete(id)) return; lasting.delete(id); leave(`back ${id}`); }, stop(quiet = false) { over = true; clearInterval(timer); for (const end of ends) end(); for (const id of keys.keys()) if (id !== own) leave(`back ${id}`); return quiet ? Promise.resolve() : note().catch(() => {}).finally(() => leave('')); } };
   }
   /** close(): every line to every relay, and to every holder called; the next that is asked for opens its own */
   return { find, call, hold, close() { for (const c of [...live]) c.close(); live.clear(); for (const r of pool.values()) r.close(); pool.clear(); } };

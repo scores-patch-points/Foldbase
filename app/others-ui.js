@@ -13,8 +13,8 @@ function othersCard() {
   if (s.on) h += '<div class="mrow"><span class="u-grow">Most to hold</span><select aria-label="Most to hold" onchange="othersSize(+this.value)">' + sizes.map((n) => '<option value="' + n + '"' + (n === s.gb ? ' selected' : '') + '>' + n + ' GB</option>').join('') + '</select></div>';
   if (first || route) h += othersSwitch('Keep my copies with others', !on ? 'Off.' : OTHERS.busy ? 'Starting\u2026' : !p ? 'Looking for devices\u2026' : p.holders ? p.safe + ' of ' + p.pieces + ' pieces are on ' + p.want + ' devices.' : 'No device has answered yet.', on, 'othersKeep');
   const n = O.people(), w = O.withPeople(ENGINE.name), kept = peopleRoute() && O.keeps(w), q = OTHERS.people;
-  if (first || peopleRoute()) h += othersSwitch('Keep my copies with people I know', !kept ? (n ? 'Off.' : 'Share a Foldbase with someone first.') : OTHERS.busy ? 'Starting\u2026' : !n ? 'Nobody you share with holds yet.' : !q || !q.holders ? 'Looking for their devices\u2026' : q.safe + ' of ' + q.pieces + ' pieces are on ' + q.want + (q.want === 1 ? ' device.' : ' devices.'), kept, 'peopleKeep');
-  return h + '<div class="note">Locked pieces only. The devices, and anyone who asks one, see its network address. Strangers\u2019 devices come and go: keep your own copies.</div></div>';
+  if (first || peopleRoute()) h += othersSwitch('Keep my copies with my network', !kept ? (n ? 'Off.' : 'Share a Foldbase with someone first.') : OTHERS.busy ? 'Starting\u2026' : !n ? 'Nobody you share with holds yet.' : !q || !q.holders ? 'Looking for their devices\u2026' : q.devices < q.fewest ? 'Needs ' + q.fewest + ' different people. Found: ' + q.devices + '.' : q.safe + ' of ' + q.pieces + ' pieces are split between ' + q.want + ' people. Any ' + q.need + ' give them back.', kept, 'peopleKeep');
+  return h + (kept ? '<div class="note">Your network is the people you share with and the people they share with. Each holds one part, useless alone even with your key. Your relay, and Drive if you use it, hold whole locked copies.</div>' : '') + '<div class="note">Locked pieces only. The devices, and anyone who asks one, see its network address. Strangers\u2019 devices come and go: keep your own copies.</div></div>';
 }
 async function othersHold(on) { await othersOn().set(on); render(); }
 async function othersSize(n) { await othersOn().size(n); render(); }
@@ -39,19 +39,18 @@ async function peopleKeep(on) {
   } catch (e) { alert('Not changed: ' + ((e && e.message) || e)); }
   OTHERS.busy = false; refreshLog(); D = fold(); render();
 }
-/** A space of the person's own is kept with the people they know by itself (the owner, 31 Dec 2026), until they say no. One that has never left this device is asked about first, once: to be kept anywhere else it gets a key and the usual relay */
+/** Offered once for a space of the person's own, and never begun without a yes (the owner, 1 Jan 2027). To be kept anywhere else, one that has never left this device gets a key and the usual relay */
 async function peopleByItself() {
   const O = othersOn(); if (!O || OTHERS.busy || !window.ENGINE || UNSAVED || ENGINE.mirror || FRAMED || guard('private') || !ENGINE.members) return;
-  const w = O.withPeople(ENGINE.name); if (!O.told() || !O.people() || peopleHere().length || O.saidPeople(ENGINE.name) !== undefined) return;
-  if (peopleRoute() || (ENGINE.role !== 'guest' && ENGINE.report().share)) return peopleKeep(true);
-  const modal = document.getElementById('modal'); if (ENGINE.role === 'guest' || modal.classList.contains('on') || document.visibilityState !== 'visible') return;
-  let yes = false; openSheet('<div id="peopletell"><h2>Keep copies with people you know?</h2><p>Their devices would hold locked copies of this Foldbase. They cannot read them.</p><p>They see your network address and how much you keep. The usual relay holds a locked copy too.</p><button class="b p wide" id="peopleyes">Keep copies</button><button class="b wide" onclick="closeM()">Not now</button></div>');
-  window.KEEP_CLOSE = () => { if (!yes) O.keepWith(w, false); }; document.getElementById('peopleyes').onclick = () => { yes = true; closeM(); peopleKeep(true); };
+  const w = O.withPeople(ENGINE.name); if (!O.told() || O.persons() < 3 || peopleHere().length || O.saidPeople(ENGINE.name) !== undefined) return;
+  const modal = document.getElementById('modal'); if ((ENGINE.role === 'guest' && !peopleRoute()) || modal.classList.contains('on') || document.visibilityState !== 'visible') return;
+  let yes = false; openSheet('<div id="peopletell"><h2>Keep a copy with your network?</h2><p>That is the people you share with, and the people they share with. It is locked and split: each holds one part, useless alone even with your key.</p><p>They see your network address and how much you keep. ' + (ENGINE.report().share ? 'Your relay, and Drive if you use it, hold whole locked copies.' : 'The usual relay will hold a whole locked copy.') + '</p><button class="b p wide" id="peopleyes">Keep copies</button><button class="b wide" onclick="closeM()">Not now</button></div>');
+  window.KEEP_CLOSE = () => { if (yes) return; O.keepWith(w, false); if (ENGINE.role !== 'guest' && peopleRoute()) ENGINE.removeRoute('others:people').then(() => { refreshLog(); D = fold(); render(); }).catch((e) => console.warn('people:', e.message)); }; document.getElementById('peopleyes').onclick = () => { yes = true; closeM(); peopleKeep(true); };
 }
 /** told once, before anything of anybody's is held; closing it any way but "Turn off" leaves it on */
 async function othersTell() {
   const O = othersOn(), modal = document.getElementById('modal'); if (!O || O.told() || !window.ENGINE || UNSAVED || ENGINE.mirror || guard('private') || FRAMED || modal.classList.contains('on') || document.visibilityState !== 'visible' || !await O.tells() || modal.classList.contains('on')) return;
-  let yes = true; openSheet('<div id="otherstell"><h2>Your device helps others</h2><p>Foldbase devices hold locked pieces for each other. Yours will hold up to ' + O.state().gb + ' GB while Foldbase is open.</p><p>You cannot read them. People you share with come first, and yours are kept with them too. Anyone can see that your device takes part, and find its network address.</p><button class="b p wide" onclick="closeM()">OK</button><button class="b wide u-mt8" id="othersno">Turn off</button></div>');
+  let yes = true; openSheet('<div id="otherstell"><h2>Your device helps others</h2><p>Foldbase devices hold locked pieces for each other. Yours will hold up to ' + O.state().gb + ' GB while Foldbase is open.</p><p>You cannot read them. People you share with come first. Anyone can see that your device takes part, and find its network address.</p><button class="b p wide" onclick="closeM()">OK</button><button class="b wide u-mt8" id="othersno">Turn off</button></div>');
   window.KEEP_CLOSE = () => O.tell(yes).then(() => { if (U.setsec === 'backup') render(); }); document.getElementById('othersno').onclick = () => { yes = false; closeM(); };
 }
 if (typeof setInterval === 'function') { setTimeout(othersTell, 20_000); setInterval(() => peopleCircles().then(peopleByItself).catch((e) => console.warn('people:', e && e.message || e)), 30_000); setInterval(async () => {

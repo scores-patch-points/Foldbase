@@ -82,7 +82,7 @@ async function dzPics(d) {
 /* ---- the editor ---- */
 /** the panel changed: the page is fitted into what is left */
 function dzTab(k) { dzPanel(k); if (DZ && DZ.stage) dzFit(); }
-const dzSmall = () => matchMedia('(max-width: 800px)').matches;   // the width at which the whole app turns into its phone shape
+const dzSmall = () => matchMedia('(max-width:800px),(max-height:500px) and (pointer:coarse)').matches;   // the width at which the whole app turns into its phone shape
 const DZ_TABS = [['templates', 'layout', 'Templates'], ['text', 'text-t', 'Text'], ['pics', 'image', 'Photos'], ['shapes', 'shapes', 'Shapes'], ['page', 'frame-corners', 'Page']];
 async function dzOpen(id) {
   if (DZ || !dzOf(id)) return; const box = document.createElement('div'), me = DZ = { id, box, sel: [], undo: [], redo: [], tab: null, busy: new Set(), nodes: new Map(), edit: null, ro: !!ENGINE.mirror };

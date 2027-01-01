@@ -62,7 +62,7 @@
 #dzbox .dzstage { position: absolute; inset: 0; }
 #dzbox .dzwords { position: absolute; margin: 0; padding: 0; border: 0; outline: 2px solid #7b4dff; outline-offset: 4px; background: none; resize: none; overflow: hidden; transform-origin: 0 0; box-sizing: border-box; user-select: text; -webkit-user-select: text; }
 #dzbox.ro .dznav, #dzbox.ro .dztools { display: none; }
-@media (max-width: 800px) {
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #dzbox { grid-template: 56px minmax(0, 1fr) auto / 100%; grid-template-areas: 'bar' 'work' 'nav'; }
   #dzbox .dznav { flex-direction: row; border: 0; border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); }
   #dzbox .dznav button { flex: 1; min-height: 54px; }

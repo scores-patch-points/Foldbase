@@ -14,6 +14,7 @@ import { fileFor, pack, unpack } from './folder-carrier.mjs';
 const CALL_MS = 60_000, SAY_MS = 180_000, FIND_MS = 25_000, LOOK_MS = 60_000, SAY_AGAIN_MS = 6 * 3600_000, SOON_MS = 1500;
 const LIFETIME = '72h';   // how long a name stands with nobody saying it again
 const MOST = 65 * 1024 * 1024, ANSWER = MOST + 1024 * 1024;   // as folder-carrier.mjs
+const PASS_FILES = 500, PASS_BYTES = 128 * 1024 * 1024, PASSES = 20, HELLO_MOST = 1024;   // how much is taken from the network in one go, and how many goes before this device speaks. typed gaps: hand-set
 const OURS = /^[0-9a-f]{64}\.fbp$/, LOCAL = /^(127\.0\.0\.1|localhost|\[::1\])$/;   // regex-ok: file and host names
 
 /* YOUR OWN COMPUTERS CONNECT TO EACH OTHER. Each leaves its IPFS identity in the folder, sealed under the space's secret so that the name alone does not tell it, and the others ask their IPFS program to hold a
@@ -78,7 +79,7 @@ export function ipfsCarrier({ secret, api = 'http://127.0.0.1:5001', word = '', 
     try {
       const own = (await json('id')).ID; if (!own) return;
       const files = await listed(dir), name = helloName(secret, own);
-      if (!files.some((x) => x.Name === name)) await call('files/write', [['arg', `${dir}/${name}`], ['create', 'true'], ['truncate', 'true'], ['cid-version', '1'], ['raw-leaves', 'true']], { body: sealHello(secret, own) });
+      if (!files.some((x) => x.Name === name)) await store(name, sealHello(secret, own));
       for (const x of files.filter((f) => HELLO.test(f.Name) && f.Name !== name).slice(0, MOST_PEERS)) {
         const peer = openHello(secret, await call('files/read', [['arg', `${dir}/${x.Name}`]]));
         if (peer && peer !== own && !met.has(peer)) { await call('swarm/peering/add', [['arg', `/p2p/${peer}`]]); met.add(peer); call('swarm/connect', [['arg', `/p2p/${peer}`]]).catch((e) => log(e.message)); }
@@ -86,16 +87,34 @@ export function ipfsCarrier({ secret, api = 'http://127.0.0.1:5001', word = '', 
     } catch (e) { log(`meeting: ${e.message}`); }
   }
   const root = async () => (await json('files/stat', [['arg', dir], ['hash', 'true']])).Hash;
-  /** what the name holds now, taken into this device's own folder. -> was there anything new */
+  const store = (file, body) => call('files/write', [['arg', `${dir}/${file}`], ['create', 'true'], ['truncate', 'true'], ['cid-version', '1'], ['raw-leaves', 'true']], { body });
+  const here = async (file) => { try { await call('files/stat', [['arg', `${dir}/${file}`]]); return true; } catch (e) { if (absent(e)) return false; throw e; } };
+  /** is this what its name says: a whole piece of that name, or an identity this secret sealed */
+  const sound = (file, b) => { if (OURS.test(file)) { const p = b.length <= MOST ? unpack(b) : null; return !!p && fileFor(p.name) === file; } const who = b.length <= HELLO_MOST ? openHello(secret, b) : null; return !!who && helloName(secret, who) === file; };
+  const tried = new Set();   // what gave nothing in this round over what the name holds, so that it does not stand in the way of the rest
+  /** what the name holds now, taken into this device's own folder. Only bytes that were read here and are sound are kept, never a hash taken on trust: what lies under one can be any size. -> is there more to take */
   async function takeIn() {
     let found; try { found = (await json('name/resolve', [['arg', `/ipns/${await ready()}`], ['nocache', 'true'], ['dht-timeout', `${Math.ceil(findMs / 1000)}s`], ...(offline ? [['offline', 'true']] : [])], { ms: findMs + 5000 })).Path; } catch (e) { return false; }   // nobody has said anything yet, or nobody is on
     lookedAt = Date.now(); if (!found || found === last) return false;
     const mine = new Set((await listed(dir)).map((x) => x.Name)), list = ((await json('ls', [['arg', found], ['resolve-type', 'false'], ['size', 'false']], { ms: findMs + 5000 })).Objects[0] || {}).Links || [];
-    let n = 0; for (const l of list) if ((OURS.test(l.Name) || HELLO.test(l.Name)) && !mine.has(l.Name)) { try { await call('cat', [['arg', `/ipfs/${l.Hash}`], ['length', String(MOST)]]);   /* here in full first, so that reading it never waits */ await call('files/cp', [['arg', `/ipfs/${l.Hash}`], ['arg', `${dir}/${l.Name}`]]); n++; } catch (e) { log(e.message); } }
-    last = found; await meet(); return n > 0;
+    let files = 0, bytes = 0;
+    for (const l of list) {
+      const key = `${l.Hash}|${l.Name}`; if (!(OURS.test(l.Name) || HELLO.test(l.Name)) || mine.has(l.Name) || tried.has(key)) continue;
+      if (files >= PASS_FILES || bytes >= PASS_BYTES) { await meet(); return true; }   // `last` stays: the next look goes on from here
+      files++; tried.add(key);
+      try {
+        const b = await call('cat', [['arg', `/ipfs/${l.Hash}`], ['length', String((OURS.test(l.Name) ? MOST : HELLO_MOST) + 1)]]); bytes += b.length;
+        if (!sound(l.Name, b)) { log('something in the folder is not a whole piece: left out'); continue; }
+        await turn(async () => { if (!await here(l.Name)) await store(l.Name, b); });   // one may have been put here meanwhile, and that one stays
+        mine.add(l.Name); tried.delete(key);
+      } catch (e) { log(e.message); }
+    }
+    tried.clear();
+    last = found; await meet(); return false;
   }
   async function say() {
-    await takeIn(); await meet(); const now = `/ipfs/${await root()}`; if (now === last && Date.now() - saidAt < SAY_AGAIN_MS) return;
+    for (let i = 0; i < PASSES && await takeIn(); i++);   // all of it first, or what this device says would leave the rest out
+    await meet(); const now = `/ipfs/${await root()}`; if (now === last && Date.now() - saidAt < SAY_AGAIN_MS) return;
     await call('name/publish', [['arg', now], ['key', keyName], ['lifetime', LIFETIME], ['ttl', '1m'], ['allow-offline', 'true'], ['resolve', 'false']], { ms: SAY_MS }); last = now; saidAt = Date.now();
   }
   const sayable = () => { clearTimeout(timer); timer = setTimeout(() => abroad(say).catch((e) => log(e.message)), SOON_MS); timer.unref?.(); };   // several changes together are said once
@@ -111,7 +130,7 @@ export function ipfsCarrier({ secret, api = 'http://127.0.0.1:5001', word = '', 
     get: (name) => turn(async () => { await ready(); const p = await read(fileFor(name)); return p && p.name === name ? p.bytes : null; }),
     put: (name, body) => turn(async () => {
       await ready(); const file = fileFor(name), bytes = Buffer.from(body), had = await read(file); if (had) { if (had.name === name && had.bytes.equals(bytes)) return 'created'; return 'exists'; }
-      await call('files/write', [['arg', `${dir}/${file}`], ['create', 'true'], ['truncate', 'true'], ['cid-version', '1'], ['raw-leaves', 'true']], { body: pack(name, bytes) }); names.set(file, { name, size: bytes.length }); sayable(); return 'created';
+      await store(file, pack(name, bytes)); names.set(file, { name, size: bytes.length }); sayable(); return 'created';
     }),
     // no `del`: another device that has it would bring it back, and nothing may claim that it is gone
     /** say what is held now, and wait until it is said: for a program that is about to stop, and for tests */

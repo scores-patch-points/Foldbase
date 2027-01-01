@@ -33,10 +33,12 @@ function createNetLog(max = 5000) {
   return {
     ledger,
     counters,
+    also: null,   // app/traffic.mjs, once the server is loaded: Heimdall's Network list
     log(entry) {
       const e = count(counters, { t: Date.now(), ...entry });
       ledger.push(e);
       if (ledger.length > max) ledger.splice(0, ledger.length - max);
+      if (this.also) this.also(e);
       return e;
     },
     tail(n = 200) { return ledger.slice(-n); },
@@ -53,8 +55,13 @@ function parseFirewallOutput(stdout) {
 function vpnStatus(networkInterfaces) {
   const ifs = networkInterfaces || {};
   const names = Object.keys(ifs);
-  const hit = names.find((n) => /^(utun|ppp|ipsec|tun0|wg|tailscale)/i.test(n));
+  const hit = names.find((n) => /^(utun|ppp|ipsec|tun|wg|tailscale|hyphae)/i.test(n) && (ifs[n] || []).some((a) => !/^(fe[89ab][0-9a-f]:|169\.254\.)/i.test(a.address)));   // regex-ok: names of cards, link-local addresses. macOS keeps utun cards of its own, with a link-local address only
   return { active: !!hit, iface: hit || null, ifaces: names };
 }
 
-module.exports = { kindFor, createCounters, count, createNetLog, parseFirewallOutput, vpnStatus };
+/** what a request carries up, as far as Chromium says: a file sent from the disk is not counted */
+const sentBytes = (details) => (details.uploadData || []).reduce((n, p) => n + (p.bytes ? p.bytes.length : 0), 0);
+/** an address said to be encrypted by its own kind */
+const secureUrl = (url) => { try { return ['https:', 'wss:'].includes(new URL(url).protocol); } catch { return null; } };
+
+module.exports = { sentBytes, secureUrl, kindFor, createCounters, count, createNetLog, parseFirewallOutput, vpnStatus };

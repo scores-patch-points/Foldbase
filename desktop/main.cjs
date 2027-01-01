@@ -15,8 +15,9 @@ const { isWebUrl } = require('./browser-rules.cjs');
 const { systemInfo, computerName, systemName } = require('./system-info.cjs');
 const { createUpdates, oldShell, TYPED, PAGE_SAFE } = require('./updates.cjs');
 const hyphae = require('./hyphae-drive.cjs').createHyphaeDrives({ BrowserWindow, shell, spawn: require('node:child_process').spawn, fs: require('node:fs'), path, dir: path.join(__dirname, '..') });
-const updates = createUpdates({ fs: require('node:fs'), path, spawn: require('node:child_process').spawn, execPath: process.execPath, dir: path.join(__dirname, '..') });
-const { createNetLog, kindFor, parseFirewallOutput, vpnStatus } = require('./net-status.cjs');
+const updates = createUpdates({ fs: require('node:fs'), path, spawn: require('node:child_process').spawn, execPath: process.execPath, dir: path.join(__dirname, '..'), asked: (host) => updateAsked(host) });
+let traffic = null; const askedEarly = [], updateAsked = (host) => (traffic ? traffic.add({ host, who: 'Update check', how: 'TLS', secure: true }, { sized: false }) : askedEarly.push(host));   // traffic: app/traffic.mjs, once the server is loaded
+const { createNetLog, sentBytes, kindFor, parseFirewallOutput, vpnStatus } = require('./net-status.cjs');
 // One traffic ledger for the whole app: the main window's Foldbase sync (locked
 // bytes to providers) and every tab's web traffic share counters, but the top
 // strip counts only foldbase-sync in/out. Blocked counts denials anywhere.
@@ -38,6 +39,8 @@ function osFirewall() {
   });
 }
 const LOCAL = new Set(['127.0.0.1', 'localhost', '::1']);
+// Every session Chromium makes, the small windows' too (a sign-in at archive.org, a drive): one that has a record of its own, as a tab has, sets it after this and it takes this one's place.
+app.on('session-created', (ses) => wireFoldbaseTraffic(ses));
 function wireFoldbaseTraffic(ses) {
   // Foldbase's own page syncs sealed bytes to providers (relay/mailbox/mail);
   // loopback to its own server is local and never counted.
@@ -45,7 +48,7 @@ function wireFoldbaseTraffic(ses) {
     let host = '', name = '', proto = '';
     try { const u = new URL(details.url); host = u.host; name = u.hostname; proto = u.protocol; } catch { host = details.url; name = details.url; }
     if (LOCAL.has(name)) return cb({}); // hostname, not host: '[::1]:8893'.split(':')[0] is '[', hostname is '::1'
-    netLog.log({ tabId: details.webContentsId, origin: details.initiator || '(sync)', action: 'net:' + details.resourceType, target: host, bytes: 0, dir: 'out', kind: kindFor(host, true), encrypted: proto === 'https:' || proto === 'wss:', keyId: '(space-key)', verdict: 'allow' });
+    netLog.log({ tabId: details.webContentsId, origin: details.initiator || '(sync)', action: 'net:' + details.resourceType, target: host, bytes: sentBytes(details), secure: proto === 'https:' || proto === 'wss:', dir: 'out', kind: kindFor(host, true), encrypted: proto === 'https:' || proto === 'wss:', keyId: '(space-key)', verdict: 'allow' });
     cb({});
   });
   ses.webRequest.onCompleted((details) => {
@@ -82,6 +85,7 @@ app.on('second-instance', () => showWindow());
 
 async function startServer() {
   const { server, signInBack, useKey } = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'serve.mjs')).href);
+  ({ traffic } = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'traffic.mjs')).href)); for (const e of netLog.ledger) traffic.fromWindow(e); netLog.also = traffic.fromWindow; askedEarly.splice(0).forEach(updateAsked);
   if (vault && vault.on) { bridgeKey = require('node:crypto').randomBytes(32).toString('hex'); useKey(bridgeKey); process.env.FOLDBASE_PANINI_CACHE = 'none'; }
   const fs = require('node:fs'), dir = app.getPath('userData'), given = Number(process.env.FOLDBASE_PORT) || 0;
   const listen = (port) => new Promise((resolve) => { const bad = () => resolve(false), ok = () => { server.off('error', bad); resolve(true); }; server.once('error', bad); server.once('listening', ok); server.listen(port, '127.0.0.1'); });
@@ -183,6 +187,7 @@ async function wireTray() {
 function makeWindow() {
   win = new BrowserWindow({ width: 1320, height: 880, minWidth: 480, minHeight: 480, title: 'Foldbase', icon: path.join(__dirname, '..', 'app', 'icon-512.png'), backgroundColor: '#17171a', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), additionalArguments: process.env.FOLDBASE_DRIVE_URL ? [`--foldbase-drive=${encodeURIComponent(JSON.stringify({ url: process.env.FOLDBASE_DRIVE_URL, name: process.env.FOLDBASE_DRIVE_NAME || 'Drive' }))}`] : [], contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true, ...(vault && vault.on ? vault.web : {}) } });
   const wc = win.webContents;
+  require('./mesh-pick.cjs').wireMeshPick(wc, { own: (c) => !!origin && c.getURL().startsWith(`${origin}/`), choose: async (names) => (await require('electron').dialog.showMessageBox(win, { type: 'question', message: 'Which radio?', buttons: [...names, 'Cancel'], cancelId: names.length })).response });   // a MeshCore radio (app/mesh-ui.js)
   wc.on('did-finish-load', () => setTimeout(takeLink, 1000));   // a link that started the app waits for the page
   wc.setWindowOpenHandler(({ url }) => { if (process.env.FOLDBASE_DRIVE_URL && url.startsWith(process.env.FOLDBASE_DRIVE_URL)) return { action: 'allow', overrideBrowserWindowOptions: { webPreferences: { sandbox: true, contextIsolation: true, preload: undefined } } }; if (isWebUrl(url)) shell.openExternal(url); return { action: 'deny' }; });   // a link meant for another window goes to the person's own browser
   wc.on('will-navigate', (e, url) => { if (new URL(url).origin !== origin) { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); } });   // Foldbase's window shows Foldbase and nothing else
@@ -307,7 +312,7 @@ app.whenReady().then(async () => {
   console.log(`Foldbase: ${ext.filter((e) => e.ok).length} extension(s) loaded${ext.some((e) => !e.ok) ? ` (${ext.filter((e) => !e.ok).length} failed)` : ''}`);
   const port = await startServer(); if (!port) { app.quit(); return; } origin = `http://127.0.0.1:${port}`; console.log('Foldbase: its server is on', origin);
   // what is running here (app/running.mjs): only for our own page, never for a site shown in a tab
-  const watcher = import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'app', 'running.mjs')).href).then((m) => m.makeRunning({ dir: path.join(userData, 'running') })).catch((e) => { console.warn('Foldbase: cannot see what is running:', e.message); return null; });
+  const watcher = import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'app', 'running.mjs')).href).then((m) => m.makeRunning({ dir: path.join(userData, 'running'), judged: true })).catch((e) => { console.warn('Foldbase: cannot see what is running:', e.message); return null; });
   ipcMain.handle('foldbase:running', async (e, q) => { if (!origin || !e.senderFrame || !e.senderFrame.url.startsWith(`${origin}/`) || e.senderFrame !== e.sender.mainFrame) throw new Error('not for this page'); const w = await watcher; return w ? w.ask(q) : { error: 'cannot-look' }; });
   await reachHost.restore();   // before the page looks for them
   radioHost.restore().catch((e) => console.warn('Foldbase: radio did not start again:', e.message));

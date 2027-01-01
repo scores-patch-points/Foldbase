@@ -20,13 +20,9 @@ async function device(name, url, { width = 390, agent = '' } = {}) {
 }
 try {
   const a = await device('the inviter', S.base); await S.begin(a);
-  // one field, then the chat: nothing is made until the first message, and nobody types their own name
-  const first = async (who_, words) => { await a.ev(`draftChat(${JSON.stringify(who_)}, ''); 1`); await waitFor('the empty chat', () => a.ev('!!document.getElementById("msgq")')); await a.ev(`document.getElementById('msgq').value = ${JSON.stringify(words)}; msgSend(); 1`); };
+  // links: what older copies of the app send. Inviting by voice is spoken-invite.mjs
   await a.ev(`goSection('messages'); 1`); await a.press('Connect with a user'); await has(a, 'Add a device I control'); ok('one field asks who', (await a.ev(`document.querySelectorAll('#sheet input').length`)) === 1); await a.shot('invite-1-sheet');
-  await a.ev(`closeM(); keepMyName('Ada'); 1`); await first('Bea', 'lunch friday?');
-  await waitFor('the ways to send', () => a.ev('!!MSG.sending')); await has(a, 'For one person'); await a.shot('invite-2-send');
-  const link = (await a.ev('MSG.sending.link')).replace(/^https?:\/\/[^/]+\//, S.base);
-  ok('the words go with a shared link', (await a.ev('MSG.sending.words')) === 'Ada invited you to chat');
+  await a.ev(`closeM(); keepMyName('Ada'); 1`); const link = await S.linkInviteHere(a, 'Bea', 'lunch friday?');
   await close(a); await a.go('about:blank');   // the inviter is away
   // ---- somebody who has never opened Foldbase
   const b = await device('the invited', link); await has(b, 'lunch friday?'); await b.shot('invite-3-opened');
@@ -40,7 +36,7 @@ try {
   const c = await device('a third', link); await has(c, 'This invite was used'); await has(c, 'Ask them for a new one'); ok('a used link says so, and what to do', true); await c.shot('invite-6-used');
   await c.go('about:blank'); await c.go(link.slice(0, -20)); await has(c, 'This invite is not complete'); ok('a cut link says so', true);
   await c.go('about:blank'); await c.go(S.base + 'link.html#i='); await has(c, 'This invite is not complete'); ok('an empty one too', true);
-  await a.ev('MSG.sending = null; 1'); await a.ev(`goSection('messages'); 1`); await first('Cy', 'are you there?'); await waitFor('a second invite', () => a.ev(`!!MSG.sending && MSG.talks.invites.length === 1`)); const link2 = (await a.ev('MSG.sending.link')).replace(/^https?:\/\/[^/]+\//, S.base); await close(a);
+  await a.ev(`goSection('messages'); 1`); const link2 = await S.linkInviteHere(a, 'Cy', 'are you there?'); await close(a);
   await c.go('about:blank'); await c.go(link2 + ').'); await has(c, 'are you there?'); ok('punctuation after a link is dropped', true);
   // ---- inside another app
   const w = await device('in another app', link2, { agent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0 Mobile Safari/537.36 Instagram 300.0' });

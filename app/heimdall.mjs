@@ -88,5 +88,26 @@ export function macRows(list, names = {}) {
 }
 /** the passes that are open now */
 export const openPasses = (leases, now = Date.now()) => (leases || []).filter((l) => !l.ended && l.until > now);
-export const FILTERS = ['All', 'AI', 'Apps', 'Foldbase', 'Sync', 'Stopped'];
+export const FILTERS = ['All', 'AI', 'Apps', 'Sync', 'Stopped', 'Network', 'Local'];
 export const shown = (rows, f) => rows.filter((r) => (f === 'All' && r.g !== 'This Mac') || r.g === f || (f === 'AI' && r.ai) || (f === 'Apps' && r.app));
+
+const big = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n >= 1000 ? `${Math.round(n / 1000)} KB` : `${n} bytes`);
+/**
+ * the connections, latest first. page: this page's own (traffic-page.js). server: the snapshot of this computer's server (traffic.mjs), or null.
+ * In the desktop app Chromium's record holds the page's requests too (app: this page is in it, and not in another browser on the same server), so only the page's direct lines, which that record does not have, are taken from the page. routes: the addresses this Foldbase syncs with.
+ */
+export function network({ page = [], server = null, routes = new Set(), local = false, app = false }) {
+  const own = app && server && server.window ? page.filter((r) => ['Direct', 'Through a relay', 'Relay', 'Finding a way'].includes(r.how)) : page;
+  return [...own, ...(server ? server.rows : [])].filter((r) => !!r.local === local && r.n + r.stopped + r.in + r.out > 0).sort((a, b) => b.last - a.last).map((r) => ({
+    key: `net ${r.key}`, at: r.last, dir: r.dir, who: r.host, count: 1, door: r.how, what: `${r.who}${r.dir === 'Out' && routes.has(r.host) ? ', syncing' : ''} \u00b7 ${n(r.n, 'time')}${r.sized ? `, ${big(r.in + r.out)}` : ''}`,
+    status: r.stopped && r.stopped >= r.n ? 'Failed' : r.secure === true ? 'Encrypted' : r.secure === false ? 'Open' : 'Not known', first: r.first,
+    facts: [['Used by', r.who], ['Times', r.n], ...(r.stopped ? [['Failed', r.stopped]] : []), ['Sent', r.sized ? big(r.out) : 'not measured'], ['Received', r.sized ? big(r.in) : 'not measured'], ...(r.via ? [['Went through', r.via]] : []), ['Connection', r.secure === true ? 'encrypted' : r.secure === false ? 'not encrypted by itself' : 'not known']] }));
+}
+export const isNet = (f) => f === 'Network' || f === 'Local';
+/** what traffic goes through, in words. way: tunnels.mjs lookAtTunnels() */
+export function wayWords(way) {
+  const t = way.tunnels.map((x) => `${x.kind} is on (${x.card})${x.devices !== undefined ? `, ${x.met} of ${x.devices} devices met` : ''}, ${x.all ? 'and everything goes through it' : 'for its own addresses only'}.`), p = way.proxies.length ? [`A proxy is set: ${way.proxies.join(', ')}.`] : [];
+  return [...t, ...p].join(' ') || 'No VPN or proxy found.';
+}
+/** the page's own list as lines beside the server's: what a page can count, which is not connections, so it is not called conn */
+export const pageRecord = (rows) => rows.map((r) => JSON.stringify({ _path: 'foldbase_page', ts: r.first / 1000, last: r.last / 1000, host: r.host, how: r.how, times: r.n, failed: r.stopped, ...(r.sized ? { sent: r.out, received: r.in } : {}) }) + '\n').join('');

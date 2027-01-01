@@ -175,7 +175,8 @@ test('C9. a stranger\'s introduction cannot name this device\'s own network, how
 });
 
 test('C10. questions without end are answered slowly', async () => {
-  const s = await shelfOf({ limits: { asks: 100 } }), c = await speak(s, sha('p')); await c.put('a', rand(16 * KB), sha('k')); const t = Date.now(); for (let i = 0; i < 120; i++) await c.stay('a'); assert.ok(Date.now() - t > 800);
+  const s = await shelfOf({ limits: { asks: 100 } }), c = await speak(s, sha('p')); await c.put('a', rand(16 * KB), sha('k')); const left = 60_000 - Date.now() % 60_000; if (left < 5000) await new Promise((r) => setTimeout(r, left + 50));   // they are counted by the minute: not across two
+  const t = Date.now(); for (let i = 0; i < 120; i++) await c.stay('a'); assert.ok(Date.now() - t > 800);
 });
 
 test('C11. those that never answer do not keep an honest one from being tried, and trying has its share of a day', async () => {
