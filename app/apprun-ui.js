@@ -24,6 +24,14 @@ const appHosts = (app) => { const e = appLast(app, 'allow'); return e && Array.i
 const appMay = (app, host) => appHosts(app).includes(host);
 function appAllow(app, host, yes = true) { const L = appHosts(app).filter((h) => h !== host); if (yes) L.push(host); if (!appWrite(app, 'allow', { hosts: L })) alert('This Foldbase cannot be changed from here.'); render(); }
 
+/** the apps this person has run, newest last, on every device of theirs: in their own account's log, or, with none, this device's own */
+function appsRun() {
+  const A = typeof acctEngine === 'function' ? acctEngine() : null, E = A || ENGINE, m = new Map(); if (!E) return []; const me = E.nodeId.slice(2);
+  for (const x of E.view()) if (x.op === 'app=' && x.body && x.body.k === 'have' && (A || String(x.writer).split('.').includes(me))) { if (x.body.on) m.set(x.body.app, { repo: x.body.app, name: String(x.body.name || x.body.app) }); else m.delete(x.body.app); }
+  return [...m.values()];
+}
+function appHave(repo, name, on = true) { const E = (typeof acctEngine === 'function' && acctEngine()) || ENGINE; if (appsRun().some((a) => a.repo === repo) !== on) appWrite(repo, 'have', { name, on }, E); }
+
 function appClose() { const a = APP_ON; if (!a) return; APP_ON = null; a.stop.abort(); if (a.end) a.end(); a.write(true); a.box.remove(); render(); }
 async function appRun(repo, name) {
   if (APP_ON) return; closeM(); const box = document.createElement('div'), stop = new AbortController(), engine = ENGINE; const kept = appKeeps(repo); let rows = [], timer = 0, data = null;
@@ -35,7 +43,7 @@ async function appRun(repo, name) {
     const app = await appFind(repo); if (!app) throw new Error('This app has no finished files to run.'); const all = []; 
     const files = await APR.load(app, { signal: stop.signal, progress: (p) => say('Opening ' + Math.round(p * 100) + '%'), get: async (...a) => { const r = await FLOW.raw(...a); APR.addUp(all, { host: new URL(a[0]).host, dir: 'In', what: 'the app itself', ok: true, bytes: Number(r.headers.get('content-length')) || 0 }); return r; } }); if (APP_ON !== me) return;
     for (const f of all) APR.addUp(rows, f); if (all.length) soon(); say('Starting\u2026'); const f = document.createElement('iframe'); f.title = name;
-    me.end = APR.run(f, files, { get: FLOW.raw, seen: (x) => { APP_SEEN.push({ app: repo, ...x }); if (APP_SEEN.length > 100) APP_SEEN.shift(); }, data: { ...kept }, allowed: (h) => appMay(repo, h), flow: (x) => { APR.addUp(rows, x); if (!x.ok) { seen.hidden = false; seen.textContent = ++no + ' stopped'; } soon(); }, keep: (d) => { data = d; soon(); }, shown: () => { say(''); f.focus(); },
+    me.end = APR.run(f, files, { get: FLOW.raw, seen: (x) => { APP_SEEN.push({ app: repo, ...x }); if (APP_SEEN.length > 100) APP_SEEN.shift(); }, data: { ...kept }, allowed: (h) => appMay(repo, h), flow: (x) => { APR.addUp(rows, x); if (!x.ok) { seen.hidden = false; seen.textContent = ++no + ' stopped'; } soon(); }, keep: (d) => { data = d; soon(); }, shown: () => { say(''); f.focus(); appHave(repo, name); },
       save: (n, b) => { const u = URL.createObjectURL(new Blob([b])), a = document.createElement('a'); a.href = u; a.download = n; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); } });
     box.querySelector('main').append(f);
   } catch (e) { if (APP_ON === me) say(e instanceof TypeError ? 'No connection.' : (e && e.message) || 'It could not be opened.'); }

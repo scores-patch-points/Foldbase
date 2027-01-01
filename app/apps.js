@@ -5,6 +5,7 @@ const isNativeApp = (id) => nativeApps().some((a) => a.id === id);
 function openApp(id) { if (id === 'browser') return openBrowser(); if (id === 'mail') U.mid = null; goSection(id); }
 function vApps() {
   return '<h1>Apps</h1><div class="appgrid">' + nativeApps().map((a) => '<button type="button" class="appicon" data-app="' + a.id + '" data-kind="' + a.kind + '" onclick="openApp(\'' + a.id + '\')"><i aria-hidden="true">' + ic(a.icon) + '</i><span>' + a.name + '</span></button>').join('')
+    + appsRun().map((a) => '<button type="button" class="appicon" data-kind="run" data-repo="' + esc(a.repo) + '" data-name="' + esc(a.name) + '" onclick="appRun(this.dataset.repo,this.dataset.name)"><i aria-hidden="true">' + esc(a.name.slice(0, 1)) + '</i><span>' + esc(a.name) + '</span></button>').join('')
     + '</div>' + appStores();
 }
 /** the stores more apps come from: their own group inside Apps */

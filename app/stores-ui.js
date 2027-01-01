@@ -38,16 +38,18 @@ function vStores() {
     + (s.places ? '<select class="txt" aria-label="Works on" onchange="STO.place=this.value;STO.n=24;STO.list=null;storeDraw();storeLoad()">' + STM.PLACES.filter((p) => p.id !== 'server').map((p) => '<option value="' + p.id + '"' + (p.id === (STO.place || storeHere() || 'android') ? ' selected' : '') + '>' + p.name + '</option>').join('') + '</select>' : '')
     + '</div><div id="storelist" class="stlist">' + storeRows() + '</div>';
 }
+/** a page of an app opens in Foldbase's own Browser; where there is none here, a tab of the browser this page is in */
+function storeLink(u) { if (typeof needsExtension === 'function' && needsExtension()) return true; closeM(); webGo(u); return false; }
 /** one app: what is known of where it works and why, and the ways to it */
 async function storeApp(i) {
   const first = STO.list[i]; if (!first) return; let shown = null, ready = null;
   const draw = (a, wait, err) => {
-    const link = (u, t, main) => u ? '<a class="b' + (main ? ' p' : '') + '" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + t + '</a>' : '', here = STM.worksHere(a.runs, storeHere());
+    const link = (u, t, main) => u ? '<a class="b' + (main ? ' p' : '') + '" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer" onclick="return storeLink(this.href)">' + t + '</a>' : '', here = STM.worksHere(a.runs, storeHere());
     const files = (a.files || []).filter((f) => f.url && STM.runsByFiles([f.name]).length), mine = files.filter((f) => STM.runsByFiles([f.name])[0].place === storeHere()), inBrowser = a.runs.some((r) => r.place === 'browser');
     const body = '<div id="storeapp"><p>' + esc(a.line) + '</p><ul class="stwhy">' + (a.runs.length ? a.runs.map((r) => '<li><b>' + STM.placeName(r.place) + (r.sure ? '' : '?') + '</b><small>' + esc(r.why) + '</small></li>').join('') : '<li><b>Not known</b></li>') + '</ul>'
-      + (wait ? '<p class="note" role="status">Checking…</p>' : err ? '<p class="note" role="alert">' + esc(err) + '</p>' : here === 'no' ? '<p class="note">Not for this device.</p>' : '')
+      + (wait ? '<p class="note" role="status">Checking…</p>' : err ? '<p class="note" role="alert">' + esc(err) + '</p>' : here === 'no' ? '<p class="note">Not for this device.</p>' : here === 'server' ? '<p class="note">Foldbase cannot run it yet.</p>' : '')
       + mine.slice(0, 6).map((f) => '<a class="stfile" href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer">' + ic('download-simple') + '<span>' + esc(f.name) + '</span></a>').join('')
-      + '<div class="stgo">' + (ready ? runButton(ready, a.name) : '') + (inBrowser ? link(a.site, 'Open', true) : '') + link(a.page, 'Open in store', !inBrowser) + link(a.source, 'Source') + (inBrowser ? '' : link(a.site, 'Website')) + '</div>' + (a.licence ? '<p class="note">Licence: ' + esc(a.licence) + '</p>' : '') + '</div>';
+      + '<div class="stgo">' + (ready ? runButton(ready, a.name) : '') + (inBrowser ? link(a.site, 'Open', true) : '') + link(a.page, 'Open in store', !inBrowser) + link(a.source, 'Source') + (a.repo && appsRun().some((x) => x.repo === a.repo) ? '<button type="button" class="b" data-repo="' + esc(a.repo) + '" onclick="appHave(this.dataset.repo,\'\',false);closeM();render()">Remove from Apps</button>' : '') + (inBrowser ? '' : link(a.site, 'Website')) + '</div>' + (a.licence ? '<p class="note">Licence: ' + esc(a.licence) + '</p>' : '') + '</div>';
     if (!shown) bottomSheet(a.name, body); else { const e = document.getElementById('storeapp'); if (!e || shown !== e.dataset.turn) return; e.outerHTML = body; }
     const e = document.getElementById('storeapp'); shown = first.id + '/' + STO.turn; if (e) e.dataset.turn = shown;
   };
