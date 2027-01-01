@@ -141,7 +141,7 @@ export function makeWorth({ dir, store = onDisk(dir), sense, busy = () => os.loa
   function report() {
     const b = store.read(); if (!b || !b.cells) return { rows: [], cost: null }; const s = current(b);
     return { cost: b.cost, now: s && { moment: s.moment, ways: Object.fromEntries(Object.entries(s.ways).map(([k, w]) => [k, w.on || w.past !== null])) },
-      rows: Object.entries(b.cells).map(([k, c]) => { const i = k.lastIndexOf(' '); return { moment: k.slice(0, i), way: k.slice(i + 1), mode: c.mode, trial: c.trial, served: weigh(c.served), jobs: weigh(c.jobs), said: c.said, since: c.since || null, rest: c.mode === 'try' ? 0 : c.rest }; }) };
+      rows: Object.entries(b.cells).filter(([k]) => ways.includes(k.slice(k.lastIndexOf(' ') + 1))).map(([k, c]) => { const i = k.lastIndexOf(' '); return { moment: k.slice(0, i), way: k.slice(i + 1), mode: c.mode, trial: c.trial, served: weigh(c.served), jobs: weigh(c.jobs), said: c.said, since: c.since || null, rest: c.mode === 'try' ? 0 : c.rest }; }) };
   }
   return { on, look, asked, watch, report };
 }
