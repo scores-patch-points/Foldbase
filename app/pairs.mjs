@@ -178,8 +178,8 @@ export function pairs(space, { routes = () => [], base = () => globalThis.locati
     await wrote(); return { id, link: inviteLink({ relays: meet, secret }, base()), until };
   }
   /** what an invite says, before anything is answered */
-  async function look(link) {
-    const i = readInvite(link); if (!i || i.relays.some((r) => r.startsWith('http://') && !relaysOf(routes()).includes(r))) throw new PairError('bad');   // a place on this very computer is nobody else's to name
+  async function look(link, { known = [] } = {}) {   // `known`: places the caller vouches for, beside this space's own
+    const i = readInvite(link); if (!i || i.relays.some((r) => r.startsWith('http://') && !relaysOf(routes()).includes(r) && !known.includes(r))) throw new PairError('bad');   // a place on this very computer is nobody else's to name
     if (list().invites.some((x) => x.s && JSON.parse(x.s).secret === i.secret)) throw new PairError('own');
     const from = await fromInvite(i.secret), had = list().pairs.find((x) => x.inv === from);
     if (had) throw Object.assign(new PairError('have'), { pair: had.id });

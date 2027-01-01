@@ -49,6 +49,10 @@ test('wants to connect: waiting until they say yes, then a talk for both with th
   for (const p of [a, b]) { assert.equal(p.links.length, 0); assert.ok(p.all.every((m) => !m.card), 'no way into anything'); assert.ok(p.found && !p.checked); }
   await bo.P.send(id, 'hello'); await bo.P.tick(); await al.P.tick(); assert.equal(al.P.list().pairs[0].messages.at(-1).x, 'hello');
 });
+test('two whose own routes are elsewhere meet at the places the list\u2019s people use', async () => {
+  const L = await list(), two = []; for (let i = 0; i < 2; i++) { const s = await openSpace({ name: 'x', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false }), P = pairs(s, { routes: () => [], base: () => 'https://foldbase.org/', now, WS: null }); stops.push(async () => { P.close(); s.close(); }); two.push({ P, F: finder(s, P, { at: () => L.url, places: () => [relay.url], now }) }); }
+  const [al, bo] = two; await bo.F.on({ name: 'Bo Ek' }); await al.F.ask((await al.F.search('bo')).people[0], { me: 'Al' }); clock += MIN; await bo.F.tick(); const id = await bo.F.yes(bo.F.asks()[0].id, { me: 'Bo' }); await al.P.tick(); assert.equal(al.P.list().pairs[0].id, id);
+});
 test('no tells them nothing, and it is gone', async () => {
   const L = await list(), { al, bo } = await asked(L); await bo.F.no(bo.F.asks()[0].id); clock += MIN; await bo.F.tick(); assert.equal(bo.F.asks().length, 0);
   await al.P.tick(); assert.equal(al.P.list().invites.length, 1); assert.equal(al.P.list().invites[0].over, false);

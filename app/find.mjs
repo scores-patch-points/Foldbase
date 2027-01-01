@@ -80,7 +80,7 @@ export function finder(space, P, { at, places, now = Date.now, onChange = () => 
   /** yes: a talk, and nothing else */
   async function yes(id, { me: name }) {
     const a = asks.find((x) => x.id === id); if (!a) throw new FindError('GONE');
-    try { const pair = await P.accept(await P.look(a.link), { me: name, found: 1 }); await look([id]).catch(() => {}); asks = asks.filter((x) => x.id !== id); onChange(); return pair; }
+    try { const pair = await P.accept(await P.look(a.link, { known: relaysOf(places()) }), { me: name, found: 1 }); await look([id]).catch(() => {}); asks = asks.filter((x) => x.id !== id); onChange(); return pair; }
     catch (e) { if (e.code === 'used' || e.code === 'ended') await no(id); throw e; }
   }
   async function no(id) { await look([id]); asks = asks.filter((x) => x.id !== id); onChange(); }
