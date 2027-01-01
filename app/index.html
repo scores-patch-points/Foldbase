@@ -4158,7 +4158,13 @@ async function homeTick(E){const hops=await import('./browse-hops.mjs');let st=n
   window.EODB_HOME=acct&&hops.ownHop(via,HOME_OWN,me)?{acct,home:via,me,own:()=>HOME_OWN,sign}:null;
   const on=acct&&beWayOut(HOME_OWN.length)&&HOME_OWN.includes(me)&&homeHere(),sig=on?acct+' '+me:'';
   if(ownLine())await ownLineTick(E,{acct,me,sign,via,on:!!on});
-  if(sig===HOME_SIG)return;HOME_SIG=sig;if(HOME_END){HOME_END.stop();HOME_END=null;}if(!on)return;
+  await homeServe(sig,acct,me,sign);}
+/* with no list of devices set up by hand: the devices this Foldbase itself knows are mine (own-home.mjs). Found by itself, a computer is only offered for a page (ask); browsing goes through it always only where I said so */
+async function ownHomeTick(){const E=ENGINE,{ownHome}=await import('./own-home.mjs'),o=ownHome(E);HOME_OWN=o?o.own:[];const via=localStorage.getItem(WAY_OUT),chosen=!!o&&via!==o.me&&o.own.includes(via),home=o?(chosen?via:o.home):'',sign=(t)=>E.signStatement(t);
+  window.EODB_HOME=home?{acct:o.acct,home,me:o.me,own:()=>HOME_OWN,sign,ask:!chosen}:null;
+  await homeServe(o&&beWayOut(HOME_OWN.length)&&homeHere()?o.acct+' '+o.me:'',o&&o.acct,o&&o.me,sign);}
+async function homeServe(sig,acct,me,sign){
+  if(sig===HOME_SIG)return;HOME_SIG=sig;if(HOME_END){HOME_END.stop();HOME_END=null;}if(!sig)return;
   const [{homeEnd,pipeDial},{RELAYS}]=await Promise.all([import('./home-line.mjs'),import('./relays.mjs')]),ours=RELAYS.find(r=>r.only==='first');if(!ours||HOME_SIG!==sig)return;
   HOME_END=homeEnd({relay:ours.at,acct,me,sign,own:()=>HOME_OWN,dial:pipeDial('ws://'+location.host+'/pipe/')});}
 /* what the desktop app's icon shows (desktop/tray.cjs), and what lets my devices control this computer (desktop/remote-host.cjs): places by host only, my devices, and nothing kept in a space */
@@ -4190,7 +4196,8 @@ async function accountRemove(pub){const E=acctEngine();if(!E)return;const d=EODB
 /* one pass for this device, now and every few seconds: offer to join, add devices I marked as mine, bind this device to each network it is in, pair, and act on removals. Founders also act on requests from a person's other devices. */
 /** what tendAccount writes in a Foldbase (acct-pair+) names this device as one of an account's, and every device of the account says the same: so only where nobody else can read it */
 const ownOnly=p=>{try{return !p.ownDevices().others.length&&p.audience()!=='others';}catch(e){return false;}};
-async function accountTick(){const n=acctName();if(!n||!window.EODB_ACCOUNT||!window.ENGINE)return;if(n!==window.__SPACE&&!ACCOUNTS.has(n)){openAccountFrame(n,'',false);return;}
+async function accountTick(){const n=acctName();if(!n&&window.ENGINE&&!FRAMED)try{await ownHomeTick();}catch(e){console.warn('way out:',e&&e.message||e);}
+  if(!n||!window.EODB_ACCOUNT||!window.ENGINE)return;if(n!==window.__SPACE&&!ACCOUNTS.has(n)){openAccountFrame(n,'',false);return;}
   const E=acctEngine();if(!E)return;const pockets=n===window.__SPACE?[]:[ENGINE];for(const [name,f] of ACCOUNTS){if(name===n)continue;try{const X=f.contentWindow.ENGINE;if(X&&typeof X.signStatement==='function')pockets.push(X);}catch(e){/* not open yet */}}
   // after a new device is added with an approval link: it vouches for itself until it is in; the device that started the list marks each one whose voucher checks
   const secret=FRAMED?null:localStorage.getItem(APPROVE_KEY);

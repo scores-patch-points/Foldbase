@@ -194,12 +194,17 @@ export function parseJoin(link) {
    unlock only checks what is new. Only successes are saved; one that failed is remembered while the app is open, or a log holding false ones would check them again at every look. */
 const FAILED_MAX = 20_000;
 const verified = new Set(), failed = new Set(), enc8 = new TextEncoder();
+/* The fingerprint is a hash made in JavaScript, and every redraw asks again about the same few signatures (members(), each linked device's key): with no compiler (GrapheneOS's web view) that hashing was most of a redraw. So what verified while the app
+   is open is also known by its very text, key, signature and message, which the browser compares itself. latin1 gives each byte its own character, so two messages are one text only when they are the same bytes. Typed gap: TOLD_MOST is hand-set. */
+const TOLD_MOST = 4_000_000, told = new Set(), latin1 = new TextDecoder('latin1'); let toldSize = 0;
+const tell = (text) => { if (text.length > TOLD_MOST >> 4) return; if (toldSize + text.length > TOLD_MOST) { told.clear(); toldSize = 0; } told.add(text); toldSize += text.length; };
 function rememberVerified() {
   const base = I.provider;
   I.useCrypto({ ...base, verify(pub, bytes, sig) {
+    const text = `${pub}|${sig}|${latin1.decode(bytes)}`; if (told.has(text)) return true;
     const head = enc8.encode(`${pub}|${sig}|`), all = new Uint8Array(head.length + bytes.length); all.set(head); all.set(bytes, head.length);
-    const k = hex(core.sha256(all)); if (verified.has(k)) return true; if (failed.has(k)) return false;
-    const ok = base.verify(pub, bytes, sig); if (ok) verified.add(k); else { if (failed.size >= FAILED_MAX) failed.clear(); failed.add(k); } return ok;
+    const k = hex(core.sha256(all)); if (verified.has(k)) { tell(text); return true; } if (failed.has(k)) return false;
+    const ok = base.verify(pub, bytes, sig); if (ok) { verified.add(k); tell(text); } else { if (failed.size >= FAILED_MAX) failed.clear(); failed.add(k); } return ok;
   } });
 }
 /* What may enter from the network, on top of the vendored gate. The gate lets signatures, capabilities and device keys in unexamined, so one
