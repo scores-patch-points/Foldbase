@@ -21,6 +21,7 @@
 #guide nav .it { display: flex; align-items: center; gap: 10px; border: 0; background: none; border-radius: 10px; padding: 6px 10px; min-height: 34px; overflow-wrap: anywhere; line-height: 1.3; color: var(--ink); }
 #guide nav .it svg.i { color: var(--mut); width: 17px; height: 17px; }
 /* a page under the page it is most tied to (nest.js): set in by how deep it lies, with a hair line to what it hangs on */
+#guide nav .it, #guide .entry { --d: 0; } /* how deep it lies: set on the element by guide.js */
 #guide nav .it { padding-left: calc(10px + var(--d, 0) * 12px); position: relative; }
 #guide nav .it[style*="--d"]::before { content: ""; position: absolute; left: calc(var(--d) * 12px + 3px); top: 0; bottom: 0; border-left: 1px solid var(--line, color-mix(in srgb, var(--ink) 14%, transparent)); }
 #guide .entry[style*="--d"] { margin-left: calc(var(--d) * 20px); width: calc(100% - var(--d) * 20px); }
