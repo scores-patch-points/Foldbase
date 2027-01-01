@@ -71,9 +71,19 @@ async function meshPeople() { const P = await pairsNow().catch(() => null), l = 
 async function meshWho(peer) {
   const l = await meshPeople(), was = meshKnown(peer); MESH.people = l;
   msgSheet('Whose radio is this?', (l.length ? '<div class="ibox">' + l.map((p, i) => '<button class="irow" onclick="meshIs(\'' + esc(peer) + '\',' + i + ')">' + avatar(p.name) + '<b>' + esc(p.name) + '</b>' + (was === p.pair ? ic('check') : '') + '</button>').join('') + '</div>' : '<p class="note">Connect with them in Foldbase first. After that it works with no internet.</p>')
-    + (MESH.radio && !UNSAVED ? '<label class="note" style="display:block;margin:12px 0"><input type="checkbox" ' + ((meshLog(), MESH.data.on(peer.slice(2))) ? 'checked ' : '') + 'onchange="meshKeep(\'' + esc(peer) + '\',this.checked)"> Send changes to this radio. For a device that has this same Foldbase, turned on there too. Small changes only, and they take hours: the channel is shared.</label>' : '')
-    + (was ? '<button class="b" onclick="meshIs(\'' + esc(peer) + '\',-1)">Not any of them</button>' : ''));
+    + (MESH.radio && !UNSAVED ? '<label class="note" style="display:block;margin:12px 0"><input type="checkbox" ' + ((meshLog(), MESH.data.on(peer.slice(2))) ? 'checked ' : '') + 'onchange="meshKeep(\'' + esc(peer) + '\',this.checked)"> Send changes to this radio. For a device that has this same Foldbase, turned on there too. Small changes only, and slowly: the channel is shared.</label><div id="meshq"></div>' : '')
+    + (was ? '<button class="b" onclick="meshIs(\'' + esc(peer) + '\',-1)">Not any of them</button>' : '')); meshQueue(peer);
 }
+const meshLong = (ms) => (ms === Infinity ? '' : ms < 90_000 ? 'about a minute' : ms < 5_400_000 ? 'about ' + Math.round(ms / 60_000) + ' minutes' : ms < 129_600_000 ? 'about ' + Math.round(ms / 3_600_000) + ' hours' : 'about ' + Math.round(ms / 86_400_000) + ' days');
+/** what waits to go to this radio, how long it takes, and what goes next if the person says so */
+async function meshQueue(peer) {
+  const key = peer.slice(2), D = MESH.data, s = D && D.state(key), el = () => document.getElementById('meshq'); if (!s || !el()) return;
+  let rows = [], going = []; try { const l = await D.list(key), w = new Set(l.ids), g = new Set(l.going), all = (await import('./history.mjs')).actions(LOG, { limit: Infinity }); rows = all.filter((a) => a.entries.some((id) => w.has(id))); going = all.filter((a) => a.entries.some((id) => g.has(id))); } catch (e) { console.warn('mesh queue:', e && e.message || e); } if (!el()) return;
+  MESH.queue = rows; const line = (a, more) => '<div class="irow"><span>' + esc(a.verb + ' ' + a.what) + '</span>' + more + '</div>', long = meshLong(s.ms);
+  el().innerHTML = '<p class="note" role="status">' + esc(s.why || (s.waiting ? (long ? 'All sent in ' + long + ', longer if the channel is busy.' : 'Too long a way for radio.') : rows.length ? 'Getting ready.' : 'Nothing is waiting.')) + '</p>'
+    + (rows.length || going.length ? '<div class="ibox">' + going.map((a) => line(a, '<span class="note">Sending</span>')).join('') + rows.slice(0, 30).map((a, i) => line(a, '<button class="b" onclick="meshNext(\'' + esc(peer) + '\',' + i + ')">Send next</button>')).join('') + '</div>' + (rows.length > 30 ? '<p class="note">and ' + (rows.length - 30) + ' more</p>' : '') : '');
+}
+async function meshNext(peer, i) { const a = MESH.queue[i]; if (a) await MESH.data.first(peer.slice(2), a.entries); return meshQueue(peer); }
 async function meshIs(peer, i) { closeM(); const p = i < 0 ? null : MESH.people[i]; return msgTry(async () => { await (await import('./mesh-chat.mjs')).isWhose(ENGINE, peer, p); refreshLog(); }); }
 /** the private talk this radio belongs to, or '' */
 const meshKnown = (peer) => { const e = LOG.findLast((x) => x.op === 'mesh-key+' && x.body.peer === peer && 'pair' in x.body); return e ? e.body.pair : ''; };

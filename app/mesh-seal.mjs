@@ -12,6 +12,7 @@ import { toText, fromText } from './few-bytes.mjs';
 
 export const SEAL = '\x7f';                  // a sealed message, or one that carries a key, begins with it. Nobody types it, the radio passes it on
 export const TAG = 8, KEY = 32;
+export const HEADS = 9, DATA = 8;            // the first number in it: 0 to 7 a message (below), DATA a piece of a Foldbase's changes (mesh-data.mjs)
 const C = () => globalThis.crypto.subtle, enc = new TextEncoder(), dec = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join(''), unhex = (s) => Uint8Array.from(s.match(/../g) || [], (x) => parseInt(x, 16));   // regex-ok: hex digits
 const join = (...p) => { const o = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of p) { o.set(x, i); i += x.length; } return o; };
@@ -30,22 +31,26 @@ const tagOf = async (mac, head, at, words) => new Uint8Array(await C().sign('HMA
 const ctr = (tag) => ({ name: 'AES-CTR', counter: join(tag, new Uint8Array(16 - TAG)), length: 64 });
 const same = (a, b) => { let d = a.length ^ b.length; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i]; return d === 0; };
 
-/* the head, one of 8: packed words or plain ones (0, 1), and sealed (0), sealed with the writer's key before it (2), or a key and words that are not sealed (4), or sealed with what a private talk shares (6) */
+/** bytes sealed with a key both have, TAG bytes longer and nothing else: for entries of a log (engine.mjs deltaFor). The same bytes look the same twice */
+export async function sealShort(key, info, bytes) { const K = await keysOut(unhex(key), new Uint8Array(0), info), tag = await tagOf(K.mac, 0, 0, bytes); return join(tag, new Uint8Array(await C().encrypt(ctr(tag), K.key, bytes))); }
+export async function openShort(key, info, b) { if (b.length < TAG) return null; const K = await keysOut(unhex(key), new Uint8Array(0), info), tag = b.slice(0, TAG), bytes = new Uint8Array(await C().decrypt(ctr(tag), K.key, b.subarray(TAG))); return same(tag, await tagOf(K.mac, 0, 0, bytes)) ? bytes : null; }
+
+/* the head, one of HEADS: packed words or plain ones (0, 1), and sealed (0), sealed with the writer's key before it (2), or a key and words that are not sealed (4), or sealed with what a private talk shares (6) */
 const inside = (air, mark) => (air[0] === mark ? [0, fromText(air.slice(1)).bytes()] : [1, enc.encode(air)]);
 const outside = (plain, bytes, mark) => (plain ? dec.decode(bytes) : mark + toText(bytes));
 /** `air`: as onAir gives it; mark: what a packed one begins with. mine: { s, k }; theirs: their public half, or null; give: put my public half on it; at: the second it is sent, which the radio sends along */
 export async function seal(air, { mine, theirs, give, at, mark, known }) {
   const [plain, words] = inside(air, mark), key = give && !known ? unhex(mine.k) : new Uint8Array(0);
-  if (known) { const K = await keysKnown(known.q, known.side), tag = await tagOf(K.mac, 6 + plain, at, words); return SEAL + toText(join(tag, new Uint8Array(await C().encrypt(ctr(tag), K.key, words))), [[6 + plain, 8]]); }
-  if (!theirs) return SEAL + toText(join(unhex(mine.k), words), [[4 + plain, 8]]);
+  if (known) { const K = await keysKnown(known.q, known.side), tag = await tagOf(K.mac, 6 + plain, at, words); return SEAL + toText(join(tag, new Uint8Array(await C().encrypt(ctr(tag), K.key, words))), [[6 + plain, HEADS]]); }
+  if (!theirs) return SEAL + toText(join(unhex(mine.k), words), [[4 + plain, HEADS]]);
   const head = plain + (give ? 2 : 0), K = await keysFor(mine.s, theirs, mine.k, theirs), tag = await tagOf(K.mac, head, at, words);
-  return SEAL + toText(join(key, tag, new Uint8Array(await C().encrypt(ctr(tag), K.key, words))), [[head, 8]]);
+  return SEAL + toText(join(key, tag, new Uint8Array(await C().encrypt(ctr(tag), K.key, words))), [[head, HEADS]]);
 }
 /** the most bytes `seal` can make of it: which bytes come out is chance, and it is a byte more for some */
-export const most = (air, { theirs, give, mark, known }) => enc.encode(SEAL + toText(new Uint8Array(inside(air, mark)[1].length + (known ? TAG : theirs ? TAG + (give ? KEY : 0) : KEY)).fill(255), [[7, 8]])).length;
+export const most = (air, { theirs, give, mark, known }) => enc.encode(SEAL + toText(new Uint8Array(inside(air, mark)[1].length + (known ? TAG : theirs ? TAG + (give ? KEY : 0) : KEY)).fill(255), [[7, HEADS]])).length;
 /** -> { air, k: the key that came with it, tag, by: if it was sealed, and to which of my keys } or { k, shut: true } when none of my keys opens it. mine: all of mine; theirs: the one they gave before; known: [{ q, side, pair }], what my private talks share. `pair`: the one that opened it */
 export async function open(wire, { mine, theirs, at, mark, known = [] }) {
-  let f, head, b; try { f = fromText(wire.slice(1)); head = f.take(8); b = f.bytes(); } catch { return { shut: true }; }
+  let f, head, b; try { f = fromText(wire.slice(1)); head = f.take(HEADS); if (head === DATA) return { shut: true }; b = f.bytes(); } catch { return { shut: true }; }
   const plain = head & 1, kind = head >> 1; let k = null;
   if (kind === 3) {
     if (b.length >= TAG) for (const o of known) try { const K = await keysKnown(o.q, o.side === 'a' ? 'b' : 'a'), tag = b.slice(0, TAG), words = new Uint8Array(await C().decrypt(ctr(tag), K.key, b.subarray(TAG))); if (same(tag, await tagOf(K.mac, head, at, words))) return { air: outside(plain, words, mark), k: null, tag: hex(tag), pair: o }; } catch { /* not this talk's */ }

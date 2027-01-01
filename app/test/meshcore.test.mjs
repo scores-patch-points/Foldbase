@@ -143,7 +143,7 @@ test('the screen: a stranger’s name is shown, never run; wrong settings are na
 test('the first message heard in an unsaved Foldbase is kept: saving it puts another space in the place of the one that was open', async () => {
   const s = standIn(), radio = await M.openRadio(s.link), first = await open(), saved = await open(); s.queue.push(onChannel(0, 'Bob: hi'));
   const c = ui({ ENGINE: first, FRAMED: false, UNSAVED: true, refreshLog() {}, keepNow: async () => { c.ENGINE = saved; c.UNSAVED = false; return true; } });
-  c.MESH.C = { meshChat }; c.MESH.radio = radio; await c.meshTick();
+  c.MESH.C = { meshChat }; c.MESH.D = await import('../mesh-data.mjs'); c.MESH.radio = radio; await c.meshTick();
   assert.equal(ops(saved, 'mesh+').length, 1); assert.equal(ops(first, 'mesh+').length, 0);
 });
 
