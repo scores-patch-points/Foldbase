@@ -179,6 +179,9 @@ const watchPublic = async () => (WATCH ||= import('./watch-serve.mjs').then((m) 
 /** VLC as the player (the file is copied once to a private cache and VLC is started on it, then controlled through its remote-control socket); made when first asked for, so a copy installed without it still starts */
 let VLC = null;
 const vlc = async () => (VLC ||= import('./vlc-bridge.mjs').then((m) => ({ ...m, one: m.makeVlc() })));
+/** other people's apps in containers, set up and run on this computer (box.mjs); made when first asked for */
+let BOXES = null;
+const boxes = async () => (BOXES ||= import('./box.mjs').then((m) => ({ ...m, one: m.makeBox() })));
 /** reading a scanned page: a local service that runs pdftoppm and tesseract and Alhazen's looks (scan-bridge.mjs); made when first asked for, so a copy installed without the tools still starts */
 let SCAN = null;
 const scan = async () => (SCAN ||= import('./scan-bridge.mjs').then((m) => ({ ...m, one: m.makeScan() })));
@@ -218,7 +221,7 @@ function bridges(req, res, u) {
   if (u.pathname === '/pair/bridge') {
     if (req.method !== 'POST') return say(res, 405, { error: 'method' });
     // sent only with the bridges' own addresses
-    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/tts', '/panini', '/elinor', '/reader', '/search', '/canon', '/prepare', '/scan', '/vlc', '/ai-record', '/term', ...(process.env.EODB_CODE === '1' ? ['/code'] : [])]) });
+    res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': pairingCookies(req, COOKIE, theKey(), ['/oc', '/mail', '/tts', '/panini', '/elinor', '/reader', '/search', '/canon', '/prepare', '/scan', '/vlc', '/box', '/ai-record', '/term', ...(process.env.EODB_CODE === '1' ? ['/code'] : [])]) });
     return res.end();
   }
   if (u.pathname === '/ai-record' || u.pathname.startsWith('/ai-record/')) return aiRecord(req, res, u.pathname.slice('/ai-record/'.length));
@@ -230,6 +233,7 @@ function bridges(req, res, u) {
   if (u.pathname.startsWith('/prepare/')) return prepareRoutes().then((route) => route(req, res, u, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no video preparing' }));
   if (u.pathname.startsWith('/scan/')) return scan().then((m) => m.scanRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no scan bridge' }));
   if (u.pathname.startsWith('/vlc/')) return vlc().then((m) => m.vlcRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no VLC bridge' }));
+  if (u.pathname.startsWith('/box/')) return boxes().then((m) => m.boxRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server cannot run apps' }));
   if (u.pathname.startsWith('/canon/')) return canon().then((m) => m.canonRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no canon bridge' }));
   if (u.pathname.startsWith('/search/')) return search().then((m) => m.searchRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no search bridge' }));
   if (u.pathname.startsWith('/reader/')) return talk().then((m) => m.readerRoute(req, res, u, m.one, say)).then((done) => { if (!done) say(res, 404, { error: 'not found' }); }, () => say(res, 404, { error: 'this copy of the server has no Elinor chat' }));
@@ -322,7 +326,7 @@ export const signInBack = { take: null };
 const server = http.createServer((req, res) => {
   if (!allows(GATE, clientAddress(req, { trustProxy: TRUST_PROXY }))) return send(res, 403, 'This copy answers only on its own network.');
   let u; try { u = new URL(req.url, 'http://x'); decodeURIComponent(u.pathname); } catch { return send(res, 400, 'bad address'); }
-  if (u.pathname === '/pair/bridge' || u.pathname === '/ai-record' || u.pathname.startsWith('/ai-record/') || u.pathname === '/term' || u.pathname.startsWith('/term/') || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/tts/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/elinor/') || u.pathname.startsWith('/reader/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/') || u.pathname.startsWith('/code/')) return bridges(req, res, u);
+  if (u.pathname === '/pair/bridge' || u.pathname === '/ai-record' || u.pathname.startsWith('/ai-record/') || u.pathname === '/term' || u.pathname.startsWith('/term/') || u.pathname.startsWith('/oc/') || u.pathname.startsWith('/mail/') || u.pathname.startsWith('/tts/') || u.pathname.startsWith('/panini/') || u.pathname.startsWith('/elinor/') || u.pathname.startsWith('/reader/') || u.pathname.startsWith('/search/') || u.pathname.startsWith('/canon/') || u.pathname.startsWith('/vlc/') || u.pathname.startsWith('/box/') || u.pathname.startsWith('/scan/') || u.pathname.startsWith('/prepare/') || u.pathname.startsWith('/code/')) return bridges(req, res, u);
   if (u.pathname.startsWith('/view/') && process.env.EODB_CODE === '1') return code().then((c) => c.view(req, res, u)).catch(() => send(res, 404, 'not found'));
   if (u.pathname.startsWith('/w/')) return watchPublic().then((handle) => handle(req, res, u)).then((done) => { if (!done) send(res, 404, 'not found'); }, () => send(res, 404, 'not found'));
   if (req.method === 'OPTIONS') return send(res, 204, '');
