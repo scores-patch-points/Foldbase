@@ -47,7 +47,7 @@ export function modules() {
   return [...seen];
 }
 /** the page's plain scripts and styles, in its own order: without this a browser that holds back its look ahead (it does for a page with its own security rules) fetches them one after another */
-const inPage = (page) => [...page.slice(0, page.indexOf('</head>')).matchAll(/<script src="(\.\/[^"]+)"|<link rel="stylesheet" href="(\.\/[^"]+)"/g)].filter((m) => m[1] !== './config.js').map((m) => `<link rel="preload" as="${m[1] ? 'script' : 'style'}" href="${m[1] || m[2]}">`).join('');   // regex-ok: this repo's own page
+const inPage = (page) => [...page.slice(0, page.indexOf('<!-- the files of the page end here')).matchAll(/<script src="(\.\/[^"]+)"|<link rel="stylesheet" href="(\.\/[^"]+)"/g)].filter((m) => m[1] !== './config.js').map((m) => `<link rel="preload" as="${m[1] ? 'script' : 'style'}" href="${m[1] || m[2]}">`).join('');   // regex-ok: this repo's own page
 export const named = (page, list = modules()) => page.replace(/(<!-- modules:begin[^\n]*?-->)[\s\S]*?(<!-- modules:end -->)/, (_, a, b) => a + inPage(page) + list.map((p) => `<link rel="modulepreload" href="./${p}">`).join('') + b);   // regex-ok: between this tool's own marks
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {

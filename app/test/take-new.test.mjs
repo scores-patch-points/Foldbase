@@ -27,8 +27,9 @@ function phone() {
     } });
     return { take: (sha) => new Promise((done) => handlers.message({ data: { type: 'take-new', sha }, source: { id: 'x', postMessage() {} }, ports: [{ postMessage: done }], waitUntil() {} })),
       kept: (id) => new Promise((done) => handlers.message({ data: { type: 'served-kept' }, source: { id, postMessage() {} }, ports: [{ postMessage: done }], waitUntil() {} })),
+      later: () => new Promise((done) => handlers.message({ data: { type: 'keep-later' }, source: { id: 'x', postMessage() {} }, ports: [], waitUntil: (x) => x?.then(done, done) })),
       install: () => new Promise((done, no) => handlers.install({ waitUntil: (x) => x.then(done, no) })),
-      get: async (path, clientId = 'c') => { let a; const w = []; handlers.fetch({ clientId, waitUntil: (x) => w.push(x.catch(() => {})), request: { method: 'GET', url: `https://app.test${path}`, mode: 'no-cors' }, respondWith: (x) => { a = x; } }); const t = await (await a).text(); await Promise.all(w); return t; } };
+      get: async (path, clientId = 'c', mode = 'no-cors') => { let a; const w = []; handlers.fetch({ clientId, waitUntil: (x) => w.push(x.catch(() => {})), request: { method: 'GET', url: `https://app.test${path}`, mode }, respondWith: (x) => { a = x; } }); const t = await (await a).text(); await Promise.all(w); return t; } };
   };
   return p;
 }
@@ -87,4 +88,29 @@ test('with a list only what changed is fetched, names in the list that are not o
 test('a page is told whether it was given kept files', async () => {
   const p = await withV1(), w = p.worker(); await w.get('/a.mjs', 'one'); assert.equal((await w.kept('one')).kept, false);
   p.host = null; await w.get('/a.mjs', 'two'); assert.equal((await w.kept('two')).kept, true);
+});
+
+// OPENING FROM WHAT IS KEPT
+const open = async (p, w = p.worker()) => { p.asked = []; const got = []; for (const f of ['/', '/a.mjs', '/b.mjs', '/c.css']) got.push((await w.get(f, 'page', f === '/' ? 'navigate' : 'no-cors')).split(' ')[0]); return { got: [...new Set(got.filter((x) => x !== 'same'))].join(), asked: p.asked.filter((x) => x !== '/version.json') }; };
+
+test('once all of a version is here and checked, a start asks the host for no file of it; before that, and where the host has no list, it asks as it always did', async () => {
+  const p = await withV1(); assert.ok((await open(p)).asked.length >= 4); await p.worker().later();
+  assert.deepEqual(await open(p), { got: 'v1', asked: [] }); assert.equal((await p.worker().kept('nobody')).kept, false);
+  const w = p.worker(); await open(p, w); assert.equal((await w.kept('page')).kept, true, 'the page is told it may be older than the host');
+  const q = await withV1({ list: false }); await q.worker().later(); assert.ok((await open(q)).asked.length >= 4);
+});
+
+test('a kept copy that is not what the list names is not opened from, until what differs has come', async () => {
+  const p = phone(); p.host = site('v1', { over: { '/b.mjs': 'v0 /b.mjs' } }); await p.worker().install(); await p.worker().later(); p.host = site('v1'); assert.ok((await open(p)).asked.length >= 4);
+  const q = phone(); q.host = site('v1', { over: { '/b.mjs': 'v0 /b.mjs' } }); await q.worker().install(); q.host = site('v1'); q.asked = []; await q.worker().later(); assert.equal(q.asked.includes('/a.mjs'), false); assert.deepEqual(await open(q), { got: 'v1', asked: [] });
+});
+
+test('a newer version: taken whole, the next start is all new; not taken, the start after goes to the host by itself; nobody is left on the old one', async () => {
+  const p = await withV1(); await p.worker().later(); p.host = site('v2'); assert.equal((await open(p)).got, 'v1'); assert.equal((await p.worker().take(SHA.v2)).ok, true); assert.deepEqual(await open(p), { got: 'v2', asked: [] }); assert.deepEqual(await open(p), { got: 'v2', asked: [] });
+  const q = await withV1(); await q.worker().later(); q.host = site('v2'); assert.equal((await open(q)).got, 'v1'); assert.equal((await open(q)).got, 'v2', 'the kept page never asked for the new one: it may be broken'); await q.worker().later(); assert.deepEqual(await open(q), { got: 'v2', asked: [] });
+});
+
+test('with no network, and with a host that never says, what is kept still opens', async () => {
+  const p = await withV1(); await p.worker().later(); p.host = null; for (let i = 0; i < 3; i++) assert.equal((await open(p)).got, 'v1');
+  p.host = () => new Response('no', { status: 503 }); for (let i = 0; i < 3; i++) assert.equal((await open(p)).got, 'v1');
 });
