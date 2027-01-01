@@ -27,6 +27,7 @@
     "app/live-note.mjs",
     "app/mesh-guess.mjs",
     "app/mesh-seal.mjs",
+    "app/mesh-shake.mjs",
     "app/release.mjs",
     "app/readings.mjs",
     "app/commons-ledger.mjs",

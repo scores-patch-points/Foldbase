@@ -22,19 +22,22 @@ export function openDesk({ dir, P, writer }) {
   return { entries, say, items, blob, read };
 }
 /** serveDesk({ desk, kinds, respond, forget, every }): answer what is said on the desk, one at a time, in the order it came. respond(chat, text) → the reply, an object; forget() throws away what was worked out. What was answered is read off the log, so a stop loses nothing and answers nothing twice */
-export function serveDesk({ desk, respond, forget, asks = "space.message", answers = "elinor.reply", every = 700, say = console.error }) {
-  let busy = false;
+export function serveDesk({ desk, respond, forget, quick = null, asks = "space.message", answers = "elinor.reply", every = 700, say = console.error }) {
+  let busy = false, working = null, behind = Promise.resolve();
+  // WHAT WAS ASKED BEFORE WAITS FOR NOBODY: quick(message) → { out, behind } at once, or null; what it still owes is done after, one at a time
+  const answered = () => { if (!quick) return; try { const E = desk.entries(), done = new Set(E.filter((e) => e.kind === answers).map((e) => e.body.re)), gone = new Set(E.filter((e) => e.kind === "elinor.forgot").map((e) => e.body.gone)); if (E.some((e) => e.kind === "space.gone" && !gone.has(e.id))) return; /* first what has gone is forgotten */
+    for (const m of E) if (m.kind === asks && !done.has(m.body.id) && m.body.id !== working) { const r = quick(m.body); if (!r) continue; desk.say(answers, `reply:${m.body.id}`, { re: m.body.id, chat: m.body.chat, blob: desk.blob(JSON.stringify({ re: m.body.id, out: r.out })), ms: 0 }, [m.id]); behind = behind.then(() => r.behind?.()).catch(say); } } catch (e) { say(e); } };
   const once = async () => {
     if (busy) return; busy = true;
     try {
       const E = desk.entries(), forgot = new Set(E.filter((e) => e.kind === "elinor.forgot").map((e) => e.body.gone)), lost = E.filter((e) => e.kind === "space.gone" && !forgot.has(e.id));
       if (lost.length && forget) { await forget(); for (const g of lost) desk.say("elinor.forgot", `forgot:${g.id}`, { gone: g.id }); }
       const done = new Set(desk.entries().filter((e) => e.kind === answers).map((e) => e.body.re)), next = desk.entries().find((e) => e.kind === asks && !done.has(e.body.id));
-      if (!next) return;
+      if (!next) return; working = next.body.id;
       let reply, rest = null; const t0 = Date.now(), part = (out) => desk.say("elinor.part", `part:${next.body.id}:${Math.random()}`, { re: next.body.id, blob: desk.blob(JSON.stringify({ re: next.body.id, n: performance.now(), out })) }, [next.id]); try { ({ rest = null, ...reply } = (await respond(next.body, part)) ?? { none: true }); if (reply.none) reply = null; } catch (e) { say(e); reply = { text: "Something broke while I was answering." }; }
       if (reply) desk.say(answers, `reply:${next.body.id}`, { re: next.body.id, chat: next.body.chat, blob: desk.blob(JSON.stringify({ re: next.body.id, ...reply })) /* re: two same answers are two files, so taking one leaves the other */, ms: Date.now() - t0 }, [next.id]);
       await rest; // answered before it was read whole: only the next saying waits for the reading
-    } catch (e) { say(e); } finally { busy = false; }
+    } catch (e) { say(e); } finally { busy = false; working = null; }
   };
-  const timer = setInterval(once, every); once(); return { once, stop: () => clearInterval(timer) };
+  const timer = setInterval(() => { answered(); void once(); }, every); answered(); once(); return { once, stop: () => clearInterval(timer) };
 }
