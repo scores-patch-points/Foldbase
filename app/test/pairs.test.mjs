@@ -72,6 +72,17 @@ test('the relay holds no word, name or title, and who carried the link has not t
   const raw = JSON.stringify(b.s.trail ? b.s.trail() : b.s.view().map((e) => e.sealed || null)); assert.ok(!raw.includes(s));
 });
 
+/* what a relay holds of messages and receipts now: everything but the invites' own boxes, counted by what is in the talk's boxes */
+const held = () => [...relay.store.keys()].filter((n) => !n.endsWith('offer') && !n.endsWith('accept')).length;
+test('a message is taken off the relay once it has arrived, and its receipt after it; unsent, it is off at once', async () => {
+  const { a, b, id } = await met(), was = held(); await b.P.send(id, 'for your eyes'); await b.P.tick(); assert.equal(held(), was + 1, 'it waits there, sealed');
+  await a.P.tick(); assert.deepEqual(said(a, id), ['<for your eyes']); await b.P.tick(); assert.ok(b.P.list().pairs[0].messages[0].got); await a.P.tick(); await b.P.tick(); assert.equal(held(), was, 'nothing of it is left');
+  await a.P.send(id, 'said too soon'); await a.P.tick(); const m = a.P.list().pairs[0].messages.at(-1); assert.equal(held(), was + 1); await a.P.takeBack(id, m.id); await a.P.tick(); await b.P.tick(); await a.P.tick(); await b.P.tick(); await a.P.tick(); assert.ok(!said(b, id).includes('<said too soon')); assert.equal(held(), was);
+});
+test('it is kept here before it is taken off there: a device stopped between the two loses nothing', async () => {
+  const { a, b, id } = await met(); await b.P.send(id, 'hold on to this'); await b.P.tick(); const order = [], settle = a.s.settle.bind(a.s), put = globalThis.fetch; let kept = false; a.s.settle = async (...x) => { const r = await settle(...x); kept = a.s.view().some((e) => e.op === 'dm-in+' && e.body.x === 'hold on to this' && e.ok !== false); return r; };
+  globalThis.fetch = async (u, o = {}) => { if (o.method === 'PUT' && String(u).includes('/o/')) order.push(kept); return put(u, o); }; try { await a.P.tick(); for (let i = 0; i < 40 && !order.length; i++) await new Promise((r) => setTimeout(r, 25)); } finally { globalThis.fetch = put; a.s.settle = settle; } assert.ok(order.length >= 1); assert.ok(order.every(Boolean), 'no receipt before it was kept');
+});
 test('a blocked person reaches nothing, and can be let back', async () => {
   const { a, b, id } = await met(); await a.P.block(id); await b.P.send(id, 'still there?'); await b.P.tick(); await a.P.tick();
   assert.deepEqual(said(a, id), []); await assert.rejects(() => a.P.send(id, 'x'), { code: 'blocked' });
