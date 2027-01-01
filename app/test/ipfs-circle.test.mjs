@@ -1,7 +1,9 @@
 // ipfs-circle: only devices of a shared space are given to the IPFS program, what they say is taken only in plain form, and nothing of it is written in the log.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { circle, cleanSelf, cleanPeople } from '../ipfs-circle.mjs';
+import { circle, cleanSelf, cleanPeople, sealSelf, openSelf } from '../ipfs-circle.mjs';
+import { generateKey, signBytes, verifyBytes, usePure } from '../vendor/pharos/identity-pure.mjs';
+usePure();
 
 const P = (c) => `12D3KooW${c.repeat(44)}`, dev = (c) => c.repeat(64);
 /** two or more devices and the live lines between them; `in_`: who is in the space */
@@ -34,4 +36,36 @@ test('only a plain identity and plain addresses elsewhere are taken', () => {
   assert.deepEqual(cleanSelf({ peer: P('A'), at: [...bad.slice(0, 7), ...bad.slice(8), '/ip4/10.0.0.2/tcp/9', '/ip6/2a01:4f8::1/udp/9/quic-v1', '/ip4/10.0.0.2/tcp/9'] }).at, ['/ip4/10.0.0.2/tcp/9', '/ip6/2a01:4f8::1/udp/9/quic-v1']);
   assert.equal(cleanSelf({ peer: P('A'), at: Array.from({ length: 50 }, (_, i) => `/ip4/10.0.0.${i}/tcp/1`) }).at.length, 8);
   assert.deepEqual(cleanPeople([{ dev: 'no', peer: P('A') }, { peer: P('A') }, 'x']), []); assert.deepEqual(cleanPeople('x'), []);
+});
+
+/** devices with no live line, and a relay that keeps a drop until it is taken */
+function apart(n) {
+  const K = Array.from({ length: n }, () => generateKey()), shelf = new Map(), in_ = new Set(K.map((k) => k.pub)), enc = (t) => new TextEncoder().encode(t), log = [];
+  const space = (k) => ({ log, members: () => [...in_].map((pub) => ({ pub, id: pub.slice(0, 8), self: pub === k.pub })), live: { send: () => 0, on: () => () => {} }, append: (...a) => log.push(a), signStatement: (t) => signBytes(k.priv, enc(t)),
+    videoAuth: () => ({ pub: k.pub, space: 'the space', counts: (p) => in_.has(p), verify: (p, t, sig) => { try { return verifyBytes(p, enc(t), sig); } catch { return false; } } }),
+    signal: (label) => ({ put: async (b) => { if (shelf.has(label)) throw new Error('409'); shelf.set(label, b); }, take: async () => { const b = shelf.get(label) || null; shelf.delete(label); return b; } }) });
+  return { K, shelf, in_, space, log };
+}
+test('two people with no live line between their devices learn each other by a drop, and it is not left or asked for at every round', async () => {
+  const r = apart(2), [a, b] = r.K; let t = 1e12; const now = () => t, prog = (c) => { const p = { people: [], ask: async (l) => { if (l) p.people = l; return { peer: P(c), at: ['/ip4/9.9.9.9/tcp/4001'], people: p.people }; } }; return p; }, pa = prog('A'), pb = prog('B'), A = circle(r.space(a), pa.ask, { now }), B = circle(r.space(b), pb.ask, { now });
+  await A.tick(); await B.tick(); assert.deepEqual(pb.people.map((p) => p.peer), [P('A')]); t += 60_000; await A.tick(); assert.deepEqual(pa.people, [], 'not asked again so soon'); t += 4 * 60_000; await A.tick(); assert.deepEqual(pa.people.map((p) => p.peer), [P('B')]); assert.deepEqual(r.log, []);
+  const n = r.shelf.size; r.shelf.clear(); t += 5 * 60_000; await A.tick(); assert.equal(r.shelf.size, 0, `one that was heard is left alone for a while (${n})`);
+});
+test('a drop forged by another holder of the space key, meant for another device, from another space, or old, is not taken', async () => {
+  const r = apart(3), [a, b, c] = r.K, me = { peer: P('A'), at: [] }, good = await sealSelf(r.space(a), b.pub, me); assert.equal((await openSelf(r.space(b), a.pub, good)).peer, P('A'));
+  assert.equal(await openSelf(r.space(b), a.pub, await sealSelf(r.space(c), b.pub, me)), null); assert.equal(await openSelf(r.space(c), a.pub, good), null); assert.equal(await openSelf(r.space(b), a.pub, good, Date.now() + 3600_000), null);
+  const sp = r.space(b), other = { ...sp, videoAuth: () => ({ ...sp.videoAuth(), space: 'another' }) }; assert.equal(await openSelf(other, a.pub, good), null); assert.equal(await openSelf(sp, a.pub, new TextEncoder().encode('{}')), null);
+  const bent = JSON.parse(new TextDecoder().decode(good)); bent.body = bent.body.replace(P('A'), P('Z')); assert.equal(await openSelf(sp, a.pub, new TextEncoder().encode(JSON.stringify(bent))), null); r.in_.delete(a.pub); assert.equal(await openSelf(sp, a.pub, good), null, 'nor from one who was taken out');
+});
+
+test('with the real engine and a real relay: a person and the one they let in learn each other with no straight connection on, and it is in nobody\'s log', { timeout: 60000 }, async () => {
+  const fs = await import('node:fs'), { openSpace } = await import('../engine.mjs'), { startRelay } = await import('../relay.mjs'), B = await import('../vendor/pharos/browser-store.mjs');
+  const cells = JSON.parse(fs.readFileSync(new URL('../vendor/pharos/cells.json', import.meta.url), 'utf8')), rl = await startRelay({ port: 0 }), open = (o) => openSpace({ name: 'Foldbase', backend: B.memoryBackend(), blobBackend: B.memoryBackend(), cells, autosync: false, syncMs: 3_600_000, iterations: 1000, ...o });
+  const a = await open({ passphrase: 'pw' }), link = await a.share({ routes: [`relay:${rl.url}`] }); await a.settle(); const b = await open({ join: link, passphrase: 'pw2' });
+  try {
+    for (let i = 0; i < 3; i++) for (const s of [a, b]) await s.syncOnce(); assert.equal(a.directOn, false);
+    let t = Date.now(); const now = () => t, prog = (c) => { const p = { people: [], ask: async (l) => { if (l) p.people = l; return { peer: P(c), at: ['/ip4/9.9.9.9/tcp/4001'], people: p.people }; } }; return p; }, pa = prog('A'), pb = prog('B'), A = circle(a, pa.ask, { now }), C = circle(b, pb.ask, { now });
+    await A.tick(); await C.tick(); t += 5 * 60_000; await A.tick(); assert.deepEqual([pa.people, pb.people].map((l) => l.map((p) => p.peer)), [[P('B')], [P('A')]]); assert.equal(pa.people[0].dev, b.devicePub);
+    assert.equal(JSON.stringify([...a.view(), ...b.view()]).includes('9.9.9.9'), false); assert.throws(() => a.signStatement(`foldbase-ipfs/1\n${'a'.repeat(64)}\n${b.devicePub}`));
+  } finally { a.close(); b.close(); await rl.close(); }
 });
