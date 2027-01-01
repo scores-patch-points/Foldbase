@@ -69,3 +69,11 @@ test('NOT LOST: where the line cannot be kept, the command runs all the same', a
   const code = await new Promise((r) => spawn(process.execPath, [me, '--', `echo ran > ${out}; exit 3`], { env: { ...process.env, HYPHAE_LOAD_DIR: path.join(file, 'x'), HYPHAE_TURN: '' }, stdio: 'ignore' }).on('close', r)); assert.equal(code, 3); assert.equal(fs.readFileSync(out, 'utf8'), 'ran\n');
   const l = makeLoad({ dir: temp() }); assert.equal(await l.placed({ name: 'k', run: async () => 'ok' }).run(), 'ok');
 });
+
+test('a reply somebody waits for goes first: nothing new starts beside it, one that has waited its patience still does, and a program that is gone holds nobody', async () => {
+  const dir = temp(); usual(dir, calm); const o = { dir, sense: async () => 30, cores: 8, wait, busy: () => 0 }, l = makeLoad(o);
+  assert.equal(await l.room(0), true); const done = l.first(); assert.equal(await l.room(0), false);
+  slow(dir); let began = false; const t = makeLoad(o).turn('job').then((d) => { began = true; return d; }); await sleep(150); assert.equal(began, false); done(); (await t)(); assert.equal(began, true);
+  fs.writeFileSync(path.join(dir, 'times.json'), JSON.stringify({ all: Array(20).fill(100), by: {} })); const again = l.first(), at = performance.now(); (await makeLoad(o).turn('patient'))(); assert.ok(performance.now() - at >= 90 && performance.now() - at < 3000); again();
+  makeLoad({ ...o, pid: 999_999_999 }).first(); assert.equal(l.replying(), false);
+});
