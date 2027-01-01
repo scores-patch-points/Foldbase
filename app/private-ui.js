@@ -25,7 +25,7 @@ async function privIn(area) {
 }
 /** locked: everything that was read out of it goes from this page too */
 function privShut() {
-  PRIV.area = null; PRIV.lock = null; if (MSG.pairs) MSG.pairs.close(); if (MSG.mx && MSG.mx.close) MSG.mx.close(); if (MSG.unlock) { MSG.unlock(); MSG.unlock = null; }
+  PRIV.area = null; PRIV.lock = null; PRIV.show = null; if (MSG.pairs) MSG.pairs.close(); if (MSG.mx && MSG.mx.close) MSG.mx.close(); if (MSG.unlock) { MSG.unlock(); MSG.unlock = null; }
   Object.assign(MSG, { pairs: null, pairsOf: null, find: null, findOf: null, talks: { pairs: [], invites: [] }, open: null, draft: '', mx: null, resumed: false, carrier: null, rows: [], shown: [], q: '' }); MESH.space = null; MESH.chat = null; MESH.people = []; PRIV.log = null; Object.assign(MAILT, { at: '', all: [] }); TEXTS.clear(); SUMS.clear(); for (const k of Object.keys(SHOWN)) delete SHOWN[k]; if (MESH.late) MESH.late.clear(); msgDraw();
 }
 const privLock = () => { if (PRIV.lock) PRIV.lock.lock(); };
