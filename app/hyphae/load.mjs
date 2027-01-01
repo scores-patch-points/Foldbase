@@ -12,6 +12,9 @@
 // quarter of the processors' worth of jobs run already, each further one doubles that, so a short one still overtakes soon, a long one in the end, and many that wait never all start at once (they did: load 193 on 8 processors, 2026-12-30).
 // EACH ITS SHARE. A job is told how many processors it may use, a quarter: HYPHAE_SHARE, and the names some programs already read. tools/test.mjs keeps to it; a program that reads none of them still takes what it likes.
 //
+// SOMEBODY WAITING FOR A REPLY GOES FIRST (the owner, 2027-01-01: Elinor's replies take precedence). While a reply is being worked out on this device (`first`), nothing new from the line or the queue starts, not even the one that always runs.
+// It never waits in the line itself. What has waited its patience starts all the same, so nobody's job is stalled by talk; what runs already goes on; and a mark older than FIRST_MOST, or of a program that is gone, counts for nothing.
+//
 // One always runs, however crowded the device: else a line behind other people's work would never move. Nothing from the line is paused or ended once it has begun: a test paused by us would fail by the clock. What did not ask here and
 // crowds the device gives way (makeEase).
 //
@@ -30,7 +33,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const HOUR = 3600_000, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const ODDS = 20, LEARNED = 20, KEPT = 200, OWN = 0.01, MOST_PAUSED = 0.9;
+export const ODDS = 20, LEARNED = 20, KEPT = 200, OWN = 0.01, MOST_PAUSED = 0.9, FIRST_MOST = 10 * 60_000;
 export const RUNS_OTHERS = new Set(['node', 'python', 'python3', 'Python', 'ruby', 'perl', 'sh', 'bash', 'zsh', 'deno', 'bun', 'java']);
 /** ms until the next look: where what looking costs equals what being late costs, sqrt(2 x cost of a look x usual time between finds) (J. W. Young, 1974), and never more than OWN of a processor */
 export const gapOf = ({ cost, usual }) => Math.min(HOUR, Math.max(cost / OWN, Math.sqrt(2 * cost * Math.max(cost, usual))));
@@ -100,6 +103,12 @@ export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().lengt
   /** the jobs of the queue (queue.mjs `shows`) this process has to do with, for the screen: [] takes them away */
   const jobs = (list) => { const n = path.join('jobs', `0-${pid}-jobs`); if (!list.length) return fs.rmSync(at(n), { force: true }); fs.mkdirSync(at('jobs'), { recursive: true, mode: 0o700 }); write(n, list); };
   const jobsNow = () => (fs.existsSync(at('jobs')) ? names('jobs').flatMap((n) => read(path.join('jobs', n), [])) : []);
+  /** a reply somebody waits for is being worked out here -> done() */
+  function first() {
+    const n = path.join('first', `${String(now()).padStart(14, '0')}-${pid}-${Math.random().toString(36).slice(2, 8)}`); fs.mkdirSync(at('first'), { recursive: true, mode: 0o700 }); fs.writeFileSync(at(n), '', { mode: 0o600 });
+    return () => fs.rmSync(at(n), { force: true });
+  }
+  const replying = () => fs.existsSync(at('first')) && names('first').some((n) => now() - Number(n.split('-')[0]) < FIRST_MOST);
   const show = () => Object.fromEntries(['running', 'line'].map((d) => [d, names(d).map((n) => ({ pid: Number(n.split('-')[1]), name: n, ...read(path.join(d, n), {}) }))]));
   const middle = (l) => [...l].sort((a, b) => a - b)[l.length >> 1], times = () => read('times.json', null) || { all: read('took.json', []), by: {} };
   const expected = (x, t) => { for (const l of [x.sig && t.by[x.sig], x.what && t.by[x.what], t.all]) if (l && l.length) return Math.max(1, middle(l)); return 60_000; };
@@ -107,6 +116,7 @@ export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().lengt
   const crowded = () => busy() + quarter * show().running.filter((x) => now() - x.began < 60_000).length >= cores;
   /** may one more start beside the `running` there are, unnoticed? */
   async function room(running) {
+    if (replying()) return false;
     const load = busy(), ms = await sense(), known = read('calm.json', []), usual = known.map((x) => x[1]), slower = noticed(ms, usual);
     if (!running || !slower) write('calm.json', [[Math.round(load * 100) / 100, Math.round(ms * 100) / 100], ...known].sort((a, b) => a[0] - b[0]).slice(0, KEPT));   // a slow moment while our own work runs is not learned as usual
     if (!running) return true; if (running >= cores - 1) return false; const full = crowded();
@@ -156,7 +166,7 @@ export function makeLoad({ dir = homeOf(), sense = feel, cores = os.cpus().lengt
   }
   /** a kind of work (queue.mjs) that holds a place here while it runs */
   const placed = (kind) => ({ ...kind, run: async (...a) => { let done = () => {}; try { done = begin(`${kind.name} (from a device)`); } catch { /* no place can be written down: it is done all the same */ } try { return await kind.run(...a); } finally { done(); } } });
-  return { turn, show, jobs, jobsNow, room, spare, begin, placed };
+  return { turn, first, replying, show, jobs, jobsNow, room, spare, begin, placed };
 }
 const SHARED = ['HYPHAE_SHARE', 'OMP_NUM_THREADS', 'RAYON_NUM_THREADS', 'GOMAXPROCS', 'CARGO_BUILD_JOBS'];
 /** run a command in its turn, at the lowest priority: its exit code. Inside one that has its turn, at once */

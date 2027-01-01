@@ -3,6 +3,8 @@
 //   the space: what the page hands the chat to read is left on a desk (her desk.mjs, a pharos log in a folder), which her door reads; an answer from it cites the item.
 //   The desk is a temporary folder, deleted when she is let go; what she read there is thrown away when an item goes. Of the space, only the question goes into her own log.
 //   AS IT COMES: what she is doing and has said so far is handed on while she works (say's second argument; the page asks for lines, application/x-ndjson). A model the person chose beside her changes nothing here.
+//   WHERE IT IS QUICKEST: where the person has named the front of their own nodes (hyphae/nearest.mjs; FOLDBASE_ELINOR_FRONT, an address on this computer), a talk that holds nothing of the space goes to whichever node is quickest now, and
+//   this computer's own door is the way back. Once something of the space has been handed in, its talk stays on this computer, as nearest.mjs has it for a file. Typed gap: a talk that changes places is not remembered at the new one.
 //   the web: what she offers to look up is held here with the exact words, and nothing is sent until the person presses (her /look).
 import fs from 'node:fs';
 import net from 'node:net';
@@ -36,9 +38,11 @@ const OWN_DOOR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'elinor
 const doorOf = (home) => (!fs.existsSync(path.join(home, 'chat.mjs')) && fs.existsSync(path.join(home, 'parts')) ? OWN_DOOR : home);
 const hasDeskLibrary = (home) => { try { return fs.readFileSync(path.join(doorOf(home), 'chat.mjs'), 'utf8').includes('ELINOR_DESK_LIBRARY'); } catch { return false; } };
 
-export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn, get = fetch, replyMs = 60_000, stopMs = 10 * 60_000, idleMs = IDLE_MS } = {}) {
+/** the front of the person's nodes, only ever on this computer */
+export function frontOf(a) { try { const u = new URL(a); return u.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(u.hostname) ? u.origin : null; } catch { return null; } }
+export function makeElinorChat({ front = frontOf(process.env.FOLDBASE_ELINOR_FRONT), find = () => findInstance(), spawn = nodeSpawn, get = fetch, replyMs = 60_000, stopMs = 10 * 60_000, idleMs = IDLE_MS } = {}) {
   let door = null, child = null, idle = null, talk = randomUUID(), last = '';
-  let handed = new Set(), desk = null, deskDir = null, offered = null;   // handed: what the page has given to read since it last started over
+  let handed = new Set(), desk = null, deskDir = null, offered = null, offeredAt = null;   // handed: what the page has given to read since it last started over
   const onDesk = new Set();
   const dropDesk = () => { if (deskDir) fs.rmSync(deskDir, { recursive: true, force: true }); deskDir = null; desk = null; onDesk.clear(); };
   const close = () => { clearTimeout(idle); if (child) child.kill(); child = null; door = null; offered = null; dropDesk(); };
@@ -99,17 +103,17 @@ export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn,
     }
   }
   /** her lines as the reply the page shows; an offer to look on the web is held for the press */
-  function replied(lines) {
+  function replied(lines, at = null) {
     const o = lines.map((l) => l.offer || l.choose || l.books).filter((x) => x && x.id).pop();
     // books: her library can be read for it, which takes about a minute; sends: the words the web would be sent
-    offered = o ? { id: String(o.id), sends: o.sends ? String(o.sends) : '', books: lines.some((l) => l.choose || l.books) } : null;
+    offered = o ? { id: String(o.id), sends: o.sends ? String(o.sends) : '', books: lines.some((l) => l.choose || l.books) } : null; offeredAt = at;
     const cites = lines.flatMap((l) => l.shelf?.answers || []).map((a) => ({ quote: a.t }));
     // none: she has only an offer to make, so a model's answer is not kept company by it
     const only = offered && lines.every((l) => l.choose || l.offer || l.books || l.free || doingOf(l) !== null);
     return { handled: true, ...(only ? { none: true } : {}), text: replyOf(lines) || failed || (offered ? 'I have no answer here.' : 'Elinor said nothing.'), ...(cites.length ? { cites } : {}) };
   }
-  async function post(route, body, on = () => {}) {
-    const r = await get(door + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  async function post(route, body, on = () => {}, at = door) {
+    const r = await get(at + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!r.ok) throw Object.assign(new Error(`Elinor answered ${r.status}.`), { said: true });
     const lines = [], take = (l) => { if (!l.trim()) return; let x; try { x = JSON.parse(l); } catch { return; } lines.push(x); on(x); };
     if (!r.body) { for (const l of (await r.text()).split('\n')) take(l); return lines; }
@@ -117,6 +121,8 @@ export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn,
     for await (const d of r.body) { buf += text.decode(d, { stream: true }); const L = buf.split('\n'); buf = L.pop(); L.forEach(take); }
     take(buf + text.decode()); return lines;
   }
+  /** does any of the person's nodes answer now? */
+  const frontUp = async () => { if (!front) return false; try { const r = await get(front + '/nodes', { signal: AbortSignal.timeout(500) }); return r.ok && Object.values((await r.json()).nodes || {}).some((n) => n.ms != null); } catch { return false; } };
   // ONE SAYING AT A TIME, AND THE CHAT IS NOT LEFT HANGING: past replyMs she is said to be still at it, and the page fetches what she answers when it is there (later), or it is given with the next message; past stopMs she is let go
   let late = null;
   /** an answer that quotes what is no longer in the space is not given */
@@ -155,9 +161,9 @@ export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn,
     offer: () => offered,
     /** the press: only what was offered, by its id */
     async look(id, { books = false, on = () => {} } = {}) {
-      if (!door || !offered || offered.id !== id) return { handled: false, text: 'There is nothing waiting to be looked up. Ask again.' };
-      offered = null; touch();
-      const lines = []; try { const all = await post(books ? '/books' : '/look', { id }, (l) => { lines.push(l); telling(lines, l, on); }), out = replied(all); return offered || out.text !== 'Elinor said nothing.' ? out : { handled: true, text: 'Nothing came back.' }; }
+      if (!(offeredAt || door) || !offered || offered.id !== id) return { handled: false, text: 'There is nothing waiting to be looked up. Ask again.' };
+      const at = offeredAt || door; offered = null; touch();
+      const lines = []; try { const all = await post(books ? '/books' : '/look', { id }, (l) => { lines.push(l); telling(lines, l, on); }, at), out = replied(all, at === door ? null : at); return offered || out.text !== 'Elinor said nothing.' ? out : { handled: true, text: 'Nothing came back.' }; }
       catch (e) { return { handled: false, text: e.said ? e.message : 'Elinor stopped while looking.' }; }
     },
     /** true when there is an Elinor on this computer; asking also starts her, so the first question waits less */
@@ -172,6 +178,11 @@ export function makeElinorChat({ find = () => findInstance(), spawn = nodeSpawn,
   };
   async function one(message, job, on, again = true) {
       const inst = find(); if (inst.gap) return { handled: false, text: `Elinor is not here: ${inst.why}.` };
+      if (!handed.size && !onDesk.size && await frontUp()) {
+        const so = [];
+        try { return replied(await post('/say', { id: talk, text: message, quick: true, always: false }, (l) => { so.push(l); telling(so, l, on); }, front), front); }
+        catch (e) { last = `${last}${e.message}\n`.slice(-600); }   // none of them could: here, then
+      }
       if (!door) { on({ doing: 'Elinor is starting…' }); try { await up(inst); } catch (e) { return { handled: false, text: e.message }; } }
       touch();
       const so = [], heard = (l) => { so.push(l); telling(so, l, on); };

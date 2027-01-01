@@ -9,7 +9,7 @@ import { openDesk, serveDesk } from '../elinor/chat/desk.mjs';
 import { EventEmitter } from 'node:events';
 import { heardLive, withElinorHere } from '../elinor-here.mjs';
 import { makeReaderAsk } from '../vendor/chat/reader-client.mjs';
-import { makeElinorChat, replyOf, readerRoute, STILL } from '../elinor-chat.mjs';
+import { frontOf, makeElinorChat, replyOf, readerRoute, STILL } from '../elinor-chat.mjs';
 
 const inst = { home: '/x', env: { HL_DOOR: 'http://127.0.0.1:1' } };
 const res = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
@@ -145,4 +145,22 @@ test('on a desk, what she says so far comes before the reply', async () => {
   free(); for (let i = 0; i < 100 && !of('elinor.reply').length; i++) await new Promise((r) => setTimeout(r, 5));
   s.stop(); assert.deepEqual(JSON.parse(desk.read(of('elinor.reply')[0].body.blob)).out, [{ note: 'all' }]);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a talk with nothing of the space goes to the quickest node; one with a note stays here; a front that fails is not felt', async () => {
+  const at = []; let bad = false;
+  const spawn = () => Object.assign(new EventEmitter(), { stderr: new EventEmitter(), kill() {} });
+  const get = async (url, o) => {
+    if (url.includes('/v1/hyperlexicon')) return res({ schema: 'HyperlexiconDoor@1' });
+    if (url === 'http://127.0.0.1:9/nodes') return res({ nodes: { far: { ms: 5 } } });
+    if (o?.method === 'POST') { const far = url.startsWith('http://127.0.0.1:9/'); at.push(far ? 'front' : 'here'); if (far && bad) throw new TypeError('gone'); return res(url.endsWith('/look') ? '{"note":"found"}\n' : '{"note":"yes"}\n{"offer":{"id":"o","sends":"w"}}\n'); }
+    return res('page');
+  };
+  const chat = makeElinorChat({ find: () => inst, spawn, get, front: 'http://127.0.0.1:9' });
+  await chat.say('a'); assert.deepEqual(at, ['front']);
+  await chat.look('o'); assert.deepEqual(at, ['front', 'front'], 'what was offered there is looked up there');
+  bad = true; assert.equal((await chat.say('b')).text, 'yes'); assert.deepEqual(at.slice(2), ['front', 'here']);
+  bad = false; chat.attach('a note'); await chat.say('c'); assert.equal(at.at(-1), 'here');
+  assert.equal(frontOf('http://example.org:80'), null); assert.equal(frontOf('http://127.0.0.1:8797/'), 'http://127.0.0.1:8797');
+  chat.close();
 });
