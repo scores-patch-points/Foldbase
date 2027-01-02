@@ -30,13 +30,28 @@ const mk = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() }
 const joinWhenArrived = (via) => until('the space to arrive at the joiner', async () => { try { const s = await openSpace({ name: 'eodb', ...mk(), cells, autosync: false, join: link, adapters: { lxmf: lxmfAdapterVia(via) } }); return s; } catch (e) { if (!/not been published/.test(e.message)) throw e; return null; } }, 150000);
 const until = async (what, fn, ms = 90000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) { for (const [n, d] of [['P', P], ['A', A], ['B', Bn]]) if (d) console.error(`--- ${n} log ---\n` + d.log().split('\n').slice(-25).join('\n')); throw new Error('timed out waiting for ' + what); } await new Promise((r) => setTimeout(r, 1000)); } };
 
-function cfg(name, iface, transport = false) {
-  const dir = path.join(tmp, name, 'rns'); fs.mkdirSync(dir, { recursive: true });
+function cfg(name, iface, transport = false, root = tmp) {
+  const dir = path.join(root, name, 'rns'); fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'config'), `[reticulum]\n  enable_transport = ${transport ? 'Yes' : 'No'}\n  share_instance = No\n[interfaces]\n  [[link]]\n    enabled = yes\n${iface}\n`);
   return dir;
 }
+// Reticulum makes every new address do a one-time proof-of-work before anyone can find it (17 s to over 2 minutes), so a run with new addresses each time mostly measures that, and fails when it is long.
+// As in reticulum.test.mjs, a machine pays it once: the daemons' identities and the work done for them are KEPT between runs and copied into each run's own folders. Everything else is new every time.
+const warm = path.join(os.tmpdir(), 'eodb-lxmf-warm'), WARM = { p: 2, a: 1, b: 1, o: 1 };   // how many addresses each has: a propagation node has one more
+const stampsOf = (root, name) => path.join(root, name, 'rns', 'storage', 'stamps'), idOf = (root, name) => path.join(root, name, 'store', 'identity');
+const warmed = (name) => { try { return fs.existsSync(idOf(warm, name)) && fs.readdirSync(stampsOf(warm, name)).length >= WARM[name]; } catch { return false; } };
+test.before(async () => {
+  if (skip) return; const cold = Object.keys(WARM).filter((n) => !warmed(n));
+  const ps = cold.map((n) => spawn(py, [daemonPy, '--rns-config', cfg(n, '    type = TCPClientInterface\n    target_host = 127.0.0.1\n    target_port = 1', false, warm), '--storage', path.join(warm, n, 'store'), '--listen', '127.0.0.1:0', ...(n === 'p' ? ['--propagation-node-enable'] : [])], { stdio: 'ignore' }));
+  const end = Date.now() + 10 * 60 * 1000; while (Date.now() < end && !cold.every(warmed)) await new Promise((r) => setTimeout(r, 500));
+  for (const p of ps) { p.kill(); await new Promise((r) => { if (p.exitCode !== null || p.signalCode) return r(); p.on('exit', () => r()); }); }
+  if (!cold.every(warmed)) throw new Error('the addresses did not finish their one-time proof-of-work in 10 minutes');
+}, { timeout: 11 * 60 * 1000 });
+const fromWarm = (name) => { if (!warmed(name) || fs.existsSync(idOf(tmp, name))) return; fs.mkdirSync(path.dirname(idOf(tmp, name)), { recursive: true }); fs.copyFileSync(idOf(warm, name), idOf(tmp, name)); fs.cpSync(stampsOf(warm, name), stampsOf(tmp, name), { recursive: true }); };
+
 /** start a daemon; resolves { address, port, propagation, proc, log() } once it prints its address. Same name = same storage and identity. */
 async function daemon(name, iface, extra = [], transport = false) {
+  fromWarm(name);
   const proc = spawn(py, [daemonPy, '--rns-config', cfg(name, iface, transport), '--storage', path.join(tmp, name, 'store'), '--listen', `127.0.0.1:${await freePort()}`, '--sync-every', '3', '--verbose', ...extra], { stdio: ['ignore', 'pipe', 'pipe'] });
   procs.add(proc); proc.on('exit', () => procs.delete(proc));
   let err = ''; proc.stderr.on('data', (d) => { err += d; });

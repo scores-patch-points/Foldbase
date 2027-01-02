@@ -59,9 +59,9 @@ test('8. the same material and the same seed give the same verdict', () => {
 
 // the port must give the same window as the original wherever the original is checked out beside this repository
 const here = path.dirname(fileURLToPath(import.meta.url));
-const home = process.env.ZENODOTUS_HOME || path.join(here, '..', '..', '..', 'Zenodotus');
-const orig = path.join(home, 'native', 'kernel', 'activation.js');
-test('9. the port agrees with Zenodotus kernel/activation.js dmdWindow (skipped if it is not checked out)', { skip: !fs.existsSync(orig) && 'Zenodotus is not beside this repository' }, async () => {
+const home = process.env.PANINI_HOME || path.join(here, '..', '..', '..', 'Panini');
+const orig = path.join(home, 'reader', 'kernel', 'activation.js');
+test('9. the port agrees with Panini reader/kernel/activation.js dmdWindow (skipped if it is not checked out)', { skip: !fs.existsSync(orig) && 'Panini is not beside this repository (or PANINI_HOME)' }, async () => {
   const { dmdWindow: theirs } = await import(pathToFileURL(orig).href);
   for (let k = 0; k < 20; k++) {
     const o = bern(64, 0.3 + 0.03 * k), c = [4, 8, 16, 32];
