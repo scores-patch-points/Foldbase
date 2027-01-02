@@ -1,6 +1,6 @@
 // gate.test.mjs — janus's mark that a question is about the asker settles nothing: the library is asked before she says she has no way to know.
 // The records are shaped as ask.mjs gives them; the same sayings were run through the whole chat by hand when this was written (2026-12-25).
-import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import { settles, beyond, firstAsked } from "../elinor/chat/gate.mjs";
+import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import { settles, beyond, firstAsked, alongside } from "../elinor/chat/gate.mjs";
 const q = (more) => ({ said: [{ act: "question", text: "", asksWho: false, alone: true, unanswered: { verdict: "open", gaps: [{ gap: "nothing_told" }] }, ...more }] });
 test("a question marked as about the asker is not settled by the mark", () => { for (const about of ["asker", "here_and_now"]) { const r = q({ about }); assert.equal(settles(r), false); assert.equal(beyond(r), true); } });
 test("an unmarked open question is neither settled nor beyond her", () => { const r = q({}); assert.equal(settles(r), false); assert.equal(beyond(r), false); });
@@ -15,3 +15,4 @@ test("in another language too, what she was told answers before what is looked u
   assert.equal(await by(false, false, true), "found"); assert.deepEqual(did.splice(0), ["own", "open", "look"]);
   assert.equal(await by(false, false, false), null);
 });
+test("what was told in the talk answers, and no encyclopedia is asked beside it; beside another answer it is", () => { assert.equal(alongside({ said: [{ answer: {} }] }), false); assert.equal(alongside({ said: [{ count: {} }] }), false); assert.equal(alongside({ said: [{ act: "question" }] }), true); assert.equal(alongside({ said: [], started: {} }), false); assert.equal(alongside({ said: [], supposed: {} }), false); });

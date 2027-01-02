@@ -11,3 +11,5 @@ export const asks = (r) => r.said.some((s) => s.act === "question");
 /** WHO IS ASKED FIRST, in a language but English (2027-01-01: told "Mona a nagé avant Tariq.", "Qui a nagé en premier ?" was answered with an article whose name has "premier" in it, for the look-up had begun first and its find won):
  *  a person's own texts, then what she was told in the talk, and only then what is looked up. own, look: () → whether it answered; has: what was told answers it; open: lets out what was found meanwhile. → "own" | "told" | "found" | null */
 export async function firstAsked({ own = async () => false, has = false, open = () => {}, look }) { if (await own()) return "own"; if (has) return "told"; await open(); return (await look()) ? "found" : null; }
+/** WHETHER THE ENCYCLOPEDIAS ARE ASKED BESIDE AN ANSWER GIVEN IN ENGLISH: not where what she was told in the talk answers it (2027-01-02: told "Mona knows Tariq.", "Does Mona know Tariq?" was answered, and then an order of monks was looked up), nor for what was only supposed, nor where the answer began with them */
+export const alongside = (r) => !r.supposed && !r.started && !given(r);
