@@ -20,6 +20,7 @@
 //   ['moved', [[number, pack, at]]]                    these pieces lie there now, whole: the same bytes under the same numbers, so no recipe changes
 //   ['freed', [number]]                                no name is made of these any more and their bytes are let go, for good. The number is not used again; the same bytes, if they come back, are a new piece
 //   ['read', [number]]                                 what was read, in order; only the last of it is held
+//   ['soon', n, secret]                                what was done after this is in the sealed file `n` beside the drive, until the log has it too (soon.mjs)
 //   ['slept', when]                                    looked after: the reads so far were weighed
 // Typed gaps: the piece sizes (256 KB to 4 MB, about 1 MB) are typed in. A piece kept once is lost once for all that use it: a second copy is the owner's to keep.
 import { under } from './lines.mjs';
@@ -60,7 +61,7 @@ export function makePieces() {
   const listOf = (L, name, vs) => { const m = L.seed?.get(name); return m ? [{ when: L.at, m }, ...vs] : vs; };
   const isOn = (a, L) => { for (let l = L, to = Infinity; l; to = Math.min(to, l.at ?? to), l = l.parent) if (a.on === l.id) return a.when === null || a.when <= to; return false; };
   const s = {
-    pieces, made, checked, lost,
+    pieces, made, checked, lost, soon: null,
     get reads() { return reads; },
     /** how many reads since it last slept */
     get fresh() { return fresh; },
@@ -136,6 +137,8 @@ export function makePieces() {
         if (m.recipe.some((n) => !pieces[n] || pieces[n].freed)) throw new Error('a recipe names a piece that is not in the log'); set(e[1], m);
       }
       else if (e[0] === 'gone') set(e[1], null);
+      else if (e[0] === 'soon') s.soon = { n: e[1], secret: e[2] };
+      else if (e[0] === 'named' && (on.made.get(e[1])?.note?.t ?? 'd') !== 'd') { const m = on.made.get(e[1]); acts.push({ when, on: on.id, op: 'CON', n: 1, from: e[1], to: e[2] }); set(e[1], null); set(e[2], m); }   // a file alone: nothing is under it
       else if (e[0] === 'named') { acts.push({ when, on: on.id, op: 'CON', n: 1, from: e[1], to: e[2] }); for (const [name, m] of [...on.made]) { if (name === e[1] || name.startsWith(`${e[1]}/`)) { set(name, null); set(e[2] + name.slice(e[1].length), m); } } }
       else if (e[0] === 'line+') {
         const [, id, { name, from, at, in: dir }] = e, parent = lines.get(from); if (!parent || lines.has(id)) throw new Error('a line is split off one that is not in the log'); const t = at ?? when, all = at === null ? parent.made : s.asOf(at, parent).made, then = dir ? new Names([...all].filter(([p]) => under(p, dir))) : all.snap();

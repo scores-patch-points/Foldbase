@@ -22,6 +22,8 @@ export function farBoxes(cfg) {
     others, ask: L.ask, close: L.close,
     /** what each of the person's other devices can do. Each is told of as it answers, so a slow or absent one holds nobody up */
     facts: (each = () => {}, ms = 8000) => Promise.all(others().map((pub) => L.ask(pub, { ask: 'facts' }, ms).then((f) => { const x = { pub, ...f }; each(x); return x; }, () => null))).then((l) => l.filter(Boolean)),
+    /** a file of an app, a piece at a time as it comes: nothing of it was here before. got(bytes so far, of) */
+    file: (pub, id, file, got = () => {}) => new Promise((ok, no) => { const parts = []; let n = 0, size = 0; L.open(pub, { file, id }, { head: (h) => { size = h.size; }, data: (b) => { parts.push(b.slice()); n += b.length; got(n, size); }, end: () => (n === size ? ok(new Blob(parts)) : no(new Error('The file came cut short.'))), stop: (why) => no(new Error(why)) }).then((s) => s.end(), no); }),
     /** the app's page asks through this port: each request and socket becomes a stream to the device */
     serve(port, pub, app, { lost = () => {} } = {}) {
       port.onmessage = ({ data: m, ports: [p] }) => {

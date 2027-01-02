@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Use your own domain</title>
+<style>
+:root { color-scheme: light dark; --ink: #1b1b1f; --paper: #fff; --line: #d9d9e0; --soft: #f4f4f7; --go: #1f5fbf; --on: #fff; --warn: #fff3cd; }
+@media (prefers-color-scheme: dark) { :root { --ink: #ececf1; --paper: #17171a; --line: #3a3a42; --soft: #232328; --go: #8ab4f8; --on: #10131a; --warn: #4a3b0c; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.5 system-ui, sans-serif; }
+main { max-width: 620px; margin: 0 auto; padding: 28px 18px 60px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 20px; }
+h2 { font-size: 20px; margin: 0 0 12px; outline: none; }
+label { display: block; font-weight: 600; margin: 0 0 16px; }
+input { display: block; width: 100%; margin-top: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: inherit; font: inherit; }
+section { border-top: 1px solid var(--line); margin-top: 28px; padding-top: 22px; }
+a { color: var(--go); }
+.main { display: inline-block; min-height: 44px; padding: 10px 18px; border: 0; border-radius: 10px; background: var(--go); color: var(--on); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.row { display: grid; grid-template-columns: 58px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; margin: 0 0 6px; background: var(--soft); border-radius: 10px; }
+.row code { overflow-wrap: anywhere; font-size: 15px; }
+.copy { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: inherit; font: inherit; cursor: pointer; }
+.warn, #soon { background: var(--warn); padding: 10px 12px; border-radius: 10px; }
+.all { display: flex; flex-wrap: wrap; gap: 4px 18px; } .all a { padding: 10px 0; }
+:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+h2:focus-visible { outline: none; }
+</style>
+</head>
+<body>
+<main>
+<h1>Use your own domain</h1>
+<p id="soon" hidden>Pages are not open yet. You can set your domain up now.</p>
+<form novalidate>
+<label>Your page <input id="page" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="hyphae.social/?bafkrei…"></label>
+<label>Your domain <input id="domain" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" placeholder="garden.org"></label>
+<button class="main">Next</button>
+<p id="said" role="status"></p>
+</form>
+<div id="steps"></div>
+</main>
+<!--code-->
+</body>
+</html>

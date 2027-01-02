@@ -4,7 +4,7 @@
 // It runs in an IPFS program apart from the one that holds the person's sealed pieces (desktop/reach.cjs): its own identity, so a public page does not name the node private pieces move through. The internet address is the same.
 // It is there while this computer is on. After that, only as long as somebody else keeps a copy, and the name lasts about two days.
 import crypto from 'node:crypto';
-import { keyFrom, speak } from './ipfs-carrier.mjs';
+import { keyFrom, speak } from './ipfs-carrier.mjs'; import { addressOf, MOST as PAGE } from './one-page.mjs';
 
 const MOST_FILES = 2000, MOST = 64 * 1024 * 1024;   // typed gaps: hand-set
 const FILE = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,120}$/;   // regex-ok: a flat file name, as site-bundle.mjs makes them
@@ -39,6 +39,13 @@ export function publicIpfs({ api, word, log = () => {} }) {
       call('routing/provide', [['arg', cid], ['recursive', 'true']], { ms: 300_000 }).catch((e) => log(e.message));   // told to the network now, not at its next round
       return { name, cid };
     }),
+    /** one page as one file (one-page.mjs), at the address that is its own hash -> { cid } */
+    page: (text) => turn(async () => {
+      const body = Buffer.from(String(text)), cid = await addressOf(body); if (!body.length || body.length > PAGE) throw new Error('that is not a page'); const at = `/public/pages/${cid}`;
+      await call('files/write', [['arg', at], ['create', 'true'], ['truncate', 'true'], ['parents', 'true'], ['cid-version', '1'], ['raw-leaves', 'true']], { body }); const got = (await json('files/stat', [['arg', at], ['hash', 'true']])).Hash; if (got !== cid) throw new Error('the page was not kept as it is');
+      call('routing/provide', [['arg', cid]], { ms: 300_000 }).catch((e) => log(e.message)); return { cid };
+    }),
+    pageEnd: (cid) => turn(async () => { if (!/^bafkrei[a-z2-7]{52}$/.test(cid)) throw new Error('not a page'); await call('files/rm', [['arg', `/public/pages/${cid}`], ['force', 'true']]).catch(() => {}); await call('repo/gc', [['quiet', 'true']], { ms: 300_000 }).catch((e) => log(e.message)); }),   // regex-ok: an address
     /** stop offering it, and forget its key here */
     end: (secret) => turn(async () => {
       const { dir, key } = placeOf(secret);

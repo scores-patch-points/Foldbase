@@ -20,6 +20,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { makeSoon, leftIn } from '../app/hyphae/soon.mjs';
 import { makeLive, turns } from '../app/hyphae/live.mjs';
 import { compare, together } from '../app/hyphae/lines.mjs';
 import { makeFlux } from '../app/flux-capacitor.mjs';
@@ -176,6 +177,8 @@ async function openStore(space, id) {
   let toolLeft = false; const pressed = new Map();   // pieces pressed in a sleep that was broken off, for the next one: at most one pack of them
   const store = {
     state, say,
+    /** true: a pack may be written, but what was said waits for `flush`, so that the log only ever goes from one whole state to the next (live.mjs, with `soon`) */
+    held: false,
     /** the same store, written to and seen on one line of time */
     on: (id) => ({ state: state.line(id), say: (e) => sayOn(id, e), keep: store.keep, flush: store.flush, bytes: store.bytes, get waiting() { return said.length; } }),
     /** the number of the piece holding these bytes, kept now if it was not */
@@ -185,15 +188,15 @@ async function openStore(space, id) {
       const own = Buffer.from(b), less = shrinking.on ? shrink(own) : null, lay = less || own, how = less ? ['q'] : [];
       say(had !== undefined ? ['repacked', [[had, packs + 1, full, lay.length, ...how]]] : shrinking.on ? ['packed', hash, packs + 1, full, own.length, lay.length, ...how] : ['piece', hash, packs + 1, full, own.length]); open.push(lay); waiting.set(full, own); full += lay.length;
       const n = had ?? state.pieces.length - 1;
-      if (full >= PACK) await store.send();
+      if (full >= PACK) await store.send(!store.held);
       return n;
     },
     /** begin writing what is gathered, once the write before it is done: one pack fills while one is written, never more. A write that failed is said here, and nothing is written after it */
-    async send() {
+    async send(names = true) {
       await writing;
-      if (said.length && !toolLeft) { toolLeft = true; if (!sameLog(space.out)) leaveTool(space.out); }   // the tool beside the drive must be able to read what is written now
-      const b = full ? Buffer.concat(open) : null, p = b ? ++packs : 0, l = said.length ? JSON.stringify(said) : null, s = l ? ++segments : 0;
-      open = []; full = 0; said = []; if (b) flying = { pack: p, at: waiting }; waiting = new Map();
+      if (names && said.length && !toolLeft) { toolLeft = true; if (!sameLog(space.out)) leaveTool(space.out); }   // the tool beside the drive must be able to read what is written now
+      const b = full ? Buffer.concat(open) : null, p = b ? ++packs : 0, l = names && said.length ? JSON.stringify(said) : null, s = l ? ++segments : 0;
+      open = []; full = 0; if (names) said = []; if (b) flying = { pack: p, at: waiting }; waiting = new Map();
       writing = (async () => { if (b) await write(nameOf('pack', p), b); if (l) await write(nameOf('log', s), Buffer.from(l)); })();
       writing.catch(() => {});   // it is thrown to whoever waits next
     },
@@ -298,6 +301,10 @@ async function openStore(space, id) {
   return store;
 }
 
+/** where its journal lies, and: does it hold saves that the log has not got yet? Then it was cut off while in use, and only opening it as a disk puts them in */
+const soonAt = (space) => (space.one ? space.one.journal : path.join(space.out, 'soon')), cutOff = (space, store) => leftIn(soonAt(space), store.state.soon?.n || 0);
+const behind = () => final(new Error('this drive was cut off while it was in use, and its last saves are not in yet: open it once as a disk, and close it'));
+
 export async function backup(src, out, passphrase, { log = () => {}, all = false, ...opts } = {}) {
   if (!isPhr(out)) fs.mkdirSync(out, { recursive: true });
   const space = await open(out, passphrase, opts); let store = null;
@@ -307,7 +314,7 @@ export async function backup(src, out, passphrase, { log = () => {}, all = false
       const at = await space.big.addPlace({ kind: 'folder', config: { ref: 'drive' } });
       id = await space.bigFolders.create({ name: path.basename(path.resolve(src)), ws: 'drive', at });
     }
-    store = await openStore(space, id); let left = 0, dated = false; const { state } = store, tops = new Set([...state.made.keys()].map((p) => p.split('/')[0]));
+    store = await openStore(space, id); if (cutOff(space, store)) throw behind(); let left = 0, dated = false; const { state } = store, tops = new Set([...state.made.keys()].map((p) => p.split('/')[0]));
     let here = null; try { here = fs.readdirSync(src); } catch { /* the walk says so */ }
     if (here && tops.size && !here.some((n) => tops.has(n))) throw final(new Error(`nothing in ${src} is on this drive. Is the right one plugged in? To keep something else, use a new folder`));   // else all of it would count as deleted, and be let go
     const buf = Buffer.alloc(MAX), date = () => { if (!dated) { dated = true; store.say(['at', new Date().toISOString(), false]); } }; if (state.live) date();   // from here on it is a folder taken in, not a change by hand
@@ -373,6 +380,7 @@ export async function restore(out, into, passphrase, { only = '', keepFree = 0, 
     if (!id) throw new Error('this drive is empty');
     const store = await openStore(space, id), errors = [], then = asOf === null ? null : store.state.asOf(asOf), all = [...(then?.made || store.state.made)].filter(([p]) => !only || p === only || p.startsWith(`${only}/`)), of = (t) => all.filter(([, m]) => m.note.t === t);
     const to = (p) => { if (p.split('/').some((s) => !s || s === '.' || s === '..')) throw new Error(`unsafe name on this drive: ${p}`); return path.join(into, ...p.split('/').map((s) => nameFor(s))); };
+    if (!then && cutOff(space, store)) errors.push(`${behind().message}: what follows is from before them`);
     if (then) for (const p of then.gaps) if (!only || p === only || p.startsWith(`${only}/`)) errors.push(`${p}: that version was let go${then.made.has(p) ? '; an older one is there' : ''}`);
     if (!all.length && then) throw new Error(errors.length ? 'what was there then was let go' : 'nothing was there then');
     if (!all.length) throw new Error(only ? `there is no ${only} on this drive` : 'this drive is empty');
@@ -405,7 +413,7 @@ export async function restore(out, into, passphrase, { only = '', keepFree = 0, 
 }
 
 /** the drive's files as a disk at `at`. What is changed there is kept, and what was there before stays in the past. `asOf` (ms): as it was then, read-only. -> { close, ... } */
-export async function show(out, at, passphrase, { mounting = mount, quiet = QUIET, asOf = null, flux = false, title = path.basename(at), diskless = false, live: how = {}, look = (at) => fs.promises.readdir(at), tell = console.error, ...opts } = {}) {
+export async function show(out, at, passphrase, { mounting = mount, unmounting = unmount, quiet = QUIET, asOf = null, flux = false, title = path.basename(at), diskless = false, live: how = {}, soon = false, owners = null, port = 0, look = (at) => fs.promises.readdir(at), tell = console.error, ...opts } = {}) {
   if (!there(out)) throw new Error('there is no Hyphae folder or .phr file there');
   await clearDead(at); fs.mkdirSync(at, { recursive: true });
   if (fs.readdirSync(at).length) throw final(new Error('open it on an empty folder'));
@@ -417,14 +425,14 @@ export async function show(out, at, passphrase, { mounting = mount, quiet = QUIE
     let last = Date.now(), seen = [], resting = null, closing = false, unchecked = store.state.held().some((p) => !p.tried || !store.state.checked.has(p.pack)), tidy = false;
     const disk = () => { const d = fs.statfsSync(out); return { size: d.blocks * d.bsize, free: d.bavail * d.bsize }; };
     const saw = (n) => { last = Date.now(); if (seen.at(-1) !== n) seen.push(n); if (seen.length > 2 * ENTRIES) seen = seen.slice(-ENTRIES); };
-    const living = { room: () => disk().free, touch: () => { last = Date.now(); unchecked = true; }, saw, tell, inStore: turns(), ...how }, live = asOf !== null ? null : makeLive(store, living);
+    const living = { room: () => disk().free, touch: () => { last = Date.now(); unchecked = true; }, saw, tell, inStore: turns(), ...(asOf === null && (soon || space.one || cutOff(space, store)) ? { journal: makeSoon(soonAt(space), store.state.soon?.secret || crypto.randomBytes(32).toString('hex')) } : {}), ...how }, live = asOf !== null ? null : makeLive(store, living);
     const note = async () => { if (seen.length) { store.say(['at', new Date().toISOString(), store.state.live]); store.say(['read', seen]); seen = []; } await store.flush(); }, alone = live ? live.alone : (go) => go();
     const bytesOf = async (m, from, to) => { const parts = []; for await (const b of store.bytes(m, from, to, saw)) parts.push(b); return parts.length === 1 ? parts[0] : Buffer.concat(parts); };
-    served = await serve([...(asOf === null ? store.state.made : store.state.asOf(asOf).made)], async (m, from, to) => { return bytesOf(m, from, to); }, { name: path.basename(at), live, disk });
+    served = await serve([...(asOf === null ? store.state.made : store.state.asOf(asOf).made)], async (m, from, to) => { return bytesOf(m, from, to); }, { name: path.basename(at), live, disk, owners, port }); if (living.journal) await live.redo(served.redo);
     let mounted = true; try { await mounting(served, at, { write: !!live }); } catch (e) { if (!diskless) throw e; mounted = false; tell(`no disk here (${e.message}): the window alone`); }
     // macOS asks once for each app whether it may open files on a "network volume", and holds the first look until someone answers: say so, and wait
     const held = setTimeout(() => tell('Waiting to open the drive. If macOS asks to let this app open files on a network volume, that is this drive: choose Allow.'), 3000);
-    if (mounted) try { if ((await look(at)).length === 0 && store.state.made.size) throw new Error('the disk came up empty'); } catch (e) { await unmount(at, true).catch(() => {}); if (!diskless) throw e; mounted = false; tell(`no disk here (${e.message}): the window alone`); } finally { clearTimeout(held); }   // macOS was told no, or nobody answered: the files still open from the window
+    if (mounted) try { if ((await look(at)).length === 0 && store.state.made.size) throw new Error('the disk came up empty'); } catch (e) { await unmounting(at, true).catch(() => {}); if (!diskless) throw e; mounted = false; tell(`no disk here (${e.message}): the window alone`); } finally { clearTimeout(held); }   // macOS was told no, or nobody answered: the files still open from the window
     clearTimeout(held);
     const open = new Map(live ? [['', { live, served, folder: mounted ? at : null }]] : []), lineTurn = turns();   // the lines of time that are open, each with its own changes; a disk of its own when asked
     // nobody reading for a while, and enough read since it last slept: it looks after itself, and stops when someone reads
@@ -439,11 +447,12 @@ export async function show(out, at, passphrase, { mounting = mount, quiet = QUIE
     /** a line, open for changes; with `disk`, as a disk beside the first */
     const lineAt = (id, wantDisk = false) => lineTurn(async () => {
       if (closing) throw new Error('the drive is being closed'); const L = store.state.lines.get(id); if (!L || L.closed !== null) throw new Error('that line of time is not there'); let l = open.get(id);
-      if (!l) { const mine = makeLive(store.on(id), living); l = { live: mine, served: await serve([...L.made], bytesOf, { name: L.name, live: mine, disk }), folder: null }; open.set(id, l); }
+      if (!l) { const mine = makeLive(store.on(id), living.journal ? { ...living, journal: null, through: () => live.fresh() } : living);   // the journal is the first line's alone
+        l = { live: mine, served: await serve([...L.made], bytesOf, { name: L.name, live: mine, disk }), folder: null }; open.set(id, l); }
       if (wantDisk && !l.folder) { const to = `${at} ~ ${L.name}`; await clearDead(to); fs.mkdirSync(to, { recursive: true }); if (fs.readdirSync(to).length) throw new Error(`${to} already holds files`); await mounting(l.served, to, { write: true }); l.folder = to; }
       return l;
     });
-    const closeLine = (id, force) => lineTurn(async () => { const l = open.get(id); if (!l) return; if (l.folder) { await unmount(l.folder, force); try { fs.rmdirSync(l.folder); } catch { /* it stays, empty */ } l.folder = null; } open.delete(id); try { await l.live.close(); } finally { await l.served.close(); } });
+    const closeLine = (id, force) => lineTurn(async () => { const l = open.get(id); if (!l) return; if (l.folder) { await unmounting(l.folder, force); try { fs.rmdirSync(l.folder); } catch { /* it stays, empty */ } l.folder = null; } open.delete(id); try { await l.live.close(); } finally { await l.served.close(); } });
     const nowAt = () => store.say(['at', new Date().toISOString(), true]), both = async (from, into) => { const S = store.state.lines, a = S.get(from), b = S.get(into); if (!a || !b || a.closed !== null || b.closed !== null) throw new Error('that line of time is not there'); await drive.settled(from); await drive.settled(into); return [a, b]; };
     const drive = !flux || !live ? null : {
         /** split a line off `from` as it was at `t` (null: now), whole or one folder of it -> its id */
@@ -479,10 +488,10 @@ export async function show(out, at, passphrase, { mounting = mount, quiet = QUIE
       past = await makeFlux(drive);
       fs.rmSync(door, { force: true }); fs.writeFileSync(door, `<!doctype html><meta charset="utf-8"><title>Flux Capacitor</title><meta http-equiv="refresh" content="0;url=${past.url}#flux">`, { mode: 0o600 });
     }
-    const leave = async (force) => { for (const [to, s] of thens) { await unmount(to, force); await s.close(); thens.delete(to); try { fs.rmdirSync(to); } catch { /* it stays, empty */ } } if (past) { await past.close(); past = null; fs.rmSync(door, { force: true }); } };
+    const leave = async (force) => { for (const [to, s] of thens) { await unmounting(to, force); await s.close(); thens.delete(to); try { fs.rmdirSync(to); } catch { /* it stays, empty */ } } if (past) { await past.close(); past = null; fs.rmSync(door, { force: true }); } };
     return { drive, flux: past && { url: past.url, door }, items: store.state.made.size, finished: !!store.state.passed, store, live, served, bytesOf, disk, tidy: () => { tidy = true; }, async close(force = false) {
       for (const id of [...open.keys()]) if (id) await closeLine(id, force).catch((e) => { if (!force) throw e; });   // first: one still in use keeps the drive open
-      if (mounted) await unmount(at, force); await leave(force); closing = true; clearInterval(timer); await resting; let lost = null; if (live) await live.close().catch((e) => { lost = e; }); await served.close();   // unmounting hands over what the computer still held
+      if (mounted) await unmounting(at, force); await leave(force); closing = true; clearInterval(timer); await resting; let lost = null; if (live) await live.close().catch((e) => { lost = e; }); await served.close();   // unmounting hands over what the computer still held
       if (lost) { await shut(space).catch(() => {}); if (!force) throw final(new Error(`the last changes could not be written: ${lost.message}`)); return; }
       if (there(out)) await note().catch(() => {});   // what was read is worth knowing, never worth an error
       await shut(space).catch((e) => { if (!force) throw e; }); } };   // still in use: unmount refuses, and it stays
@@ -519,7 +528,7 @@ export async function appWindow(out, { home = path.join(os.homedir(), 'Hyphae'),
 export async function withStore(out, passphrase, opts, work) {
   if (!there(out)) throw new Error('there is no Hyphae folder or .phr file there');
   const space = await open(out, passphrase, opts);
-  try { const id = space.bigFolders.all()[0]?.id; if (!id) throw new Error('this drive is empty'); return await work(await openStore(space, id)); } finally { await shut(space); }
+  try { const id = space.bigFolders.all()[0]?.id; if (!id) throw new Error('this drive is empty'); const store = await openStore(space, id); if (cutOff(space, store)) throw behind(); return await work(store); } finally { await shut(space); }
 }
 /** look after it: every piece read back, what is read together laid together, room given back */
 export const sleep = (out, passphrase, { tell, all = true, ...opts } = {}) => withStore(out, passphrase, opts, async (store) => {
@@ -566,7 +575,7 @@ const sameLog = (out) => { if (isPhr(out)) return true; const f = path.join('hyp
 /** the code a restore needs, beside the backup: nothing secret is in it */
 function leaveTool(out) {
   if (isPhr(out)) return;   // a file has nothing beside it: Foldbase opens it
-  const tool = path.join(out, 'tool'); if (path.resolve(tool, 'app') === path.resolve(app)) return;   // this is that tool
+  const tool = path.join(out, 'tool'); if (path.resolve(tool, 'app') === path.resolve(app) || fs.existsSync(path.join(out, 'no-tool'))) return;   // this is that tool, or one that Foldbase itself keeps and opens (app/box-files.mjs)
   fs.cpSync(app, path.join(tool, 'app'), { recursive: true, filter: (f) => fs.statSync(f).isDirectory() ? !['test', 'node_modules'].includes(path.basename(f)) : /\.(mjs|js|json)$/.test(f) });   // regex-ok: file extensions
   fs.mkdirSync(path.join(tool, 'tools'), { recursive: true });
   for (const f of ['seal-drive.mjs', 'virtual-drive.mjs', 'devices.mjs']) { const from = path.join(path.dirname(fileURLToPath(import.meta.url)), f), to = path.join(tool, 'tools', f); if (from !== to) fs.copyFileSync(from, to); }

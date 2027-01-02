@@ -14,7 +14,7 @@ test('split, written to, split again, brought together, let go; and all of it af
   let disk = await show(out, at, PASS, { ...opts, flux: true }), A, B;
   const call = async (w, b) => { const r = await fetch(`${disk.flux.url}api/${w}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); return { status: r.status, ...await r.json() }; }, get = async (w, q) => (await fetch(`${disk.flux.url}api/${w}?${new URLSearchParams(q)}`)).json();
   try {
-    await pause(20); const t0 = Date.now(); await pause(20); await F.writeFile(path.join(at, 'cut/notes.txt'), 'main'); await pause(1500); const kept = disk.store.state.sizes().kept;
+    await pause(20); const t0 = Date.now(); await pause(20); await F.writeFile(path.join(at, 'cut/notes.txt'), 'main'); await pause(1500); await disk.live.settled(); const kept = disk.store.state.sizes().kept;
     A = (await call('split', { from: '', when: t0, name: 'director’s cut' })).id; assert.ok(A); assert.equal(disk.store.state.sizes().kept, kept, 'a split takes no room'); assert.equal((await call('split', { from: '', when: null, name: 'Director’s cut' })).status, 409); assert.equal((await call('split', { from: '', when: null, name: '../up' })).status, 409);
     const a = (await call('disk', { line: A, when: null })).folder; assert.equal(path.dirname(a), d); assert.equal(await read(a, 'cut/notes.txt'), 'one', 'as it was then');
     await F.writeFile(path.join(a, 'cut/notes.txt'), 'mine'); await F.writeFile(path.join(a, 'new'), 'n'); const h = await F.open(path.join(a, 'cut/film'), 'r+'); await h.write(Buffer.from('CHANGED'), 0, 7, 1e6); await h.close(); await pause(1500);

@@ -14,6 +14,12 @@ const TV = (() => {
   const OPS = { is: 'is', isnt: 'is not', has: 'contains', empty: 'is empty', filled: 'is not empty', before: 'is before', after: 'is after', more: 'is more than', less: 'is less than' };
   const NUM = ['number', 'currency', 'percent', 'rating', 'auto', 'count', 'duration'], TIME = ['date', 'datetime', 'created', 'modified'];
   const isEmpty = (x) => x == null || x === '';
+  /** the choices a field comes with, in their order: one on each line of what it is made of (`x`) */
+  const choices = (f) => (['single', 'multi'].includes(f.t) && typeof f.x === 'string' ? [...new Set(f.x.split('\n').map((x) => x.trim()).filter(Boolean))] : []);
+  /** what a new record holds before anything is typed: the first choice, and the day for a date that says so */
+  const begin = (t, today) => Object.fromEntries(t.f.map((f) => [f.id, f.t === 'single' ? choices(f)[0] : f.t === 'date' && f.x === 'today' ? today : undefined]).filter((x) => x[1]));
+  /** the records that point at this one: [{ t, f, rows }], a linked record being "row:<its id>" */
+  const pointing = (tables, t, rid) => tables.flatMap((o) => o.f.filter((f) => f.t === 'link' && f.to === t.id).map((f) => ({ t: o, f, rows: newest(o.r).filter((r) => r.v[f.id] === 'row:' + rid) })));
   const companion = (f) => / \(all files\)$/.test(f.n || '') || f.id === 'removed-at-source';   // regex-ok: a field name the importer writes
   const opsFor = (f) => (f.t === 'checkbox' ? ['is', 'empty', 'filled'] : TIME.includes(f.t) ? ['is', 'before', 'after', 'empty', 'filled']
     : NUM.includes(f.t) ? ['is', 'isnt', 'more', 'less', 'empty', 'filled'] : ['is', 'isnt', 'has', 'empty', 'filled']);
@@ -72,16 +78,16 @@ const TV = (() => {
       return c ? sign * c : a[2] - b[2];
     }).map((x) => x[0]);
   }
-  /** rows by one field: [{ key, label, rows }]. The choices keep the order they were first seen in the data; what has none comes first. */
+  /** rows by one field: [{ key, label, rows }]. The choices the field comes with are first, in their order, and then any other as it was first seen in the data; what has none comes before them (left out of a field with choices when nothing is without one). */
   function groups(t, f, rows, vals) {
     const i = at(t, f.id), out = new Map();
     if (f.t === 'checkbox') { out.set(false, { key: false, label: 'Not ' + f.n.toLowerCase(), rows: [] }); out.set(true, { key: true, label: f.n, rows: [] }); }
     else {
-      out.set('', { key: '', label: 'No ' + f.n, rows: [] });
+      out.set('', { key: '', label: 'No ' + f.n, rows: [] }); for (const c of choices(f)) out.set(c, { key: c, label: c, rows: [] });
       for (const r of t.r) { const x = (vals.get(r.id) || [])[i]; if (!isEmpty(x) && !out.has(String(x))) out.set(String(x), { key: String(x), label: String(x), rows: [] }); }
     }
     for (const r of rows) { const x = vals.get(r.id)[i], k = f.t === 'checkbox' ? ticked(x) : isEmpty(x) ? '' : String(x); if (!out.has(k)) out.set(k, { key: k, label: String(k), rows: [] }); out.get(k).rows.push(r); }
-    return [...out.values()];
+    return [...out.values()].filter((x) => x.key !== '' || x.rows.length || !choices(f).length);
   }
   const condition = (t, c) => { const f = t.f[at(t, c.f)]; return !f ? '' : f.n + ' ' + OPS[c.op] + (c.op === 'empty' || c.op === 'filled' ? '' : ' ' + c.v); };
   function sentence(t, spec) {
@@ -130,7 +136,7 @@ const TV = (() => {
     const say = (v) => (v == null ? '' : typeof v !== 'object' ? v : Array.isArray(v) ? v.map(say).join(', ') : String(v.name || v.email || v.filename || v.text || JSON.stringify(v)));
     return { cols: keys.map((k) => ((head || []).find((f) => f.id === k) || {}).name || k), rows: recs.map((r) => keys.map((k) => say(r[k]))) };
   }
-  return { records, TYPES, OPS, NUM, TIME, isEmpty, companion, opsFor, sortWords, defaults, newest, day, match, passes, apply, groups, condition, sentence, warning, parseSaved };
+  return { records, choices, begin, pointing, TYPES, OPS, NUM, TIME, isEmpty, companion, opsFor, sortWords, defaults, newest, day, match, passes, apply, groups, condition, sentence, warning, parseSaved };
 })();
 
 /* ================= the page ================= */
@@ -154,7 +160,8 @@ function tvSet(tb, patch) {
 }
 
 const tvVals = (t) => { const v = computeTable(t); return new Map(t.r.map((r, i) => [r.id, v[i]])); };
-const tvEd = (f) => !ENGINE.mirror && EDITABLE(f) && f.t !== 'link' && !TV.companion(f);
+const tvLinks = (f) => f.t === 'link' && !!TB(f.to);   // a link whose table is here can be picked; an imported one is only words
+const tvEd = (f) => !ENGINE.mirror && EDITABLE(f) && (f.t !== 'link' || tvLinks(f)) && !TV.companion(f);
 const tvAttr = (o) => Object.entries(o).map(([k, v]) => ' data-' + k + '="' + esc(v) + '"').join('');
 const tvBtn = (act, inner, more = {}, cls = 'b') => '<button type="button" class="' + cls + '" data-tv="' + act + '"' + tvAttr(more) + '>' + inner + '</button>';
 
@@ -183,6 +190,12 @@ const tvCard = (t, r, inner, more = '') => '<div class="rcard tvcard" role="butt
 function tvInput(f, value, mark, options) {
   const attrs = mark + ' aria-label="' + esc(f.n) + '"', v = value == null ? '' : value;
   if (f.t === 'checkbox') return '<input type="checkbox"' + attrs + (v ? ' checked' : '') + '>';
+  const pick = (l) => '<select class="txt"' + attrs + '><option value=""></option>' + l.map(([k, label]) => '<option value="' + esc(k) + '"' + (String(v) === k ? ' selected' : '') + '>' + esc(label) + '</option>').join('') + '</select>';
+  if (tvLinks(f)) {
+    const to = TB(f.to), name = TV.defaults(to).title, l = to.r.map((r) => ['row:' + r.id, String(r.v[name] ?? '') || 'Untitled']).sort((a, b) => a[1].localeCompare(b[1]));
+    return pick([['new:', 'New\u2026'], ...(v && !l.some((x) => x[0] === v) ? [[String(v), String(v).startsWith('row:') ? 'Deleted' : String(v)]] : []), ...l]);
+  }
+  if (f.t === 'single' && TV.choices(f).length) return pick([...new Set([...TV.choices(f), ...(options || []), ...(v ? [String(v)] : [])])].map((x) => [x, x]));
   if (f.t === 'longtext') return '<textarea class="txt" rows="2"' + attrs + '>' + esc(v) + '</textarea>';
   const type = f.t === 'datetime' ? 'datetime-local' : INPUTS[f.t] || 'text';
   const shown = f.t === 'datetime' && v ? tvLocal(v) : v;
@@ -228,9 +241,10 @@ function tvBoard(t, spec, rows, vals) {
   if (!g) return (PIN ? tvPinCard(t, vals, spec) : '') + '<div class="empty"><p>A board puts records in columns by a choice, such as a status. This table has no choice field yet.</p>' + (ENGINE.mirror ? '' : tvBtn('addfield', ic('plus') + ' Add a choice field', {}, 'b p')) + '</div>';
   const cols = TV.groups(t, g, rows, vals), d = TV.defaults(t), can = tvEd(g);
   if (PIN && !cols.some((c) => c.key === PIN.col)) cols.unshift({ key: PIN.col, label: PIN.col === '' ? 'No ' + g.n : String(PIN.col), rows: [] });
+  const cash = t.f.find((f) => f.t === 'currency'), sum = (l) => (cash ? l.reduce((a, r) => a + (Number(r.v[cash.id]) || 0), 0) : 0);
   const move = (r, key) => (can ? '<select class="tvmove" aria-label="Move to" data-move="' + esc(r.id) + '"' + tvAttr({ f: g.id, tb: t.id }) + '>' + cols.map((c) => '<option' + (c.key === key ? ' selected' : '') + tvAttr({ v: String(c.key) }) + '>' + esc(c.label) + '</option>').join('') + '</select>' : '');
   return '<div class="tvboard">' + cols.map((c) => '<section class="tvcol" data-drop="' + esc(String(c.key)) + '"' + tvAttr({ f: g.id, tb: t.id }) + '>'
-    + '<header><b>' + esc(c.label) + '</b> <span class="note">' + (c.rows.length + (PIN && PIN.col === c.key ? 1 : 0)) + '</span>' + (can ? tvBtn('new', ic('plus'), { col: String(c.key), 'aria-label': 'Add to ' + c.label }, 'tool tvcoladd') : '') + '</header>'
+    + '<header><b>' + esc(c.label) + '</b> <span class="note">' + (c.rows.length + (PIN && PIN.col === c.key ? 1 : 0)) + (sum(c.rows) ? ' \u00b7 $' + sum(c.rows).toLocaleString() : '') + '</span>' + (can ? tvBtn('new', ic('plus'), { col: String(c.key), 'aria-label': 'Add to ' + c.label }, 'tool tvcoladd') : '') + '</header>'
     + (PIN && PIN.col === c.key ? tvPinCard(t, vals, spec) : '')
     + c.rows.map((r) => tvCard(t, r, (can ? '<span class="tvgrip" data-grip aria-hidden="true">⠿</span>' : '') + tvImage(t, r, d.cover) + '<b>' + tvTitle(t, vals, r) + '</b>' + tvFacts(t, vals, r, 2, [g.id]), move(r, c.key))).join('')
     + '</section>').join('') + '</div>';
@@ -318,10 +332,10 @@ async function tvNew(tb, at = {}, v = {}) {
   if (ENGINE.mirror) return mirrorNote();
   await tvFlush(); PIN = null; D = fold();
   const t = TB(tb); if (!t) return;
-  const spec = tvSpec(t), values = { ...v }, pin = { tb, type: spec.type, rid: autoId('r'), draft: {}, focus: null, fresh: true, col: '', day: '', note: '' };
+  const spec = tvSpec(t), values = { ...TV.begin(t, tvToday()), ...v }, pin = { tb, type: spec.type, rid: autoId('r'), draft: {}, focus: null, fresh: true, col: '', day: '', note: '' };
   if (spec.type === 'board') {
     const g = tvBoardField(t, spec);
-    if (g) { const col = at.col === undefined ? (g.t === 'checkbox' ? false : '') : g.t === 'checkbox' ? at.col === 'true' : at.col; pin.col = col; if (col !== '' && col !== false) values[g.id] = col; }
+    if (g) { const col = at.col === undefined ? (g.t === 'checkbox' ? false : values[g.id] || '') : g.t === 'checkbox' ? at.col === 'true' : at.col; pin.col = col; if (col !== '' && col !== false) values[g.id] = col; }
   }
   if (spec.type === 'calendar') {
     const f = t.f.find((x) => x.id === spec.date), month = tvMonthOf(spec), today = tvToday();
@@ -423,6 +437,28 @@ async function tvClick(el, target) {
     tvSet(tb, { saved: '' }); await trash(v.eid, v.name);
   }
 }
+/** "New…" in a linked field: the list gives way to a box for the new record's name. Where it goes is carried along: a record's sheet (data-lf: table|record|field), the pinned record, or the Form view */
+function tvNewLinked(x) {
+  const [tb, rid, fid] = x.dataset.lf ? x.dataset.lf.split('|') : x.dataset.pf ? [PIN.tb, PIN.rid, x.dataset.pf] : [TVF.tb, '', x.dataset.ff], f = TB(tb).f.find((y) => y.id === fid), i = document.createElement('input');
+  i.className = 'txt'; i.dataset.ln = [tb, rid, fid].join('|'); i.placeholder = 'Name'; i.setAttribute('aria-label', 'New ' + f.n); x.replaceWith(i); i.focus();
+}
+async function tvLinkMade(x) {
+  const [tb, rid, fid] = x.dataset.ln.split('|'), name = x.value.trim(), f = TB(tb).f.find((y) => y.id === fid), to = TB(f.to); if (!name || !to) return;
+  const id = autoId('r'), e = await appendQ('row+', { tb: to.id, id, v: { ...TV.begin(to, tvToday()), [TV.defaults(to).title]: name } }); if (!e || e.id === null) return;
+  if (rid) await appendQ('cell=', { tb, rid, fid, v: 'row:' + id }); else TVF.draft[fid] = 'row:' + id;
+  const sheet = !!x.closest('#sheet'); D = fold(); render(); if (sheet) recordSheet(tb, rid);
+}
+/** what points at a record, under it in its sheet: a person's deals, to-dos and talks */
+function tvPointing(t, rid) {
+  return TV.pointing(D.tb, t, rid).map(({ t: o, f, rows }) => { const vals = rows.length ? tvVals(o) : null;
+    return '<section class="tvpoint"><header><b>' + esc(o.name) + '</b> <span class="note">' + rows.length + '</span>' + (ENGINE.mirror ? '' : '<button type="button" class="tool" aria-label="Add to ' + esc(o.name) + '" onclick="tvAddPointing(\'' + o.id + '\',\'' + f.id + '\',\'' + esc(rid) + '\')">' + ic('plus') + '</button>') + '</header>'
+      + rows.map((r) => '<button type="button" class="tvpointed" onclick="recordSheet(\'' + o.id + '\',\'' + esc(r.id) + '\')"><b>' + tvTitle(o, vals, r) + '</b><span class="tvfacts">' + tvFacts(o, vals, r, 2, [f.id]) + '</span></button>').join('') + '</section>'; }).join('');
+}
+async function tvAddPointing(tb, fid, rid) {
+  const t = TB(tb), id = autoId('r'); if (!t) return;
+  const e = await appendQ('row+', { tb, id, v: { ...TV.begin(t, tvToday()), [fid]: 'row:' + rid } }); if (!e || e.id === null) return;
+  D = fold(); render(); recordSheet(tb, id); const first = document.querySelector('#sheet input,#sheet select'); if (first) first.focus();
+}
 /** move a card: the one explicit edit a view makes. `to` is a column's choice or a calendar day */
 async function tvMove(tb, rid, fid, to) {
   const t = TB(tb), f = t && t.f.find((x) => x.id === fid), r = t && t.r.find((x) => x.id === rid);
@@ -483,7 +519,7 @@ if (typeof document !== 'undefined') (() => {
     if (e.key === 'Enter' && e.target.id === 'tvname') document.querySelector('[data-tv="save"]').click();
   });
   const typed = (e) => {
-    const x = e.target, fid = x.dataset && (x.dataset.pf || x.dataset.ff); if (!fid) return false;
+    const x = e.target, fid = x.dataset && (x.dataset.pf || x.dataset.ff); if (!fid || x.value === 'new:') return false;
     const t = TB(x.dataset.pf ? PIN && PIN.tb : TVF.tb), f = t && t.f.find((y) => y.id === fid); if (!f) return false;
     let v = f.t === 'checkbox' ? x.checked : x.value;
     if (TV.NUM.includes(f.t) && v !== '') v = Number(v);
@@ -494,7 +530,9 @@ if (typeof document !== 'undefined') (() => {
   document.addEventListener('input', typed);
   document.addEventListener('change', (e) => {
     const x = e.target;
-    if (typed(e)) tvFlush();
+    if (x.value === 'new:' && x.tagName === 'SELECT' && x.dataset) tvNewLinked(x);
+    else if (x.dataset && x.dataset.ln) tvLinkMade(x);
+    else if (typed(e)) tvFlush();
     else if (x.dataset && x.dataset.move) tvMove(x.dataset.tb, x.dataset.move, x.dataset.f, x.options[x.selectedIndex].dataset.v);
     else if (x.dataset && x.dataset.change === 'filterfield') tvFilterSheet(x.dataset.tb, x.value);
   });

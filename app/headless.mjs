@@ -207,16 +207,18 @@ if (flags.remote) {
 
 // run apps for this person's other devices (box-host.mjs), only with --apps [wss://our.relay/pipe/]: whichever of their devices asks, the app is set up and runs here, and opens there. Needs Docker here, or a Mac.
 // Only active devices of the same account are answered, and that is asked again at every message.
+let RESTING = null;   // before this node ends: the apps are stopped and their files closed
 if (flags.apps) {
   const AS = await import('./keys/ins-pattern/account-store.mjs'), { ownDevices, relayHop } = await import('./browse-hops.mjs'), { homeEnd } = await import('./home-line.mjs'), { makeBox } = await import('./box-run.mjs'), { boxHost } = await import('./box-host.mjs'), { RELAYS } = await import('./relays.mjs');
-  const relay = flags.apps === true ? RELAYS.find((r) => r.only === 'first')?.at : String(flags.apps), own = () => { try { return ownDevices(AS.devices(space)); } catch { return []; } }, st = AS.stateOf(space), box = makeBox();
+  const relay = flags.apps === true ? RELAYS.find((r) => r.only === 'first')?.at : String(flags.apps), { ownHome } = await import('./own-home.mjs'), st = AS.stateOf(space) || ownHome(space), own = () => { try { return AS.stateOf(space) ? ownDevices(AS.devices(space)) : ownHome(space)?.own || []; } catch { return []; } }, box = makeBox({ bin: process.env.FOLDBASE_DOCKER || null });
   if (tor.mode) { console.error('--apps: not with Tor.'); process.exit(2); }
   if (!relay || !relayHop(relay)) { console.error('--apps: only one of our relays (relays.mjs).'); process.exit(2); }
-  if (!st || !own().includes(space.devicePub)) { console.error('--apps: this node is not one of your devices yet (My devices, as one).'); process.exit(2); }
+  if (!st || !own().includes(space.devicePub)) { console.error('--apps: this node is not one of your devices yet.'); process.exit(2); }
   if (!await box.can()) { console.error('--apps: Docker is not running here.'); process.exit(2); }
   const { wireRequired, ONLY_WIRE } = await import('./hyphae/wire-end.mjs'); if (wireRequired()) { console.error(`--apps: ${ONLY_WIRE}`); process.exit(2); }
+  const { boxKeys } = await import('./box-key.mjs'); try { await box.unlock(await boxKeys(space)); } catch (e) { console.error(`--apps: ${e.message}`); process.exit(2); }   // the key to their files, from this person's own log
   const end = homeEnd({ relay, acct: st.acct, me: space.devicePub, sign: (t) => space.signStatement(t), own, use: 'apps', waiting: 1, dial: async (what, { data, end: over, dev }) => { const H = boxHost(box, data); return { send: (b) => (own().includes(dev) ? H.take(b) : over()), close: () => H.close() }; } });
-  process.on('exit', () => { end.stop(); box.close(); });
+  process.on('exit', () => { end.stop(); box.close(); }); RESTING = () => { end.stop(); return box.rest(); };
   process.stdout.write(JSON.stringify({ apps: relay }) + '\n');
 }
 
@@ -364,6 +366,6 @@ if (flags.pim) {
 
 // ending puts away what it holds first: written to the disk, and one last pass to the other devices, though not for long
 let stopping = false;
-const stop = async () => { if (stopping) return; stopping = true; const soon = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, ms))]); if (wire) await soon(wire.stop(), 5000); await soon(space.settle(), 30_000); await soon(space.syncOnce(), 10_000); space.close(); if (radio) await radio.stop(); process.exit(0); };
+const stop = async () => { if (stopping) return; stopping = true; const soon = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, ms))]); if (RESTING) await soon(RESTING(), 20_000); if (wire) await soon(wire.stop(), 5000); await soon(space.settle(), 30_000); await soon(space.syncOnce(), 10_000); space.close(); if (radio) await radio.stop(); process.exit(0); };
 process.on('SIGINT', stop); process.on('SIGTERM', stop);
 await new Promise(() => {});

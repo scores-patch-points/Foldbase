@@ -81,11 +81,17 @@ export function openPhr(p) {
     for (const h of holes.sort((a, b) => a.at - b.at)) release(h.at, h.n);
   } catch (e) { fs.closeSync(fd); throw over(e); }
 
+  /** kept under this name, without holding up the rest meanwhile. A small one goes in one write and is proved by its sum; a larger one counts only once all of it is on the disk */
+  const lay = async (key, b) => {
+    const t = ++turn, n = sectors(b.length), h = head(LIVE, n, key, b, t), at = room(n);
+    try { if (b.length <= SMALL) await later(Buffer.concat([h, full(b)]), at); else { await later(full(b), at + SECTOR); await synced(); await later(h, at); } await synced(); } catch (e) { try { release(at, n); } catch { /* the disk is gone, and it counts as free there already */ } throw e; }
+    counts(key, at, b, t);
+  };
   const inGroup = (g) => [...(groups.get(g) || [])];
   const place = {
     /** writing past this computer's memory is not done here: what is read back may come from memory, and is not said to come from the disk */
     get direct() { return false; }, set direct(on) { if (on) place.plainly++; }, plainly: 0,
-    async put(tag, i, bytes) { try { const b = Buffer.from(bytes), key = `pieces/${tag}/${i}`, t = ++turn, n = sectors(b.length), h = head(LIVE, n, key, b, t), at = room(n); try { await later(full(b), at + SECTOR); await synced(); await later(h, at); await synced(); } catch (e) { try { release(at, n); } catch { /* the disk is gone, and it counts as free there already */ } throw e; } counts(key, at, b, t); } catch (e) { throw over(e); } },
+    async put(tag, i, bytes) { try { await lay(`pieces/${tag}/${i}`, Buffer.from(bytes)); } catch (e) { throw over(e); } },
     async get(tag, i) { try { const b = take(`pieces/${tag}/${i}`); return b && new Uint8Array(b); } catch (e) { throw over(e); } },
     async have(tag) { return runs(inGroup(`pieces/${tag}`).map((k) => Number(k.slice(k.lastIndexOf('/') + 1)))); },
     async cut(tag, i) { try { drop(`pieces/${tag}/${i}`); } catch (e) { throw over(e); } },
@@ -104,9 +110,16 @@ export function openPhr(p) {
       async putMeta(k, v) { put(meta(k), v); },
     };
   };
+  /** the journal of a drive in use (hyphae/soon.mjs), in here: each time it is made safe is a record of its own, read back in order up to the first that is not there */
+  const journal = {
+    all: () => [...groups.keys()].filter((g) => g.startsWith('soon/')).map((g) => Number(g.slice(5))).sort((a, b) => a - b),
+    read(n) { const out = []; for (let i = 0, b; (b = take(`soon/${n}/${i}`)); i++) out.push(b); return Buffer.concat(out); },
+    async make(n, first) { let i = 0; const add = async (b) => { try { await lay(`soon/${n}/${i}`, b); i++; } catch (e) { throw over(e); } }; await add(first); return { add, close: async () => {} }; },
+    drop(n) { for (const k of inGroup(`soon/${n}`)) drop(k); },
+  };
   const spare = () => free.reduce((n, f) => n + f.n * SECTOR, 0);
   return {
-    place, backend, mended, damaged, has: (key) => have.has(key),
+    place, backend, journal, mended, damaged, has: (key) => have.has(key),
     sizes: () => ({ file: end, free: spare(), records: have.size }),
     /** bring what lies last into the free room before it, and give the end back. Each is written and read back before the old one is let go. -> bytes given back */
     async tidy(awake = () => false) {

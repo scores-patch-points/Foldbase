@@ -33,6 +33,12 @@ export function materialize(entries) {
       case 'cell=': { const t = table(); const r = t && rowsOf(t).get(b.rid); if (r) r.v[b.fid] = b.v; break; }
     }
   }
+  // a linked record is kept as "row:<its id>" and read as its name, as on the screen (index.html computeTable)
+  for (const t of tables.values()) for (const c of t.columns) {
+    if (c.type !== 'link') continue;
+    const to = tables.get(c.to), name = to && (to.columns.find((x) => x.type === 'text') || to.columns[0]);
+    for (const r of t.rows) if (typeof r.v[c.id] === 'string' && r.v[c.id].startsWith('row:')) { const x = to && rowsOf(to).get(r.v[c.id].slice(4)); r.v[c.id] = x && name ? String(x.v[name.id] ?? '') : ''; }
+  }
   return { tables: [...tables.values()] };
 }
 
