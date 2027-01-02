@@ -1,11 +1,11 @@
 #!/bin/sh
-# box.sh: a box for everything the terminal in Foldbase installs (term-commands.mjs). One folder, this one:
-#   box.sh    this file, out of reach of what runs in the box
+# term-box.sh: a box for everything the terminal in Foldbase installs (term-commands.mjs). One folder, this one:
+#   term-box.sh    this file, out of reach of what runs in the box
 #   inside/   the box's own home: programs, settings and data. All it can write, and all it can read of this person's
 # The system itself refuses the rest: macOS its sandbox (sandbox-exec), Linux bubblewrap. Where there is neither, nothing runs.
-#   sh box.sh               a shell in the box
-#   sh box.sh 'command'     one command in the box
-#   sh box.sh get node      fetch a tool into it: node, foldbase, rclone, aws
+#   sh term-box.sh               a shell in the box
+#   sh term-box.sh 'command'     one command in the box
+#   sh term-box.sh get node      fetch a tool into it: node, foldbase, rclone, aws
 # OUT OF ITS REACH: other files of the person's, keychains, the clipboard, other programs and their windows, root (sudo), what starts by itself, and (macOS) services on this computer but the ports below.
 # IN ITS REACH: the internet, and other machines on the same network; it has to fetch and to serve. Delete this folder and everything it installed is gone.
 set -eu
@@ -15,7 +15,7 @@ PORTS='8790 8852 8853 8855'   # what the commands here serve on, for one thing i
 no() { echo "box: $*" >&2; exit 1; }
 case "$D" in *[\"\\]*) no 'this folder has a name the box cannot hold' ;; esac
 [ "$(id -u)" != 0 ] || no 'not as root: use your own account'
-[ -z "${FOLDBASE_BOX:-}" ] || no 'you are in the box already: leave out "sh box.sh"'
+[ -z "${FOLDBASE_BOX:-}" ] || no 'you are in the box already: leave out "sh term-box.sh"'
 mkdir -p "$IN/bin" "$IN/tmp"; [ ! -L "$IN" ] && [ ! -L "$IN/tmp" ] && [ ! -L "$IN/bin" ] || no 'the folder inside is a link'
 
 if [ "${1:-}" = get ]; then

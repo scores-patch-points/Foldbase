@@ -9,7 +9,7 @@ import { backup, show, restore } from '../../tools/seal-drive.mjs';
 
 const F = fs.promises, opts = { iterations: 1000 }, PASS = 'a long passphrase', can = process.platform === 'darwin' || (process.platform === 'linux' && process.getuid() === 0), pause = (n) => new Promise((r) => setTimeout(r, n));
 test('split, written to, split again, brought together, let go; and all of it after reopening', { skip: !can }, async () => {
-  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lines-'))), src = path.join(d, 'src'), out = path.join(d, 'out'), at = path.join(d, 'disk'), read = (r, f) => F.readFile(path.join(r, f), 'utf8'), film = crypto.randomBytes(3e6);
+  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lines-'))), src = path.join(d, 'src'), out = path.join(d, process.env.DRIVE_FORM || 'out'), at = path.join(d, 'disk'), read = (r, f) => F.readFile(path.join(r, f), 'utf8'), film = crypto.randomBytes(3e6);
   fs.mkdirSync(path.join(src, 'cut'), { recursive: true }); fs.writeFileSync(path.join(src, 'cut/film'), film); fs.writeFileSync(path.join(src, 'cut/notes.txt'), 'one'); fs.writeFileSync(path.join(src, 'other'), 'o'); await backup(src, out, PASS, opts);
   let disk = await show(out, at, PASS, { ...opts, flux: true }), A, B;
   const call = async (w, b) => { const r = await fetch(`${disk.flux.url}api/${w}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); return { status: r.status, ...await r.json() }; }, get = async (w, q) => (await fetch(`${disk.flux.url}api/${w}?${new URLSearchParams(q)}`)).json();
@@ -27,7 +27,7 @@ test('split, written to, split again, brought together, let go; and all of it af
     const hold = await F.open(path.join(b, 'cut/notes.txt'), 'r'); await hold.close(); assert.equal((await call('letgo', { line: B })).closed, true); assert.equal(fs.existsSync(b), false); assert.equal((await call('letgo', { line: '' })).status, 409);
     await call('back', { file: '', when: t0, line: A }); await pause(1500); assert.equal(await read(a, 'cut/notes.txt'), 'one'); assert.equal(await read(at, 'cut/notes.txt'), 'main', 'going back on one line leaves the others');
   } finally { await disk.close(); }
-  assert.deepEqual(fs.readdirSync(d).sort(), ['disk', 'out', 'src']);
+  assert.deepEqual(fs.readdirSync(d).sort(), ['disk', path.basename(out), 'src'].sort());
   fs.writeFileSync(path.join(src, 'other'), 'o2'); assert.deepEqual((await backup(src, out, PASS, opts)).errors, []); await restore(out, path.join(d, 'back'), PASS, opts); assert.deepEqual([await read(path.join(d, 'back'), 'cut/notes.txt'), await read(path.join(d, 'back'), 'other')], ['main', 'o2'], 'a folder taken in goes to the first line');
   disk = await show(out, at, PASS, { ...opts, flux: true }); try { const r = await disk.store.rest({}); assert.equal(r.bad, 0); const a = (await call('disk', { line: A, when: null })).folder; assert.equal(await read(a, 'other'), 'o'); assert.ok((await F.readFile(path.join(a, 'cut/film'))).equals(film)); assert.equal((await call('letgo', { line: B, closed: false })).closed, false); assert.equal(await read((await call('disk', { line: B, when: null })).folder, 'cut/notes.txt'), 'short'); } finally { await disk.close(); }
 });

@@ -27,6 +27,7 @@ import { serve, mount, unmount, clearDead } from './virtual-drive.mjs';
 import { ask, drives, nameFor, always, recall, offerToKeep } from './devices.mjs';
 import { openSpace } from '../app/engine.mjs';
 import { fsBackend } from '../app/fs-backend.mjs';
+import { openPhr, makePhr, isPhr, cardOf, holder } from '../app/phr-file.mjs';
 import { runs } from '../app/bulk-places.mjs';
 import { makePieces, cutAt, MAX, roomOf } from '../app/hyphae/pieces.mjs';
 import { better, misses } from '../app/hyphae/paths.mjs';
@@ -70,37 +71,42 @@ export function drivePlace(root) {
   return place;
 }
 
+/** there is one of ours there: a folder, or one live file */
+const there = (out) => (isPhr(out) ? fs.existsSync(out) : fs.existsSync(path.join(out, 'log')));
 /** one program at a time on a drive: two would write over each other */
 const claimed = new Set();
 /** when this process began, or null where that cannot be asked. After a crash its number may be given to another program: number and beginning together are one program */
 const began = (pid) => { try { return execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { return null; } };
 const final = (e) => Object.assign(e, { final: true });
 function claim(out) {
-  const f = path.join(out, 'in-use.json'), me = { pid: process.pid, host: os.hostname(), began: began(process.pid) };
-  let was = null; try { was = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { /* free, or left half written */ }
+  const one = isPhr(out), f = one ? out : path.join(out, 'in-use.json'), me = { pid: process.pid, host: os.hostname(), began: began(process.pid) };
+  let was = null; try { was = one ? holder.read(f) : JSON.parse(fs.readFileSync(f, 'utf8')); } catch { /* free, or left half written */ }
   if (was && was.host === me.host && (was.pid !== me.pid || claimed.has(f))) { let alive = true; try { process.kill(was.pid, 0); } catch (e) { alive = e.code === 'EPERM'; } if (alive && was.began) { const b = began(was.pid); alive = !b || b === was.began; } if (alive) throw new Error('this drive is already in use by another program or window of Hyphae'); }
-  fs.writeFileSync(f, JSON.stringify(me)); claimed.add(f);
-  return () => { claimed.delete(f); try { fs.rmSync(f, { force: true }); } catch { /* the drive is gone */ } };
+  if (one) holder.write(f, me); else fs.writeFileSync(f, JSON.stringify(me)); claimed.add(f);
+  return () => { claimed.delete(f); try { if (one) holder.write(f, null); else fs.rmSync(f, { force: true }); } catch { /* the drive is gone */ } };
 }
 async function open(out, passphrase, opts) {
+  if (isPhr(out) && !fs.existsSync(out)) makePhr(out, crypto.randomUUID());
   if (fs.existsSync(path.join(out, 'seal.json'))) throw final(new Error('that backup is in the first format: open it with tools/sealed-v1, and use a new folder for a new backup'));
   let release; try { release = claim(out); } catch (e) { throw final(e); }
   try {
-    const card = path.join(out, 'drive.json'); if (!fs.existsSync(card)) fs.writeFileSync(card, JSON.stringify({ v: 1, id: crypto.randomUUID() }));   // says only that this is one of ours, and which
+    const card = path.join(out, 'drive.json'); if (!isPhr(out) && !fs.existsSync(card)) fs.writeFileSync(card, JSON.stringify({ v: 1, id: crypto.randomUUID() }));   // says only that this is one of ours, and which
     return Object.assign(await openDrive(out, passphrase, opts), { release, out });
   } catch (e) { release(); throw final(e); }
 }
 async function openDrive(out, passphrase, { iterations, limits = {} } = {}) {
-  const place = drivePlace(path.join(out, 'pieces')), space = await openSpace({
-    name: 'drive', backend: fsBackend(path.join(out, 'log')), blobBackend: fsBackend(path.join(out, 'keys')), passphrase, iterations, autosync: false,
+  // one file, or a folder of them: the same log, keys and pieces either way
+  const one = isPhr(out) ? openPhr(out) : null, place = one ? one.place : drivePlace(path.join(out, 'pieces')), at = (name) => (one ? one.backend(name) : fsBackend(path.join(out, name)));
+  let space; try { space = await openSpace({
+    name: 'drive', backend: at('log'), blobBackend: at('keys'), passphrase, iterations, autosync: false,
     cells: JSON.parse(fs.readFileSync(path.join(app, 'vendor', 'pharos', 'cells.json'), 'utf8')),
     // no connection to share with anything: the lane's manners (waiting, taking turns) are turned off
     bulk: { open: () => place, quiet: () => true, net: () => ({}), limits: { share: 1, slowShare: 1, commitFiles: 1000, ...limits } },
   });
-  await space.big.ready;
-  return Object.assign(space, { place });
+  await space.big.ready; } catch (e) { one?.close(); throw e; }
+  return Object.assign(space, { place, one });
 }
-const shut = async (space) => { try { await space.settle(); space.close(); } finally { space.release(); } };
+const shut = async (space) => { try { await space.settle(); space.close(); } finally { try { space.one?.close(); } finally { space.release(); } } };
 
 /** a file to read. A small one is read at once, which is much quicker than asking and waiting; a large one leaves room for the write that is under way */
 async function reader(file, size) {
@@ -126,13 +132,16 @@ function* walk(root, errors, rel = '') {
 }
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('base64');
-// compression, piece by piece, before the drive is sealed. Deflate, because every Node that can open a drive has it. Typed gaps: the first 64 KB stand for the rest, and it is kept compressed only when a sixteenth or more comes off
+// compression, piece by piece, before the drive is sealed: brotli, which every Node that can open a drive has. Quickly as it is written; hard while it sleeps. Measured 2027-01-01 on installed programs (EXPLORATORY: 23 MB of programs, 22 MB of code):
+// kept of each 100 bytes, programs and code: deflate 1 (until then) 38 and 34, brotli 5 30 and 28, brotli 11 26 and 25; opened at 120 to 300 MB a second, all of them. Typed gaps: the first 64 KB stand for the rest, and it is kept compressed only when a sixteenth or more comes off
 const SAMPLE = 64 * 1024, worth = (small, all) => small <= all - all / 16, deflate = (b) => zlib.deflateRawSync(b, { level: 1 });
+const brotli = (b, q) => ({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: q, [zlib.constants.BROTLI_PARAM_LGWIN]: 22, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: b.length } });
 /** the bytes compressed, or null when that gives too little */
-const shrink = (b) => { if (!b.length || !worth(deflate(b.subarray(0, SAMPLE)).length, Math.min(b.length, SAMPLE))) return null; const out = deflate(b); return worth(out.length, b.length) ? out : null; };
-const grow = (b, size) => { const out = zlib.inflateRawSync(b, { maxOutputLength: size }); if (out.length !== size) throw new Error('a piece is not as long as it was'); return out; };
-/** false: new pieces are written as they are and left for a sleep (tests) */
-export const shrinking = { on: true };
+const shrink = (b) => { if (!b.length || !worth(deflate(b.subarray(0, SAMPLE)).length, Math.min(b.length, SAMPLE))) return null; const out = zlib.brotliCompressSync(b, brotli(b, 5)); return worth(out.length, b.length) ? out : null; };
+const press = promisify(zlib.brotliCompress), shrinkHard = async (b) => { const out = await press(b, brotli(b, shrinking.hard)); return worth(out.length, b.length) ? out : null; };
+const grow = (b, p) => { const out = p.how === 'd' ? zlib.inflateRawSync(b, { maxOutputLength: p.size }) : zlib.brotliDecompressSync(b, { maxOutputLength: p.size }); if (out.length !== p.size) throw new Error('a piece is not as long as it was'); return out; };
+/** false: new pieces are written as they are and left for a sleep (tests). hard: how hard a sleep presses, of 11 */
+export const shrinking = { on: true, hard: 11 };
 const nameOf = (kind, n) => `${kind}/${String(n).padStart(8, '0')}`;
 const inMemory = (p, b) => ({ path: p, file: { size: b.length, lastModified: 0, type: '', slice: (a, z) => ({ async arrayBuffer() { return new Uint8Array(b.subarray(a, z)).buffer; } }) } });
 
@@ -162,9 +171,9 @@ async function openStore(space, id) {
   let waiting = new Map(), flying = { pack: 0, at: new Map() };   // pieces not on the drive yet, by where they will lie
   const put = (e) => { state.apply(e); said.push(e); }, sayOn = (id, e) => { if (['made', 'gone', 'named'].includes(e[0]) && state.on !== id) put(['on', id]); put(e); }, say = (e) => sayOn('', e);   // names are always said on the line they belong to
   /** a piece as it was, whole, wherever and however it lies */
-  const grown = new Map(), load = async (p, pack = p.pack, at = p.at) => { const raw = await read(nameOf('pack', pack), at, at + roomOf(p)); return p.stored ? grow(raw, p.size) : raw; };
+  const grown = new Map(), load = async (p, pack = p.pack, at = p.at) => { const raw = await read(nameOf('pack', pack), at, at + roomOf(p)); return p.stored ? grow(raw, p) : raw; };
   const opened = async (p) => { const k = `${p.pack}/${p.at}`; let b = grown.get(k); if (!b) { b = await load(p); if (grown.size >= 8) grown.delete(grown.keys().next().value); grown.set(k, b); } return b; };
-  let toolLeft = false;
+  let toolLeft = false; const pressed = new Map();   // pieces pressed in a sleep that was broken off, for the next one: at most one pack of them
   const store = {
     state, say,
     /** the same store, written to and seen on one line of time */
@@ -173,8 +182,8 @@ async function openStore(space, id) {
     async keep(b) {
       const hash = sha(b), had = state.find(hash);
       if (had !== undefined && !state.lost.has(had)) return had;
-      const own = Buffer.from(b), lay = (shrinking.on && shrink(own)) || own;
-      say(had !== undefined ? ['repacked', [[had, packs + 1, full, lay.length]]] : shrinking.on ? ['packed', hash, packs + 1, full, own.length, lay.length] : ['piece', hash, packs + 1, full, own.length]); open.push(lay); waiting.set(full, own); full += lay.length;
+      const own = Buffer.from(b), less = shrinking.on ? shrink(own) : null, lay = less || own, how = less ? ['q'] : [];
+      say(had !== undefined ? ['repacked', [[had, packs + 1, full, lay.length, ...how]]] : shrinking.on ? ['packed', hash, packs + 1, full, own.length, lay.length, ...how] : ['piece', hash, packs + 1, full, own.length]); open.push(lay); waiting.set(full, own); full += lay.length;
       const n = had ?? state.pieces.length - 1;
       if (full >= PACK) await store.send();
       return n;
@@ -223,7 +232,7 @@ async function openStore(space, id) {
       let moved = 0;
       for (let i = 0; i < list.length && !awake();) {
         const parts = [], at = []; let size = 0; const lost = [];
-        for (; i < list.length && size < PACK; i++) { const p = list[i]; let b = null; try { b = await read(nameOf('pack', p.pack), p.at, p.at + roomOf(p)); if (sha(p.stored ? grow(b, p.size) : b) !== p.hash) b = null; } catch { b = null; } if (!b) { lost.push(p.n); continue; } at.push([p.n, packs + 1, size, p]); parts.push(Buffer.from(b)); size += roomOf(p); }
+        for (; i < list.length && size < PACK; i++) { const p = list[i]; let b = null; try { b = await read(nameOf('pack', p.pack), p.at, p.at + roomOf(p)); if (sha(p.stored ? grow(b, p) : b) !== p.hash) b = null; } catch { b = null; } if (!b) { lost.push(p.n); continue; } at.push([p.n, packs + 1, size, p]); parts.push(Buffer.from(b)); size += roomOf(p); }
         if (lost.length) say(['lost', lost]);
         if (size) {
           const name = nameOf('pack', packs + 1); space.place.direct = true; try { await write(name, Buffer.concat(parts, size)); } finally { space.place.direct = false; } packs++;
@@ -234,24 +243,31 @@ async function openStore(space, id) {
       }
       return moved;
     },
-    /** compress what was written before there was compression, a pack at a time: written anew, read back, named there, and the old pack given back. -> bytes saved */
+    /** make it smaller while nobody reads, a pack at a time: every piece not yet pressed hard, written anew, read back, named there, and the old pack given back. -> bytes saved */
     async squeeze(awake = () => false, room = Infinity) {
       const by = new Map(); let saved = 0, left = [];
       for (const p of state.held()) (by.get(p.pack) || by.set(p.pack, []).get(p.pack)).push(p);
       const sayLeft = () => { if (left.length) say(['tried', left]); left = []; };
       for (const [pack, list] of by) {
         if (awake() || room < PACK) break;
-        const fresh = list.filter((p) => !p.tried && !state.lost.has(p.n)); if (!fresh.length) continue;
-        const small = new Map(); let gain = 0, unread = false;
-        for (const p of fresh) try { const head = await read(nameOf('pack', pack), p.at, p.at + Math.min(SAMPLE, p.size)); if (!worth(deflate(head).length, head.length)) continue; const b = await load(p), s = sha(b) === p.hash && shrink(b); if (s) { small.set(p.n, s); gain += p.size - s.length; } } catch { unread = true; }
-        if (unread) continue;   // a pack that does not read back is for `check` to say
-        if (!worth(list.reduce((n, p) => n + roomOf(p), 0) - gain, list.reduce((n, p) => n + roomOf(p), 0))) { left.push(...fresh.map((p) => p.n)); if (left.length >= 4096) sayLeft(); continue; }
-        const parts = [], at = []; let size = 0, whole = true;
-        for (const p of list) { let b = small.get(p.n); if (!b) try { b = Buffer.from(await read(nameOf('pack', pack), p.at, p.at + roomOf(p))); if (sha(p.stored ? grow(b, p.size) : b) !== p.hash) whole = false; } catch { whole = false; } if (!whole) break; at.push([p.n, packs + 1, size, b.length, p]); parts.push(b); size += b.length; }
-        if (!whole) continue;
+        const fresh = list.filter((p) => !p.hard && (p.stored ? p.how !== 'h' : !p.tried) && !state.lost.has(p.n)); if (!fresh.length) continue;
+        let gain = 0, unread = false, stopped = false;
+        for (const p of fresh) {
+          if (awake()) { stopped = true; break; }   // what is pressed already is kept for the next time it sleeps
+          try { let s = pressed.get(p.n); if (s === undefined) { const head = p.stored ? null : await read(nameOf('pack', pack), p.at, p.at + Math.min(SAMPLE, p.size)); if (head && !worth(deflate(head).length, head.length)) s = null; else { const b = await load(p); if (sha(b) !== p.hash) throw new Error('not as it was'); s = await shrinkHard(b); } pressed.set(p.n, s); }
+            if (s && s.length < roomOf(p)) gain += roomOf(p) - s.length; } catch { unread = true; }
+        }
+        if (stopped) break;
+        const done = () => { for (const p of fresh) pressed.delete(p.n); };
+        if (unread) { done(); continue; }   // a pack that does not read back is for `check` to say
+        const now = list.reduce((n, p) => n + roomOf(p), 0);
+        if (!worth(now - gain, now)) { done(); left.push(...fresh.map((p) => p.n)); if (left.length >= 4096) sayLeft(); continue; }
+        const parts = [], at = [], hard = new Set(fresh.map((p) => p.n)); let size = 0, whole = true;
+        for (const p of list) { let b = pressed.get(p.n), how = 'h'; if (!b || b.length >= roomOf(p)) { how = p.stored ? (hard.has(p.n) && p.how === 'q' ? 'h' : p.how) : null; try { b = Buffer.from(await read(nameOf('pack', pack), p.at, p.at + roomOf(p))); if (sha(p.stored ? grow(b, p) : b) !== p.hash) whole = false; } catch { whole = false; } } if (!whole) break; at.push([p.n, packs + 1, size, b.length, how, p]); parts.push(b); size += b.length; }
+        done(); if (!whole) continue;
         const name = nameOf('pack', packs + 1); space.place.direct = true; try { await write(name, Buffer.concat(parts, size)); } finally { space.place.direct = false; } packs++;
-        for (const [, , a, len, p] of at) { const b = await read(name, a, a + len); if (sha(len < p.size ? grow(b, p.size) : b) !== p.hash) throw new Error('what was compressed did not come back as it was: it stays as it is'); }
-        say(['repacked', at.map(([n, k, a, len]) => [n, k, a, len])]); say(['checked', [packs]]); await store.flush(); saved += gain;
+        for (const [, , a, len, how, p] of at) { const b = await read(name, a, a + len); if (sha(len < p.size ? grow(b, { size: p.size, how }) : b) !== p.hash) throw new Error('what was compressed did not come back as it was: it stays as it is'); }
+        say(['repacked', at.map(([n, k, a, len, how]) => [n, k, a, len, ...(how ? [how] : [])])]); say(['checked', [packs]]); const slow = at.filter(([n, , , , how]) => how === 'd' && hard.has(n)).map(([n]) => n); if (slow.length) say(['tried', slow]); await store.flush(); saved += gain;
         if (!awake()) await store.drop();
       }
       sayLeft(); await store.flush();
@@ -274,6 +290,7 @@ async function openStore(space, id) {
       const packed = [...left].map(([pack, l]) => ({ l, size: bytes(l), back: (rows.get(nameOf('pack', pack))?.size || 0) - bytes(l) })).filter((x) => x.back > 2 * x.size && !x.l.some((p) => state.lost.has(p.n))).sort((x, y) => y.back / y.size - x.back / x.size);
       let taken = bytes(list), full = !fits; for (const x of packed) if (taken + x.size <= room) { list.push(...x.l); taken += x.size; } else full = true;
       space.place.plainly = 0; const moved = list.length ? await store.move(list, awake) : 0;
+      if (space.one && !awake()) await space.one.tidy(awake);
       const stopped = awake(); if (!stopped) say(['slept', new Date().toISOString()]); await store.flush();
       return { squeezed, freed: bytes(idle), bad: state.lost.size, found: bad.length, way: best?.way || null, moved, dropped, stopped, noRoom: full, fromDrive: space.place.plainly === 0 };   // fromDrive false: what was moved was read back, but perhaps from this computer's memory
     },
@@ -282,7 +299,7 @@ async function openStore(space, id) {
 }
 
 export async function backup(src, out, passphrase, { log = () => {}, all = false, ...opts } = {}) {
-  fs.mkdirSync(out, { recursive: true });
+  if (!isPhr(out)) fs.mkdirSync(out, { recursive: true });
   const space = await open(out, passphrase, opts); let store = null;
   try {
     let id = space.bigFolders.all()[0]?.id;
@@ -347,7 +364,7 @@ export async function backup(src, out, passphrase, { log = () => {}, all = false
 const dress = (file, { t, mode, mtime }) => { try { if (t === 'f') fs.chmodSync(file, mode | 0o200); fs.utimesSync(file, new Date(), new Date(mtime)); } catch { /* the bytes are what counts */ } };
 
 export async function restore(out, into, passphrase, { only = '', keepFree = 0, asOf = null, ...opts } = {}) {
-  if (!fs.existsSync(path.join(out, 'log'))) throw new Error('there is no Hyphae folder there');
+  if (!there(out)) throw new Error('there is no Hyphae folder or .phr file there');
   const space = await open(out, passphrase, opts);
   try {
     fs.mkdirSync(into, { recursive: true });
@@ -389,7 +406,7 @@ export async function restore(out, into, passphrase, { only = '', keepFree = 0, 
 
 /** the drive's files as a disk at `at`. What is changed there is kept, and what was there before stays in the past. `asOf` (ms): as it was then, read-only. -> { close, ... } */
 export async function show(out, at, passphrase, { mounting = mount, quiet = QUIET, asOf = null, flux = false, title = path.basename(at), diskless = false, live: how = {}, look = (at) => fs.promises.readdir(at), tell = console.error, ...opts } = {}) {
-  if (!fs.existsSync(path.join(out, 'log'))) throw new Error('there is no Hyphae folder there');
+  if (!there(out)) throw new Error('there is no Hyphae folder or .phr file there');
   await clearDead(at); fs.mkdirSync(at, { recursive: true });
   if (fs.readdirSync(at).length) throw final(new Error('open it on an empty folder'));
   const space = await open(out, passphrase, opts); let served = null;
@@ -467,7 +484,7 @@ export async function show(out, at, passphrase, { mounting = mount, quiet = QUIE
       for (const id of [...open.keys()]) if (id) await closeLine(id, force).catch((e) => { if (!force) throw e; });   // first: one still in use keeps the drive open
       if (mounted) await unmount(at, force); await leave(force); closing = true; clearInterval(timer); await resting; let lost = null; if (live) await live.close().catch((e) => { lost = e; }); await served.close();   // unmounting hands over what the computer still held
       if (lost) { await shut(space).catch(() => {}); if (!force) throw final(new Error(`the last changes could not be written: ${lost.message}`)); return; }
-      if (fs.existsSync(path.join(out, 'drive.json'))) await note().catch(() => {});   // what was read is worth knowing, never worth an error
+      if (there(out)) await note().catch(() => {});   // what was read is worth knowing, never worth an error
       await shut(space).catch((e) => { if (!force) throw e; }); } };   // still in use: unmount refuses, and it stays
   } catch (e) { if (served) await served.close(); await shut(space); throw e; }
 }
@@ -484,7 +501,7 @@ function openWindow(door) {
 }
 /** the drive as a window: locked until the passphrase is typed there. Opened twice, it is the same window's page again. -> { url, door, again, done, close } */
 export async function appWindow(out, { home = path.join(os.homedir(), 'Hyphae'), window = openWindow, every = 3000, ...opts } = {}) {
-  out = fs.realpathSync(out); const card = path.join(out, 'drive.json'), { id } = JSON.parse(fs.readFileSync(card, 'utf8')), name = path.basename(out), at = path.join(home, `${name} ${id.slice(0, 4)}`), door = path.join(home, `.${id}.html`);
+  out = fs.realpathSync(out); const one = isPhr(out), card = one ? out : path.join(out, 'drive.json'), { id } = one ? cardOf(out) : JSON.parse(fs.readFileSync(card, 'utf8')), name = path.basename(out, '.phr'), at = path.join(home, `${name} ${id.slice(0, 4)}`), door = path.join(home, `.${id}.html`);
   fs.mkdirSync(home, { recursive: true });
   const was = /url=(http:[^"]+)"/.exec(fs.existsSync(door) ? fs.readFileSync(door, 'utf8') : '')?.[1];   // regex-ok: our own file
   if (was && await fetch(`${was}api/drive`, { signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false)) { window(door); return { url: was, door, again: true, done: Promise.resolve(), close: async () => {} }; }
@@ -500,7 +517,7 @@ export async function appWindow(out, { home = path.join(os.homedir(), 'Hyphae'),
 
 /** a drive that is not open anywhere: work(store) on it, then it is closed */
 export async function withStore(out, passphrase, opts, work) {
-  if (!fs.existsSync(path.join(out, 'log'))) throw new Error('there is no Hyphae folder there');
+  if (!there(out)) throw new Error('there is no Hyphae folder or .phr file there');
   const space = await open(out, passphrase, opts);
   try { const id = space.bigFolders.all()[0]?.id; if (!id) throw new Error('this drive is empty'); return await work(await openStore(space, id)); } finally { await shut(space); }
 }
@@ -545,9 +562,10 @@ export function watch({ disks = drives, home, passphrase, opened = () => {}, eve
 }
 
 /** the tool on the drive knows the same log as this one */
-const sameLog = (out) => { const f = path.join('hyphae', 'pieces.mjs'); try { return fs.readFileSync(path.join(out, 'tool', 'app', f), 'utf8') === fs.readFileSync(path.join(app, f), 'utf8'); } catch { return false; } };
+const sameLog = (out) => { if (isPhr(out)) return true; const f = path.join('hyphae', 'pieces.mjs'); try { return fs.readFileSync(path.join(out, 'tool', 'app', f), 'utf8') === fs.readFileSync(path.join(app, f), 'utf8'); } catch { return false; } };
 /** the code a restore needs, beside the backup: nothing secret is in it */
 function leaveTool(out) {
+  if (isPhr(out)) return;   // a file has nothing beside it: Foldbase opens it
   const tool = path.join(out, 'tool'); if (path.resolve(tool, 'app') === path.resolve(app)) return;   // this is that tool
   fs.cpSync(app, path.join(tool, 'app'), { recursive: true, filter: (f) => fs.statSync(f).isDirectory() ? !['test', 'node_modules'].includes(path.basename(f)) : /\.(mjs|js|json)$/.test(f) });   // regex-ok: file extensions
   fs.mkdirSync(path.join(tool, 'tools'), { recursive: true });
@@ -586,7 +604,7 @@ async function main(args) {
   const inside = path.relative(path.resolve(a), path.resolve(b));
   if (cmd === 'backup' && !inside.startsWith('..') && !path.isAbsolute(inside)) throw new Error('it cannot go inside the folder being kept');
   const pass = ask('Passphrase for this drive');
-  if (cmd === 'backup' && !fs.existsSync(path.join(b, 'log'))) {
+  if (cmd === 'backup' && !there(b)) {
     if (pass.length < 12) throw new Error('use at least 12 characters; several words are best');
     if (ask('Type it again. If you lose it, the files cannot be opened.') !== pass) throw new Error('the two did not match');
   }

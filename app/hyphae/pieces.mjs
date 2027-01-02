@@ -1,8 +1,8 @@
 // pieces.mjs: things made of pieces, each piece kept once. Pure: it knows names, hashes and recipes, never files or places.
 // THE LOG is a list of transformations; what there is now is the fold of it (`makePieces().apply` in order). Nothing in it is changed or taken out.
 //   ['piece', hash, pack, at, size]                    these bytes are kept, once, there. Its number is its place in the order of pieces
-//   ['packed', hash, pack, at, size, stored]           the same, weighed for compression: with stored < size the bytes there are these, compressed (deflate)
-//   ['repacked', [[number, pack, at, stored]]]         these pieces lie there now, compressed if stored < size
+//   ['packed', hash, pack, at, size, stored, how]      the same, weighed for compression: with stored < size the bytes there are these, compressed. how: a name in HOW; not there: deflate
+//   ['repacked', [[number, pack, at, stored, how]]]    these pieces lie there now, compressed if stored < size
 //   ['tried', [number]]                                weighed, and left as they are: compressing would give too little
 //   ['made', name, { size, hash, recipe, note }]       this name is these pieces (by number), in this order; hash is of the whole
 //                                                      with `same: k`, the first k pieces are those it had before
@@ -32,6 +32,9 @@ export const KEEPING = {
   thin: (age, when) => (age < DAY ? 'each' : age < 7 * DAY ? `h${Math.floor(when / HOUR)}` : age < 30 * DAY ? `d${Math.floor(when / DAY)}` : `w${Math.floor(when / (7 * DAY))}`),
   now: () => null,
 };
+/** how a piece was made small. 'd': deflate, as all were before 2027. 'q': brotli, quickly, as it is written. 'h': brotli, hard, while the drive sleeps. One that is not known here is not guessed at */
+export const HOW = { d: 'deflate', q: 'brotli 5', h: 'brotli 11' };
+const howOf = (how = 'd') => { if (!HOW[how]) throw new Error(`a piece here is made small in a way this version does not know (${how}): open it with a newer one`); return how; };
 /** the room a piece takes on the drive: less than its size when it lies there compressed */
 export const roomOf = (p) => p.stored ?? p.size;
 const READS = 20000;   // typed gap: how much of what was read is weighed
@@ -124,9 +127,9 @@ export function makePieces() {
     find: (hash) => byHash.get(hash),
     apply(e) {
       turn++;
-      if (e[0] === 'packed') { s.apply(['piece', e[1], e[2], e[3], e[4]]); const p = pieces.at(-1); p.tried = true; if (e[5] < e[4]) p.stored = e[5]; }
-      else if (e[0] === 'repacked') for (const [n, pack, at, stored] of e[1]) { const p = pieces[n]; Object.assign(p, { pack, at, tried: true }); if (stored < p.size) p.stored = stored; else delete p.stored; lost.delete(n); top = Math.max(top, pack); }
-      else if (e[0] === 'tried') for (const n of e[1]) pieces[n].tried = true;
+      if (e[0] === 'packed') { s.apply(['piece', e[1], e[2], e[3], e[4]]); const p = pieces.at(-1); p.tried = true; if (e[5] < e[4]) { p.stored = e[5]; p.how = howOf(e[6]); } }
+      else if (e[0] === 'repacked') for (const [n, pack, at, stored, how] of e[1]) { const p = pieces[n]; Object.assign(p, { pack, at, tried: true, hard: false }); if (stored < p.size) { p.stored = stored; p.how = howOf(how); } else { delete p.stored; delete p.how; } lost.delete(n); top = Math.max(top, pack); }
+      else if (e[0] === 'tried') for (const n of e[1]) pieces[n].tried = pieces[n].hard = true;
       else if (e[0] === 'piece') { if (byHash.has(e[1])) throw new Error('a piece is in the log twice'); byHash.set(e[1], pieces.length); pieces.push({ when, n: pieces.length, hash: e[1], pack: e[2], at: e[3], size: e[4] }); top = Math.max(top, e[2]); if (!live) passed = null; }   // a backup is under way: until it passes, a piece without a name may be one it is still to name
       else if (e[0] === 'made') {
         let m = e[2]; if (m.same) { const was = on.made.get(e[1]); if (!was || was.recipe.length < m.same) throw new Error('a recipe goes on from one that is not in the log'); const { same, ...rest } = m; m = { ...rest, recipe: was.recipe.slice(0, same).concat(m.recipe) }; }

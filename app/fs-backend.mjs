@@ -5,8 +5,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const enc = (v) => JSON.stringify(v, (_k, x) => (x instanceof Uint8Array ? { $b: Buffer.from(x).toString('base64') } : x));
-const dec = (s) => JSON.parse(s, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) && typeof x.$b === 'string' ? new Uint8Array(Buffer.from(x.$b, 'base64')) : x));
+export const enc = (v) => JSON.stringify(v, (_k, x) => (x instanceof Uint8Array ? { $b: Buffer.from(x).toString('base64') } : x));
+export const dec = (s) => JSON.parse(s, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) && typeof x.$b === 'string' ? new Uint8Array(Buffer.from(x.$b, 'base64')) : x));
 
 export function fsBackend(dir) {
   dir = path.resolve(dir);

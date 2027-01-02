@@ -14,7 +14,7 @@ import { makeLive } from '../hyphae/live.mjs';
 const run = promisify(execFile), F = fs.promises, opts = { iterations: 1000 }, PASS = 'a long passphrase', can = process.platform === 'darwin' || (process.platform === 'linux' && process.getuid() === 0);
 const same = async (a, b) => assert.equal((await run('diff', ['-r', a, b]).catch((e) => e)).stdout, '');
 async function make(files = { a: 'one', film: crypto.randomBytes(9e6) }) {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'dw-')), src = path.join(d, 'src'), out = path.join(d, 'out'), at = path.join(d, 'disk'), twin = path.join(d, 'twin'); fs.mkdirSync(src);
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'dw-')), src = path.join(d, 'src'), out = path.join(d, process.env.DRIVE_FORM || 'out'), at = path.join(d, 'disk'), twin = path.join(d, 'twin'); fs.mkdirSync(src);
   for (const [p, b] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(src, p)), { recursive: true }); fs.writeFileSync(path.join(src, p), b); }
   assert.deepEqual((await backup(src, out, PASS, opts)).errors, []); fs.cpSync(src, twin, { recursive: true });
   return { d, src, out, at, twin };
