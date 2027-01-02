@@ -37,8 +37,8 @@ test('limits.mjs: what is given wins, nonsense is ignored, 0 turns a limit off, 
   for (const bad of ['x', -1, NaN, null, undefined, '']) assert.equal(L.limits({ boxBytes: bad }).boxBytes, L.DEFAULTS.boxBytes, `${bad} does not switch a limit off or change it`);
   assert.equal(L.limits({ boxBytes: 0 }).boxBytes, 0);
   assert.deepEqual(L.limits(L.fromVars({})), L.DEFAULTS);
-  const v = L.fromVars({ EODB_BOX_MB: '2', EODB_IDLE_DAYS: '3', EODB_MAX_BOXES: '7', EODB_RELAY_MB: '1.5', EODB_BOX_OBJECTS: '9', EODB_MAX_PAIRS: '4' }, 'EODB_');
-  assert.deepEqual(L.limits(v), { boxBytes: 2 * L.MB, boxObjects: 9, boxes: 7, totalBytes: 1.5 * L.MB, pairs: 4, idleMs: 3 * L.DAY });
+  const v = L.fromVars({ EODB_BOX_MB: '2', EODB_IDLE_DAYS: '3', EODB_MAX_BOXES: '7', EODB_RELAY_MB: '1.5', EODB_BOX_OBJECTS: '9', EODB_MAX_PAIRS: '4', EODB_POOL_MB: '8', EODB_LOOSE_MB: '1' }, 'EODB_');
+  assert.deepEqual(L.limits(v), { boxBytes: 2 * L.MB, boxObjects: 9, boxes: 7, totalBytes: 1.5 * L.MB, pairs: 4, idleMs: 3 * L.DAY, poolBytes: 8 * L.MB, looseBytes: L.MB });
   assert.deepEqual(L.limits({ idleMs: 5 }, { ...L.DEFAULTS, idleMs: 9, totalBytes: 100 }), { ...L.DEFAULTS, idleMs: 5, totalBytes: 100 }, 'a relay\'s own defaults sit under what was given');
 });
 

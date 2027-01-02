@@ -4,7 +4,7 @@
 //                           checked. The relay (or whoever runs it) sees object names, sizes and timing, never contents.
 // Nothing here names or assumes a particular server: the relay address is data in the share link.
 import { PharosError, sha256 } from './vendor/pharos/core.mjs';
-import { PASS_HEADER, STORE_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER, KEY_HEADER, OWNER_ONLY, RELEASE_HEADER, WORD_HEADER, passFor, boxOf, releaseWord, releaseMark } from './keys/def-ground/box.mjs';
+import { PASS_HEADER, STORE_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER, KEY_HEADER, POOL_HEADER, OWNER_ONLY, RELEASE_HEADER, WORD_HEADER, passFor, boxOf, releaseWord, releaseMark } from './keys/def-ground/box.mjs';
 import { paying } from './relay-work.mjs';
 import { seal as sealEnvelope, open as openEnvelope, fits as tagFits, tagKeyOf, EPOCH_LEN, OVERHEAD } from './keys/ins-figure/envelope.mjs';
 import { BUCKETS, bucketFor, padTo } from './commons-cover.mjs';
@@ -38,12 +38,13 @@ const fetchT = async (u, opts = {}, waitMs = TIMEOUT_MS) => {
 
 // `spaceKey` (hex) opens this space's own box on the relay (box.mjs); without it only a shared file can be read there. `ownerKey()` gives the key a relay
 // may ask for before it starts a new box. `keeper()` gives what lets this device remove from the box, or null on a device that may not (box.mjs).
-export function httpCarrier(base, { spaceKey, ownerKey, keeper, waitMs, near } = {}) {
+export function httpCarrier(base, { spaceKey, ownerKey, keeper, pool, waitMs, near } = {}) {
   const url = (p) => ((near && near()) || base).replace(/\/+$/, '') + p;   // `near`: a shorter way to the same relay, where this computer is the one that runs it. What opens a box is made from `base` all the same
   let pass = null, plain = false;
   const call = async (p, opts = {}) => {
     const headers = { ...opts.headers, ...(spaceKey ? { [PASS_HEADER]: await (pass ||= passFor(spaceKey, base)) } : {}) }, key = opts.method === 'PUT' && ownerKey && ownerKey();
     if (key) headers[KEY_HEADER] = key;
+    const mine = opts.method === 'PUT' && spaceKey && pool ? await pool() : null; if (mine) headers[POOL_HEADER] = mine;   // whose room it is counted in (relay-pools.mjs)
     if (plain) { const r = await fetchT(url(p), opts, waitMs); if (r.status !== 401) return r; plain = false; }   // 401: it has boxes now
     const k = keeper && (opts.method === 'PUT' || opts.method === 'DELETE') ? await keeper() : null;   // { pub, sig }: the same claim on a put (so a box is claimed from its first write on) and a delete
     const kept = k ? { [KEEPER_PUB_HEADER]: k.pub, [KEEPER_SIG_HEADER]: k.sig } : null;

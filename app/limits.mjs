@@ -10,7 +10,9 @@
 // On their own these do not stop a relay that anyone may start boxes on from being filled to them. Two things do more: a price in work for new boxes and large puts (relay-work.mjs), and the owner key
 // (box.mjs: only its holder starts a box), which stops it completely.
 export const MB = 1024 * 1024, DAY = 24 * 60 * 60 * 1000;
-export const DEFAULTS = { boxBytes: 512 * MB, boxObjects: 50_000, boxes: 1000, totalBytes: 0, pairs: 10_000, idleMs: 0 };
+export const DEFAULTS = { boxBytes: 512 * MB, boxObjects: 50_000, boxes: 1000, totalBytes: 0, pairs: 10_000, idleMs: 0,
+  poolBytes: 0,    // what all the boxes of one person may hold together (relay-pools.mjs). 0: no limit but each box's own
+  looseBytes: 0 };   // what a box in nobody's pool may hold. 0: as any box, which is what an app from before pools needs
 
 /**
  * THE TWO LANES (bulk-lane.mjs), and every number of theirs. Small things go everywhere. Large file pieces go only to storage the person owns, with no limit on how much. What the shared places take of files is bounded
@@ -56,29 +58,34 @@ export const OTHERS_SHARE = 0.8;
 export const isFileObject = (name) => typeof name === 'string' && (name.startsWith('blob/') || name.startsWith('b1/'));
 
 export const FULL_BOX = 'this space has used all the room this relay gives one space';
+export const FULL_POOL = 'you have used all your shared space here. Connect storage of your own for more';
+export const FULL_LOOSE = 'this space is in nobody\u2019s pool, and has used what such a space is given here';
 export const FULL_RELAY = 'this relay is full';
 
 const num = (v, d) => { if (v === undefined || v === null || v === '') return d; const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : d; };
 /** the limits to use: what was given, over the defaults. Anything that is not a number of zero or more is ignored, so a typo never switches a limit off. */
 export const limits = (given = {}, defaults = DEFAULTS) => Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, num(given[k], num(defaults[k], DEFAULTS[k]))]));
 
-/** the limits named in environment variables or Worker variables: <prefix>BOX_MB, MAX_BOXES, RELAY_MB, BOX_OBJECTS, MAX_PAIRS, IDLE_DAYS (EODB_ for relay.mjs and serve.mjs, none for the Worker) */
+/** the limits named in environment variables or Worker variables: <prefix>BOX_MB, MAX_BOXES, RELAY_MB, BOX_OBJECTS, MAX_PAIRS, IDLE_DAYS, POOL_MB, LOOSE_MB (EODB_ for relay.mjs and serve.mjs, none for the Worker) */
 export function fromVars(vars = {}, prefix = '') {
   const get = (k) => vars[prefix + k], scale = (v, unit) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? undefined : Number(v) * unit);
-  return { boxBytes: scale(get('BOX_MB'), MB), boxes: get('MAX_BOXES'), totalBytes: scale(get('RELAY_MB'), MB), boxObjects: get('BOX_OBJECTS'), pairs: get('MAX_PAIRS'), idleMs: scale(get('IDLE_DAYS'), DAY) };
+  return { boxBytes: scale(get('BOX_MB'), MB), boxes: get('MAX_BOXES'), totalBytes: scale(get('RELAY_MB'), MB), boxObjects: get('BOX_OBJECTS'), pairs: get('MAX_PAIRS'), idleMs: scale(get('IDLE_DAYS'), DAY), poolBytes: scale(get('POOL_MB'), MB), looseBytes: scale(get('LOOSE_MB'), MB) };
 }
 
 /**
  * may this put go in? `use` is what the box holds now ({ bytes, objects }), `isNew` whether the box has nothing yet, `boxes` and `total` what the whole relay holds.
  * `file`: it is a file's object, and files stop at their share of the box and of the relay, so that they never crowd out records. A box that calls its files records is still held to the box's own limits.
  * `others`: the box has a keeper, and this put does not carry its claim.
+ * `pool`: what all the boxes of this person hold together, or null for a box in nobody's pool.
  * Null when it may, else the refusal. Putting the same object again is no put: ask only for objects that are not there.
  */
-export function mayPut(L, { size, use, isNew, boxes, total, file = false, others = false }) {
+export function mayPut(L, { size, use, isNew, boxes, total, file = false, others = false, pool = null }) {
   const part = file ? LANES.fileShare : 1, own = others ? Math.min(part, OTHERS_SHARE) : part;
   if (isNew && L.boxes && boxes >= L.boxes) return { status: 507, why: FULL_RELAY };
   if (L.totalBytes && total + size > L.totalBytes * part) return { status: 507, why: FULL_RELAY };
   if (L.boxBytes && use.bytes + size > L.boxBytes * own) return { status: 507, why: FULL_BOX };
+  if (pool !== null && L.poolBytes && pool + size > L.poolBytes * part) return { status: 507, why: FULL_POOL };
+  if (pool === null && L.looseBytes && use.bytes + size > L.looseBytes) return { status: 507, why: FULL_LOOSE };
   if (L.boxObjects && use.objects + 1 > L.boxObjects * own) return { status: 507, why: FULL_BOX };
   return null;
 }

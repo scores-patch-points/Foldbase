@@ -35,7 +35,7 @@
     return grant;
   }
   async function send(seat, view) {
-    await P.publishView(seat.invite, seat.node, view);
+    await P.publishView(seat.invite, seat.node, view, { fetcher: ENGINE.pooledFetch });
     await act('seat=', { ...seat, sum: JSON.stringify(view), sent: Date.now() });
   }
 

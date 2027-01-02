@@ -38,7 +38,7 @@
     if (!app.live) { if (out.get(app.id) !== 'off') { await M.turnOff(keys); out.set(app.id, 'off'); } return; }
     const want = content(app.live), sum = JSON.stringify(want); if (out.get(app.id) === sum && Date.now() - (even.at.get(app.id) || 0) < 600000) return;
     const now = await M.openApp(new URL(await M.appUrl(keys, 'https://x.invalid/')).hash).catch((e) => { if (e.code === 'off' || e.code === 'forged') return null; throw e; });
-    if (!now || JSON.stringify({ name: now.name, html: now.html, shown: now.shown }) !== sum) await M.publish(keys, want);
+    if (!now || JSON.stringify({ name: now.name, html: now.html, shown: now.shown }) !== sum) await M.publish(keys, want, { fetcher: ENGINE.pooledFetch });
     out.set(app.id, sum); even.at.set(app.id, Date.now());
   }
   even.at = new Map();
@@ -77,14 +77,14 @@
     if (!app.keys) { const relay = await relayForLinks(); if (!relay) throw new Error('This copy has no server for apps yet.'); app.keys = await ENGINE.sealForOwners(JSON.stringify(await M.newKeys(relay))); }
     await appendQ('madeapp=', bodyOf(app, live ? { live: true } : {}));
   }
-  async function putOut(app) { await keep(app, true); D = fold(); const keys = await open(app.keys), want = content(app); await M.publish(keys, want); out.set(app.id, JSON.stringify(want)); even.at.set(app.id, Date.now()); }
+  async function putOut(app) { await keep(app, true); D = fold(); const keys = await open(app.keys), want = content(app); await M.publish(keys, want, { fetcher: ENGINE.pooledFetch }); out.set(app.id, JSON.stringify(want)); even.at.set(app.id, Date.now()); }
   window.makerLink = async (id) => {
     const app = state().apps.get(id); if (!app) return; const made = linkOf(app); let copied = false;
     try { const text = made.then((u) => new Blob([u], { type: 'text/plain' })); text.catch(() => {}); await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]); copied = true; } catch { /* below */ }
     try { const url = await made; if (!copied) try { await navigator.clipboard.writeText(url); copied = true; } catch { /* the share sheet */ } if (copied) snack('Link copied'); else snack('Link ready', 'Share', () => sendShare(app.name, url)); } catch (e) { snack(e.message); }
   };
   window.makerOpen = async (id) => { const app = state().apps.get(id), w = window.open('about:blank', '_blank'); try { const url = await linkOf(app); if (w) { w.opener = null; w.location.replace(url); } else location.href = url; } catch (e) { if (w) w.close(); snack(e.message); } };
-  window.makerPut = async (id) => { if (notHere()) return; const app = state().apps.get(id); if (!app) return; try { await putOut(app); render(); snack('Published', 'Copy link', () => makerLink(id)); } catch (e) { render(); snack(e.code ? 'Not out yet: the server did not answer.' : e.message); } };
+  window.makerPut = async (id) => { if (notHere()) return; const app = state().apps.get(id); if (!app) return; try { await putOut(app); render(); snack('Published', 'Copy link', () => makerLink(id)); } catch (e) { render(); snack(e.code && e.code !== 'full' ? 'Not out yet: the server did not answer.' : e.message); } };
   /** anybody in the space may turn an app off; the server is told by a device that holds its keys */
   window.makerOff = async (id) => {
     if (ENGINE.mirror) return; const app = state().apps.get(id), was = app && app.live; if (!was) return; out.delete(id); await act('madeapp=', { id, off: true });
@@ -101,7 +101,7 @@
     if (notHere()) return; const input = form.querySelector('input'), text = input.value.trim().slice(0, 4000), s = state(), app = s.apps.get(id), p = of(id).get(seat); if (!text || !app || !p || !p.who.node) return;
     const had = s.said.get(id + ':' + seat), before = had ? await open(had.seal) : []; if (!before) return snack('This was begun on another device of yours.');
     const replies = [...before, { text, at: Date.now() }];
-    try { await M.say(await open(app.keys), p.who, replies); await appendQ('madesay=', { id: id + ':' + seat, seal: await ENGINE.sealForOwners(JSON.stringify(replies)), at: Date.now() }); input.value = ''; input.blur(); D = fold(); render(); snack('Sent'); } catch { snack('Not sent: the server did not answer.'); }
+    try { await M.say(await open(app.keys), p.who, replies, { fetcher: ENGINE.pooledFetch }); await appendQ('madesay=', { id: id + ':' + seat, seal: await ENGINE.sealForOwners(JSON.stringify(replies)), at: Date.now() }); input.value = ''; input.blur(); D = fold(); render(); snack('Sent'); } catch { snack('Not sent: the server did not answer.'); }
   };
   window.makerFile = (id, seat, rec, key, i) => {
     const r = of(id).get(seat)?.records?.find((x) => x.id === rec), f = r && [].concat(r.v[key])[Number(i)]; if (!f || !f.data) return;
@@ -195,7 +195,7 @@
     const publish = el('button', { type: 'button', class: 'b p', onclick: async () => {
       if (busy) return; if (M.htmlOf(app).length > M.MOST_HTML) return snack('This page is too large.'); busy = true; publish.textContent = 'Publishing\u2026'; let said = null;
       try { await putOut(app); } catch (e) { said = e; if (!e.code) { busy = false; publish.textContent = app.live ? 'Update' : 'Publish'; return snack(e.message); } }
-      shut(); goSection('build:' + app.id); if (said) snack('Not out yet: the server did not answer.'); else snack('Published', 'Copy link', () => makerLink(app.id));
+      shut(); goSection('build:' + app.id); if (said) snack(said.code === 'full' ? said.message : 'Not out yet: the server did not answer.'); else snack('Published', 'Copy link', () => makerLink(app.id));
     } }, app.live ? 'Update' : 'Publish');
     const side = (see) => el('button', { type: 'button', class: 'b', 'aria-pressed': String(see === false), onclick: () => { box.classList.toggle('see', see); for (const b of tabs.children) b.setAttribute('aria-pressed', String(b === tabs.children[see ? 1 : 0])); } }, see ? 'See' : 'Edit'), tabs = el('div', { class: 'mk-tabs' }); tabs.append(side(false), side(true));
     box.append(el('header', {}, el('button', { type: 'button', class: 'b', onclick: () => done() }, 'Close'), tabs, el('span', { class: 'mk-gap' }), publish), el('main', {}, form, el('div', { class: 'mk-see' }, view, note)));

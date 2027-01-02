@@ -51,6 +51,20 @@ export function claimSent(pub, sig, box) {
   if (!/^[0-9a-f]{64}$/.test(pub || '') || !/^[0-9a-f]{128}$/.test(sig || '')) return null;   // regex-ok: key/signature format
   return ED.verify(pub, claimText(box), sig) ? pub : null;
 }
+// ONE PERSON'S POOL (relay-pools.mjs): every box a person's devices put into is counted together. The pool key is the person's, the same on every merged device, and is for nothing else. What is sent for one box is good
+// for that box only, so what one relay is sent adds nothing to a pool anywhere else.
+export const POOL_HEADER = 'x-relay-pool';
+const poolText = (box) => te.encode(`eodb-relay-pool/1|${box}`);
+export const newPool = () => ED.generate();   // { pub, priv }
+export const poolFor = (pool, box) => `${pool.pub}.${ED.sign(pool.priv, poolText(box))}`;
+/** the pool a request proves, for this box, or null */
+export function poolSent(header, box) { const m = /^([0-9a-f]{64})\.([0-9a-f]{128})$/.exec(header || ''); return m && ED.verify(m[1], poolText(box), m[2]) ? m[1] : null; }   // regex-ok: key/signature format
+/** `fetcher`, saying the pool on every put that carries a pass. `pool()`: the person's key, or null while there is none */
+export const pooled = (fetcher, pool) => async (url, init = {}) => {
+  const k = init.method === 'PUT' && init.headers?.[PASS_HEADER] && pool(); if (!k) return fetcher(url, init);
+  return fetcher(url, { ...init, headers: { ...init.headers, [POOL_HEADER]: poolFor(k, await boxOf(init.headers[PASS_HEADER])) } });
+};
+
 /** may a removal go ahead at a box claimed by `claimedPub` (null: by nobody), given the already-verified pub a request sent (claimSent), or none? null when it may, else what to answer */
 export function noRemoving(claimedPub, sentPub) {
   if (!claimedPub) return null;

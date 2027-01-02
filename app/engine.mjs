@@ -701,9 +701,12 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   };
   // only the device that made the space can have a relay remove anything of it (keys/def-ground/box.mjs): its claim for a box, made from this device's own root key
   const keeperOf = (base, keyHex) => (root && keyHex ? (async () => BX.claimFor(root.priv, root.pub, await BX.boxOf(await BX.passFor(keyHex, base))))() : null);
+  // the person's pool (relay-pools.mjs), handed in by the page on a device that is the owner's: what this space keeps at a relay is counted with the rest of theirs
+  let poolKey = null; const poolSaid = new Map();
+  const poolOf = async (base, keyHex) => { if (!poolKey || !keyHex) return null; const box = await BX.boxOf(await BX.passFor(keyHex, base)), at = poolKey.pub + box; if (!poolSaid.has(at)) poolSaid.set(at, BX.poolFor(poolKey, box)); return poolSaid.get(at); };
   const nearHere = { uri: '', at: null, slow: false };   // this computer's own public address, and the way to it that does not leave this computer (setReach)
   const viaRelay = (uri, keyHex = share && share.key) => {
-    const base = boxedBase(uri), plain = N.httpCarrier(base, { spaceKey: keyHex, ownerKey: () => relayKeys[BX.relayOrigin(base)], keeper: () => keeperOf(base, keyHex), waitMs: waitFor(uri), near: () => (nearHere.uri === uri ? nearHere.at : null) });
+    const base = boxedBase(uri), plain = N.httpCarrier(base, { spaceKey: keyHex, ownerKey: () => relayKeys[BX.relayOrigin(base)], keeper: () => keeperOf(base, keyHex), pool: () => poolOf(base, keyHex), waitMs: waitFor(uri), near: () => (nearHere.uri === uri ? nearHere.at : null) });
     if (!uri.startsWith('lora:')) return plain;
     const p = new URLSearchParams(uri.split('?')[1] || ''); const mtu = Number(p.get('mtu')) || 200; const duty = p.has('duty') ? Number(p.get('duty')) : 0.01;
     return N.chunkedCarrier(N.politeCarrier(plain, { dutyCycle: duty }), { mtu });
@@ -3035,6 +3038,16 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       return true;
     },
     /** what to send with a pairing drop on the relay at `url`: only a relay with an owner key looks at it */
+    /** count what is kept at relays in this person's pool: { pub, priv } (pool.mjs), or null */
+    setPool(k) { poolKey = k; },
+    /** fetch, saying the pool on a put: for the boxes made beside the space (a document's link, an app, a portal) */
+    pooledFetch: BX.pooled((...a) => fetch(...a), () => poolKey),
+    /** what the person has used at each relay of this space: [{ uri, used, most }]. One that knows nothing of pools, or gives no limit, is left out */
+    async poolUse() {
+      const keyHex = poolKey && await spaceKeyHexOf(); if (!keyHex) return [];
+      const one = async (r) => { try { const base = boxedBase(r.uri), res = await fetch(`${base}/o?for=pool`, { headers: { [BX.PASS_HEADER]: await BX.passFor(keyHex, base), [BX.POOL_HEADER]: await poolOf(base, keyHex) }, cache: 'no-store', signal: AbortSignal.timeout(8000) }), v = res.ok && await res.json(); return v && v.most > 0 && Number.isFinite(v.used) ? { uri: r.uri, used: v.used, most: v.most } : null; } catch { return null; } };
+      return (await Promise.all(space.routeList().filter((r) => String(r.uri).startsWith('relay:')).map(one))).filter(Boolean);
+    },
     async relayHeaders(url) { const key = relayKeys[BX.relayOrigin(url)]; return { [BX.PASS_HEADER]: await BX.passFor(await spaceKeyHexOf(), url), ...(key ? { [BX.KEY_HEADER]: key } : {}) }; },
     /** is there a link that currently admits devices? (false after sharing was stopped: nothing re-creates it by itself) */
     get sharing() { return !!(share && !guest && share.inviteEntry); },

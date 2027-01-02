@@ -118,7 +118,7 @@
     if (fresh) link = await L.newLink();
     // written down before anything is sent: a copy must never be out there with no record of how to take it down
     if (fresh || P.changed(had.page, d)) await act('link=', await L.onMark(LOG, d, link, relay, (text) => ENGINE.sealForOwners(text)));
-    try { await L.publishLink(link, relay, page, { headers: await relayKey(relay) }); }
+    try { await L.publishLink(link, relay, page, { headers: await relayKey(relay), fetcher: ENGINE.pooledFetch }); }
     catch (e) { if (fresh) await act('link=', L.offMark(LOG, d)); throw e; }
     return L.linkUrl(link, relay, linkBase() || relay + '/');
   }

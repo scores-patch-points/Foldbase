@@ -47,6 +47,7 @@ export async function putObject(relay, box, name, bytes, fetcher = web) {
   const pass = await passFor(box, relay);
   const res = await paying((more) => ask(fetcher, objectUrl(relay, name), { method: 'PUT', headers: { [PASS_HEADER]: pass, ...more }, body: bytes }), async () => ({ box: await boxOf(pass), name, size: bytes.length }))
     .catch((e) => { throw e instanceof PortalError ? e : new PortalError('relay', 'The server is too busy to take it.'); });
+  if (res.status === 507) throw new PortalError('full', (await res.text().catch(() => '')) || 'The server is full.');
   if (!res.ok) throw new PortalError(res.status === 403 ? 'owner-only' : 'relay', res.status === 403 ? 'This server does not take new accounts.' : 'The server did not take it.');
 }
 /** the box holds this and only this */
