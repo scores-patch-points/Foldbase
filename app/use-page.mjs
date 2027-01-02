@@ -20,7 +20,7 @@ const el = (tag, attrs = {}, ...kids) => {
 const button = (label, run, cls = '') => el('button', { type: 'button', class: cls, on: { click: run } }, label);
 const download = (name, text, type) => { const url = URL.createObjectURL(new Blob([text], { type })), a = el('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000); };
 
-let app = null, me = store.get(KEPT), secret = me && P.unhex(me.secret), account = null, replies = [], news = () => {}, stop = null, state = '', armed = '', blocked = false;
+let app = null, me = store.get(KEPT), secret = me && P.unhex(me.secret), account = null, news = () => {}, stop = null, state = '', armed = '', blocked = false;
 const seat = () => account && app && Node.seatOf(account, app.key);
 
 /* ---- the node ---- */
@@ -64,9 +64,9 @@ const api = {
   },
   async change(id, values) { const s = seat(), had = s && s.records[id]; if (!had || had.gone) throw new Error('That is not here.'); Node.put(s, had.t, values, id); changed(); return id; },
   async remove(id) { const s = seat(); if (s && Node.drop(s, id)) changed(); },
-  async mine(table) { const s = seat(); return s ? Node.live(s).filter((r) => table == null || r.t === table).map((r) => ({ id: r.id, table: r.t, at: r.at, values: r.v })) : []; },
+  async mine(table) { const s = seat(); return s ? Node.live(s).filter((r) => !r.by && (table == null || r.t === table)).map((r) => ({ id: r.id, table: r.t, at: r.at, values: r.v })) : []; },
   async shown() { return app.shown; },
-  async replies() { return replies; },
+  async replies() { const s = seat(); return s ? Node.live(s).filter((r) => r.by).map((r) => ({ id: r.id, table: r.t, at: r.at, values: r.v, text: Object.values(r.v).join(' ') })) : []; },
 };
 
 /* ---- the line that is ours ---- */
@@ -87,10 +87,10 @@ function drawSheet() {
     el('div', { class: 'row' }, s.shared ? button('Stop sharing', () => on(false), 'go') : button('Share', () => on(true), 'go')),
     me.how === 'key' && !me.saved && el('div', { class: 'card' }, el('div', {}, 'Your key, for another device'), el('div', { class: 'key' }, me.key), button('Save', () => { saveKey(); drawSheet(); })),
     blocked && el('div', { class: 'note' }, 'This browser keeps nothing. Save your key.'),
-    ...L.map((r) => el('div', { class: 'card' }, el('dl', {}, ...Object.entries(r.v).filter(([, v]) => v !== '' && v != null).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, words(v))])), button('Remove', () => { Node.drop(s, r.id); changed(); drawSheet(); }, 'quiet'))),
+    ...L.map((r) => el('div', { class: 'card' }, r.by ? el('small', {}, `From ${app.name}`) : '', el('dl', {}, ...Object.entries(r.v).filter(([, v]) => v !== '' && v != null).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, words(v))])), button('Remove', () => { Node.drop(s, r.id); changed(); drawSheet(); }, 'quiet'))),
     el('div', { class: 'row' }, button('Download', () => download(`${app.name}.json`, JSON.stringify(Node.live(s).map((r) => ({ table: r.t, at: new Date(r.at).toISOString(), ...r.v })), null, 2), 'application/json'), 'quiet'), el('span', {}, ' '),
       button('My other apps', () => { location.href = './portal.html'; }, 'quiet'), el('span', {}, ' '),
-      twice('Delete all of it', 'Press again to delete', () => { Node.giveUp(account, s); replies = []; sheet.close(); changed(); drawBar(); })),
+      twice('Delete all of it', 'Press again to delete', () => { Node.giveUp(account, s); sheet.close(); changed(); drawBar(); })),
   ].filter(Boolean));
 }
 function saveKey() { download('key.txt', `Your key for ${app.name} and other apps\n\n${me.key}\n\nOn another device, open ${new URL('./portal.html', location.href).href} and enter it.\nAnyone with this key can read and change what you entered.\n`, 'text/plain'); me.saved = true; store.set(KEPT, me); }
@@ -101,7 +101,7 @@ async function look() {
   if (document.hidden) return;
   try {
     const s = seat(); let fresh = false;
-    if (s && s.shared) { const v = await Node.readView(account, s), now = v && Array.isArray(v.replies) ? v.replies.slice(-200).map((r) => ({ text: String(r.text), at: Number(r.at) || 0 })) : []; if (JSON.stringify(now) !== JSON.stringify(replies)) { replies = now; fresh = true; } }
+    if (s && s.shared && !settling && await Node.takeIn(account, s)) changed();
     if (++looks % FRESH === 0) { const now = await Maker.openApp(location.hash); if (now.at > app.at) { const page = now.html !== app.html; app = now; if (page) start(); else fresh = true; } }
     if (fresh) news();
   } catch { /* looked for again */ }

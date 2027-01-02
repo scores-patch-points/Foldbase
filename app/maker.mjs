@@ -3,11 +3,12 @@
 // An app is one page of HTML, from a template or the person's own. It is put on a relay sealed and signed; the link carries the key and the signer's fingerprint.
 // WHOSE DATA. What a visitor enters is kept by the visitor: each is a node of their own (portal-node.mjs, AN APP'S SEAT) without being told so. The maker has a GRANT, and only while the visitor lets them.
 //   the maker's log holds what was entered as the visitor sealed it; the key is read from the grant when it is needed and held in memory only
+//   what the maker writes to them becomes theirs as well (portal-node.mjs takeIn): they can remove it, the maker cannot, and the maker's log keeps it only under the key of the moment (`write`)
 //   nothing here writes what was entered into a table: a log forgets nothing, and then there would be nothing to take back
 // Limit, as for portals: what the maker's device read while it had the key, it may have copied.
 import { passFor, boxOf, claimFor, PASS_HEADER, KEEPER_PUB_HEADER, KEEPER_SIG_HEADER } from './keys/def-ground/box.mjs';
 import { provider as ED } from './vendor/pharos/identity-pure.mjs';
-import { PortalError, random, hex, unhex, b64, unb64, b64u, unb64u, sha, nameFor, readObject, eraseBox, putObject, replaceObject, newSignKeys, newBoxKeys, signed, checked, lockWith, unlockWith, openWith, readGrant, readTheirs, openTheirs, publishView } from './portal.mjs';
+import { PortalError, random, hex, unhex, b64, unb64, b64u, unb64u, sha, nameFor, readObject, eraseBox, putObject, replaceObject, newSignKeys, newBoxKeys, signed, checked, lockWith, unlockWith, sealTo, openWith, signNote, writtenBy, readGrant, readTheirs, openTheirs, publishView } from './portal.mjs';
 import { relayOrigin } from './doc-link.mjs';
 import { told } from './publish-site.mjs';
 
@@ -164,12 +165,29 @@ export async function visit(keys, seat, { fetcher = web } = {}) {
   const invite = inviteOf(keys, seat), grant = await readGrant(invite, { known: seat.node || null, fetcher });
   if (!grant) return null;
   const object = await readTheirs(invite, grant, { fetcher }), value = object && await openTheirs(grant, object);
-  return { node: { sign: grant.sign, box: grant.box }, sealed: object && b64(object), records: value ? recordsIn(value) : null, grant };
+  return { node: { sign: grant.sign, box: grant.box }, sealed: object && b64(object), ...(value ? await theirs(keys, seat, value) : { records: null, has: null }), grant };
 }
 /** what the maker's log kept, with the grant they have now: for when the server has lost the visitor's own */
-export const openKept = async (grant, sealed) => { const v = await openTheirs(grant, unb64(sealed)); return v ? recordsIn(v) : null; };
-/** write to one visitor: only they can read it */
-export const say = async (keys, seat, replies, { fetcher = web } = {}) => publishView({ ...inviteOf(keys, seat), viewBox: await sha(`foldbase-app-view|${keys.own}|${seat.id}`) }, seat.node, { replies }, { fetcher });
+export const openKept = async (keys, seat, grant, sealed) => { const v = await openTheirs(grant, unb64(sealed)); return v ? theirs(keys, seat, v) : null; };
+/** { records, has }: a record the maker wrote has `ours`, by the signature and not by what the visitor says */
+async function theirs(keys, seat, value) {
+  const records = recordsIn(value); for (const r of records) { const o = value.records[r.id]; if (o.by && await writtenBy(keys.sign.pub, seat.id, { id: r.id, t: o.t, v: o.v, at: o.at, by: o.by })) r.ours = true; }
+  return { records, has: new Set(Object.keys(value.records || {})) };
+}
+/**
+ * something written into one visitor's record -> what the maker's log keeps of it: { id, at, to, read }
+ *   to     for the visitor alone: put there again until they have it, without the maker reading it again
+ *   read   for the maker, under the key the visitor gives NOW. Once they change, remove or take back anything there is another key, and this does not open: the maker has it from their record, or not at all
+ */
+export async function write(keys, seat, grant, v, t = 'Reply') {
+  const note = { id: random(8), t: String(t).slice(0, 80), v, at: Date.now() }; note.by = await signNote(keys.sign.priv, seat.id, note);
+  return { id: note.id, at: note.at, to: b64(await sealTo(seat.node.box, `${seat.id}|note`, note)), read: b64(await lockWith(grant.k, `note|${seat.id}|${note.id}`, { v: note.v })) };
+}
+export const openNote = async (grant, seat, n) => { try { return (await unlockWith(grant.k, `note|${seat.id}|${n.id}`, unb64(n.read)))?.v || null; } catch { return null; } };
+/** the visitor does not have these yet. `has`: every id in their record, the removed ones too */
+export const waiting = (notes, has) => (notes || []).filter((n) => !has.has(n.id));
+/** put there what was written to one visitor and is waiting for them: only they can read it */
+export const say = async (keys, seat, notes, { fetcher = web } = {}) => publishView({ ...inviteOf(keys, seat), viewBox: await sha(`foldbase-app-view|${keys.own}|${seat.id}`) }, seat.node, { notes: notes.map((n) => n.to) }, { fetcher });
 
 const word = (v) => (typeof v === 'string' ? v.slice(0, 20000) : typeof v === 'number' || typeof v === 'boolean' ? v : v && typeof v === 'object' && typeof v.name === 'string' && typeof v.data === 'string' && v.data.startsWith('data:') ? { name: v.name.slice(0, 120), data: v.data } : v == null ? '' : JSON.stringify(v).slice(0, 2000));
 /** a stranger's input: only values of these shapes, and only so many */

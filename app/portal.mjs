@@ -75,6 +75,10 @@ export async function checked(pub, name, object) {
   const bytes = object.subarray(64), key = await subtle().importKey('jwk', jwkPub(pub), CURVE, false, ['verify']);
   return await subtle().verify(HOW, key, object.subarray(0, 64), join(te.encode(name), bytes)) ? bytes : null;
 }
+/** what an app's maker writes into one person's record, and the signature that says so: over the seat, so that it cannot be shown as written to somebody else */
+const noteText = ({ id, t, v, at }) => te.encode(JSON.stringify([id, t, v, at]));
+export const signNote = async (priv, seat, note) => b64((await signed(priv, `foldbase-note|${seat}`, noteText(note))).subarray(0, 64));
+export async function writtenBy(pub, seat, note) { try { return typeof note.by === 'string' && !!(await checked(pub, `foldbase-note|${seat}`, join(unb64(note.by), noteText(note)))); } catch { return false; } }
 const aes = (k) => subtle().importKey('raw', unhex(k), 'AES-GCM', false, ['encrypt', 'decrypt']);
 /** iv | AES-GCM(value), padded to whole kilobytes so that its size says little */
 export async function lockWith(k, label, value) {

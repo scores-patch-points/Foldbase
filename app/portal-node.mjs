@@ -7,7 +7,7 @@
 // For each provider: a data key K of its own; the person's writing sealed under K and signed (their `data` object); and the GRANT, K wrapped to
 // that provider, which is the thing the person can take back.
 import { passFor, PASS_HEADER } from './keys/def-ground/box.mjs';
-import { PortalError, hex, random, nameFor, readObject, eraseBox, putObject, replaceObject, newSignKeys, newBoxKeys, signed, checked, lockWith, unlockWith, sealTo, openWith, grantName, viewName, codeFor } from './portal.mjs';
+import { PortalError, hex, random, nameFor, readObject, eraseBox, putObject, replaceObject, newSignKeys, newBoxKeys, signed, checked, lockWith, unlockWith, sealTo, openWith, grantName, viewName, codeFor, writtenBy, unb64 } from './portal.mjs';
 
 const te = new TextEncoder();
 const SLOTS = ['a', 'b'];
@@ -117,7 +117,8 @@ export async function destroy(relay, secret, account, { fetcher } = {}) {
 /* ---- AN APP'S SEAT (maker.mjs) ----
    A person who uses an app somebody made in Foldbase, and was invited by nobody: they make the seat themselves. What they enter is theirs first. It is kept in their account; the app's maker gets a grant
    only once the person says so, and the grant goes when they say so.
-     seat = a portal with { app, link, door, self, records: { id: { t, v, at } | { gone, at } }, shared, said }
+     seat = a portal with { app, link, door, self, records: { id: { t, v, at, by? } | { gone, at } }, shared, said }
+   WHAT THE MAKER WRITES TO THEM IS THEIRS TOO (`takeIn`): it becomes one of their records, with the maker's signature (`by`) beside it. From then on they alone can remove it, and the maker reads it as it reads the rest: while it is let.
    Changing or removing something makes a new key, so that what the maker kept from before does not open with the grant they have now.
    Everything is done on this device first and then settled with the server, so nothing is lost without a connection. */
 /** typed gap: hand-set. What one person may keep in one app, as text */
@@ -137,6 +138,17 @@ export function put(seat, t, v, id = random(8)) {
   seat.records = next; if (had) seat.k = random(32);
   return id;
 }
+/** what the maker has written since, taken into the person's own records -> how many. What is here already, or was removed, is left as it is; what the maker takes out of its own list is not taken out here */
+export async function takeIn(account, seat, { fetcher } = {}) {
+  const view = await readView(account, seat, { fetcher }); let n = 0;
+  for (const sealed of view && Array.isArray(view.notes) ? view.notes.slice(-500) : []) {
+    let m = null; try { m = await openWith(selfOf(account, seat).box.priv, `${seat.id}|note`, unb64(String(sealed))); } catch { /* not a note */ }
+    if (!m || !/^[0-9a-f]{16}$/.test(m.id) || seat.records[m.id] || !m.v || typeof m.v !== 'object' || !(await writtenBy(seat.invite.sign.pub, seat.id, m))) continue;   // regex-ok: an id's format
+    const next = { ...seat.records, [m.id]: { t: m.t, v: m.v, at: m.at, by: m.by } }; if (JSON.stringify(next).length > SEAT_MOST) break;
+    seat.records = next; n++;
+  }
+  return n;
+}
 export function drop(seat, id) {
   const had = seat.records[id]; if (!had || had.gone) return false;
   seat.records = { ...seat.records, [id]: { gone: true, at: after(had.at) } }; seat.k = random(32);
@@ -145,7 +157,7 @@ export function drop(seat, id) {
 export function share(seat, on) { if (seat.shared === on) return; seat.shared = on; seat.said = after(seat.said); seat.k = random(32); }
 /** the seat is given up: nothing of it is kept here or there */
 export function giveUp(account, seat) { account.gone = { ...account.gone, [seat.id]: true }; (account.ending ||= []).push(seat); account.portals = account.portals.filter((p) => p !== seat); }
-export const live = (seat) => Object.entries(seat.records).filter(([, r]) => !r.gone).map(([id, r]) => ({ id, t: r.t, v: r.v, at: r.at })).sort((a, b) => a.at - b.at);
+export const live = (seat) => Object.entries(seat.records).filter(([, r]) => !r.gone).map(([id, r]) => ({ id, t: r.t, v: r.v, at: r.at, ...(r.by ? { by: r.by } : {}) })).sort((a, b) => a.at - b.at);
 
 /** the two copies of one account become one, whichever device wrote what: of each thing the later word stands. Changes `mine`. */
 export function joined(mine, there) {
@@ -178,6 +190,7 @@ const askTouch = async (relay, box, fetcher = (...a) => fetch(...a)) => { try { 
 export async function settle(relay, secret, account, { fetcher, keep = () => {} } = {}) {
   const there = await loadAccount(relay, secret, { fetcher });
   if (there) joined(account, there);
+  for (const p of account.portals) if (p.app && p.said) await takeIn(account, p, { fetcher }).catch((e) => { if (e.code === 'offline') throw e; });   // before any key is changed: then nothing the maker wrote is lost by it
   keep(account);
   const boxOfSeat = async (p) => [await boxes(secret, p), p.invite.relay];
   for (const p of [...(account.ending || [])]) {
