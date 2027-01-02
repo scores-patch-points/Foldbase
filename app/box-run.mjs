@@ -112,7 +112,7 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
   const box = (id, part) => 'foldbase-' + id + '--' + part, wire = (id) => 'foldbase-' + id, state = (n) => d(['inspect', '--format', '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}} {{.State.ExitCode}}', n]).then((s) => { const [st, h, c] = s.split(' '); return { st, h, code: Number(c || h) }; }, () => null);
   const netOn = (id) => files.has(id, 'internet');
   /** the names and values in the files its settings are also read from */
-  async function envIn(id, f) { const k = await files.kind(id, f.from); if (!k && !f.need) return []; if (!k) throw new Error('Its settings file is missing.'); if (k !== 'f' || await files.size(id, f.from) > 65536) throw new Error('Its settings file cannot be read.'); return readEnv(Buffer.concat(await Array.fromAsync(files.bytes(id, f.from))).toString('utf8')); }
+  async function envIn(id, f) { const k = await files.kind(id, f.from); if (!k && !f.need) return []; if (!k) throw new Error('Its settings file is missing.'); if (k !== 'f' || await files.size(id, f.from) > 65536) throw new Error('Its settings file cannot be read.'); const B = []; for await (const b of files.bytes(id, f.from)) B.push(b); return readEnv(Buffer.concat(B).toString('utf8')); }
   async function runArgs(plan, s) {
     const set = []; for (const f of s.envFiles || []) set.push(...await envIn(plan.id, f));
     const a = ['run', '--detach', '--name', box(plan.id, s.name), '--label', 'foldbase.app=' + plan.id, '--network', wire(plan.id), ...s.aliases.flatMap((x) => ['--network-alias', x]), '--restart', 'on-failure:12', '--security-opt', 'no-new-privileges', '--pull', 'never', '--log-opt', 'max-size=5m'];
