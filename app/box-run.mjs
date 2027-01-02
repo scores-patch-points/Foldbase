@@ -2,7 +2,8 @@
 //
 // SETTING UP. Docker that is here already is used, and started if it is asleep, if it can see Foldbase's folder (an app keeps its data there). With none that can, on a Mac, Foldbase brings its own (TOOLS below, each checked against its sha256) into its own folder: no administrator, nothing
 // put in the system, and its virtual machine is Foldbase's own. Elsewhere a missing Docker is said (typed gap: Windows and Linux without Docker).
-// SHUT IN. No Docker socket, no rights over the computer, one folder of its own. Its private network has no way out, so it reaches nothing, until the person lets that app use the internet. In Foldbase's own machine that is the internet alone:
+// SHUT IN. No Docker socket, no rights over the computer, one folder of its own. What Foldbase knows of the app (its plan, whether it may use the internet) is kept beside that folder, in .kept, where neither the app nor its store's scripts (box-setup.mjs) can write; and a link
+// left in the folder that leads out of it is a no, never followed (typed gap: one put there by a running part in the moment between the look and Docker's own). Its private network has no way out, so it reaches nothing, until the person lets that app use the internet. In Foldbase's own machine that is the internet alone:
 // this computer's own programs and the home network stay out of reach (fence).
 // Typed gap: in a Docker that was here already there is no such fence, and an app given the internet may reach them.
 // ITS PAGE. A small relay container (DOOR) is on that network and on one port of this computer alone; the gate here stands before it: it lets in only a page that came with the key Foldbase gave it, and lets the app be shown in
@@ -11,7 +12,7 @@
 // From the person's other devices: box-host.mjs (here) and box-far.mjs (there), over a line only their own active devices can open.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'; import net from 'node:net'; import crypto from 'node:crypto'; import { spawn, execFile } from 'node:child_process';
 import { makeJar } from './box-jar.mjs';
-import { umbrelPlan, ID, SAMPLE } from './box-plan.mjs';
+import { umbrelPlan, umbrelVars, readAbout, ID, SAMPLE, SCRIPTS } from './box-plan.mjs'; import { setter, readEnv, SETTER } from './box-setup.mjs';
 
 const MAC = process.platform === 'darwin', REPO = { umbrel: 'getumbrel/umbrel-apps' };
 export const DOOR = 'alpine/socat@sha256:c20bdf9720e300a0bf4995b28f795e45ff76ad1ad154a659e8e5f4e8e91e9ef6';
@@ -33,8 +34,8 @@ export const whyOf = (t) => { const L = String(t).split('\n').map((l) => l.trim(
 export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), get = fetch, bin = null, context = null, places = PLACES } = {}) {
   const at = (...p) => path.join(dir, ...p), own = at('.tools'), jobs = new Map(), gates = new Map(), jars = new Map(), ours = { COLIMA_HOME: path.join(own, 'colima'), LIMA_HOME: path.join(own, 'lima-home'), DOCKER_CONFIG: path.join(own, 'docker-home') }; let docker = bin ? { bin, context } : null, starting = null, woke = null;
   const env = () => ({ ...process.env, ...(places.length ? {} : ours), PATH: [path.join(own, 'bin'), ...places, process.env.PATH || ''].join(':') });
-  const sh = (cmd, args, { ms = 60_000, onLine } = {}) => new Promise((res, rej) => {
-    if (!onLine) return execFile(cmd, args, { env: env(), timeout: ms, maxBuffer: 16 << 20 }, (e, out, err) => (e ? rej(new Error(whyOf(err || e.message))) : res(out.trim())));
+  const sh = (cmd, args, { ms = 60_000, onLine, most = 16 << 20, killSignal = 'SIGTERM' } = {}) => new Promise((res, rej) => {
+    if (!onLine) return execFile(cmd, args, { env: env(), timeout: ms, maxBuffer: most, killSignal }, (e, out, err) => (e ? rej(new Error(whyOf(err || e.message))) : res(most < 16 << 20 ? out : out.trim())));
     const p = spawn(cmd, args, { env: env(), stdio: ['ignore', 'pipe', 'pipe'] }); let last = '', rest = ''; const t = setTimeout(() => p.kill(), ms);
     for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { rest += d; const L = rest.split(/[\r\n]+/); rest = L.pop(); for (const l of L) if (l.trim()) { last = l.trim(); onLine(last); } });   // regex-ok: ends of lines
     p.on('error', (e) => { clearTimeout(t); rej(e); }); p.on('exit', (c) => { clearTimeout(t); c ? rej(new Error(last || 'it stopped (' + c + ')')) : res(''); });
@@ -93,28 +94,43 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
     if (!tree || Date.now() - tree.t > 3600_000) { const c = await ask(api + '/commits/HEAD', 'json'), t = await ask(api + '/git/trees/' + c.commit.tree.sha + '?recursive=1', 'json'); if (t.truncated) throw new Error('The store\u2019s list came cut short.'); tree = { t: Date.now(), commit: c.sha, list: t.tree }; }
     const L = tree.list.filter((x) => x.path.startsWith(id + '/')), files = L.filter((x) => x.type === 'blob').map((x) => ({ name: x.path.slice(id.length + 1), sha: x.sha })); if (!files.length) throw new Error('The store has no such app.');
     const one = async (f) => { const b = await ask('https://raw.githubusercontent.com/' + REPO[store] + '/' + tree.commit + '/' + id + '/' + f.name.split('/').map(encodeURIComponent).join('/')); if (crypto.createHash('sha1').update('blob ' + b.length + '\0').update(b).digest('hex') !== f.sha) throw new Error('A file of the store came changed.'); return b; };
-    return { commit: tree.commit, files, folders: L.filter((x) => x.type === 'tree').map((x) => x.path.slice(id.length + 1)), one, beside: [...new Set(files.map((f) => f.name.split('/')[0]))] };
+    return { commit: tree.commit, files, folders: L.filter((x) => x.type === 'tree').map((x) => x.path.slice(id.length + 1)), one, beside: files.map((f) => f.name) };
   }
   const secret = (id) => { const f = at('.key'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); if (!fs.existsSync(f)) fs.writeFileSync(f, crypto.randomBytes(32).toString('hex'), { mode: 0o600, flag: 'wx' }); return (what) => crypto.createHmac('sha256', fs.readFileSync(f, 'utf8')).update(what + '\n' + id).digest('hex'); };
   const varsOf = (id) => { const s = secret(id); return { ...SAMPLE, APP_DATA_DIR: '/app', APP_SEED: s('seed'), APP_PASSWORD: s('password').slice(0, 24), DEVICE_DOMAIN_NAME: id + '.localhost', DEVICE_HOSTNAME: id }; };
-  const inside = (id, p) => { const root = at(id), f = path.resolve(root, p); if (f !== root && !f.startsWith(root + path.sep)) throw new Error('a path outside its folder'); return f; };
+  const inside = (id, p) => { const root = at(id), f = path.resolve(root, p); if (f !== root && !f.startsWith(root + path.sep)) throw new Error('a path outside its folder');
+    for (let p = f; p.length >= root.length; p = path.dirname(p)) { let s = null; try { s = fs.lstatSync(p); } catch { continue; } if (s.isSymbolicLink()) { let to = ''; try { to = fs.realpathSync(p); } catch { /* leads nowhere */ } const top = fs.realpathSync(root); if (p === root || (to !== top && !to.startsWith(top + path.sep))) throw new Error('Something in its folder leads out of it.'); } } return f; };
 
-  /** first time: its files are put in its folder. Later: the same plan as then, so nothing changes under the person */
-  async function planOf(store, id) {
-    const kept = at(id, 'plan.json'); if (fs.existsSync(kept)) return JSON.parse(fs.readFileSync(kept, 'utf8'));
+  /** what Foldbase keeps about an app, out of the app's reach. An app set up before this was so has it moved, once */
+  const KEPT = ['plan.json', 'internet', 'ran'], note = (id, n) => { const f = at('.kept', id); if (!fs.existsSync(f) && fs.existsSync(at(id, 'plan.json'))) { fs.mkdirSync(f + '~', { recursive: true, mode: 0o700 }); for (const x of KEPT) if (fs.existsSync(at(id, x))) fs.renameSync(at(id, x), path.join(f + '~', x)); fs.renameSync(f + '~', f); } return path.join(f, n); };
+  const keep = (id, n, text = '') => { const f = note(id, n); fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 }); fs.writeFileSync(f + '~', text, { mode: 0o600 }); fs.renameSync(f + '~', f); };
+  const set = setter((a, o) => d(a, o)), seedOf = (id) => secret(id)('entropy');
+  const hook = (id, plan, name) => (plan.hooks || []).includes(name) ? set({ id, dir: at(id), vars: { ...plan.vars, ...varsOf(id) }, hook: name }) : null;
+
+  /** first time: its files are put in its folder, and its store's scripts, if it has any, make the rest. Later: the same plan as then, so nothing changes under the person */
+  async function planOf(store, id, say = () => {}) {
+    const kept = note(id, 'plan.json'); if (fs.existsSync(kept)) return JSON.parse(fs.readFileSync(kept, 'utf8'));
     const S = await storeFiles(store, id), text = async (n) => (await S.one(S.files.find((f) => f.name === n) || (() => { throw new Error('A file of the store is missing.'); })())).toString('utf8');
-    const [c, a] = await Promise.all([text('docker-compose.yml'), text('umbrel-app.yml')]), plan = { ...umbrelPlan(id, c, a, { beside: S.beside, vars: varsOf(id) }), commit: S.commit };
-    fs.mkdirSync(at(id), { recursive: true, mode: 0o700 }); for (const f of S.folders.filter((x) => x.split('/')[0] === 'data')) fs.mkdirSync(inside(id, f), { recursive: true });
-    for (const f of S.files.filter((x) => x.name.includes('/') || plan.services.some((s) => s.mounts.some((m) => m.from === x.name)))) { const to = inside(id, f.name); fs.mkdirSync(path.dirname(to), { recursive: true }); if (!fs.existsSync(to)) fs.writeFileSync(to, await S.one(f)); }
-    fs.writeFileSync(kept + '~', JSON.stringify(plan), { mode: 0o600 }); fs.renameSync(kept + '~', kept); return plan;
+    const have = S.files.filter((f) => SCRIPTS.includes(f.name)), [c, a, ...T] = await Promise.all([text('docker-compose.yml'), text('umbrel-app.yml'), ...have.map((f) => text(f.name))]), scripts = Object.fromEntries(have.map((f, i) => [f.name, { text: T[i], sha: f.sha }]));
+    const plans = (made) => ({ ...umbrelPlan(id, c, a, { beside: S.beside, scripts, made, vars: varsOf(id) }), commit: S.commit }); let plan = plans(null);
+    for (const f of [path.dirname(kept), at(id)]) fs.mkdirSync(f, { recursive: true, mode: 0o700 });   // the first before any script runs: with it there, nothing is moved into it from the app's folder
+    for (const f of S.folders.filter((x) => x.split('/')[0] === 'data')) fs.mkdirSync(inside(id, f), { recursive: true });
+    for (const f of S.files.filter((x) => have.length || x.name.includes('/') || plan.services.some((s) => s.mounts.some((m) => m.from === x.name)))) { const to = inside(id, f.name); fs.mkdirSync(path.dirname(to), { recursive: true }); if (!fs.existsSync(to)) fs.writeFileSync(to, await S.one(f)); }
+    if (have.length) {   // as Umbrel does it: the names, the first files, and the names again, since some are read from those files
+      await fit(say); await bring(SETTER, (_, p) => say('Downloading', p)); say('Setting up the app'); const vars = umbrelVars(readAbout(a), varsOf(id)), names = () => (scripts['exports.sh'] ? set({ id, dir: at(id), vars, seed: seedOf(id) }) : {}), hooks = have.map((f) => f.name.split('/')[1]).filter(Boolean); let made = await names();
+      for (const h of ['pre-install', 'pre-start']) if (hooks.includes(h)) { await hook(id, { hooks, vars: { ...made, ...vars } }, h); made = await names(); } plan = { ...plans(made), hooks, vars: { ...made, ...vars }, fresh: true };
+    }
+    keep(id, 'plan.json', JSON.stringify(plan)); return plan;
   }
 
   // ---- running ----
   const box = (id, part) => 'foldbase-' + id + '--' + part, wire = (id) => 'foldbase-' + id, state = (n) => d(['inspect', '--format', '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}} {{.State.ExitCode}}', n]).then((s) => { const [st, h, c] = s.split(' '); return { st, h, code: Number(c || h) }; }, () => null);
-  const netOn = (id) => fs.existsSync(at(id, 'internet'));
+  const netOn = (id) => fs.existsSync(note(id, 'internet'));
+  /** the names and values in the files its settings are also read from */
+  const envIn = (id, f) => { const p = inside(id, f.from); let s = null; try { s = fs.lstatSync(p); } catch { if (f.need) throw new Error('Its settings file is missing.'); return []; } if (!s.isFile() || s.size > 65536) throw new Error('Its settings file cannot be read.'); return readEnv(fs.readFileSync(p, 'utf8')); };
   function runArgs(plan, s) {
     const a = ['run', '--detach', '--name', box(plan.id, s.name), '--label', 'foldbase.app=' + plan.id, '--network', wire(plan.id), ...s.aliases.flatMap((x) => ['--network-alias', x]), '--restart', 'on-failure:5', '--security-opt', 'no-new-privileges', '--pull', 'never', '--log-opt', 'max-size=5m'];
-    for (const e of s.env) a.push('--env', e); for (const m of s.mounts) a.push('--mount', 'type=bind,src=' + inside(plan.id, m.from) + ',dst=' + m.to + (m.ro ? ',readonly' : '')); for (const t of s.tmpfs) a.push('--tmpfs', t); for (const c of s.drop) a.push('--cap-drop', c);
+    for (const e of [...(s.envFiles || []).flatMap((f) => envIn(plan.id, f)), ...s.env]) a.push('--env', e); for (const m of s.mounts) a.push('--mount', 'type=bind,src=' + inside(plan.id, m.from) + ',dst=' + m.to + (m.ro ? ',readonly' : '')); for (const t of s.tmpfs) a.push('--tmpfs', t); for (const c of s.drop) a.push('--cap-drop', c);
     if (s.user) a.push('--user', s.user); if (s.dir) a.push('--workdir', s.dir); if (s.hostname) a.push('--hostname', s.hostname); if (s.init) a.push('--init'); if (s.shm) a.push('--shm-size', s.shm); if (s.readOnly) a.push('--read-only'); if (s.signal) a.push('--stop-signal', s.signal); a.push('--stop-timeout', String(s.grace));
     const h = s.health; if (h && h.test[0] !== 'NONE') { a.push('--health-cmd', h.test[0] === 'CMD-SHELL' ? h.test[1] : (h.test[0] === 'CMD' ? h.test.slice(1) : h.test).map((w) => "'" + w.replaceAll("'", "'\\''") + "'").join(' ')); for (const [k, v] of [['interval', h.interval], ['timeout', h.timeout], ['start-period', h.start]]) if (v) a.push('--health-' + k, v + 's'); if (h.retries) a.push('--health-retries', String(h.retries)); }
     const entry = s.entry && s.entry.length ? s.entry : null; if (entry) a.push('--entrypoint', entry[0]); return [...a, s.image, ...(entry ? entry.slice(1) : []), ...(s.cmd || [])];
@@ -126,7 +142,8 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
   }
   async function bring(image, say) { try { await d(['image', 'inspect', image, '--format', 'x']); return; } catch { /* not here */ } const layers = new Map(), B = await bare(); await (B ? (a, o) => sh(docker.bin, [...B, ...a], o) : d)(['pull', image], { ms: 3600_000, onLine: (l) => { const [k, v = ''] = l.split(': '); if (/^[0-9a-f]{12}$/.test(k)) { layers.set(k, /^(Pull complete|Already exists)/.test(v)); say(null, [...layers.values()].filter(Boolean).length / layers.size); } } }); }   // regex-ok: docker's own progress lines
   async function up(store, id, say) {
-    say('Reading the app'); const plan = await planOf(store, id); await fit(say); const images = [...new Set(plan.services.map((s) => s.image))]; for (const [i, im] of images.entries()) { say('Downloading', i / images.length); await bring(im, (_, p) => say('Downloading', (i + p) / images.length)); }
+    say('Reading the app'); const plan = await planOf(store, id, say); await fit(say); const images = [...new Set(plan.services.map((s) => s.image))]; for (const [i, im] of images.entries()) { say('Downloading', i / images.length); await bring(im, (_, p) => say('Downloading', (i + p) / images.length)); }
+    if (plan.hooks) { const now = await Promise.all(plan.services.map((s) => state(box(id, s.name)))); if (plan.fresh) { delete plan.fresh; keep(id, 'plan.json', JSON.stringify(plan)); } else if (plan.hooks.includes('pre-start') && !now.some((x) => x && x.st === 'running')) { await bring(SETTER, (_, p) => say('Downloading', p)); say('Setting up the app'); await hook(id, plan, 'pre-start'); } }
     say('Starting'); await d(['network', 'inspect', wire(id)]).catch(() => d(['network', 'create', '--internal', '--label', 'foldbase.app=' + id, wire(id)])); if (netOn(id)) await outNet(id);
     for (const s of plan.services) {
       for (const w of s.after) for (;;) { const x = await state(box(id, w.name)); if (!x) throw new Error('A part of it did not start.'); if (w.done) { if (x.st === 'exited') { if (x.code) throw new Error('A part of it stopped.'); break; } } else if (!w.healthy || x.h === 'healthy' || !x.h) break; else if (x.st === 'exited' || x.h === 'unhealthy') throw new Error('A part of it did not start.'); await sleep(1000); }
@@ -135,8 +152,9 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
       await d(runArgs(plan, s), { ms: 120_000 }); if (netOn(id)) await d(['network', 'connect', wire(id) + '-out', n]).catch(() => {});
     }
     const dn = box(id, 'foldbase-door'), ds = await state(dn); if (!ds || ds.st !== 'running') { if (ds) await d(['rm', '--force', dn]); await d(['create', '--name', dn, '--label', 'foldbase.app=' + id, '--publish', '127.0.0.1::8080', '--restart', 'on-failure:5', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--read-only', '--pull', 'never', DOOR, 'tcp-listen:8080,fork,reuseaddr', 'tcp:' + plan.door.host + ':' + plan.door.port]); await d(['network', 'connect', wire(id), dn]); await d(['start', dn]); }
-    const port = Number((await d(['port', dn, '8080/tcp'])).split('\n')[0].split(':').pop()); const g = await gate(plan, port); fs.writeFileSync(at(id, 'ran'), '');
+    const port = Number((await d(['port', dn, '8080/tcp'])).split('\n')[0].split(':').pop()); const g = await gate(plan, port); keep(id, 'ran');
     for (let i = 0; ; i++) { if (await answers(port)) break; const all = await Promise.all(plan.services.map((s) => state(box(id, s.name)))); if (all.some((x, k) => !x || (x.st === 'exited' && !plan.services.some((o) => o.after.some((w) => w.done && w.name === plan.services[k].name))))) throw new Error('It started and then stopped.'); if (i > 300) throw new Error('It did not answer.'); await sleep(1000); }
+    if ((plan.hooks || []).includes('post-install') && !fs.existsSync(note(id, 'installed'))) { await hook(id, plan, 'post-install'); keep(id, 'installed'); }
     return { url: g.url, path: plan.path, name: plan.name, login: plan.login.user || plan.login.password || plan.login.made ? { user: plan.login.user, password: plan.login.made ? varsOf(id).APP_PASSWORD : plan.login.password } : null };
   }
   const outNet = async (id) => { if (docker.host === oursSock()) await fence(); const n = wire(id) + '-out'; await d(['network', 'inspect', n]).catch(() => d(['network', 'create', '--label', 'foldbase.app=' + id, n])); return n; };
@@ -164,14 +182,14 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
 
   const api = {
     /** what runs and what is being set up. Docker is not woken to answer this */
-    async list() { const run = new Set(); if (await awake()) for (const l of (await d(['ps', '--filter', 'label=foldbase.app', '--format', '{{.Label "foldbase.app"}}'])).split('\n')) if (l) run.add(l); let have = []; try { have = fs.readdirSync(dir).filter((x) => ID.test(x) && fs.existsSync(at(x, 'plan.json')) && fs.existsSync(at(x, 'ran'))); } catch { /* none yet */ }
-      return have.map((id) => { const p = JSON.parse(fs.readFileSync(at(id, 'plan.json'), 'utf8')); return { id, store: p.store, name: p.name, version: p.version, running: run.has(id), internet: netOn(id) }; }); },
+    async list() { const run = new Set(); if (await awake()) for (const l of (await d(['ps', '--filter', 'label=foldbase.app', '--format', '{{.Label "foldbase.app"}}'])).split('\n')) if (l) run.add(l); let have = []; try { have = fs.readdirSync(dir).filter((x) => ID.test(x) && fs.existsSync(note(x, 'plan.json')) && fs.existsSync(note(x, 'ran'))); } catch { /* none yet */ }
+      return have.map((id) => { const p = JSON.parse(fs.readFileSync(note(id, 'plan.json'), 'utf8')); return { id, store: p.store, name: p.name, version: p.version, running: run.has(id), internet: netOn(id) }; }); },
     /** begun here and looked at again with job(): setting up takes longer than a request should */
     run(store, id) { const had = jobs.get(id); if (had && !had.done) return had; const j = { id, say: 'Starting', part: null, done: false, error: '', out: null }; jobs.set(id, j); up(store, id, (t, p = null) => { if (t) j.say = t; j.part = p; }).then((o) => { j.out = o; }, (e) => { j.error = e.message; }).finally(() => { j.done = true; }); return j; },
     job: (id) => jobs.get(id) || null,
     async stop(id) { if (!ID.test(id)) throw new Error('not an app'); shut(id); jobs.delete(id); if (!await awake()) return; const L = await boxesOf(id); if (L.length) { await d(['stop', ...L], { ms: 180_000 }); await d(['rm', '--force', ...L]); } for (const n of [wire(id), wire(id) + '-out']) await d(['network', 'rm', n]).catch(() => {}); },
     /** may this app use the internet. What it reaches then is not seen here (typed gap) */
-    async internet(id, on) { if (!ID.test(id) || !fs.existsSync(at(id))) throw new Error('not an app'); const up = await awake(); if (on && up) await outNet(id); if (on) fs.writeFileSync(at(id, 'internet'), ''); else fs.rmSync(at(id, 'internet'), { force: true }); if (!up) return; const p = JSON.parse(fs.readFileSync(at(id, 'plan.json'), 'utf8')); for (const s of p.services) await d(['network', on ? 'connect' : 'disconnect', wire(id) + '-out', box(id, s.name)]).catch(() => {}); },
+    async internet(id, on) { if (!ID.test(id) || !fs.existsSync(at(id))) throw new Error('not an app'); const up = await awake(); if (on && up) await outNet(id); if (on) keep(id, 'internet'); else fs.rmSync(note(id, 'internet'), { force: true }); if (!up) return; const p = JSON.parse(fs.readFileSync(note(id, 'plan.json'), 'utf8')); for (const s of p.services) await d(['network', on ? 'connect' : 'disconnect', wire(id) + '-out', box(id, s.name)]).catch(() => {}); },
     /** what this device says to this person's others. How free it is: processors nobody is using (Windows does not say: then all of them) */
     async facts() { return { can: await this.can(), ready: !!(await awake().catch(() => false)), room: Math.round((os.cpus().length - os.loadavg()[0]) * 10) / 10, apps: await this.list() }; },
     /** could an app be run here: Docker is here, or Foldbase can bring it */
