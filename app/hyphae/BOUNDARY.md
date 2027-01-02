@@ -6,6 +6,8 @@
 
 Hyphae decides who can read bytes and how they get there. Foldbase decides what the bytes mean and what a person sees.
 
+**Heimdall** (decided by the owner, 2027-01-01) is sharing and delivery: who gets what, when and by which way. Hyphae stays the protocols. Its home is the `heimdall` repo, `share/`; `load.mjs`, `worth.mjs`, `left.mjs`, `line-share.mjs` and `mover.mjs` here are copies that follow it (`copies.json`). Change them there.
+
 | Hyphae | Foldbase |
 |---|---|
 | the sealed log, keys, devices, leaving and joining | tables, notes, documents, mail, calendar, chat |
