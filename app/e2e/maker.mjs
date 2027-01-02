@@ -98,6 +98,8 @@ try {
   ok('and the maker\u2019s log holds it only sealed', await maker.run(`(() => { const s = JSON.stringify(ENGINE.view()); return !s.includes('PRIVATE7f3a') && ENGINE.view().some((e) => e.op === 'pdata='); })()`));
   await maker.run(`(() => { const f = document.querySelector('.mk-send'); f.querySelector('input').value = 'Bring a hat'; f.requestSubmit(); })()`);
   await waitFor(async () => (await guest.inApp('document.body.innerText')).includes('Bring a hat'), 'the reply', 25000); ok('a reply reaches them', true);
+  await waitFor(async () => (await maker.text()).includes('You wrote'), 'the maker to read it from their record', 25000); await sheet(); await guest.run(`(() => { const c = [...document.querySelectorAll('#sheet .card')].find((x) => x.textContent.includes('Bring a hat')); [...c.querySelectorAll('button')].find((b) => b.textContent === 'Remove').click(); })()`); await guest.press('Close');
+  await waitFor(async () => !(await maker.text()).includes('Bring a hat'), 'the maker to lose it', 25000); ok('removed by them, what the maker wrote is gone for the maker too', true);
 
   /* ---- what an app cannot do ---- */
   const evil = await guest.inApp(`(async () => { const out = {};

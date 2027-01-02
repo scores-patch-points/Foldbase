@@ -29,8 +29,9 @@
     const full = { id: who.id, secret: seat.secret, node: got.node };
     if (got.sealed && (!kept || kept.sealed !== got.sealed)) await appendQ('pdata=', { id: key, app: app.id, who: kept ? kept.who : await ENGINE.sealForOwners(JSON.stringify(full)), sealed: got.sealed, at: Date.now() });
     const had = of(app.id).get(who.id);
-    const records = got.records || (!got.sealed && kept ? await M.openKept(got.grant, kept.sealed) : null) || (had && !had.locked ? had.records : []) || [];   // being changed just now: what was there stays on the screen until the next look
-    of(app.id).set(who.id, { who: full, records });
+    const now = got.records ? got : (!got.sealed && kept ? await M.openKept(keys, full, got.grant, kept.sealed) : null) || (had && !had.locked ? had : { records: [], has: new Set() });   // being changed just now: what was there stays on the screen until the next look
+    const sent = []; for (const n of M.waiting(state().said.get(key)?.notes, now.has)) sent.push({ at: n.at, v: await M.openNote(got.grant, full, n) });
+    of(app.id).set(who.id, { who: full, records: now.records, has: now.has, grant: got.grant, sent });   // in memory: the grant is theirs to take back
   }
   const out = new Map();   // app -> what this device last saw there or put there
   /** what the link opens is what was put out, with the rows as they are now; one that was turned off is off */
@@ -98,10 +99,8 @@
     snack('Deleted', 'Undo', async () => { try { await appendQ('madeapp=', bodyOf(app)); if (app.live) await putOut({ ...app.live, keys: app.keys }); D = fold(); render(); } catch (e) { snack(e.message); } });
   };
   window.makerSay = async (id, seat, form) => {
-    if (notHere()) return; const input = form.querySelector('input'), text = input.value.trim().slice(0, 4000), s = state(), app = s.apps.get(id), p = of(id).get(seat); if (!text || !app || !p || !p.who.node) return;
-    const had = s.said.get(id + ':' + seat), before = had ? await open(had.seal) : []; if (!before) return snack('This was begun on another device of yours.');
-    const replies = [...before, { text, at: Date.now() }];
-    try { await M.say(await open(app.keys), p.who, replies, { fetcher: ENGINE.pooledFetch }); await appendQ('madesay=', { id: id + ':' + seat, seal: await ENGINE.sealForOwners(JSON.stringify(replies)), at: Date.now() }); input.value = ''; input.blur(); D = fold(); render(); snack('Sent'); } catch { snack('Not sent: the server did not answer.'); }
+    if (notHere()) return; const input = form.querySelector('input'), text = input.value.trim().slice(0, 4000), s = state(), app = s.apps.get(id), p = of(id).get(seat); if (!text || !app || !p || !p.grant) return;
+    try { const keys = await open(app.keys), note = await M.write(keys, p.who, p.grant, { Reply: text }), notes = [...M.waiting(s.said.get(id + ':' + seat)?.notes, p.has), note]; await M.say(keys, p.who, notes, { fetcher: ENGINE.pooledFetch }); await appendQ('madesay=', { id: id + ':' + seat, notes, at: Date.now() }); p.sent = [...(p.sent || []), { at: note.at, v: { Reply: text } }]; input.value = ''; input.blur(); D = fold(); render(); snack('Sent'); } catch { snack('Not sent: the server did not answer.'); }
   };
   window.makerFile = (id, seat, rec, key, i) => {
     const r = of(id).get(seat)?.records?.find((x) => x.id === rec), f = r && [].concat(r.v[key])[Number(i)]; if (!f || !f.data) return;
@@ -132,9 +131,8 @@
     const list = [...P].map(([id, p], i) => ({ id, i, ...p })).filter((p) => p.locked || p.records.length), newest = (p) => (p.locked ? 0 : p.records.at(-1).at);
     for (const p of list.sort((x, y) => newest(y) - newest(x))) {
       if (p.locked) { h += '<section class="mk-person"><h3>Person ' + (p.i + 1) + '</h3><p class="note">' + ic('lock-simple') + ' Taken back</p></section>'; continue; }
-      const said = s.said.get(a.id + ':' + p.id), sent = said && opened.get(JSON.stringify(said.seal)); if (said && !sent) open(said.seal).then((x) => { if (x && !typing()) render(); });
-      h += '<section class="mk-person"><h3>' + esc(title(p, p.i)) + '</h3>' + [...p.records].reverse().map((r) => '<div class="card mk-card"><div class="note">' + esc(new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) + '</div><dl>' + Object.entries(r.v).filter(([, v]) => v !== '').map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + valueHtml(a.id, p.id, r, k, v) + '</dd>').join('') + '</dl></div>').join('')
-        + (sent || []).map((m) => '<div class="mk-said">' + esc(m.text) + '</div>').join('') + '<form class="mk-send" onsubmit="event.preventDefault();' + call('makerSay', a.id, p.id).replace(/\)$/, ',this)') + '"><input class="txt" aria-label="Reply" placeholder="Reply"><button class="b">Send</button></form></section>';   // regex-ok: the call built above
+      h += '<section class="mk-person"><h3>' + esc(title(p, p.i)) + '</h3>' + [...p.records].reverse().map((r) => '<div class="card mk-card"><div class="note">' + (r.ours ? 'You wrote \u00b7 ' : '') + esc(new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) + '</div><dl>' + Object.entries(r.v).filter(([, v]) => v !== '').map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + valueHtml(a.id, p.id, r, k, v) + '</dd>').join('') + '</dl></div>').join('')
+        + (p.sent || []).map((m) => '<div class="mk-said">' + (m.v ? Object.values(m.v).map(esc).join(' \u00b7 ') : 'Sent') + '<small class="note"> Not opened yet</small></div>').join('') + '<form class="mk-send" onsubmit="event.preventDefault();' + call('makerSay', a.id, p.id).replace(/\)$/, ',this)') + '"><input class="txt" aria-label="Reply" placeholder="Reply"><button class="b">Send</button></form></section>';   // regex-ok: the call built above
     }
     return h + (list.length ? '' : '<p class="note">None now</p>');
   }

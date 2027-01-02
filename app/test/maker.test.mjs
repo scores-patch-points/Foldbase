@@ -49,10 +49,11 @@ for (const [kind, start] of Object.entries({ 'a plain relay': relayOf, 'a relay 
     Node.put(v.seat, 'Picnic', { Name: 'changed' }, id); await v.settle();
     const second = await M.visit(keys, s);
     assert.equal(second.records[0].v.Name, 'changed');
-    assert.equal(await M.openKept(second.grant, kept), null, 'the older copy does not open with the grant there is now');
+    assert.equal(await M.openKept(keys, s, second.grant, kept), null, 'the older copy does not open with the grant there is now');
 
-    await M.say(keys, s, [{ text: 'See you there', at: 1 }]);
-    assert.equal((await Node.readView(v.account, v.seat)).replies[0].text, 'See you there');
+    const note = await M.write(keys, s, second.grant, { Reply: 'See you there' }); await M.say(keys, s, [note]);
+    assert.ok(!JSON.stringify(note).includes('See you') && !relay.held().some((x) => x.includes('See you')), 'neither the log nor the relay holds it in the open');
+    await v.settle(); assert.equal(Node.live(v.seat).find((r) => r.by).v.Reply, 'See you there'); Node.drop(v.seat, note.id);
 
     Node.drop(v.seat, id); await v.settle();
     assert.deepEqual((await M.visit(keys, s)).records, [], 'removed by the visitor, gone for the maker');
@@ -68,6 +69,42 @@ for (const [kind, start] of Object.entries({ 'a plain relay': relayOf, 'a relay 
   });
 }
 
+/** a clinic's app with one patient who lets it read: what each of them holds */
+async function clinic() {
+  const relay = await relayOf(), { keys, frag } = await made(relay, { name: 'Clinic', html: '<p>records</p>' }), app = await M.openApp(frag), v = await visitor(relay, app);
+  Node.put(v.seat, 'About me', { Allergy: 'penicillin' }); Node.share(v.seat, true); await v.settle(); const [s] = await seen(keys); s.node = (await M.visit(keys, s)).node;
+  return { relay, keys, app, v, s, now: () => M.visit(keys, s), write: async (x, t = 'Visit') => { const n = await M.write(keys, s, (await M.visit(keys, s)).grant, x, t); await M.say(keys, s, [n]); return n; } };
+}
+test('what a clinic writes about a patient becomes the patient\u2019s: they can delete it, and then nothing the clinic kept opens it', async () => {
+  const { keys, v, s, now, write } = await clinic(), before = await now(), n = await write({ Note: MARK }); const log = [n];
+  assert.equal((await M.openNote(before.grant, s, n)).Note, MARK, 'read by the clinic before the patient has opened it, while it is let');
+  await v.settle(); let c = await now(); const r = c.records.find((x) => x.id === n.id); assert.equal(r.v.Note, MARK); assert.equal(r.t, 'Visit'); assert.equal(r.ours, true); assert.deepEqual(M.waiting(log, c.has), []); const keptThen = c.sealed;
+  Node.drop(v.seat, n.id); await v.settle(); c = await now();
+  assert.ok(!c.records.some((x) => x.id === n.id)); assert.equal(await M.openNote(c.grant, s, n), null, 'the clinic\u2019s own log does not open it'); assert.equal(await M.openKept(keys, s, c.grant, keptThen), null, 'nor does the copy it kept of the record');
+  await M.say(keys, s, [n]); await v.settle(); assert.ok(!Node.live(v.seat).some((x) => x.id === n.id), 'and it cannot be put back'); assert.deepEqual(M.waiting(log, (await now()).has), []);
+  assert.equal(c.records.find((x) => x.t === 'About me').v.Allergy, 'penicillin', 'the rest is as it was');
+});
+test('and not the other way: a clinic cannot take out, change or hold on to anything in a patient\u2019s record', async () => {
+  const { keys, v, s, now, write } = await clinic(), n = await write({ Note: 'first' }); await v.settle();
+  await M.say(keys, s, []); await v.settle(); assert.equal(Node.live(v.seat).length, 2, 'taken out of the clinic\u2019s list, it stays in the record');
+  const other = { id: n.id, t: 'Visit', v: { Note: 'rewritten' }, at: Date.now() + 1e6 }; other.by = await P.signNote(keys.sign.priv, s.id, other); await M.say(keys, s, [{ to: P.b64(await P.sealTo(s.node.box, `${s.id}|note`, other)) }]); await v.settle();
+  assert.equal(v.seat.records[n.id].v.Note, 'first', 'nor is it written over, by the same name');
+  const own = Object.keys(v.seat.records).find((id) => !v.seat.records[id].by), over = { id: own, t: 'About me', v: { Allergy: 'none' }, at: Date.now() + 1e6 }; over.by = await P.signNote(keys.sign.priv, s.id, over); await M.say(keys, s, [{ to: P.b64(await P.sealTo(s.node.box, `${s.id}|note`, over)) }]); await v.settle(); assert.equal(v.seat.records[own].v.Allergy, 'penicillin', 'what the patient wrote least of all');
+  const c = await now(), late = await M.write(keys, s, c.grant, { Note: 'not opened yet' }); Node.share(v.seat, false); await v.settle(); assert.equal(await now(), null); await M.turnOff(keys); await v.settle(); assert.equal(Node.live(v.seat).length, 2, 'the app gone, the patient has it all');
+  Node.share(v.seat, true); await v.settle(); assert.equal(await M.openNote((await now()).grant, s, late), null, 'what was never delivered does not open under a later permission');
+});
+test('a note is the clinic\u2019s only by its signature, and is for one patient', async () => {
+  const { keys, v, s, now, write } = await clinic(), n = await write({ Note: 'true' }); await v.settle();
+  v.seat.records = { ...v.seat.records, ffffffffffffffff: { t: 'Visit', v: { Note: 'made up' }, at: 5, by: v.seat.records[n.id].by } }; v.seat.k = P.random(32); await v.settle();
+  const c = await now(); assert.equal(c.records.find((r) => r.id === n.id).ours, true); assert.equal(c.records.find((r) => r.v.Note === 'made up').ours, undefined);
+  const note = { ...v.seat.records[n.id], id: n.id }; assert.equal(await P.writtenBy(keys.sign.pub, s.id, note), true); assert.equal(await P.writtenBy(keys.sign.pub, 'another seat', note), false);
+  Node.put(v.seat, 'Visit', { Note: 'mine now' }, n.id); await v.settle(); assert.equal((await now()).records.find((r) => r.id === n.id).ours, undefined, 'changed by the patient, it is no longer the clinic\u2019s word');
+});
+test('what was written while the patient was away is there when they come, on whichever device, once', async () => {
+  const { relay, keys, v, s, now } = await clinic(), g = (await now()).grant, a = await M.write(keys, s, g, { Note: 'one' }), b = await M.write(keys, s, g, { Note: 'two' }); await M.say(keys, s, [a, b]);
+  const second = { secret: v.secret, account: await Node.loadAccount(relay.url, v.secret) }; await Node.settle(relay.url, second.secret, second.account); Node.drop(v.seat, a.id); await v.settle(); await v.settle(); await Node.settle(relay.url, second.secret, second.account);
+  for (const x of [v.account, second.account]) assert.deepEqual(Node.live(x.portals[0]).filter((r) => r.by).map((r) => r.v.Note).sort().join(), Node.live(v.seat).filter((r) => r.by).map((r) => r.v.Note).sort().join()); assert.ok(Node.live(v.seat).some((r) => r.v.Note === 'two'));
+});
 test('a relay that asks work is paid by the visitor and by the maker', async () => {
   const relay = await relayOf({ work: { warnBoxes: 0, warnFill: 0, boxBits: 8 } }), real = globalThis.fetch; let asked = 0;
   globalThis.fetch = async (...a) => { const r = await real(...a); if (r.status === 428) asked++; return r; };
