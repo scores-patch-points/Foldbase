@@ -1,10 +1,10 @@
 // box-setup.mjs: a store's own scripts for an app (exports.sh, which makes its names and passwords, and hooks/, which makes its first files), run shut in and never on the computer itself.
 //
-// SHUT IN. A container thrown away after each script: no network, no Docker, no rights at all, nothing of its own to write but a small /tmp, a bounded time, memory and number of programs, as the person's own user. It sees one folder,
+// SHUT IN. A container thrown away after each script: no network, no Docker, no rights at all, nothing of its own to write but a small /tmp, a bounded time, memory and number of programs, and a root that may do nothing to this computer: in the app's own files it may say whose a file is, as Umbrel's scripts do. It sees one folder,
 // the app's own, and only reads it while exports.sh runs. What Foldbase keeps about the app (its plan, whether it may use the internet) is not in that folder (box-run.mjs), so a script cannot change it.
 // WHAT COMES BACK. From exports.sh, the names it exports with their values: as many and as long as the bounds below, plain text, and never one Foldbase itself gives. From a hook, the files it leaves in the app's folder.
 // PASSWORDS. derive_entropy gives the same answer for the same name each time, as Umbrel's does, from this computer's secret and the app's name.
-// Typed gaps: with no rights, a script cannot give a file to another user: it is passed over, and on Linux an app that runs as somebody else may then not be able to write there. How much a hook writes in the app's folder is bounded by file and time only.
+// Typed gap: how much a hook writes in the app's folder is bounded by file and time only.
 import crypto from 'node:crypto';
 
 /** Debian with bash, coreutils, openssl and Python, as Umbrel's own scripts expect */
@@ -29,11 +29,11 @@ export function readMade(out, given = {}) {
     if (/[\x00-\x1f\x7f\ufffd]/.test(v)) throw new Error('a value that is not plain'); if (!Object.hasOwn(given, k) && !['__proto__', 'constructor', 'prototype'].includes(k)) made[k] = v; }   // regex-ok: characters that are not text
   return made;
 }
-/** the words for `docker run` of one script */
-export function setArgs({ id, name, dir, vars, seed, hook = '', user = process.getuid ? process.getuid() + ':' + process.getgid() : '' }) {
+/** the words for `docker run` of one script. mount(id, from, to, readonly): the app's folder, as Docker is told of it */
+export function setArgs({ id, name, mount, vars, seed, hook = '' }) {
   const at = ROOT + '/app-data/' + id, env = { ...vars, UMBREL_ROOT: ROOT, APP_ID: id, APP_DIR: at, APP_DATA_DIR: at, APP_DATA_ROOT: at + '/data', APP_MANIFEST_FILE: at + '/umbrel-app.yml', HOME: '/tmp', ...(hook ? {} : { FOLDBASE_SEED: seed }) };
-  return ['run', '--rm', '--name', name, '--label', 'foldbase.setup=' + id, '--network', 'none', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--read-only', '--tmpfs', '/tmp:rw,nosuid,nodev,size=64m,mode=1777', '--memory', '256m', '--memory-swap', '256m', '--pids-limit', '128', '--cpus', '1', '--ulimit', 'fsize=67108864', '--log-driver', 'none', '--pull', 'never', ...(user ? ['--user', user] : []),
-    '--hostname', 'app', '--workdir', at, '--mount', 'type=bind,src=' + dir + ',dst=' + at + (hook ? '' : ',readonly'), ...Object.entries(env).flatMap(([k, v]) => ['--env', k + '=' + v]), '--entrypoint', 'bash', SETTER, '-c', hook ? HOOK : EXPORTS, 'foldbase', ...(hook ? [hook] : [])];
+  return ['run', '--rm', '--name', name, '--label', 'foldbase.setup=' + id, '--network', 'none', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--read-only', '--tmpfs', '/tmp:rw,nosuid,nodev,size=64m,mode=1777', '--memory', '256m', '--memory-swap', '256m', '--pids-limit', '128', '--cpus', '1', '--ulimit', 'fsize=67108864', '--log-driver', 'none', '--pull', 'never', '--user', '0:0',
+    '--hostname', 'app', '--workdir', at, '--mount', mount(id, '', at, !hook), ...Object.entries(env).flatMap(([k, v]) => ['--env', k + '=' + v]), '--entrypoint', 'bash', SETTER, '-c', hook ? HOOK : EXPORTS, 'foldbase', ...(hook ? [hook] : [])];
 }
 /** run(args, { ms, most }) is Docker. It is taken away by name whatever happens: stopping the command that started it does not stop a container */
 export function setter(run) {

@@ -1,6 +1,6 @@
 // box-files.mjs: where the apps in containers (box-run.mjs) keep their files. Each app has a pharos of its own (tools/seal-drive.mjs): every piece of bytes once and sealed, every file a recipe, and what an app opens is made from its
 // pieces as it is read. Docker mounts that directly from here, so no plain copy of an app's files is ever on this computer's disk; and as Docker needs to see no folder of ours, any Docker will do that can reach this computer.
-//   <dir>/<app>/files        the sealed store.   <dir>/<app>/plan, <dir>/.cookies/<app>: small things, sealed whole (`put`, `get`).   <dir>/<app>/on: it is to run.   What is in the open: which apps there are, and when they changed
+//   <dir>/<app>/files        the sealed store.   <dir>/<app>/plan, cookies, port and so on: small things, sealed whole (`put`, `get`).   <dir>/<app>/on: it is to run.   What is in the open: which apps there are, and when they changed
 // THE KEY is the person's, kept in their account and given by their own page (box-ui.js `boxKey`) or node (headless.mjs): here it is only in memory. Without it nothing opens: the apps wait.
 // A PROGRAM THAT DIES: the app's port is the same next time, so what still holds the old mount gets an answer ("stale"), lets go, and is started again. What was asked to be safe is there (app/hyphae/soon.mjs).
 // Typed gaps: while an app runs, what it holds in memory, writes outside its own folder, or prints is in the open inside Docker. Docker on another computer, or one run without root, cannot mount this.
@@ -21,7 +21,7 @@ export function makeFiles({ dir, d, hosts = () => ['192.168.5.2', 'host.docker.i
   async function begin(id) {   // the sealed store, open and answering on this computer alone
     const out = at(id, 'files'), T = await tool(), pass = of('files\n' + id).toString('hex'); fs.mkdirSync(at(id), { recursive: true, mode: 0o700 });
     if (!fs.existsSync(path.join(out, 'made'))) {   // what a break left half made holds nothing yet
-      fs.rmSync(out, { recursive: true, force: true }); const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-')); try { const r = await T.backup(empty, out, pass, ITER); if (r.errors.length) throw new Error('Its files could not be begun.'); } finally { fs.rmSync(empty, { recursive: true, force: true }); } fs.writeFileSync(path.join(out, 'made'), '');
+      fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { mode: 0o700 }); fs.writeFileSync(path.join(out, 'no-tool'), ''); const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-')); try { const r = await T.backup(empty, out, pass, ITER); if (r.errors.length) throw new Error('Its files could not be begun.'); } finally { fs.rmSync(empty, { recursive: true, force: true }); } fs.writeFileSync(path.join(out, 'made'), '');
     }
     let port = 0; try { port = Number(api.get(id, 'port')) || 0; } catch { /* the first time */ }
     const D = await T.show(out, path.join(out, 'none'), pass, { ...ITER, soon: true, owners: OWNER, port, diskless: true, mounting: async () => { throw new Error('not here'); }, tell: (t) => { if (!t.startsWith('no disk')) console.error('apps: ' + id + ': ' + t); } });
@@ -37,7 +37,7 @@ export function makeFiles({ dir, d, hosts = () => ['192.168.5.2', 'host.docker.i
     /** something only this person can work out, the same every time: what an app is given as its seed and password */
     secret: (id, what) => of('secret\n' + what + '\n' + id).toString('hex'),
     put(id, name, text) { const f = at(id, name); fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 }); fs.writeFileSync(f + '~', seal(id + '/' + name, Buffer.from(text)), { mode: 0o600 }); fs.renameSync(f + '~', f); },
-    get(id, name) { return unseal(id + '/' + name, fs.readFileSync(at(id, name))).toString('utf8'); }, has: (id, name) => fs.existsSync(at(id, name)),
+    get(id, name) { return unseal(id + '/' + name, fs.readFileSync(at(id, name))).toString('utf8'); }, has: (id, name) => fs.existsSync(at(id, name)), drop: (id, name) => fs.rmSync(at(id, name), { force: true }),
     open(id) { const had = open.get(id); if (had) return Promise.resolve(had); let p = opening.get(id); if (!p) opening.set(id, p = begin(id).then((D) => { open.set(id, D); return D; }).finally(() => opening.delete(id))); return p; },
     /** put there, unless it is there already: [{ name, bytes, mode? }], and folders with nothing in them */
     async fill(id, files, folders = []) {

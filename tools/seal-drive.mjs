@@ -551,7 +551,7 @@ export function watch({ disks = drives, home, passphrase, opened = () => {}, eve
 const sameLog = (out) => { const f = path.join('hyphae', 'pieces.mjs'); try { return fs.readFileSync(path.join(out, 'tool', 'app', f), 'utf8') === fs.readFileSync(path.join(app, f), 'utf8'); } catch { return false; } };
 /** the code a restore needs, beside the backup: nothing secret is in it */
 function leaveTool(out) {
-  const tool = path.join(out, 'tool'); if (path.resolve(tool, 'app') === path.resolve(app)) return;   // this is that tool
+  const tool = path.join(out, 'tool'); if (path.resolve(tool, 'app') === path.resolve(app) || fs.existsSync(path.join(out, 'no-tool'))) return;   // this is that tool, or one that Foldbase itself keeps and opens (app/box-files.mjs)
   fs.cpSync(app, path.join(tool, 'app'), { recursive: true, filter: (f) => fs.statSync(f).isDirectory() ? !['test', 'node_modules'].includes(path.basename(f)) : /\.(mjs|js|json)$/.test(f) });   // regex-ok: file extensions
   fs.mkdirSync(path.join(tool, 'tools'), { recursive: true });
   for (const f of ['seal-drive.mjs', 'virtual-drive.mjs', 'devices.mjs']) { const from = path.join(path.dirname(fileURLToPath(import.meta.url)), f), to = path.join(tool, 'tools', f); if (from !== to) fs.copyFileSync(from, to); }
