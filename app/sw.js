@@ -140,6 +140,13 @@ async function held(pin, path, navigate) {
   const bar = `<a href="/versions.html" style="position:fixed;left:8px;right:8px;top:env(safe-area-inset-top,0);z-index:2147483647;background:#f0b429;color:#141416;font:600 13px system-ui;text-align:center;padding:6px;border-radius:0 0 8px 8px;text-decoration:none">Earlier version (${when} ${pin.sha.slice(0, 7)}). Tap to change or return to the latest.</a>`;
   return new Response(`${await hit.text()}\n${bar}`, { headers: { 'content-type': 'text/html; charset=utf-8' } });
 }
+/* A PAGE THAT IS NOT PART OF THE APP IS NOT ANSWERED FROM IT (the owner met /elinor/ dead, 2027-01-02: the page new, the files it shares with the app from an older kept version, and nothing fitted). It and all it loads come from the
+   host, as one; only with no network, from whatever is kept. */
+const PART = new Set(SHELL.concat(LATER).map((p) => p.slice(1)));
+async function notOurs(r, e) {
+  const own = (at) => { const u = new URL(at); return u.origin === self.location.origin ? u.pathname : null; }, c = r.mode === 'navigate' ? null : e.clientId && self.clients && await self.clients.get(e.clientId).catch(() => null), at = r.mode === 'navigate' ? own(r.url) : c && c.type === 'window' ? own(c.url) : null;
+  return !!at && /^\/elinor\//.test(at) && !PART.has(at);   // regex-ok: path
+}
 async function fresh(r, e) {
   await MOVING;
   const cached = await had(r, { ignoreSearch: r.mode === 'navigate' }) || (new URL(r.url).pathname === '/versions' ? await caches.match('./versions.html') : undefined);
@@ -194,6 +201,7 @@ self.addEventListener('fetch', (e) => {
   if (own && u.pathname === '/version.json') return;
   if (own && u.pathname.includes('/elinor-files/')) return;   // her download is kept by what fetches it (elinor-here.mjs), not here as well
   e.respondWith((async () => {
+    if (own && await notOurs(r, e)) try { return await fetch(r, { cache: 'no-cache' }); } catch (err) { return await had(r) || Response.error(); }
     if (own) { const pin = await pinned(); if (pin && (pin.kept || !(await wayBack(e, u.pathname)))) return held(pin, u.pathname, r.mode === 'navigate'); }
     return fresh(r, e);
   })());

@@ -9,18 +9,23 @@ export async function offer(from, size = null) { const r = await fetch(new URL(s
 const hex = async (b) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join('');
 /** the sizes a place offers ({ usual, parts, sizes: { small: { name, says, packed, bytes, version } } }), or null */
 export async function sizes(from) { const r = await fetch(new URL('sizes.json', from), { cache: 'no-store' }).catch(() => null); return r?.ok ? r.json() : null; }
-/** one piece, checked against its name (what it holds) */
-async function piece(from, name) {
+const STALL = 30000;   // typed gap: how long nothing may come before a piece is asked for again
+/** one piece, checked against its name (what it holds). `part` hears how much of it has come, and the bytes that came */
+async function piece(from, name, part = () => {}) {
   for (let turn = 0; ; turn++) {
     try {
-      const r = await fetch(new URL(`p/${name}.gz`, from), { cache: 'no-store' }); if (!r.ok) throw new Error(`the download answered ${r.status}`);
-      const z = await r.arrayBuffer(); if (!(await hex(z)).startsWith(name)) throw new Error('a piece came wrong');
+      const stop = new AbortController(); let t = 0; const alive = () => { clearTimeout(t); t = setTimeout(() => stop.abort(new Error('nothing came any more')), STALL); }; alive(); let z;
+      try { const r = await fetch(new URL(`p/${name}.gz`, from), { cache: 'no-store', signal: stop.signal }); if (!r.ok) throw new Error(`the download answered ${r.status}`);
+        const all = +r.headers.get('content-length') || 0, got = []; let n = 0; for (const from_ = r.body.getReader(); ;) { const { done, value } = await from_.read(); if (done) break; alive(); got.push(value); n += value.byteLength; part(all ? Math.min(1, n / all) : 0, value.byteLength); } z = await new Blob(got).arrayBuffer(); } finally { clearTimeout(t); } if (!(await hex(z)).startsWith(name)) throw new Error('a piece came wrong');
       return new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-    } catch (e) { if (turn >= 3) throw e; await new Promise((r) => setTimeout(r, 1000 * 2 ** turn)); }
+    } catch (e) { part(0, 0); if (turn >= 3) throw e; await new Promise((r) => setTimeout(r, 1000 * 2 ** turn)); }
   }
 }
 const write = async (handle, what, at = 0, keep = false) => { const w = await handle.createWritable({ keepExistingData: keep }); try { await w.write({ type: 'write', position: at, data: what }); await w.truncate(at + (what.byteLength ?? new TextEncoder().encode(what).length)); await w.close(); } catch (e) { await w.abort().catch(() => {}); throw e; } };
 const text = async (dir, name) => { try { return await (await (await dir.getFileHandle(name)).getFile()).text(); } catch { return null; } };
+
+/** about how much (packed) of a size is not on this device yet */
+export async function missing(from, size) { const m = await offer(from, size); if (!m) return 0; let kept = {}; try { kept = JSON.parse(await text(await place(), 'kept.json')) ?? {}; } catch { /* nothing yet */ } let n = 0; for (const [p, f] of Object.entries(m.files)) if (!(kept[p]?.length === f.pieces.length && f.pieces.every((x, i) => x === kept[p][i]))) n += f.size; return Math.round(n / m.bytes * m.packed); }
 
 export async function install(from, progress = () => {}, m = null) {
   m ??= await offer(from); if (!m) throw new Error('there is no download here');
@@ -42,12 +47,12 @@ export async function install(from, progress = () => {}, m = null) {
   for (const [p, f] of all) { let size = 0; try { size = (await (await files.getFileHandle(enc(p))).getFile()).size; } catch { /* not yet */ } have.set(p, size); done += Math.min(size, f.size); }
   const need = m.bytes - done, room = await navigator.storage.estimate?.().catch(() => null);
   if (room?.quota && room.quota - (room.usage ?? 0) < need + SPARE) throw new NoRoom(need + SPARE);
-  progress(done / m.bytes);
+  let came = 0; const going = new Map(), tell = () => { let d = done; for (const x of going.values()) d += x; progress(Math.min(1, d / m.bytes), came); }; tell();
   const one = async ([p, f]) => {
     const h = await files.getFileHandle(enc(p), { create: true });
     let k = have.get(p) === f.size ? f.pieces.length : Math.floor(Math.min(have.get(p), f.size) / m.piece);
     if (k < f.pieces.length) done -= have.get(p) - k * m.piece;
-    for (; k < f.pieces.length; k++) { const b = await piece(from, f.pieces[k]); await write(h, b, k * m.piece, k > 0); done += b.byteLength; progress(done / m.bytes); }
+    for (; k < f.pieces.length; k++) { const size = Math.min(m.piece, f.size - k * m.piece), b = await piece(from, f.pieces[k], (x, n) => { going.set(p, x * size); came += n; tell(); }); await write(h, b, k * m.piece, k > 0); going.delete(p); done += b.byteLength; tell(); }
     if ((await h.getFile()).size !== f.size) { await files.removeEntry(enc(p)).catch(() => {}); throw new Error(`${p}: not all of it came`); }
     if (IS_CODE.test(p)) await write(await code.getFileHandle(enc(p), { create: true }), rewrite(await (await h.getFile()).text(), p, BASE));
     kept[p] = f.pieces; await noted();

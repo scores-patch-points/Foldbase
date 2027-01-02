@@ -1,0 +1,10 @@
+// about.mjs: "How it works", on its own (first.js): it opens whether or not Elinor herself can, so it loads nothing but the slides
+// how she works, and the very versions this copy is made of: from the list that came with the files, so it never says another
+const REPOS = { Ground: [['khora', 'Khōra', 'senses'], ['janus', 'Jānus', 'reasons'], ['penelope', 'Pēnelopē', 'decides']], Figure: [['Zenodotus', 'Zēnodotos', 'holds the sources'], ['Panini', 'Pāṇini', 'reads who does what'], ['pharos', 'Pharos', 'records each step']], Pattern: [['heimdall', 'Heimdallr', 'delivers'], ['Foldbase', 'Foldbase', 'is where you meet'], ['tekne', 'Tekhnē', 'holds the skills', true]] };   // each name as its own language has it: χώρα, Jānus, Πηνελόπη, Ζηνόδοτος, पाणिनि, Φάρος, Heimdallr, τέχνη. Across: tells apart, relates, brings forth. The last one's repo is not public, so it is named and not linked
+let deck = null; const $ = (i) => document.getElementById(i), FROM = new URL(globalThis.ELINOR_PLACE || '../elinor-files/', location.href);
+export async function about() {
+  if (!deck) { const more = document.createElement('div'); more.className = 'more'; more.append($('more').content.cloneNode(true)); deck = (await import('./how.mjs')).slides($('how'), more);
+    const list = (parts) => { more.querySelector('#repos').replaceChildren(...Object.entries(REPOS).flatMap(([row, R]) => { const h = document.createElement('li'); h.className = 'row'; h.textContent = row; return [h, ...R.map(([r, name, does, shut]) => { const li = document.createElement('li'), a = document.createElement(shut ? 'b' : 'a'), at = /^[0-9a-f]{40}$/.test(parts[r] ?? '') ? parts[r] : null; if (!shut) a.href = `https://github.com/scores-patch-points/${r}` + (at ? `/tree/${at}` : ''); a.textContent = name; li.append(a, does); return li; })]; })); for (const a of more.querySelectorAll('a')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } };
+    list({}); fetch(new URL('sizes.json', FROM), { cache: 'no-store' }).then((r) => r.json()).then((s) => list(s?.parts ?? {})).catch(() => {}); }
+  deck.open();
+}

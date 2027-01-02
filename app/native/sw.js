@@ -21,5 +21,5 @@ addEventListener('fetch', (e) => {
   if (u.pathname === BASE + '__sys') return e.respondWith((async () => { const id = ++n, body = await r.arrayBuffer(); await line(); const back = new Promise((ok) => wait.set(id, ok)); port.postMessage({ id, body }, [body]); return new Response(await back); })());
   if (r.method !== 'GET') return;
   if (u.pathname.startsWith(BASE + 'inst/')) return e.respondWith(code('/inst/' + decodeURIComponent(u.pathname.slice(BASE.length + 5))).then(own, () => new Response(null, { status: 404 })));
-  e.respondWith((async () => { const c = await caches.open('elinor-native'); try { const got = await fetch(r); if (got.ok) await c.put(r, got.clone()); return got.status === 200 ? own(got) : got; } catch (err) { const kept = await c.match(r); if (kept) return own(kept); throw err; } })());
+  e.respondWith((async () => { let got; try { got = await fetch(r, { cache: 'no-cache' }); } catch (err) { const kept = await caches.open('elinor-native').then((c) => c.match(r)).catch(() => null); if (kept) return own(kept); throw err; } if (got.ok) { const copy = got.clone(); e.waitUntil(caches.open('elinor-native').then((c) => c.put(r, copy)).catch(() => {})); /* no room is no reason to fail */ } return got.status === 200 ? own(got) : got; })());
 });
