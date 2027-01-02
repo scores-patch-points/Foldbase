@@ -445,7 +445,7 @@ button.btn:hover { border-color: var(--line2); }
   padding: 6px 0!important;
 }
 .mrow input { width: 20px; height: 20px; }
-input.txt, .ff select.txt, .ff textarea.txt {
+input.txt, .ff select.txt, .ff textarea.txt, #mkbox textarea.txt, #mkbox select.txt, .mk-about textarea.txt, .mk-about select.txt {
   flex: 1;
   width: 100%;
   min-width: 0;

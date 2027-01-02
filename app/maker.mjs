@@ -25,7 +25,13 @@ export const TEMPLATES = [
   { id: 'order', name: 'Orders', icon: 'archive', spec: { title: 'Order for Friday', line: '', send: 'Order', color: '#b4532a', fields: [q('Name', 'text', must), q('Item', 'choice', { of: ['Small loaf', 'Large loaf', 'Rolls'], must: true }), q('How many', 'number', must), q('Notes', 'long')] } },
   { id: 'feedback', name: 'Feedback', icon: 'chat-text', spec: { title: 'How was it?', line: '', send: 'Send', color: '#7048a8', fields: [q('Overall', 'choice', { of: ['Great', 'Fine', 'Not good'], must: true }), q('What should change', 'long')] } },
   { id: 'diary', name: 'Diary', icon: 'note-pencil', spec: { title: 'Daily diary', line: '', send: 'Add', color: '#1f7a8c', fields: [q('Day', 'date', must), q('How it went', 'long', must), q('Slept well', 'yes')] } },
+  { id: 'record', name: 'Patient record', icon: 'shield-check', spec: { title: 'Riverside Clinic', line: 'Your health record', send: 'Add', color: '#0b6e75', fields: [q('Name', 'text', must), q('What is wrong', 'long'), q('Medicines', 'long'), q('Allergies', 'long')] },
+    about: { name: 'Visit note', fields: [q('Seen by', 'text', must), q('What we found', 'long', must), q('Treatment', 'long'), q('Next visit', 'date')] } },
 ];
+/** what the maker fills in about a person (`about`: { name, fields }): the kinds of question there are for that. Typed gap: no files */
+export const ABOUT_TYPES = TYPES.filter(([k]) => k !== 'file');
+/** its questions as they can be asked: each with a name, and no two with one */
+export const aboutOf = (app) => { const a = app.about, seen = new Set(), fields = (a && Array.isArray(a.fields) ? a.fields : []).map((f) => ({ ...f, n: String(f.n || '').trim().slice(0, 120) })).filter((f) => f.n && !seen.has(f.n) && seen.add(f.n)); return fields.length ? { name: String(a.name || '').trim().slice(0, 80) || 'Note', fields } : null; };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));   // regex-ok: HTML's own marks
 const colour = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#2f6f62');   // regex-ok: a colour
 /** black or white, whichever reads better on this colour (WCAG relative luminance) */
@@ -72,16 +78,16 @@ button { min-height: 48px; padding: 0 1.25rem; font: inherit; font-weight: 600; 
 <body><main>
 <h1>${esc(spec.title)}</h1>
 ${spec.line ? `<p>${esc(spec.line)}</p>\n` : ''}<div id="shown"></div>
+<div id="replies"></div>
 <form name="${esc(spec.title)}">
 ${spec.fields.map(fieldHtml).join('\n')}
 <button>${esc(spec.send || 'Send')}</button>
 </form>
 <div id="note" role="status"></div>
-<div id="replies"></div>
 <div id="list"></div>
 </main>
 <script>
-// foldbase.mine() is what this person entered, here or on any device of theirs; foldbase.shown() is the table the maker shows; foldbase.replies() is what the maker wrote to them
+// foldbase.mine() is what this person entered, here or on any device of theirs; foldbase.shown() is the table the maker shows; foldbase.replies() is what the maker wrote to them or about them, which is theirs to remove
 const card = (values, remove) => {
   const box = document.createElement('div'), dl = document.createElement('dl'); box.className = 'card';
   for (const [k, v] of Object.entries(values)) { if (v === '' || v == null) continue; const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = [].concat(v).map((x) => (x && x.name) || x).join(', '); dl.append(dt, dd); }
@@ -92,7 +98,7 @@ const card = (values, remove) => {
 const put = (id, nodes) => document.getElementById(id).replaceChildren(...nodes);
 async function draw() {
   put('shown', (await foldbase.shown()).map((row) => card(row)));
-  put('replies', (await foldbase.replies()).map((r) => card({ Reply: r.text })));
+  put('replies', (await foldbase.replies()).map((r) => card(r.values, () => foldbase.remove(r.id))));
   put('list', (await foldbase.mine()).reverse().map((r) => card(r.values, () => foldbase.remove(r.id))));
 }
 const note = document.getElementById('note');
@@ -213,7 +219,7 @@ export function foldApps(entries, { owns } = {}) {
       if (b.off === true) { if (had) had.live = null; continue; }
       if (!owns(e)) continue;
       if (b.gone === true) { apps.delete(b.id); continue; }
-      const now = { id: b.id, name: String(b.name || ''), spec: b.spec || null, html: b.html || '', show: b.show || null, keys: b.keys || had?.keys || null };
+      const now = { id: b.id, name: String(b.name || ''), spec: b.spec || null, html: b.html || '', show: b.show || null, about: b.about || null, keys: b.keys || had?.keys || null };
       apps.set(b.id, { ...now, live: b.live === true ? now : had?.live || null });
     } else if (e.op === 'pdata=' && typeof b.app === 'string' && owns(e)) { if (!seats.has(b.app)) seats.set(b.app, new Map()); seats.get(b.app).set(b.id, { id: b.id, app: b.app, who: b.who, sealed: b.sealed, at: b.at }); }
     else if (e.op === 'madesay=' && owns(e)) said.set(b.id, b);

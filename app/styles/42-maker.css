@@ -35,6 +35,11 @@
 .mk-q .tool { min-width: 44px; min-height: 44px; justify-content: center; }
 .mk-tick { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .mk-tick input { width: 20px; height: 20px; }
+.mk-show { display: grid; gap: 10px; }
+.mk-about { display: flex; flex-direction: column; gap: 14px; }
+.mk-about .note { margin: 0; }
+.mk-about .txt { min-height: 44px; font-size: 16px; }
+.mk-about .b { min-height: 44px; }
 .mk-color { width: 64px; height: 44px; padding: 2px; }
 .mk-form .mk-code { font: 16px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
 .mk-form pre { white-space: pre-wrap; font-size: 13px; }

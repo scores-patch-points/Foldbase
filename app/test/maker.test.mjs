@@ -197,6 +197,12 @@ test('a template\u2019s words are words', () => {
 
 test('the frame page is the one apprun.mjs makes now (node tools/use-frame.mjs)', () => assert.equal(fs.readFileSync(new URL('../use-frame.html', import.meta.url), 'utf8'), framePage() + '\n'));
 
+test('what the maker fills in about a person has named questions, each once; it goes with the app in the log and never to the page', () => {
+  const rec = M.TEMPLATES.find((t) => t.about), owns = () => true, about = { name: ' ', fields: [{ n: 'A ', t: 'text' }, { n: 'A', t: 'long' }, { n: '', t: 'text' }] };
+  assert.deepEqual(M.aboutOf({ about }), { name: 'Note', fields: [{ n: 'A', t: 'text' }] }); for (const no of [{}, { about: null }, { about: { fields: 'x' } }]) assert.equal(M.aboutOf(no), null);
+  const app = { id: 'a', name: 'x', spec: rec.spec, about: rec.about }; assert.deepEqual(M.foldApps([{ op: 'madeapp=', body: app }], { owns }).apps.get('a').about, rec.about); assert.ok(!M.htmlOf(app).includes(rec.about.fields[0].n));
+});
+
 test('a relay keeps its path', () => {
   for (const [given, want] of [['https://matrix.foldbase.org/relay', 'https://matrix.foldbase.org/relay'], ['https://matrix.foldbase.org/relay/', 'https://matrix.foldbase.org/relay'], ['https://r.example/', 'https://r.example'], ['https://r.example', 'https://r.example'], ['http://127.0.0.1:81/a/b', 'http://127.0.0.1:81/a/b']]) assert.equal(relayOrigin(given), want);
 });

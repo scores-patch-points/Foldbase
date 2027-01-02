@@ -11,6 +11,7 @@ Anybody makes an app, from a template or from HTML of their own, and sends its l
 - They can change, remove, download, stop sharing or delete at any time, on that page or on another device with their key (`portal.html`).
 - The maker's log holds what was shared as the visitor sealed it. The key is read from their grant and held in memory. Every change, removal or stop makes a new key.
 - **What the maker writes to them is theirs too**: a reply, a visit note. It goes into the visitor's own record, signed by the maker. The visitor can delete it; the maker cannot take it out, change it or put it back. The maker reads it from that record, while they are let. So a clinic can keep records with this, and the patient can always delete them, never the other way.
+- An app can have a form that the maker fills in about a person (**You fill in about them** in the editor). **Patient record** is a template with one.
 - The maker's log keeps what it wrote only under the key of that moment. Once the visitor deletes anything or stops sharing, that copy no longer opens.
 - Each app gets keys of its own for a visitor, so two makers cannot tell from their keys that one person uses both.
 
@@ -23,7 +24,7 @@ It runs two sandboxed frames deep (`apprun.mjs`, `use-frame.html`) with no addre
 ## What it does not do
 
 - A clinic that must by law keep its own records for years cannot do that with this alone.
-- The maker writes a line of text to a visitor; filling in a form about them is not built yet. Typed gap.
+- What the maker fills in about a person holds no files. Typed gap.
 - **Taking back is not unseeing.** What the maker's device read while it had the key, it may have copied.
 - The maker's Foldbase has to be open to collect answers and to refresh a shown table.
 - A server lets go of boxes nobody has touched (90 days by default, 30 on ours). Opening the app again on the device that has them puts them back.

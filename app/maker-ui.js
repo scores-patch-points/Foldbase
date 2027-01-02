@@ -14,7 +14,7 @@
   /* ---- keys: sealed in the log, opened here, in memory ---- */
   const opened = new Map();
   async function open(seal) { if (!seal) return null; const k = JSON.stringify(seal); if (!opened.has(k)) { const text = await ENGINE.openForMe(seal).catch(() => null); if (!text) return null; opened.set(k, JSON.parse(text)); } return opened.get(k); }
-  const bodyOf = (a, more = {}) => ({ id: a.id, name: a.name, ...(a.spec ? { spec: a.spec } : { html: a.html }), show: a.show || null, keys: a.keys, ...more });
+  const bodyOf = (a, more = {}) => ({ id: a.id, name: a.name, ...(a.spec ? { spec: a.spec } : { html: a.html }), show: a.show || null, ...(a.about ? { about: a.about } : {}), keys: a.keys, ...more });
   const content = (app) => ({ name: app.name || 'App', html: M.htmlOf(app), shown: M.shownRows(db(), app.show) });
   const linkOf = async (app) => { const keys = await open(app.keys); if (!keys) throw new Error('This app was made on another device of yours.'); return M.appUrl(keys, linkBase() || keys.relay + '/'); };
 
@@ -70,7 +70,7 @@
   const START = '<!doctype html>\n<title>My app</title>\n<style>body { font: 17px/1.5 system-ui; margin: 2rem auto; max-width: 32rem; padding: 0 1rem }</style>\n\n<h1>My app</h1>\n<form name="Answers">\n  <label>Name <input name="Name" required></label>\n  <button>Send</button>\n</form>\n';
   window.makerNew = async (id) => {
     if (notHere()) return; await load(); const t = M.TEMPLATES.find((x) => x.id === id);
-    edit({ id: bytes(6), name: t ? t.spec.title : 'My app', spec: t ? structuredClone(t.spec) : null, html: t ? '' : START, show: null, keys: null, live: null }, true);
+    edit({ id: bytes(6), name: t ? t.spec.title : 'My app', spec: t ? structuredClone(t.spec) : null, html: t ? '' : START, show: null, about: t && t.about ? structuredClone(t.about) : null, keys: null, live: null }, true);
   };
   window.makerEdit = async (id) => { if (notHere()) return; await load(); const a = state().apps.get(id); if (a) edit(structuredClone(a)); };
   async function keep(app, live) {
@@ -98,9 +98,29 @@
     out.delete(id); await appendQ('madeapp=', { id, gone: true }); D = fold(); goSection('build');
     snack('Deleted', 'Undo', async () => { try { await appendQ('madeapp=', bodyOf(app)); if (app.live) await putOut({ ...app.live, keys: app.keys }); D = fold(); render(); } catch (e) { snack(e.message); } });
   };
+  /** into the person's own record: theirs from then on. -> true once it is on its way */
+  async function tell(id, seat, values, t) {
+    const s = state(), app = s.apps.get(id), p = of(id).get(seat); if (!app || !p || !p.grant) { snack('They have taken it back.'); return false; }
+    try { const keys = await open(app.keys), note = await M.write(keys, p.who, p.grant, values, t), notes = [...M.waiting(s.said.get(id + ':' + seat)?.notes, p.has), note]; await M.say(keys, p.who, notes, { fetcher: ENGINE.pooledFetch }); await appendQ('madesay=', { id: id + ':' + seat, notes, at: Date.now() }); p.sent = [...(p.sent || []), { at: note.at, v: values }]; return true; } catch { snack('Not sent: the server did not answer.'); return false; }
+  }
   window.makerSay = async (id, seat, form) => {
-    if (notHere()) return; const input = form.querySelector('input'), text = input.value.trim().slice(0, 4000), s = state(), app = s.apps.get(id), p = of(id).get(seat); if (!text || !app || !p || !p.grant) return;
-    try { const keys = await open(app.keys), note = await M.write(keys, p.who, p.grant, { Reply: text }), notes = [...M.waiting(s.said.get(id + ':' + seat)?.notes, p.has), note]; await M.say(keys, p.who, notes, { fetcher: ENGINE.pooledFetch }); await appendQ('madesay=', { id: id + ':' + seat, notes, at: Date.now() }); p.sent = [...(p.sent || []), { at: note.at, v: { Reply: text } }]; input.value = ''; input.blur(); D = fold(); render(); snack('Sent'); } catch { snack('Not sent: the server did not answer.'); }
+    if (notHere()) return; const input = form.querySelector('input'), text = input.value.trim().slice(0, 4000); if (!text || !await tell(id, seat, { Reply: text }, 'Reply')) return;
+    input.value = ''; input.blur(); D = fold(); render(); snack('Sent');
+  };
+  /** a form of the maker's, filled in about one person */
+  window.makerAbout = (id, seat) => {
+    if (notHere()) return; const app = state().apps.get(id), about = app && M.aboutOf(app); if (!about || !of(id).get(seat)?.grant) return; let busy = false;
+    const ask = (f) => {
+      const n = f.n, more = { name: n, required: !!f.must && f.t !== 'many' && f.t !== 'yes' };
+      if (f.t === 'many') return el('fieldset', { class: 'mk-q' }, el('legend', {}, n), ...(f.of || []).map((o) => el('label', { class: 'mk-tick' }, el('input', { type: 'checkbox', name: n, value: o }), o)));
+      if (f.t === 'yes') return el('label', { class: 'mk-tick' }, el('input', { type: 'checkbox', name: n, value: 'Yes' }), n);
+      return el('label', { class: 'mk-f' }, el('span', {}, n), f.t === 'choice' ? el('select', { class: 'txt', ...more }, el('option', { value: '' }), ...(f.of || []).map((o) => el('option', { value: o }, o))) : f.t === 'long' ? el('textarea', { class: 'txt', rows: '3', ...more }) : el('input', { class: 'txt', type: { number: 'number', email: 'email', tel: 'tel', date: 'date', time: 'time' }[f.t] || 'text', ...(f.t === 'number' ? { step: 'any' } : {}), ...more }));
+    };
+    const form = el('form', { class: 'mk-about', onsubmit: async (e) => {
+      e.preventDefault(); if (busy) return; const data = new FormData(form), v = {}; for (const f of about.fields) { const x = f.t === 'many' ? data.getAll(f.n) : String(data.get(f.n) || '').trim(); if (x.length) v[f.n] = x; } if (!Object.keys(v).length) return;
+      busy = true; const sent = await tell(id, seat, v, about.name); busy = false; if (!sent) return; closeM(); D = fold(); render(); snack('Sent. It is theirs now');
+    } }, el('p', { class: 'note' }, 'This becomes theirs. Only they can delete it.'), ...about.fields.map(ask), el('div', { class: 'mk-acts' }, el('button', { class: 'b p' }, 'Send'), el('button', { type: 'button', class: 'b', onclick: () => closeM() }, 'Cancel')));
+    bottomSheet(about.name, ''); document.getElementById('sheet').append(form); form.querySelector('input,select,textarea').focus();
   };
   window.makerFile = (id, seat, rec, key, i) => {
     const r = of(id).get(seat)?.records?.find((x) => x.id === rec), f = r && [].concat(r.v[key])[Number(i)]; if (!f || !f.data) return;
@@ -125,14 +145,14 @@
     let h = head(a.name || 'App', call('openBuilder')); const on = !!a.live, same = isOut(a) === 'Published', ro = readOnly();
     h += '<div class="mk-row"><span class="chip">' + esc(isOut(a)) + '</span></div><div class="mk-acts">' + (ro ? '' : (same ? '' : button(on ? 'Update' : 'Publish', call('makerPut', a.id), 'b p'))) + (on ? button('Copy link', call('makerLink', a.id), same ? 'b p' : 'b') + button('Open', call('makerOpen', a.id)) : '') + (ro ? '' : button('Edit', call('makerEdit', a.id)))
       + (on && !ENGINE.mirror ? button('Turn off', call('makerOff', a.id)) : '') + (ro ? '' : button('Delete', call('makerGone', a.id))) + '</div>';
-    const seats = s.seats.get(a.id) || new Map(), P = people.get(a.id);
+    const seats = s.seats.get(a.id) || new Map(), P = people.get(a.id), about = M.aboutOf(a);
     h += '<h2 class="mk-h">Answers</h2>'; if (ro) return h + (seats.size ? '<p class="note">' + seats.size + (seats.size === 1 ? ' person' : ' people') + '. Read on the device that made this app.</p>' : '<p class="note">None yet</p>');
     if (!seats.size) return h + '<p class="note">None yet</p>'; if (!P) { window.makerTick(); return h + '<p class="note" role="status">Opening\u2026</p>'; }
     const list = [...P].map(([id, p], i) => ({ id, i, ...p })).filter((p) => p.locked || p.records.length), newest = (p) => (p.locked ? 0 : p.records.at(-1).at);
     for (const p of list.sort((x, y) => newest(y) - newest(x))) {
       if (p.locked) { h += '<section class="mk-person"><h3>Person ' + (p.i + 1) + '</h3><p class="note">' + ic('lock-simple') + ' Taken back</p></section>'; continue; }
       h += '<section class="mk-person"><h3>' + esc(title(p, p.i)) + '</h3>' + [...p.records].reverse().map((r) => '<div class="card mk-card"><div class="note">' + (r.ours ? 'You wrote \u00b7 ' : '') + esc(new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) + '</div><dl>' + Object.entries(r.v).filter(([, v]) => v !== '').map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + valueHtml(a.id, p.id, r, k, v) + '</dd>').join('') + '</dl></div>').join('')
-        + (p.sent || []).map((m) => '<div class="mk-said">' + (m.v ? Object.values(m.v).map(esc).join(' \u00b7 ') : 'Sent') + '<small class="note"> Not opened yet</small></div>').join('') + '<form class="mk-send" onsubmit="event.preventDefault();' + call('makerSay', a.id, p.id).replace(/\)$/, ',this)') + '"><input class="txt" aria-label="Reply" placeholder="Reply"><button class="b">Send</button></form></section>';   // regex-ok: the call built above
+        + (p.sent || []).map((m) => '<div class="mk-said">' + (m.v ? Object.values(m.v).map((x) => esc([].concat(x).join(', '))).join(' \u00b7 ') : 'Sent') + '<small class="note"> Not opened yet</small></div>').join('') + (about ? '<div>' + button(ic('plus') + ' ' + esc(about.name), call('makerAbout', a.id, p.id)) + '</div>' : '') + '<form class="mk-send" onsubmit="event.preventDefault();' + call('makerSay', a.id, p.id).replace(/\)$/, ',this)') + '"><input class="txt" aria-label="Reply" placeholder="Reply"><button class="b">Send</button></form></section>';   // regex-ok: the call built above
     }
     return h + (list.length ? '' : '<p class="note">None now</p>');
   }
@@ -156,15 +176,21 @@
     };
     const soon = () => { clearTimeout(timer); timer = setTimeout(draw, 500); };
     const again = () => { fields(); draw(); };
-    function fieldRow(f, i) {
-      const list = app.spec.fields, of = f.t === 'choice' || f.t === 'many';
+    function fieldRow(f, i, list, types = M.TYPES) {
+      const of = f.t === 'choice' || f.t === 'many';
       return el('fieldset', { class: 'mk-q', 'aria-label': 'Question ' + (i + 1) },
         el('div', { class: 'mk-row' }, el('input', { class: 'txt mk-name', 'aria-label': 'Question', value: f.n, oninput: (e) => { f.n = e.target.value; soon(); } }),
-          el('select', { class: 'txt', 'aria-label': 'Kind', onchange: (e) => { f.t = e.target.value; if (/^(choice|many)$/.test(f.t) && !f.of) f.of = ['One', 'Two']; again(); } }, ...M.TYPES.map(([k, n]) => el('option', { value: k, selected: f.t === k }, n)))),   // regex-ok: our own kinds
+          el('select', { class: 'txt', 'aria-label': 'Kind', onchange: (e) => { f.t = e.target.value; if (/^(choice|many)$/.test(f.t) && !f.of) f.of = ['One', 'Two']; again(); } }, ...types.map(([k, n]) => el('option', { value: k, selected: f.t === k }, n)))),   // regex-ok: our own kinds
         of && el('textarea', { class: 'txt', rows: '3', 'aria-label': 'Choices, one on each line', oninput: (e) => { f.of = e.target.value.split('\n').map((x) => x.trim()).filter(Boolean); soon(); } }, (f.of || []).join('\n')),
         el('div', { class: 'mk-row' }, !/^(yes|many)$/.test(f.t) && el('label', { class: 'mk-tick' }, el('input', { type: 'checkbox', checked: !!f.must, onchange: (e) => { f.must = e.target.checked; soon(); } }), 'Required'), el('span', { class: 'mk-gap' }),   // regex-ok: our own kinds
           i > 0 && el('button', { type: 'button', class: 'tool', 'aria-label': 'Move up', title: 'Move up', html: '\u2191', onclick: () => { [list[i - 1], list[i]] = [list[i], list[i - 1]]; again(); } }),
           el('button', { type: 'button', class: 'tool', 'aria-label': 'Remove', title: 'Remove', html: ic('trash'), onclick: () => { list.splice(i, 1); again(); snack('Removed', 'Undo', () => { list.splice(i, 0, f); again(); }); } })));
+    }
+    /** questions the maker answers about a person */
+    function aboutThem() {
+      const a = app.about; if (!a) return el('button', { type: 'button', class: 'b', onclick: () => { app.about = { name: 'Note', fields: [{ n: 'Note', t: 'long' }] }; again(); } }, 'A form you fill in about them');
+      return el('div', { class: 'mk-show' }, text('You fill in about them', a.name, (v) => { a.name = v; }), el('div', { class: 'note' }, 'What you write becomes theirs. Only they can delete it.'), ...a.fields.map((f, i) => fieldRow(f, i, a.fields, M.ABOUT_TYPES)),
+        el('div', { class: 'mk-acts' }, el('button', { type: 'button', class: 'b', onclick: () => { a.fields.push({ n: 'Question', t: 'text' }); again(); } }, 'Add a question'), el('button', { type: 'button', class: 'b', onclick: () => { app.about = null; again(); snack('Removed', 'Undo', () => { if (!MK) return; app.about = a; again(); }); } }, 'Remove')));
     }
     function tables() {
       const all = db().tables.filter((t) => t.columns.length), t = app.show && all.find((x) => x.id === app.show.tb); if (!all.length) return null;
@@ -175,14 +201,14 @@
       const s = app.spec, own = () => { const was = s; app.html = M.pageFor(s); app.spec = null; again(); snack('Now it is HTML', 'Undo', () => { if (!MK) return; app.spec = was; app.html = ''; again(); }); };
       const pick = el('input', { type: 'file', accept: '.html,.htm,text/html', hidden: true, onchange: async (e) => { const f = e.target.files[0]; if (!f) return; if (f.size > M.MOST_HTML) return snack('This page is too large.'); const was = app.html; app.html = await f.text(); again(); snack('Opened', 'Undo', () => { app.html = was; again(); }); } });
       form.replaceChildren(...(s ? [
-        text('Title', s.title, (v) => { s.title = v; app.name = v; }), text('Line under it', s.line, (v) => { s.line = v; }), ...s.fields.map(fieldRow),
+        text('Title', s.title, (v) => { s.title = v; app.name = v; }), text('Line under it', s.line, (v) => { s.line = v; }), ...s.fields.map((f, i) => fieldRow(f, i, s.fields)),
         el('button', { type: 'button', class: 'b', onclick: () => { s.fields.push({ n: 'Question', t: 'text' }); again(); const all = form.querySelectorAll('.mk-q .mk-name'); all[all.length - 1].select(); } }, 'Add a question'),
-        text('Button', s.send, (v) => { s.send = v; }), label('Colour', el('input', { type: 'color', class: 'mk-color', value: s.color, oninput: (e) => { s.color = e.target.value; soon(); } })), tables(), el('button', { type: 'button', class: 'b g', onclick: own }, 'Edit as HTML'),
+        text('Button', s.send, (v) => { s.send = v; }), label('Colour', el('input', { type: 'color', class: 'mk-color', value: s.color, oninput: (e) => { s.color = e.target.value; soon(); } })), aboutThem(), tables(), el('button', { type: 'button', class: 'b g', onclick: own }, 'Edit as HTML'),
       ] : [
         text('Name', app.name, (v) => { app.name = v; }), label('HTML', el('textarea', { class: 'txt mk-code', rows: '18', spellcheck: 'false', autocapitalize: 'off', value: app.html, oninput: (e) => { app.html = e.target.value; soon(); } })),
         pick, el('button', { type: 'button', class: 'b', onclick: () => pick.click() }, 'Open a file'),
         el('details', {}, el('summary', {}, 'What a page can do'), el('p', {}, 'Everything it uses goes in the page: nothing is fetched from elsewhere. A form is saved by itself, under its name. A script has:'),
-          el('pre', {}, 'await foldbase.save(table, values)\nawait foldbase.change(id, values)\nawait foldbase.remove(id)\nawait foldbase.mine(table)\nawait foldbase.shown()\nawait foldbase.replies()\nfoldbase.onchange(draw)')), tables(),
+          el('pre', {}, 'await foldbase.save(table, values)\nawait foldbase.change(id, values)\nawait foldbase.remove(id)\nawait foldbase.mine(table)\nawait foldbase.shown()\nawait foldbase.replies()\nfoldbase.onchange(draw)')), aboutThem(), tables(),
       ]).filter(Boolean));
     }
     const box = el('div', { id: 'mkbox', role: 'dialog', 'aria-label': 'App builder' }), me = MK = {};
