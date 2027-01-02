@@ -1,11 +1,14 @@
 cli-start.mjs
 commons-immune.mjs
 gate.mjs
+helper/FILES
 helper/helper.mjs
+helper/install.sh
 keys/def-ground/box.mjs
 limits.mjs
 mailbox/mailbox.mjs
 relay-immune.mjs
+relay-pools.mjs
 relay-work.mjs
 vendor/pharos/core.mjs
 vendor/pharos/ed25519.mjs
@@ -25,5 +28,3 @@ vendor/pharos/vendor/noble-hashes/_md.js
 vendor/pharos/vendor/noble-hashes/_u64.js
 vendor/pharos/vendor/noble-hashes/sha2.js
 vendor/pharos/vendor/noble-hashes/utils.js
-helper/install.sh
-helper/FILES
