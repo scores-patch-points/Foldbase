@@ -9,7 +9,7 @@ export class Worker extends Emitter {
     super(); const ch = new MessageChannel(), w = this.w = new globalThis.Worker(new URL('../boot.mjs', import.meta.url), { type: 'module' });
     S.port.postMessage({ op: 'port', port: ch.port1 }, [ch.port1]);
     const at = file instanceof URL ? decodeURIComponent(file.pathname) : String(file).replace(/^file:\/\//, '');
-    w.postMessage({ port: ch.port2, env: { ...(env ?? process.env) }, argv: ['node', at], thread: { data } }, [ch.port2]);
+    w.postMessage({ port: ch.port2, pid: process.pid, env: { ...(env ?? process.env) }, argv: ['node', at], thread: { data } }, [ch.port2]);
     w.onmessage = ({ data: m }) => { if (m.t === 'say') this.emit('message', m.m); else if (m.t === 'err') console.error(m.s); else if (m.t === 'crash') { this.emit('error', new Error(m.why)); this.terminate(); } else if (m.t === 'exit') this.terminate(m.code); };
     w.onerror = (e) => { this.emit('error', new Error(e.message)); this.terminate(1); };
   }

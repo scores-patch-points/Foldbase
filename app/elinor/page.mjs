@@ -36,6 +36,14 @@ async function get(size) {
 /** a newer one of the same size: fetched once she is open, in place only when the page is next opened */
 async function newer(have) { /* TYPED GAP: her files are in use while she runs, so the change is fetched at the next start, before she is started, and that start waits for it */ const s = await sizes(FROM).catch(() => null), z = s?.sizes[have.size ?? s?.usual]; return z && z.version !== have.version ? { size: have.size ?? s.usual, z } : null; }
 
+// how she works, and the very versions this copy is made of: from the list that came with the files, so it never says another
+const REPOS = [['Panini', 'Reads language'], ['khora', 'Takes in what was said'], ['janus', 'Works out what follows'], ['penelope', 'Weighs it and puts the reply together'], ['pharos', 'Keeps the log of every step'], ['Zenodotus', 'Holds the sources and what was learned from them'], ['heimdall', 'Handles sharing and delivery'], ['Foldbase', 'This page and the chat'], ['scores-patch-points', 'The map of it all']];
+$('about').onclick = async () => {
+  $('how').showModal(); const parts = (await sizes(FROM).catch(() => null))?.parts ?? {};
+  $('repos').replaceChildren(...REPOS.map(([r, does]) => { const li = document.createElement('li'), a = document.createElement('a'), at = /^[0-9a-f]{40}$/.test(parts[r] ?? '') ? parts[r] : null; a.href = `https://github.com/scores-patch-points/${r}` + (at ? `/tree/${at}` : ''); a.textContent = r; li.append(a, `: ${does.toLowerCase()}${at ? `, version ${at.slice(0, 7)}` : ''}`); return li; }));
+  for (const a of $('how').querySelectorAll('a')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+};
+$('how').onclick = (e) => { if (e.target === $('how')) $('how').close(); };
 $('new').onclick = () => chat();
 if (!navigator.storage?.getDirectory || !navigator.serviceWorker || !globalThis.DecompressionStream) now('This browser cannot run Elinor. A current Chrome, Edge, Firefox or Safari can.');
 else {

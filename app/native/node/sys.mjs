@@ -1,6 +1,8 @@
 // this worker's line to the kernel: a call that waits. The wait is a request that does not return until answered (native/sw.js carries it), so the page needs no special headers.
 export const S = globalThis.__sys ??= { port: null };
 const URL_ = new URL('../__sys', import.meta.url).href, text = new TextEncoder(), read = new TextDecoder();
+/** a number for a process: no two alike, whoever gives it, and none that an earlier visit's log still names */
+export const newPid = () => 1000 + (crypto.getRandomValues(new Uint32Array(1))[0] >>> 2);
 export function call(msg) {
   const parts = [], mark = (a) => (a instanceof Uint8Array ? { $b: parts.push(a) - 1 } : a), m = { ...msg };
   if (m.args) m.args = m.args.map(mark); if (m.data) m.data = mark(m.data);

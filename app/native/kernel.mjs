@@ -61,14 +61,18 @@ async function serve(body) {
       if (m.format === 'brotli') { const b = BrotliDecode(new Int8Array(data.buffer, data.byteOffset, data.byteLength)); return answer(1, new Uint8Array(b.buffer, b.byteOffset, b.byteLength)); }   // no browser inflates brotli for a page
       return answer(1, new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream(m.format))).arrayBuffer()));
     }
+    if (m.op === 'alive') return answer(2, json(alive.has(m.pid)));
     if (m.op === 'press') return answer(1, new Uint8Array(await new Response(new Blob([un(m.data)]).stream().pipeThrough(new CompressionStream(m.format))).arrayBuffer()));
     const r = await disk(m.fn, m.args.map(un));
     return r instanceof Uint8Array ? answer(1, r) : answer(2, json(r));
   } catch (e) { return answer(3, json({ code: e.code, message: String(e.message ?? e) })); }
 }
-function attach(port) {
+// which processes there are: a lock or a claim on the log names the one that holds it, and one whose process has gone is free again
+const alive = new Set();
+function attach(port, pid) {
+  if (pid) alive.add(pid);
   port.onmessage = ({ data: m }) => {
-    if (m.op === 'port') return attach(m.port);
+    if (m.op === 'port') return attach(m.port, m.pid); if (m.op === 'over') return void alive.delete(m.pid);
     if (m.op === 'listen') return void servers.set(m.at, port);
     if (m.op === 'fetch') { const id = nextReq++; waiting.set(id, { port, rid: m.rid }); const s = servers.get(m.at); if (!s) return port.postMessage({ t: 'fetched', rid: m.rid, failed: 'ECONNREFUSED' }); return s.postMessage({ t: 'request', id, method: m.method, path: m.path, body: m.body, type: m.type }); }
     if (m.op === 'gone') { for (const [id, w] of waiting) if (w.port === port && w.rid === m.rid) { waiting.delete(id); for (const s of new Set(servers.values())) s.postMessage({ t: 'gone', id }); } return; }
@@ -86,5 +90,5 @@ onmessage = ({ data }) => {
     await recall(); postMessage({ env: got.env });
   })().catch((e) => postMessage({ failed: String(e.message ?? e) }));
   if (data.calls) calls(data.calls);
-  if (data.port) attach(data.port);
+  if (data.port) attach(data.port, data.pid);
 };

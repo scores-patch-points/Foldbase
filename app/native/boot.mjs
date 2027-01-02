@@ -1,6 +1,6 @@
 // one "process": the globals a part expects, then the part's own file, unchanged
 import './node/globals.mjs';
-import { S } from './node/sys.mjs';
+import { S, call } from './node/sys.mjs';
 import { Emitter } from './node/events.mjs';
 // the log's lock naps between tries with Atomics.wait, which a page without special headers has no shared memory for: it waits the time out instead
 if (!globalThis.SharedArrayBuffer) { globalThis.SharedArrayBuffer = class extends ArrayBuffer {}; const wait = Atomics.wait.bind(Atomics); Atomics.wait = (a, i, v, ms) => { if (!(a.buffer instanceof globalThis.SharedArrayBuffer)) return wait(a, i, v, ms); for (const end = performance.now() + ms; performance.now() < end;); return 'timed-out'; }; }
@@ -22,7 +22,8 @@ onmessage = async ({ data: m }) => {
   if (m.t === 'in') return feed('data', m.s);
   if (m.t === 'eof') return feed('end');
   if (m.t === 'say') return thread?.on_?.message?.length ? thread.emit('message', m.m) : toThread.push(m.m);
-  S.port = m.port;
+  S.port = m.port; process.pid = m.pid;
+  process.kill = (pid, how) => { if (!call({ op: 'alive', pid: +pid })) { const e = new Error('kill ESRCH'); e.code = 'ESRCH'; throw e; } if (how !== 0 && how !== undefined) throw new Error('a browser stops a process only from the one that started it'); return true; };
   S.port.onmessage = ({ data: r }) => {
     if (r.t === 'request') return serve(r); if (r.t === 'gone') return globalThis.__gone?.(r);
     const p = pending.get(r.rid); if (!p) return; if (r.failed) { pending.delete(r.rid); return p.no(new Error(r.failed)); }

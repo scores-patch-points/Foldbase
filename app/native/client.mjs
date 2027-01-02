@@ -1,5 +1,6 @@
 // client.mjs: AI Chat's reader when no computer's Elinor is here and her files are on this device: her own chat door (chat.mjs --turns), parts and dictionary door, in workers. The same { available, ask } the page already asks.
 import { installed, PORT } from './store.mjs';
+import { newPid } from './node/sys.mjs';
 import { replyOf, doingOf } from '../elinor-reply.mjs';
 const here = (f) => new URL(f, import.meta.url), START_MS = 180_000, REPLY_MS = 600_000;
 export const STARTING = 'Elinor is starting.', ELSEWHERE = 'Elinor is open in another tab.';
@@ -28,7 +29,7 @@ export function makeNativeElinor() {
     const env = { ...env0, PATH: '/bin', HOME: '/inst/home', ELINOR_DOOR: `http://127.0.0.1:${PORT}`, INSTANCE_ROOT: '/inst', KHORA_COMPILED_DIR: '/inst/home/.khora/compiled', ...more };
     const run = (argv) => {
       const ch = new MessageChannel(), w = new Worker(here('boot.mjs'), { type: 'module' }); workers.push(w);
-      kernel.postMessage({ port: ch.port1 }, [ch.port1]); w.postMessage({ port: ch.port2, env, argv }, [ch.port2]);
+      const pid = newPid(); kernel.postMessage({ port: ch.port1, pid }, [ch.port1]); w.postMessage({ port: ch.port2, pid, env, argv }, [ch.port2]);
       w.onmessage = ({ data: m }) => {
         if (m.t === 'out') { buf += m.s; for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) lines.push(buf.slice(0, i)); waiting?.(); }
         else if (m.t === 'err') { errs.push(m.s); if (errs.length > 200) errs.shift(); waiting?.(); } else if (m.t === 'crash') died(m.why); else if (m.t === 'exit') died(`she stopped (${m.code})`);
