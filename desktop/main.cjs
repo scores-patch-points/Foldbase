@@ -83,9 +83,10 @@ function takeLink() {
 app.on('open-url', (e, url) => { e.preventDefault(); waitingLink = openedLink(url); takeLink(); });
 app.on('second-instance', () => showWindow());
 
+let restBoxes = null;   // the apps in containers are stopped and their files closed before this program ends (app/serve.mjs); shorter than `keepCurrent` waits for the window
 async function startServer() {
-  const { server, signInBack, useKey } = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'serve.mjs')).href);
-  ({ traffic } = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'traffic.mjs')).href)); for (const e of netLog.ledger) traffic.fromWindow(e); netLog.also = traffic.fromWindow; askedEarly.splice(0).forEach(updateAsked);
+  const { server, signInBack, useKey, restBoxes: rest } = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'serve.mjs')).href);
+  restBoxes = rest; ({ traffic } = await import(pathToFileURL(path.join(__dirname, '..', 'app', 'traffic.mjs')).href)); for (const e of netLog.ledger) traffic.fromWindow(e); netLog.also = traffic.fromWindow; askedEarly.splice(0).forEach(updateAsked);
   if (vault && vault.on) { bridgeKey = require('node:crypto').randomBytes(32).toString('hex'); useKey(bridgeKey); process.env.FOLDBASE_PANINI_CACHE = 'none'; }
   const fs = require('node:fs'), dir = app.getPath('userData'), given = Number(process.env.FOLDBASE_PORT) || 0;
   const listen = (port) => new Promise((resolve) => { const bad = () => resolve(false), ok = () => { server.off('error', bad); resolve(true); }; server.once('error', bad); server.once('listening', ok); server.listen(port, '127.0.0.1'); });
@@ -194,7 +195,7 @@ function makeWindow() {
   wc.on('will-navigate', (e, url) => { if (new URL(url).origin !== origin) { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); } });   // Foldbase's window shows Foldbase and nothing else
   let saved = false;
   // closed with the icon there: hidden, and still at work (Chromium would slow a hidden page to once a minute, so not that)
-  win.on('close', (e) => { if (saved) return; e.preventDefault(); if (!quitting && keepRunning()) { savedTyped(win); win.webContents.setBackgroundThrottling(false); win.hide(); return; } const w = win; savedTyped(w).then(shutDisks).then((ok) => { if (!ok) return; return Promise.resolve(vault && vault.on && vault.settled(3000)).then(() => { saved = true; if (!w.isDestroyed()) w.close(); }); }); });   // quitting closes the window too, so this covers Quit, closing and a restart for an update
+  win.on('close', (e) => { if (saved) return; e.preventDefault(); if (!quitting && keepRunning()) { savedTyped(win); win.webContents.setBackgroundThrottling(false); win.hide(); return; } const w = win; savedTyped(w).then(shutDisks).then((ok) => { if (!ok) return; return Promise.all([vault && vault.on && vault.settled(3000), restBoxes && restBoxes(9000)]).then(() => { saved = true; if (!w.isDestroyed()) w.close(); }); }); });   // quitting closes the window too, so this covers Quit, closing and a restart for an update
   win.on('closed', () => { win = null; });
   // the page holds a close back (beforeunload: a file being edited, a copy under way); Electron then neither asks nor closes, so ask here. Not while the updater restarts: it waits for later.
   wc.on('will-prevent-unload', (e) => { if (restarting) return; const { dialog } = require('electron'); if (dialog.showMessageBoxSync(win, { type: 'question', message: 'Leave Foldbase?', detail: 'What is not saved or not finished will be lost.', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1 }) === 0) e.preventDefault(); else quitting = false; });
