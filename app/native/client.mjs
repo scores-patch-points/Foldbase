@@ -42,9 +42,10 @@ export function makeNativeElinor() {
       (waiting = () => { const got = pred(); if (got !== undefined || dead) { clearTimeout(t); waiting = null; dead ? no(new Error(dead)) : ok(got); } })();
     });
     run(['node', '/inst/parts/janus/native/organs/hyperlexicon/door.mjs', '--bin', '/inst/data/hyperlexicon', '--layer', '/inst/wiktionary/layer.jsonl', '--port', PORT]);
+    const t0 = Date.now(), dictionaryOpen = () => until(() => (lines.some((l) => l.includes(' hyperlexicon door ')) ? true : undefined), START_MS);   // nothing is read before the dictionary can be asked: a start that does not wait for it gives a chat whose every reading is refused
     const end = () => { navigator.serviceWorker.removeEventListener('message', asked); for (const w of workers) w.terminate(); };
     if (door) {
-      run(['node', CHAT, DOOR]); await until(() => (errs.some((l) => l.includes(`http://127.0.0.1:${DOOR}`)) ? true : undefined), START_MS);
+      run(['node', CHAT, DOOR]); await until(() => (errs.some((l) => l.includes(`http://127.0.0.1:${DOOR}`)) ? true : undefined), START_MS); const chatIn = Date.now() - t0; await dictionaryOpen(); errs.push(`the chat was there in ${chatIn} ms, the dictionary in ${Date.now() - t0} ms\n`);
       const ch = new MessageChannel(), line = ch.port1, open = new Map(); let n = 0; kernel.postMessage({ port: ch.port2 }, [ch.port2]);
       line.onmessage = ({ data: r }) => {
         const p = open.get(r.rid); if (!p) return; if (r.failed) { open.delete(r.rid); return p.no(new TypeError(r.failed)); }
@@ -56,6 +57,7 @@ export function makeNativeElinor() {
       } };
     }
     const chat = run(['node', CHAT, '--turns']);
+    await dictionaryOpen();
     await until(() => (lines.some((l) => l.includes('"ready"')) ? true : undefined), START_MS);
     return {
       end,
