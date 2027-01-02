@@ -1,0 +1,19 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- An app somebody made in Foldbase (maker.mjs), as a visitor opens it. The app runs in use-frame.html, with no address of its own; the visitor's keys are here, where only our own files run. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; frame-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Opening…</title>
+<link rel="stylesheet" href="./use.css">
+</head>
+<body>
+<main id="app"><p id="wait" role="status">Opening…</p></main>
+<footer id="bar" hidden></footer>
+<dialog id="sheet"></dialog>
+<script type="module" src="./use-page.mjs"></script>
+</body>
+</html>

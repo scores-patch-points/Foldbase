@@ -11,7 +11,7 @@ const w = {}; new vm.Script(read('vendor/phosphor.js')).runInNewContext({ window
 
 test('the icon set is read, and the pages written for the new screens only ask for icons in it', () => {
   assert.ok(have.size > 100 && have.has('globe') && have.has('list'), 'the real set was read');
-  const files = ['viewmode.js', 'presence.js', 'apps.js', 'stores-ui.js', 'apprun-ui.js', 'design-ui.js', 'contextmenu.js', 'spacetint.js', 'sidehide.js', 'enginepin.js', 'pageread.js', 'wikiprofile.js', 'bookmarks.js', 'panini.js', 'searchpage.js', 'setuppaths.js', 'explore.js'];
+  const files = ['viewmode.js', 'presence.js', 'apps.js', 'stores-ui.js', 'apprun-ui.js', 'design-ui.js', 'maker-ui.js', 'contextmenu.js', 'spacetint.js', 'sidehide.js', 'enginepin.js', 'pageread.js', 'wikiprofile.js', 'bookmarks.js', 'panini.js', 'searchpage.js', 'setuppaths.js', 'explore.js'];
   for (const f of files) for (const m of read(f).matchAll(/\b(?:ic|exIcon|suIc)\(\s*['"]([a-z0-9-]+)['"]\s*\)/g)) assert.ok(have.has(m[1]), `${f} asks for the icon "${m[1]}", which is not in the set`);   // regex-ok: our own source
 });
 

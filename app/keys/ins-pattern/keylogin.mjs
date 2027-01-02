@@ -10,7 +10,7 @@
 import * as R from '../ins-figure/recovery.mjs';
 import { here, viaDoor } from '../../passkey-door.mjs';
 const te = new TextEncoder();
-const hex = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join('');
+const hex = (u) => [...new Uint8Array(u)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const digest = async (label, bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([...te.encode(label), ...bytes])));
 const random = (n) => crypto.getRandomValues(new Uint8Array(n));
 const fail = (code, message) => Object.assign(new Error(message), { code });

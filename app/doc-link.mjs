@@ -33,11 +33,12 @@ const WORDS = {
 };
 export class LinkError extends Error { constructor(code) { super(WORDS[code] || WORDS.relay); this.code = code; } }
 
-/** the relay as an origin: https, or http on this computer only */
+/** the relay's address: https, or http on this computer only. With its path, where it has one: ours answers at matrix.foldbase.org/relay, and nothing answers at that host alone */
 export function relayOrigin(address) {
   let u; try { u = new URL(String(address)); } catch { throw new LinkError('bad'); }
   if (u.protocol !== 'https:' && !(u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname))) throw new LinkError('bad');
-  return u.origin;
+  let path = u.pathname; while (path.endsWith('/')) path = path.slice(0, -1);
+  return u.origin + path;
 }
 const objectUrl = (relay, name) => `${relay}/o/${encodeURIComponent(name)}`;
 /** fetch, with a server that cannot be reached said as that */

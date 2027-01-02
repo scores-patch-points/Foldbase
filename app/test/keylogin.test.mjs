@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import * as K from '../keys/ins-pattern/keylogin.mjs';
 import * as R from '../keys/ins-figure/recovery.mjs';
+const buf = (u) => new Uint8Array(u).buffer;   // a browser gives an ArrayBuffer here, which cannot be walked through as a Uint8Array can
 
 const relay = () => { const boxes = new Map(); return { boxes, at: (seed) => { const m = boxes.get(seed) || boxes.set(seed, new Map()).get(seed); return { list: async () => [...m.keys()], get: async (n) => m.get(n) || null, putNew: async (n, b) => { if (m.has(n)) throw Object.assign(new Error('taken'), { status: 409 }); m.set(n, b); } }; } }; };
 const entry = { link: 'eodb-join:1:SECRETLINKSECRETLINK', label: 'Grants', role: 'Administrator' };
@@ -12,8 +13,8 @@ const entry = { link: 'eodb-join:1:SECRETLINKSECRETLINK', label: 'Grants', role:
 function authenticator({ prf = true, refuse = false } = {}) {
   let cred = null; const answer = (secret, salt) => crypto.createHmac('sha256', secret).update(salt).digest(), results = (c, salt) => (prf ? { results: { first: answer(c.secret, salt) } } : {});
   return {
-    create: async ({ publicKey }) => { assert.equal(publicKey.authenticatorSelection.residentKey, 'required'); cred = { raw: crypto.randomBytes(16), secret: crypto.randomBytes(32) }; return { rawId: cred.raw, getClientExtensionResults: () => ({ prf: prf ? { enabled: true, ...results(cred, publicKey.extensions.prf.eval.first) } : { enabled: false } }) }; },
-    get: async ({ publicKey }) => { if (refuse || !cred) throw Object.assign(new Error('none'), { name: 'NotAllowedError' }); assert.equal(publicKey.allowCredentials, undefined, 'a discoverable passkey is asked for without being named'); return { rawId: cred.raw, getClientExtensionResults: () => ({ prf: results(cred, publicKey.extensions.prf.eval.first) }) }; },
+    create: async ({ publicKey }) => { assert.equal(publicKey.authenticatorSelection.residentKey, 'required'); cred = { raw: crypto.randomBytes(16), secret: crypto.randomBytes(32) }; return { rawId: buf(cred.raw), getClientExtensionResults: () => ({ prf: prf ? { enabled: true, ...results(cred, publicKey.extensions.prf.eval.first) } : { enabled: false } }) }; },
+    get: async ({ publicKey }) => { if (refuse || !cred) throw Object.assign(new Error('none'), { name: 'NotAllowedError' }); assert.equal(publicKey.allowCredentials, undefined, 'a discoverable passkey is asked for without being named'); return { rawId: buf(cred.raw), getClientExtensionResults: () => ({ prf: results(cred, publicKey.extensions.prf.eval.first) }) }; },
   };
 }
 const cfg = (a) => ({ credentials: a, rpId: 'app.example' });
@@ -66,8 +67,8 @@ test('a passkey without PRF signs in on the device it was set up on, and one tha
 
   let cred = null;
   const b = {
-    create: async () => { cred = { raw: crypto.randomBytes(16), blob: null }; return { rawId: cred.raw, getClientExtensionResults: () => ({ prf: { enabled: false }, largeBlob: { supported: true } }) }; },
-    get: async ({ publicKey }) => { const lb = publicKey.extensions.largeBlob; if (lb?.write) cred.blob = Buffer.from(lb.write); return { rawId: cred.raw, getClientExtensionResults: () => ({ prf: { enabled: false }, largeBlob: { ...(lb?.write ? { written: true } : {}), ...(lb?.read ? { blob: cred.blob } : {}) } }) }; },
+    create: async () => { cred = { raw: crypto.randomBytes(16), blob: null }; return { rawId: buf(cred.raw), getClientExtensionResults: () => ({ prf: { enabled: false }, largeBlob: { supported: true } }) }; },
+    get: async ({ publicKey }) => { const lb = publicKey.extensions.largeBlob; if (lb?.write) cred.blob = Buffer.from(lb.write); return { rawId: buf(cred.raw), getClientExtensionResults: () => ({ prf: { enabled: false }, largeBlob: { ...(lb?.write ? { written: true } : {}), ...(lb?.read ? { blob: cred.blob } : {}) } }) }; },
   };
   const secret = await K.passkeyCreate({ ...cfg(b), storage: s1 });
   assert.equal(secret.length, 32);

@@ -7,7 +7,8 @@
 //
 // What goes: the person's own row and the rows TIED to them by row id, and of those only the columns marked shared. Never by name.
 // Limit, for the whole design: whatever the provider read while it had the key, it may have copied. No key can take that back.
-import { passFor, PASS_HEADER } from './keys/def-ground/box.mjs';
+import { passFor, boxOf, PASS_HEADER } from './keys/def-ground/box.mjs';
+import { paying } from './relay-work.mjs';
 import { told, standing } from './publish-site.mjs';
 import { newInboxKey, sealWith, openSealed } from './forms.mjs';
 import { relayOrigin } from './doc-link.mjs';
@@ -19,9 +20,9 @@ export const unhex = (h) => Uint8Array.from({ length: h.length / 2 }, (_, i) => 
 export const random = (n) => hex(globalThis.crypto.getRandomValues(new Uint8Array(n)));
 export const b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 export const unb64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
-const b64u = (u) => b64(u).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-const unb64u = (t) => unb64(t.replaceAll('-', '+').replaceAll('_', '/'));
-const sha = async (text) => hex(new Uint8Array(await subtle().digest('SHA-256', te.encode(text))));
+export const b64u = (u) => b64(u).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+export const unb64u = (t) => unb64(t.replaceAll('-', '+').replaceAll('_', '/'));
+export const sha = async (text) => hex(new Uint8Array(await subtle().digest('SHA-256', te.encode(text))));
 const join = (...parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
 
 export class PortalError extends Error { constructor(code, message) { super(message); this.code = code; } }
@@ -43,7 +44,9 @@ export async function eraseBox(relay, box, fetcher = web) {
   if (!res.ok) throw new PortalError('relay', 'The server did not take it away.');
 }
 export async function putObject(relay, box, name, bytes, fetcher = web) {
-  const res = await ask(fetcher, objectUrl(relay, name), { method: 'PUT', headers: { [PASS_HEADER]: await passFor(box, relay) }, body: bytes });
+  const pass = await passFor(box, relay);
+  const res = await paying((more) => ask(fetcher, objectUrl(relay, name), { method: 'PUT', headers: { [PASS_HEADER]: pass, ...more }, body: bytes }), async () => ({ box: await boxOf(pass), name, size: bytes.length }))
+    .catch((e) => { throw e instanceof PortalError ? e : new PortalError('relay', 'The server is too busy to take it.'); });
   if (!res.ok) throw new PortalError(res.status === 403 ? 'owner-only' : 'relay', res.status === 403 ? 'This server does not take new accounts.' : 'The server did not take it.');
 }
 /** the box holds this and only this */

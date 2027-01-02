@@ -93,6 +93,9 @@ export const APP_KINDS = [
   { op: 'seat=', kind: 'seat-set', cell: 'DEF·Figure', addr: (b) => `seat:${b.id}` },
   // what an outside person has written, exactly as they sealed it: this log holds it and cannot open it without their grant
   { op: 'pdata=', kind: 'person-data', cell: 'DEF·Figure', addr: (b) => `pdata:${b.id}` },
+  // apps a person makes (maker.mjs): the app with its keys sealed to the owner's devices, and what the maker wrote to one visitor, sealed the same way
+  { op: 'madeapp=', kind: 'made-app', cell: 'DEF·Figure', addr: (b) => `made-app:${b.id}` },
+  { op: 'madesay=', kind: 'made-say', cell: 'DEF·Figure', addr: (b) => `made-say:${b.id}` },
   { op: 'tie=', kind: 'tie-set', cell: 'DEF·Figure', addr: (b) => `tie:${b.tb}:${b.rid}` },
   // the video relay of this space
   { op: 'ice=', kind: 'ice-set', cell: 'DEF·Figure', addr: (b) => 'ice:relay' },

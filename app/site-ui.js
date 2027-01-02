@@ -98,7 +98,7 @@
   /* ---- a link to one document: one tap makes it and copies it ---- */
   const relayFor = () => {
     const own = (ENGINE.routeList ? ENGINE.routeList() : []).map((r) => r.uri).find((u) => u.startsWith('relay:https://'));
-    if (own) return new URL(own.slice(6)).origin;
+    if (own) return L.relayOrigin(own.slice(6));   // with its path: the relay at matrix.foldbase.org is under /relay
     const base = linkBase();
     return base ? relayAt(new URL(base).origin) : null;
   };

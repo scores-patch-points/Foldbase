@@ -59,9 +59,9 @@ export async function load(app, { store = globalThis.caches, get = (...a) => fet
 function inside() {
   addEventListener('message', function start(e) {
     if (e.source !== parent || !e.data || !e.data.files) return; removeEventListener('message', start); e.stopImmediatePropagation();
-    const port = e.ports[0], { files, types, data } = e.data, waits = new Map(), blobs = new Map(); let turn = 0;
+    const port = e.ports[0], { files, types, data, api } = e.data, hears = new Set(), waits = new Map(), blobs = new Map(); let turn = 0;
     const tell = (m) => port.postMessage(m), ask = (m, move) => new Promise((res, rej) => { const id = ++turn; waits.set(id, { res, rej }); port.postMessage({ ...m, id }, move || []); });
-    port.onmessage = (m) => { const w = waits.get(m.data.id); if (!w) return; waits.delete(m.data.id); if (m.data.error) w.rej(new TypeError(m.data.error)); else w.res(m.data); };
+    port.onmessage = (m) => { if (m.data.t === 'news') { for (const f of hears) try { f(); } catch (x) { console.error(x); } return; } const w = waits.get(m.data.id); if (!w) return; waits.delete(m.data.id); if (m.data.error) w.rej(new TypeError(m.data.error)); else w.res(m.data); };
     addEventListener('error', (ev) => { if (ev.message) tell({ t: 'broke', why: ev.message + ' ' + (ev.error && ev.error.stack || '').slice(0, 300) }); }); addEventListener('unhandledrejection', (ev) => tell({ t: 'broke', why: String(ev.reason && ev.reason.message || ev.reason) }));
     const put = (o, k, v) => { try { Object.defineProperty(o, k, { value: v, configurable: false, writable: false }); } catch { /* not in this browser */ } };
     for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'WebTransport']) put(window, k, undefined);
@@ -121,6 +121,22 @@ function inside() {
     const SA = Element.prototype.setAttribute; Element.prototype.setAttribute = function (k, v) { const l = String(k).toLowerCase(); if (l === 'src' && (this instanceof HTMLScriptElement || this instanceof HTMLImageElement || this instanceof HTMLMediaElement || this instanceof HTMLSourceElement)) { this.src = v; return; } if (l === 'href' && this instanceof HTMLLinkElement) { this.href = v; return; } SA.call(this, k, v); };
     const W = window.Worker; if (W) put(window, 'Worker', class extends W { constructor(u, o) { const n = local(u); super(n ? blob(n) : /^blob:/.test(u) ? u : 'data:,', o); } });   // regex-ok: url scheme
 
+    // ---- an app made in Foldbase (maker.mjs): what the person enters is kept as theirs, by the page around this one ----
+    const filed = (v) => (v instanceof Blob ? new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res({ name: String(v.name || 'file'), type: v.type, data: r.result }); r.onerror = () => rej(r.error); r.readAsDataURL(v); }) : v);
+    const plain = async (o) => { const out = {}; for (const [k, v] of Object.entries(o || {})) out[k] = Array.isArray(v) ? await Promise.all(v.map(filed)) : await filed(v); return JSON.parse(JSON.stringify(out)); };
+    const call = async (fn, ...args) => (await ask({ t: 'api', fn, args })).value;
+    const F2 = api && Object.freeze({
+      save: async (table, values) => call('save', String(table), await plain(values)), change: async (id, values) => call('change', String(id), await plain(values)), remove: (id) => call('remove', String(id)),
+      mine: (table) => call('mine', table == null ? null : String(table)), shown: () => call('shown'), replies: () => call('replies'), onchange: (f) => { hears.add(f); return () => hears.delete(f); },
+    });
+    if (api) put(window, 'foldbase', F2);
+    /** a plain form, on any page: what is in it is kept under the form's name. A page that handles its own form is left alone */
+    const forms = () => addEventListener('submit', async (ev) => {
+      if (ev.defaultPrevented) return; ev.preventDefault(); const f = ev.target, v = {}; let fd; try { fd = new FormData(f, ev.submitter); } catch { fd = new FormData(f); }
+      for (const [k, x] of fd) { if (x instanceof Blob && !x.size) continue; v[k] = k in v ? [].concat(v[k], x) : x; }
+      try { await F2.save(f.getAttribute('name') || f.id || 'answers', v); f.reset(); f.dispatchEvent(new CustomEvent('saved', { bubbles: true })); } catch (x) { f.dispatchEvent(new CustomEvent('notsaved', { bubbles: true, detail: x.message })); }
+    });
+
     // ---- its page, with what it names put in ----
     const d = new DOMParser().parseFromString(text('index.html'), 'text/html'), late = [];
     for (const m of d.querySelectorAll('base, meta[http-equiv], link[rel~=manifest], link[rel~=preconnect], link[rel~=dns-prefetch], link[rel~=preload], link[rel~=prefetch], link[rel~=modulepreload], iframe')) { const f = far(m.getAttribute('src') || m.getAttribute('href') || ''); if (f) tell({ t: 'stopped', url: f, what: m.localName === 'iframe' ? 'a page' : 'a file' }); m.remove(); }
@@ -133,12 +149,13 @@ function inside() {
     }
     d.body.append(...late);
     for (const x of d.querySelectorAll('img[src], source[src], audio[src], video[src], video[poster], input[type=image]')) for (const k of ['src', 'poster']) if (x.hasAttribute(k)) SA.call(x, k, instead(x.getAttribute(k), 'a picture')); for (const x of d.querySelectorAll('[srcset]')) x.removeAttribute('srcset');
-    const html = '<!doctype html>' + d.documentElement.outerHTML; document.open(); document.write(html); document.close(); tell({ t: 'shown' });
+    const html = '<!doctype html>' + d.documentElement.outerHTML; document.open(); document.write(html); document.close(); if (api) forms(); tell({ t: 'shown' });
   });
   parent.postMessage('ready', '*');
 }
 /** the outer frame: it holds the inner one, hands it the port, and by its rules keeps it from going anywhere else */
 function around(page) {
+  if (self.origin !== 'null') return;   // only ever in a frame with no address of its own: opened any other way, it would run what it is handed as the site itself
   const f = document.createElement('iframe'); let give = null, up = false; const hand = () => { if (give && up) { f.contentWindow.postMessage(give.data, '*', [give.port]); give = null; } };
   addEventListener('message', (e) => { if (e.source === parent && e.data && e.data.files && e.ports[0]) { give = { data: e.data, port: e.ports[0] }; hand(); } else if (e.source === f.contentWindow && e.data === 'ready' && !up) { up = true; hand(); } });
   f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-pointer-lock'); f.srcdoc = page; document.body.append(f); addEventListener('focus', () => f.focus()); parent.postMessage('ready', '*');   // the keyboard is the app's, without a click in it first
@@ -152,15 +169,21 @@ export const framePage = () => wrap('(' + around + ')(' + JSON.stringify(wrap('(
  *   allowed(host) -> bool          may it reach this address
  *   flow({ host, dir, what, bytes, ok })   each thing that went out, came in, was kept or was stopped
  *   keep(data)  save(name, bytes)  its own saved things, and a file it makes
+ *   api { name: async (...args) }  what an app made in Foldbase may ask for (window.foldbase there). `news` is handed a function that tells it something changed
+ *   page     the outer frame as a file of ours (use-frame.html), for a page whose own rules let no written-in script run
  * -> stop()
  */
-export function run(frame, files, { data = {}, allowed = () => false, flow = () => {}, keep = () => {}, save = () => {}, shown = () => {}, broke = () => {}, seen = () => {}, get = (...a) => fetch(...a) } = {}) {
+export function run(frame, files, { data = {}, allowed = () => false, flow = () => {}, keep = () => {}, save = () => {}, shown = () => {}, broke = () => {}, seen = () => {}, api = null, news = () => {}, page = '', get = (...a) => fetch(...a) } = {}) {
   const { port1: port, port2 } = new MessageChannel(), hostOf = (u) => { try { return new URL(u).host; } catch { return 'unknown'; } };
-  const hear = (e) => { if (e.source !== frame.contentWindow || e.data !== 'ready') return; removeEventListener('message', hear); frame.contentWindow.postMessage({ files, types: Object.fromEntries([...files.keys()].map((n) => [n, typeOf(n)])), data }, '*', [port2]); };
+  const hear = (e) => { if (e.source !== frame.contentWindow || e.data !== 'ready') return; removeEventListener('message', hear); frame.contentWindow.postMessage({ files, types: Object.fromEntries([...files.keys()].map((n) => [n, typeOf(n)])), data, api: !!api }, '*', [port2]); news(() => port.postMessage({ t: 'news' })); };
   port.onmessage = async ({ data: m }) => {
     if (!m || typeof m !== 'object') return;
     const had = m.url ? holds(m.url, m.body, m.type) : null, has = had ? [...had.kinds, ...had.names.map((x) => '\u201c' + x + '\u201d')] : []; if (had && (had.names.length || m.body)) seen({ host: hostOf(m.url), url: String(m.url).slice(0, 4000), text: m.body ? new TextDecoder().decode(m.body.slice(0, 4000)) : '' });
     if (m.t === 'read') return flow({ host: 'this device', dir: 'Read', what: String(m.what).slice(0, 40), bytes: 0, ok: !m.no, fake: !!m.fake });
+    if (m.t === 'api') {
+      if (!api || !Object.hasOwn(api, m.fn) || !Array.isArray(m.args)) return port.postMessage({ id: m.id, error: 'There is no such thing to ask for' });
+      try { port.postMessage({ id: m.id, value: await api[m.fn](...m.args) }); } catch (e) { port.postMessage({ id: m.id, error: (e && e.message) || 'Not saved' }); } return;
+    }
     if (m.t === 'net') {
       const host = hostOf(m.url), sent = m.body ? m.body.byteLength : 0; if (!allowed(host) || !/^https:/.test(m.url)) { flow({ host, dir: 'Out', what: 'a request', bytes: sent, ok: false, has }); return port.postMessage({ id: m.id, error: 'Heimdall stopped this' }); }   // regex-ok: url scheme
       try { const r = await get(m.url, { method: m.method, body: m.body || undefined, headers: m.type ? { 'content-type': m.type } : {}, credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' }), body = await r.arrayBuffer(); flow({ host, dir: 'Out', what: 'a request', bytes: sent, ok: true, has }); flow({ host, dir: 'In', what: 'an answer', bytes: body.byteLength, ok: true }); port.postMessage({ id: m.id, status: r.status, type: r.headers.get('content-type'), body }, [body]); }
@@ -172,7 +195,7 @@ export function run(frame, files, { data = {}, allowed = () => false, flow = () 
     else if (m.t === 'chosen') flow({ host: 'this device', dir: 'In', what: 'a file you chose', bytes: Number(m.bytes) || 0, ok: true });
     else if (m.t === 'shown') shown(); else if (m.t === 'broke') broke(String(m.why).slice(0, 500));
   };
-  addEventListener('message', hear); frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-pointer-lock'); frame.srcdoc = framePage();
+  addEventListener('message', hear); frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-pointer-lock'); if (page) frame.src = page; else frame.srcdoc = framePage();
   return () => { removeEventListener('message', hear); port.close(); frame.remove(); };
 }
 /** what something an app sent, or tried to send, has in it: the names of its fields and the kinds of thing among its values. Kinds are shapes only (an email, a phone number, a key): a name or a thought has none, and is not claimed to be found */

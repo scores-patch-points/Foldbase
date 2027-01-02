@@ -1,0 +1,30 @@
+/* An app somebody made, as a visitor sees it (use-page.mjs): the app, and under it one line that is ours. */
+:root { color-scheme: light dark; --ink: #1d1d1b; --paper: #fff; --soft: #f2f2ef; --line: #dcdcd6; --mut: #5d5d57; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e8e8e6; --paper: #161616; --soft: #222; --line: #3a3a3a; --mut: #a8a8a2; } }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; font: 16px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--paper); overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+#app { flex: 1; min-height: 0; display: grid; }
+#app iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+#wait { margin: auto; padding: 1rem; text-align: center; }
+#bar { border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+#bar button { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; min-height: 44px; padding: 0 1rem; border: 0; border-radius: 0; background: none; text-align: left; }
+#bar .end { color: var(--mut); }
+button, input { font: inherit; color: inherit; }
+button { min-height: 44px; padding: 0 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); cursor: pointer; }
+button.go { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+button.quiet { padding: 0; border: 0; background: none; text-decoration: underline; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: -3px; }
+dialog { width: min(34rem, 100%); max-width: 100%; max-height: 85%; margin: auto auto 0; padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom)); border: 1px solid var(--line); border-radius: 16px 16px 0 0; color: var(--ink); background: var(--paper); overflow: auto; }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+@media (min-width: 40rem) { dialog { margin: auto; border-radius: 16px; } }
+dialog > * + * { margin-top: 1rem; }
+h1 { margin: 0; font-size: 1.25rem; line-height: 1.3; }
+.row { display: flex; flex-wrap: wrap; gap: .5rem; }
+.row.ends { justify-content: space-between; }
+.card { padding: .6rem 1rem; border: 1px solid var(--line); border-radius: 12px; }
+dl { margin: 0; display: grid; grid-template-columns: minmax(5rem, max-content) 1fr; gap: .1rem 1rem; }
+dt { color: var(--mut); } dd { margin: 0; white-space: pre-wrap; }
+.note { color: var(--mut); }
+.key { font: 15px ui-monospace, Menlo, monospace; word-break: break-all; }

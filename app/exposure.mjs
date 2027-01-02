@@ -30,13 +30,14 @@ const LINKS = {
   thing: (l) => ({ read: 'This one thing', about: `${l.sub || 'Anyone with the link can read it'}.` }),
   page: () => ({ read: 'This one page', about: 'Made public for your website.' }),
   form: () => ({ change: 'Can send answers', read: 'The questions, not the answers', about: 'Anyone with its link can fill it in.' }),
+  app: () => ({ change: 'Can enter things of their own', read: 'The app, and the table it shows', about: 'Anyone with its link can use it. You read what they enter only while they let you.' }),
   portal: () => ({ change: 'Can send messages', read: 'Their own records', about: 'One person, by their own page.' }),
 };
 
 /**
  * the exposure of a space, computed from the facts the engine holds.
  * `facts`: { role: 'solo'|'founder'|'guest', mirror: boolean, devices: [{ name, mirror, assistant }], routes: [{ uri }],
- *            links: [{ name, kind: 'door'|'thing'|'page'|'form'|'portal', write, sub }] }
+ *            links: [{ name, kind: 'door'|'thing'|'page'|'form'|'app'|'portal', write, sub }] }
  */
 export function exposure(facts = {}) {
   const role = facts.role || 'solo';

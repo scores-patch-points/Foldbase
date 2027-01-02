@@ -781,6 +781,24 @@ const GOLDEN = {
    "thin": "seat:v_id"
   }
  },
+"madeapp=": {
+  "kind": "made-app",
+  "cell": "DEF·Figure",
+  "addr": {
+   "full": "made-app:v_id",
+   "empty": "made-app:undefined",
+   "thin": "made-app:v_id"
+  }
+ },
+"madesay=": {
+  "kind": "made-say",
+  "cell": "DEF·Figure",
+  "addr": {
+   "full": "made-say:v_id",
+   "empty": "made-say:undefined",
+   "thin": "made-say:v_id"
+  }
+ },
 "tie=": {
   "kind": "tie-set",
   "cell": "DEF·Figure",
@@ -1374,7 +1392,7 @@ const VARIANTS = { full, empty: {}, thin: without('event', 'sigElder', 'nodes') 
 const table = kindTable(HYPHAE_KINDS, APP_KINDS);
 const norm = (a, again) => (a === again ? a : a.replace(/:[0-9a-z]+$/, ':<n>'));   // regex-ok: a nonce at the end of an address
 
-test('1. the table has the same 150 operations (one for being found, five for a MeshCore radio: a message, one to send, one sent, the keys they are locked with, and a handshake, one for whether a made file came out as it was, one for what an app run here did, one for what a device has in hand, five for designs, one for where one\'s own computer is reached, one for what a person has hidden, two for the devices of one person: the sealed list and a step on a link, one for what an AI was shown, seven for talks between two people, one for a podcast place, four for messages and radio, two since for feeds, two for saved table views, two for big folders, the one-file app\'s version note) (the 86 it had, the three for sharing a login, the public website\'s two, the document link\'s one and the portals\' four, the Splicer\'s agreement and the key it then hands to each of the other pocket\'s devices, the founder\'s rule, the writer\'s head, what a person says is the same referent, the Resealer\'s lock card, the remote drive\'s ask and tell, and the account\'s access journal, what a device lends, a document\'s forks, minus the removed script link), each weaving the kind and cell it did before the cut', () => {
+test('1. the table has the same 152 operations (two for apps a person makes, one for being found, five for a MeshCore radio: a message, one to send, one sent, the keys they are locked with, and a handshake, one for whether a made file came out as it was, one for what an app run here did, one for what a device has in hand, five for designs, one for where one\'s own computer is reached, one for what a person has hidden, two for the devices of one person: the sealed list and a step on a link, one for what an AI was shown, seven for talks between two people, one for a podcast place, four for messages and radio, two since for feeds, two for saved table views, two for big folders, the one-file app\'s version note) (the 86 it had, the three for sharing a login, the public website\'s two, the document link\'s one and the portals\' four, the Splicer\'s agreement and the key it then hands to each of the other pocket\'s devices, the founder\'s rule, the writer\'s head, what a person says is the same referent, the Resealer\'s lock card, the remote drive\'s ask and tell, and the account\'s access journal, what a device lends, a document\'s forks, minus the removed script link), each weaving the kind and cell it did before the cut', () => {
   assert.deepEqual(Object.keys(table.ops).sort(), Object.keys(GOLDEN).sort());
   for (const [op, g] of Object.entries(GOLDEN)) assert.deepEqual(table.ops[op], [g.kind, g.cell], op);
   assert.deepEqual(Object.keys(OPS).sort(), Object.keys(GOLDEN).sort(), 'and the default OPS the catalog reads is the same table');
@@ -1385,7 +1403,7 @@ test('2. every operation gives an entry the address it gave before the cut, for 
   for (const [op, g] of Object.entries(GOLDEN)) for (const [vn, body] of Object.entries(VARIANTS)) {
     assert.equal(norm(table.addr(op, body), table.addr(op, body)), g.addr[vn], `${op} (${vn})`); n++;
   }
-  assert.equal(n, 150 * 3);
+  assert.equal(n, 152 * 3);
 });
 
 test('3. the operations that are always new end in a nonce and the rest do not', () => {
@@ -1399,7 +1417,7 @@ test('4. Hyphae writes twenty kinds of its own (the sealed list of own devices a
   assert.deepEqual(HYPHAE_KINDS.map((k) => k.op).sort(), ['acct-ai+', 'acct-ask+', 'acct-join+', 'acct-journal+', 'acct-pair+', 'acct-rec+', 'acct-way+', 'dev=', 'head=', 'keep=', 'lock=', 'own=', 'retract', 'rule=', 'sinv+', 'space=', 'splice+', 'splice-key+', 'step+', 'tomb+'].sort());
   const app = new Set(APP_KINDS.map((k) => k.op));
   for (const k of HYPHAE_KINDS) assert.equal(app.has(k.op), false, k.op);
-  assert.equal(HYPHAE_KINDS.length + APP_KINDS.length, 150);
+  assert.equal(HYPHAE_KINDS.length + APP_KINDS.length, 152);
 });
 
 test('5. a table refuses what would make two entries mean one thing', () => {

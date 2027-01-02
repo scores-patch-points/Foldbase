@@ -1,6 +1,6 @@
 /* Apps: every app in one place. A native app is one Foldbase comes with; it is one kind of app, and the list says the kind of each, so that another kind can stand beside it. */
 /** [{ id, icon, name, kind }], without what this device chose not to show (Settings > Appearance) */
-const nativeApps = () => [...SECTIONS.filter(([k]) => k !== 'apps' && shows(k)), ['auto', 'git-branch', 'Automations'], ['portals', 'user', 'Portals'], ['sql', 'code', 'SQL']].map(([id, icon, name]) => ({ id, icon, name, kind: 'native' }));
+const nativeApps = () => [...SECTIONS.filter(([k]) => k !== 'apps' && shows(k)), ['auto', 'git-branch', 'Automations'], ['portals', 'user', 'Portals'], ['build', 'shapes', 'App builder'], ['sql', 'code', 'SQL']].map(([id, icon, name]) => ({ id, icon, name, kind: 'native' }));
 const isNativeApp = (id) => nativeApps().some((a) => a.id === id);
 function openApp(id) { if (id === 'browser') return openBrowser(); if (id === 'mail') U.mid = null; goSection(id); }
 function vApps() {

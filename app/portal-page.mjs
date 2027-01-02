@@ -6,7 +6,7 @@ import * as Node from './portal-node.mjs';
 import * as Login from './keys/ins-pattern/keylogin.mjs';
 import { newRecoveryKey } from './keys/ins-figure/recovery.mjs';
 
-const KEPT = 'foldbase-node';
+const KEPT = 'foldbase-node', COPY = 'foldbase-node-copy';   // the second is use-page.mjs's: what this device has of the account, sent or not
 const main = document.getElementById('portal');
 // foldbase.org serves files and nothing else, so what a relay does goes to our own server (as index.html's FILES_ONLY)
 const here = { 'https://foldbase.org': 'https://matrix.foldbase.org/relay', 'https://www.foldbase.org': 'https://matrix.foldbase.org/relay' }[location.origin] || location.origin;
@@ -19,6 +19,10 @@ const el = (tag, attrs = {}, ...kids) => {
   node.append(...kids.filter((x) => x != null && x !== false));
   return node;
 };
+const copyHere = () => { try { const c = JSON.parse(localStorage.getItem(COPY) || 'null'); return c && me && c.of === me.secret.slice(0, 16) ? c.account : null; } catch { return null; } };
+const keepHere = (a) => { try { localStorage.setItem(COPY, JSON.stringify({ of: me.secret.slice(0, 16), account: a })); } catch { /* the server has it */ } };
+/** the account as the server has it, with what this device has not sent yet */
+const fetched = async () => { const there = await Node.loadAccount(relay, secret), mine = copyHere(); return mine ? (there ? Node.joined(mine, there) : mine) : there; };
 const show = (...nodes) => main.replaceChildren(...nodes.filter(Boolean));
 const quiet = (label, run) => el('button', { class: 'quiet', type: 'button', on: { click: () => run().catch(fail) } }, label);
 const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
@@ -40,7 +44,7 @@ async function makeSecret(label) {
 /** with the secret in hand: is there an account? */
 async function open(entry) {
   me = entry; secret = bytes(me.secret); relay = me.relay;
-  account = await Node.loadAccount(relay, secret);
+  account = await fetched();
   if (!account) return false;
   keep(me);
   return true;
@@ -80,7 +84,7 @@ async function change(run) {
   if (busy) return;
   busy = true;
   try {
-    account = (await Node.loadAccount(relay, secret)) || account;
+    account = (await fetched()) || account;
     await run(portal());
     said = '';
   } catch (e) { said = e.message || String(e); } finally { busy = false; armed = ''; draw(); }
@@ -90,6 +94,7 @@ const twice = (label, again, run) => el('button', { class: 'quiet', type: 'butto
 function draw() {
   const p = portal();
   if (!p) return show(el('h1', {}, account?.portals.length ? 'Your pages' : 'Nothing here yet'), ...(account?.portals || []).map((x) => el('button', { type: 'button', on: { click: () => { current = x.id; view = null; tick().then(draw); } } }, x.invite.business)), quiet('Sign out', signOut));
+  if (p.app) return drawApp(p);
   const who = p.invite.business, records = view?.records?.tables || [];
   const typed = main.querySelector('.send input')?.value || '', typing = document.activeElement?.closest?.('.send') != null;
   const input = el('input', { type: 'text', 'aria-label': 'Message', placeholder: 'Message', value: typed });
@@ -115,9 +120,28 @@ function draw() {
   );
   if (typing) { const now = main.querySelector('.send input'); now?.focus(); now?.setSelectionRange(now.value.length, now.value.length); }
 }
+/* an app made in Foldbase (maker.mjs, use.html): what the person entered there, and whether its maker may read it */
+const turn = (f) => (navigator.locks ? navigator.locks.request('foldbase-node', f) : f());
+const settled = (run) => change(async (p) => { await run(p); keepHere(account); await turn(() => Node.settle(relay, secret, account, { keep: keepHere })); });
+const words = (v) => [].concat(v).map((x) => (x && x.name) || (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ');
+function drawApp(p) {
+  const who = p.invite.business, L = Node.live(p);
+  show(
+    el('h1', {}, who), said && el('div', { class: 'said', role: 'status' }, said),
+    el('div', { class: 'card' }, p.shared ? `${who} can read this.` : 'Only you can read this.'),
+    el('div', { class: 'foot' }, quiet('Open', async () => { location.href = `./use.html#a=${p.link}`; }), quiet(p.shared ? 'Stop sharing' : 'Share', () => settled((now) => Node.share(now, !now.shared)))),
+    ...[...L].reverse().map((r) => el('div', { class: 'card' }, el('dl', {}, ...Object.entries(r.v).filter(([, v]) => v !== '' && v != null).flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, words(v))])), quiet('Remove', () => settled((now) => Node.drop(now, r.id))))),
+    el('div', { class: 'foot' },
+      quiet('Download my data', async () => save(`${who} data.json`, JSON.stringify(L.map((r) => ({ table: r.t, at: new Date(r.at).toISOString(), ...r.v })), null, 2))),
+      account.portals.length > 1 && quiet('All my pages', async () => { current = null; draw(); }),
+      twice('Delete everything', 'Press again to delete', () => settled((now) => { Node.giveUp(account, now); current = null; })),
+      quiet('Sign out', signOut)),
+  );
+}
 async function signOut() {
   if (me?.how === 'key' && !me.saved) { said = 'Save your recovery key first.'; return draw(); }
-  clearInterval(timer); localStorage.removeItem(KEPT); me = null; account = null; signIn('');
+  if (copyHere()) { try { await turn(() => Node.settle(relay, secret, account, { keep: keepHere })); } catch (e) { return fail(e); } }   // nothing that was not sent is lost by leaving
+  clearInterval(timer); localStorage.removeItem(KEPT); localStorage.removeItem(COPY); me = null; account = null; signIn('');
 }
 async function destroy() {
   if (busy) return;
@@ -135,9 +159,9 @@ let ticks = 0;
 async function tick() {
   if (!account || busy) return;
   try {
-    if (++ticks % 4 === 0) account = (await Node.loadAccount(relay, secret)) || account;   // another of their devices may have written
+    if (++ticks % 4 === 0) account = (await fetched()) || account;   // another of their devices may have written
     const p = portal();
-    if (p) { code = await Node.codeOf(account, p); view = await Node.readView(account, p); }
+    if (p && !p.app) { code = await Node.codeOf(account, p); view = await Node.readView(account, p); }
     said = said === 'The server did not answer.' ? '' : said;
   } catch (e) { said = e.message; }
   const now = JSON.stringify([account.v, current, view, code, said]);

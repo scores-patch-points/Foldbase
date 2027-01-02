@@ -1,0 +1,51 @@
+/* The App builder (maker-ui.js): its list and answers, and the editor over the page. One column on a phone; nothing scrolls sideways. */
+/* ---- mk ---- */
+#makerui { display: flex; flex-direction: column; gap: 10px; max-width: 720px; overflow-wrap: anywhere; }
+#makerui .tbar { margin: 0; }
+#makerui .b, #mkbox .b { min-height: 44px; }
+.mk-h { margin: 8px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--mut); }
+.mk-row, .mk-acts, .mk-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mk-name { flex: 1; min-width: 8em; text-align: left; justify-content: flex-start; }
+.mk-new { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.mk-new .b { display: flex; align-items: center; gap: 8px; text-align: left; }
+.mk-person { display: flex; flex-direction: column; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.mk-person h3 { margin: 8px 0 0; font-size: 16px; }
+.mk-person p { margin: 0; }
+.mk-card { margin: 0; }
+.mk-card dl { display: grid; grid-template-columns: minmax(6em, max-content) 1fr; gap: 2px 12px; margin: 4px 0 0; }
+.mk-card dt { color: var(--mut); }
+.mk-card dd { margin: 0; white-space: pre-wrap; }
+.mk-said { align-self: flex-end; max-width: 85%; padding: 8px 12px; border-radius: 12px; background: var(--accbg); white-space: pre-wrap; }
+.mk-send input { flex: 1; width: auto; min-width: 10em; min-height: 44px; font-size: 16px; }
+
+#mkbox { position: fixed; inset: 0; z-index: 2400; display: flex; flex-direction: column; background: var(--card); color: var(--ink); padding-bottom: env(safe-area-inset-bottom); }
+#mkbox header { display: flex; align-items: center; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) 14px 6px; border-bottom: 1px solid var(--line); }
+#mkbox main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 420px) 1fr; }
+.mk-gap { flex: 1; }
+.mk-tabs { display: none; gap: 4px; }
+.mk-tabs [aria-pressed=true] { background: var(--sel); font-weight: 600; }
+.mk-form { display: flex; flex-direction: column; gap: 14px; padding: 16px 14px 40px; overflow-y: auto; overflow-wrap: anywhere; }
+.mk-form > * { flex: none; }
+.mk-form .txt { min-height: 44px; font-size: 16px; }
+.mk-f { display: grid; gap: 4px; font-weight: 600; }
+.mk-f .txt { width: 100%; font-weight: 400; }
+.mk-q { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.mk-q textarea { width: 100%; }
+.mk-q select { flex: none; width: auto; max-width: 100%; }
+.mk-q .tool { min-width: 44px; min-height: 44px; justify-content: center; }
+.mk-tick { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.mk-tick input { width: 20px; height: 20px; }
+.mk-color { width: 64px; height: 44px; padding: 2px; }
+.mk-form .mk-code { font: 16px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+.mk-form pre { white-space: pre-wrap; font-size: 13px; }
+.mk-form summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.mk-see { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--line); }
+.mk-view { flex: 1; min-height: 0; background: #fff; }
+.mk-view iframe { display: block; width: 100%; height: 100%; border: 0; }
+.mk-no:not(:empty) { padding: 8px 14px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+@media (max-width: 800px) {
+  #mkbox main { grid-template-columns: 1fr; }
+  .mk-tabs { display: flex; }
+  #mkbox:not(.see) .mk-see, #mkbox.see .mk-form { display: none; }
+  .mk-see { border-left: 0; }
+}

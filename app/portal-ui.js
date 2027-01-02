@@ -2,8 +2,8 @@
 // A person is approved once ("Send records", beside the code both sides see); from then their page follows the tables while the app is open.
 // What a person wrote is kept here sealed. Their key is read from their grant and held in memory only: take the grant away and nothing opens.
 (function () {
-  let P = null, R = null, loading = null, armed = '';
-  const load = () => loading || (loading = Promise.all([import('./portal.mjs'), import('./relational.mjs')]).then(([p, r]) => { P = p; R = r; render(); }));
+  let P = null, R = null, L = null, loading = null, armed = '';
+  const load = () => loading || (loading = Promise.all([import('./portal.mjs'), import('./relational.mjs'), import('./doc-link.mjs')]).then(([p, r, l]) => { P = p; R = r; L = l; render(); }));
   const call = (fn, ...args) => esc(fn + '(' + args.map((a) => "'" + String(a).replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'").join(',') + ')');
   const button = (label, onclick, cls = 'b') => '<button type="button" class="' + cls + '" onclick="' + onclick + '">' + label + '</button>';
   const spaced = (code) => code.slice(0, 3) + ' ' + code.slice(3);
@@ -83,8 +83,7 @@
       grants.delete(id); theirs.delete(id);
       await act('seat=', seat);
     }
-    // the person's page is served by their server where it can be, so that signing in on a new device finds it
-    return P.inviteUrl(seat.invite, relay.startsWith('https:') ? relay + '/' : linkBase() || relay + '/');
+    return P.inviteUrl(seat.invite, linkBase() || relay + '/');   // where the app is served: our relays serve no page
   }
   window.portalInvite = async (portal, row) => {
     if (notHere()) return;
@@ -188,8 +187,9 @@
   /* ---- where the server is: the same choice a document's link makes ---- */
   function relayForLinks() {
     const own = (ENGINE.routeList ? ENGINE.routeList() : []).map((r) => r.uri).find((u) => u.startsWith('relay:https://'));
-    if (own) return new URL(own.slice(6)).origin;
+    if (own) return L.relayOrigin(own.slice(6));   // with its path: the relay at matrix.foldbase.org is under /relay
     const base = linkBase();
     return base ? relayAt(new URL(base).origin) : null;
   }
+  window.relayForLinks = async () => { await load(); return relayForLinks(); };   // maker-ui.js
 })();
