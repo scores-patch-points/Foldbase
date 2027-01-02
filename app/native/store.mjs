@@ -4,4 +4,6 @@ export const enc = (p) => encodeURIComponent(p);
 export const dec = (n) => decodeURIComponent(n);
 export async function place(name, create = true) { const root = await navigator.storage.getDirectory(), top = await root.getDirectoryHandle('elinor', { create }); return name ? top.getDirectoryHandle(name, { create }) : top; }
 /** what was installed, or null: written last, so a half-fetched copy is not taken for her */
+/** whether her download was begun on this device (install.mjs notes it before the first piece): then it was asked for */
+export async function begun() { try { await (await place(null, false)).getFileHandle('getting'); return true; } catch { return false; } }
 export async function installed() { try { const top = await place(null, false); return JSON.parse(await (await (await top.getFileHandle('installed.json')).getFile()).text()); } catch { return null; } }

@@ -68,12 +68,12 @@ try {
   assert.equal(await js(`!!document.getElementById('getelinor')`), false, 'no download place: nothing is shown');
   const line = () => js(`document.getElementById('getelinor')?.textContent ?? ''`), pieces = () => asked.filter((p) => p.includes('/p/')).length;
   // too little room is said in plain words, and nothing is fetched
-  place = true; await cdp.send('Storage.overrideQuotaForOrigin', { origin: at.slice(0, -1), quotaSize: 2e8 }, tab); asked.length = 0; await app();
+  place = true; await cdp.send('Storage.overrideQuotaForOrigin', { origin: at.slice(0, -1), quotaSize: 2e8 }, tab); asked.length = 0; await app(); await until(`document.querySelector('#getelinor button')`, 60000); assert.equal(pieces(), 0, 'nothing is fetched before the press'); await js(`(document.querySelector('#getelinor button').click(),1)`); 
   assert(await until(`/room/.test(document.getElementById('getelinor')?.textContent ?? '')`, 60000), `room: ${await line()}`); console.log(`with little room: ${await line()}`); await cdp.send('Storage.overrideQuotaForOrigin', { origin: at.slice(0, -1) }, tab);
-  // by itself, and going on after the tab is closed part way
+  // after one press, and going on by itself after the tab is closed part way
   await cdp.send('Page.navigate', { url: 'about:blank' }, tab); await new Promise((r) => setTimeout(r, 1500)); await cdp.send('Storage.clearDataForOrigin', { origin: at.slice(0, -1), storageTypes: 'all' }, tab);
-  t = Date.now(); asked.length = 0; await app(); assert(await until(`/: [3-9][0-9]%/.test(document.getElementById('getelinor')?.textContent ?? '')`, 600000), `part way: ${await line()}`);
-  console.log(`by itself: ${await line()}, ${pieces()} pieces asked; the tab is closed`);
+  t = Date.now(); asked.length = 0; await app(); await until(`document.querySelector('#getelinor button')`, 60000); assert.equal(pieces(), 0, 'nothing is fetched before the press'); await js(`(document.querySelector('#getelinor button').click(),1)`); assert(await until(`/: [3-9][0-9]%/.test(document.getElementById('getelinor')?.textContent ?? '')`, 600000), `part way: ${await line()}`);
+  console.log(`after the press: ${await line()}, ${pieces()} pieces asked; the tab is closed`);
   await cdp.send('Page.navigate', { url: 'about:blank' }, tab); await new Promise((r) => setTimeout(r, 1500)); asked.length = 0;
   await app(); for (const end = Date.now() + 900000; !(await js(`import('/native/store.mjs').then((m) => m.installed()).then(Boolean)`)); await new Promise((r) => setTimeout(r, 1000))) assert(Date.now() < end, `fetched: ${await line()}`);
   await new Promise((r) => setTimeout(r, 1500)); assert.equal(await line(), '');
