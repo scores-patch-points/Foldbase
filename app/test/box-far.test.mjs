@@ -59,3 +59,6 @@ test('the worker at the app\u2019s own address: pages whole, what may be kept is
   const r = await W.ask('/in', { mode: 'navigate', destination: 'iframe' }); assert.equal(r.status, 302); assert.equal(r.headers.get('location'), 'https://pics.apps.foldbase.org/'); await W.ask('/mark'); assert.deepEqual(W.told.at(-1), { cookies: 'theme=dark' });
   const b = new TextEncoder().encode('hello').buffer, u = await W.ask('/put', { method: 'POST', body: b }); assert.equal(u.body, crypto.createHash('sha256').update('hello').digest('hex'));
 });
+test('the line for apps is begun for devices joined by a code as for those of an account', () => {
+  const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'); for (const f of ['homeTick', 'ownHomeTick']) { const i = page.indexOf('async function ' + f + '('), body = page.slice(i, page.indexOf('\nasync function', i + 1)); assert.ok(i > 0 && body.includes('boxLineTick({'), f); }
+});

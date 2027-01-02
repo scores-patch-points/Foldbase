@@ -59,7 +59,7 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
   const opened = (id) => files.open(id).catch((e) => { if (/already in use/.test(e.message)) throw new Error('Another Foldbase on that computer is running it.'); throw e; });   // regex-ok: our own words, seal-drive.mjs
   /** Docker, and the app's files where it can read them. What a Foldbase that ended suddenly left running is taken away first: it holds files as they were then. They are opened before that, so that it is answered and can let go */
   async function hold(id, say) {
-    await ready(say); await bring(DOOR, (_, p) => say('Downloading', p)); if (held.has(id)) return; await opened(id); await clear(id); await files.mount(id, DOOR); held.add(id);
+    await ready(say); await bring(DOOR, (_, p) => say('Downloading', p)); if (held.has(id)) return; await opened(id); await clear(id, true); await files.mount(id, DOOR); held.add(id);
   }
   const oursBin = (n) => path.join(own, 'bin', n), oursSock = () => 'unix://' + path.join(ours.COLIMA_HOME, 'default', 'docker.sock');
   async function wakeOurs(say) { say('Starting Docker'); for (const f of Object.values(ours)) fs.mkdirSync(f, { recursive: true, mode: 0o700 }); /* Colima passes over a home that is not there, and would write in the person's own */ await new Promise((res, rej) => { let last = ''; const p = spawn(oursBin('colima'), ['start', '--activate=false', '--ssh-config=false', '--memory', String(Math.min(8, Math.max(2, Math.floor(os.totalmem() / 2 ** 32))))], { env: { ...env(), ...ours }, stdio: ['ignore', 'pipe', 'pipe'] }); for (const s of [p.stdout, p.stderr]) s.on('data', (x) => { last = String(x).trim().split('\n').pop() || last; }); p.on('error', rej); p.on('exit', (c) => (c ? rej(new Error('Docker did not start: ' + last)) : res())); }); await fence(); }
@@ -114,7 +114,7 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
   async function envIn(id, f) { const k = await files.kind(id, f.from); if (!k && !f.need) return []; if (!k) throw new Error('Its settings file is missing.'); if (k !== 'f' || await files.size(id, f.from) > 65536) throw new Error('Its settings file cannot be read.'); return readEnv(Buffer.concat(await Array.fromAsync(files.bytes(id, f.from))).toString('utf8')); }
   async function runArgs(plan, s) {
     const set = []; for (const f of s.envFiles || []) set.push(...await envIn(plan.id, f));
-    const a = ['run', '--detach', '--name', box(plan.id, s.name), '--label', 'foldbase.app=' + plan.id, '--network', wire(plan.id), ...s.aliases.flatMap((x) => ['--network-alias', x]), '--restart', 'on-failure:5', '--security-opt', 'no-new-privileges', '--pull', 'never', '--log-opt', 'max-size=5m'];
+    const a = ['run', '--detach', '--name', box(plan.id, s.name), '--label', 'foldbase.app=' + plan.id, '--network', wire(plan.id), ...s.aliases.flatMap((x) => ['--network-alias', x]), '--restart', 'on-failure:12', '--security-opt', 'no-new-privileges', '--pull', 'never', '--log-opt', 'max-size=5m'];
     for (const e of [...set, ...s.env]) a.push('--env', e); for (const m of s.mounts) a.push('--mount', files.arg(plan.id, m.from, m.to, m.ro)); for (const t of s.tmpfs) a.push('--tmpfs', t); for (const c of s.drop) a.push('--cap-drop', c);
     if (s.user) a.push('--user', s.user); if (s.dir) a.push('--workdir', s.dir); if (s.hostname) a.push('--hostname', s.hostname); if (s.init) a.push('--init'); if (s.shm) a.push('--shm-size', s.shm); if (s.readOnly) a.push('--read-only'); if (s.signal) a.push('--stop-signal', s.signal); a.push('--stop-timeout', String(s.grace));
     const h = s.health; if (h && h.test[0] !== 'NONE') { a.push('--health-cmd', h.test[0] === 'CMD-SHELL' ? h.test[1] : (h.test[0] === 'CMD' ? h.test.slice(1) : h.test).map((w) => "'" + w.replaceAll("'", "'\\''") + "'").join(' ')); for (const [k, v] of [['interval', h.interval], ['timeout', h.timeout], ['start-period', h.start]]) if (v) a.push('--health-' + k, v + 's'); if (h.retries) a.push('--health-retries', String(h.retries)); }
@@ -167,7 +167,10 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
 
   const known = (mark) => { try { return fs.readdirSync(dir).filter((x) => ID.test(x) && files.has(x, 'plan') && files.has(x, mark)); } catch { return []; } };
   /** its containers and networks, gone. What an image keeps outside the app's folder goes too: it is not sealed */
-  async function clear(id) { const L = await boxesOf(id); if (L.length) { await d(['stop', ...L], { ms: 180_000 }).catch(() => {}); await d(['rm', '--force', '--volumes', ...L]); } for (const n of [wire(id), wire(id) + '-out']) await d(['network', 'rm', n]).catch(() => {}); }
+  async function clear(id, left = false) {   // `left`: by a Foldbase that ended suddenly. A program that was writing then cannot end until its files answer again, and Linux asks again ever more seldom, at most five minutes apart
+    let L = await boxesOf(id); if (L.length && !left) await d(['stop', ...L], { ms: 180_000 }).catch(() => {});
+    for (const end = Date.now() + 360_000; L.length; L = await boxesOf(id)) { try { await d(['rm', '--force', '--volumes', ...L]); break; } catch (e) { if (Date.now() > end) throw e; await sleep(2000); } }
+    for (const n of [wire(id), wire(id) + '-out']) await d(['network', 'rm', n]).catch(() => {}); }
   async function down(id) { if (!files.opened().includes(id)) { if (!files.has(id, 'plan')) return; await opened(id); } shut(id); if (await awake()) { await clear(id); await files.unmount(id); } held.delete(id); await files.close(id); }
 
   const api = {
@@ -175,7 +178,7 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
     /** the person's keys, from their own page or node: one opens the apps here. What was on is started again */
     unlock(keys) {
       let why = new Error('not a key'), first = false, ok = false; for (const k of [].concat(keys)) { try { first = files.unlock(k); ok = true; break; } catch (e) { why = e; } } if (!ok) throw why;
-      if (first) (async () => { for (const id of known('on')) { const j = this.run(read(id, 'plan').store, id); await j.end; if (j.error) console.error('apps: ' + id + ': ' + j.error); } })().catch((e) => console.error('apps: ' + e.message)); return true;
+      if (first) { const L = known('on'), next = async () => { for (let id; (id = L.shift());) { try { const j = this.run(read(id, 'plan').store, id); await j.end; if (j.error) throw new Error(j.error); } catch (e) { console.error('apps: ' + id + ': ' + e.message); } } }; for (let i = 0; i < 3; i++) next(); } return true;   // three at a time: a slow one does not hold up the rest, and the computer is not swamped (typed gap: hand-set)
     },
     /** Foldbase stops: so do the apps, each told to, and their files are closed. They are still to be on */
     async rest() { jobs.forEach((j) => { j.off = true; }); await Promise.all([...held].map((id) => down(id).catch((e) => console.error('apps: ' + id + ': ' + e.message)))); await files.closeAll(); },

@@ -31,9 +31,10 @@ async function boxLineTick({ acct, me, sign }) {
 const boxButton = (a) => '<button type="button" class="b p" data-id="' + esc(a.id) + '" data-store="' + esc(a.store) + '" data-name="' + esc(a.name) + '" onclick="boxRun(this.dataset.store,this.dataset.id,this.dataset.name)">Run</button>';
 /** any app of the Apps page, by what it was kept as */
 function appAgain(repo, name) { const [kind, store, id] = repo.split(':'); return kind === 'box' ? boxRun(store, id, name) : appRun(repo, name); }
-/** the device an app lives on, as my account's log has it: null when none is said. A key, never a name */
-function boxHome(repo) { const E = acctEngine(); if (!E) return null; let at = null; for (const e of E.view()) if (e.op === 'app=' && e.body && e.body.app === repo && e.body.k === 'at') at = typeof e.body.pub === 'string' ? e.body.pub : null; return at; }
-const boxName = (pub) => { try { return (EODB_ACCOUNT.devices(acctEngine()).find((d) => d.pub === pub) || {}).name || 'its device'; } catch (e) { return 'its device'; } };
+/** the device an app lives on, as my devices' log has it: null when none is said. A key, never a name */
+const boxLog = () => acctEngine() || (BOX_WHO ? ENGINE : null);   // where my devices read the same: my account's log, or else the Foldbase that is mine alone (own-home.mjs)
+function boxHome(repo) { const E = boxLog(); if (!E) return null; let at = null; for (const e of E.view()) if (e.op === 'app=' && e.body && e.body.app === repo && e.body.k === 'at') at = typeof e.body.pub === 'string' ? e.body.pub : null; return at; }
+const boxName = (pub) => { try { const E = acctEngine(), d = (E ? EODB_ACCOUNT.devices(E) : DA.linkedDevices(ENGINE)).find((x) => x.pub === pub); return (E ? d.name : deviceTitle(d)) || 'its device'; } catch (e) { return 'its device'; } };
 
 async function boxRun(store, id, name) {
   if (APP_ON) return; closeM(); if (!await keepNow() || APP_ON) return; const box = document.createElement('div'), stopAll = new AbortController(), me = APP_ON = { box, stop: stopAll, end: null, write: () => {} }, repo = 'box:' + store + ':' + id, q = { store, id };
@@ -53,7 +54,7 @@ async function boxRun(store, id, name) {
       try { j = await boxTell(pub, 'run', q); while (!j.done) { if (APP_ON !== me) return; say(j.say + '\u2026'); if (j.part == null) bar.removeAttribute('value'); else bar.value = j.part; await new Promise((r) => setTimeout(r, 700)); try { j = await boxTell(pub, 'job', { id }); lost = 0; } catch (e) { if (++lost > 5) throw e; } } } catch (e) { j = { error: e.message }; }
       if (APP_ON !== me) return; if (!j.error) break; first ||= j.error; if (had || home !== null) throw new Error(j.error); cannot.add(pub); c = F.choose(known().filter((d) => !cannot.has(d.pub)), id, null); if (c.pub === undefined) throw new Error(first);
     }
-    if (acctEngine() && BOX_WHO && home === null) appWrite(repo, 'at', { pub: pub || BOX_WHO.me }, acctEngine());
+    if (BOX_WHO && home === null) appWrite(repo, 'at', { pub: pub || BOX_WHO.me }, boxLog());
     const f = document.createElement('iframe'); f.title = name; f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals'); f.allow = 'clipboard-write; fullscreen';
     if (!pub) { f.src = j.url; f.onload = () => f.focus(); wait.remove(); $('main').append(f); } else await boxFar(F, f, { pub, id, name, path: j.path, main: $('main'), wait, signal: stopAll.signal, say }); if (APP_ON !== me) return;
     say(j.login ? 'Sign in: ' + [j.login.user, j.login.password].filter(Boolean).join(' / ') : ''); net.hidden = files.hidden = stop.hidden = false; appHave(repo, name); boxLook();
