@@ -28,3 +28,13 @@ None of them is run, paid for or registered by Foldbase. **Set it up** on each g
 - The pool tells a relay which boxes belong to one person.
 - "Send copies to a place" (`app/places.mjs`) writes files that can be read, because that is what it is for. Not part of this, and not held to it.
 - 300 MB and the minute between looks are hand-set.
+
+## A terminal, to set these up
+Apps > Terminal, from any of a person's devices, a phone too (`app/terminal-ui.js`). It lists their own computers. **Commands** types an install or set-up command at the prompt; nothing runs until Enter. **Set it up** on a storage service can go straight there.
+
+The computer has to let it in once, and only somebody at it can: in the Foldbase app, its icon near the clock > Let my devices control this computer > By a terminal in Foldbase; or `node app/remote.mjs on term` beside a node started with `--remote`. Its SSH server must be on (Mac: Remote Login). It asks for its own user name and password each time.
+
+A phone that locks or changes network does not end what is running: the shell waits 30 minutes for the same device to come back (`KEEP`, `app/remote-end.mjs`). Close, turning it off, or removing the device ends it at once.
+
+- Typed gap: what was tried is a plain shell in place of the login in the page, the login itself in `app/test/remote.test.mjs`, and one line through the live relay with throwaway keys. Not yet a real phone.
+- Typed gap: of the commands, every one was checked for form and for the files it names; they were not run on a clean computer.

@@ -61,13 +61,14 @@ function connectSheet(s, as) {
     const o = document.createElement('div'); o.className = 'whover';
     o.innerHTML = '<form class="sheet where" role="dialog" aria-modal="true" aria-label="' + esc(s.name) + '" autocomplete="off"><h2>' + esc(s.name) + '</h2>' +
       s.fields.map(([n, w, eg, t]) => '<label class="note">' + esc(w) + '<input class="txt" name="' + n + '" type="' + (t || 'text') + '" placeholder="' + esc(eg || '') + '" required spellcheck="false" autocapitalize="off"' + (t === 'password' ? ' autocomplete="new-password"' : '') + '></label>').join('') +
-      (s.setup ? '<details class="setmore"><summary>Set it up</summary><p class="note">Run these where you manage it. Fill in the words in capitals.' + (s.help ? ' <a href="' + esc(s.help) + '" target="_blank" rel="noopener">Get it</a>' : '') + '</p><pre class="view" tabindex="0" aria-label="Commands"></pre><button class="b" type="button" data-copy>Copy</button></details>' : '') +
+      (s.setup ? '<details class="setmore"><summary>Set it up</summary><p class="note">Run these where you manage it. Fill in the words in capitals.' + (s.help ? ' <a href="' + esc(s.help) + '" target="_blank" rel="noopener">Get it</a>' : '') + '</p><pre class="view" tabindex="0" aria-label="Commands"></pre><button class="b" type="button" data-copy>Copy</button> <button class="b" type="button" data-term>In a terminal</button></details>' : '') +
       '<p class="note" role="status" data-say>Keys stay on this device.</p><div class="whbtns"><button class="b" type="button" data-no>Cancel</button><button class="b p" type="submit">Connect</button></div></form>';
     const f = o.querySelector('form'), say = o.querySelector('[data-say]'), go = f.querySelector('[type=submit]'), pre = o.querySelector('pre'); let over = false;
     const typed = () => Object.fromEntries(s.fields.map(([n, , , t]) => [n, t === 'password' && n !== 'link' ? f.elements[n].value : f.elements[n].value.trim()]));
     const draw = () => { if (pre) pre.textContent = s.setup(typed(), location.origin); }; draw(); f.oninput = draw;
     const done = (v) => { over = true; removeEventListener('keydown', key, true); o.remove(); res(v); }, key = (e) => { if (e.key === 'Escape' && document.body.lastElementChild === o) { e.stopPropagation(); done(null); } };
     o.querySelector('[data-no]').onclick = () => done(null); addEventListener('keydown', key, true);
+    if (pre) o.querySelector('[data-term]').onclick = () => { const cmd = pre.textContent; done(null); document.querySelectorAll('.whover').forEach((x) => x.remove()); openTerminals({ name: s.name, cmd }); };
     if (pre) o.querySelector('[data-copy]').onclick = async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(pre.textContent); b.textContent = 'Copied'; } catch (x) { getSelection().selectAllChildren(pre); } };
     f.onsubmit = async (e) => {
       e.preventDefault(); go.disabled = true; say.textContent = 'Trying it\u2026';

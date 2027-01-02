@@ -258,7 +258,7 @@ test('an SVG from another member is shown from an address that is a page of nobo
 test('a voice note or a folder picture whose writer calls it a page is not handed to the browser as one', () => {
   const typeOf = (code, given) => {
     let made = null;
-    const cx = vm.createContext({ Blob, URL: { createObjectURL: (b) => { made = b.type; return 'blob:made'; } }, BLOBS: { get: () => ({ bytes: new Uint8Array([1]), type: given }) }, askFor: () => {}, GIVEN: given, HASH });
+    const cx = vm.createContext({ Blob, URL: { createObjectURL: (b) => { made = b.type; return 'blob:made'; } }, BLOBS: { get: () => ({ bytes: new Uint8Array([1]), type: given }) }, fetchIcon: () => {}, GIVEN: given, HASH });
     vm.runInContext(code, cx);
     return made;
   };

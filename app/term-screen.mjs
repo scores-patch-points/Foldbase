@@ -273,7 +273,7 @@ export class Screen {
         row += esc(ch);
       }
       if (open) row += '</span>';
-      out.push(`<div class="trow">${row || '&nbsp;'}</div>`);
+      out.push(`<div class="tline">${row || '&nbsp;'}</div>`);
     }
     return out.join('');
   }

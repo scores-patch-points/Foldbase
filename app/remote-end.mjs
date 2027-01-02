@@ -68,47 +68,79 @@ const plug = (port, { data, end }) => new Promise((resolve) => {
   s.on('connect', () => { up = true; resolve({ send: (u8) => s.write(u8), close: () => s.destroy() }); });
   s.on('data', (d) => data(new Uint8Array(d))); s.on('error', () => { if (!up) resolve(null); }); s.on('close', () => { if (up) end(); });
 });
-async function login(user, port, { data, end }) {
-  const say = (o) => data(new TextEncoder().encode(JSON.stringify(o) + '\n')), env = { PATH: '/usr/bin:/bin:/usr/local/bin', TERM: 'xterm-256color', LANG: process.env.LANG || 'C.UTF-8', HOME: '/' };
-  const pty = await openPty({ shell: 'ssh', args: loginArgs(user, port), cwd: '/', env, onData: (d) => say({ d }), onExit: (code) => { say({ exit: code }); end(); } });
-  if (!pty) return null;
-  let buf = ''; const dec = new TextDecoder();
-  return { close: () => pty.kill('SIGHUP'), send: (u8) => {
-    buf += dec.decode(u8, { stream: true }); if (buf.length > 1 << 20) return end();
-    for (let i; (i = buf.indexOf('\n')) >= 0;) { let o = null; try { o = JSON.parse(buf.slice(0, i)); } catch { /* not ours */ } buf = buf.slice(i + 1); if (typeof o?.d === 'string') pty.write(o.d); else if (Array.isArray(o?.sz)) pty.resize(...o.sz.map((n) => Math.min(500, Math.max(1, Number(n) | 0)))); }
-  } };
-}
+/** a terminal that outlives its line, for a device that asks for that (`keep`): a phone that is locked or changes network loses the line, and an installation must not stop with it */
+export const KEEP = { ms: 30 * 60_000, ring: 256 * 1024 };   // typed gap: hand-set. How long a login waits for its device to come back, and how much of what was shown meanwhile is kept, in memory only
+const isMark = (t) => typeof t === 'string' && /^[0-9a-f]{32}$/.test(t);   // regex-ok: a mark's hex format
 
 /**
  * the computer's end. It waits at the relay only while settings(dir) says on, and looks again every `lookMs`.
  * cfg: { dir, relay, acct, me, sign, own, nameOf?(pub), ports?, tell?(text), WS?, lookMs?, againMs?, clock? } -> { stop(), look() }
  */
 export function remoteEnd(cfg) {
-  const { dir, relay, acct, me, sign, own, nameOf = () => '', ports = WAYS, tell = notice, WS, lookMs = 1000, againMs, clock = Date.now, wireOnly = wireRequired } = cfg, f = files(dir);
-  const live = new Set(), tries = new Map(); let end = null;
+  const { dir, relay, acct, me, sign, own, nameOf = () => '', ports = WAYS, tell = notice, WS, lookMs = 1000, againMs, clock = Date.now, wireOnly = wireRequired, keepMs = KEEP.ms, asks = (user, port) => ({ shell: 'ssh', args: loginArgs(user, port) }) } = cfg, f = files(dir);   // asks: what asks for the login; another only in tests
+  const live = new Set(), tries = new Map(), kept = new Map(); let end = null;   // kept: device and its mark -> a terminal
   const shown = () => { try { put(f.now, { pid: process.pid, sessions: [...live].map((s) => ({ since: s.since, device: s.dev, name: s.name, way: s.way })) }); } catch { /* the folder is gone */ } };
   const dial = async (what, { data, end: hang, dev }) => {
     const [way, user] = what.split(' '), set = settings(dir), now = clock(), lately = (tries.get(dev) || []).filter((t) => now - t < MOST.windowMs);
     if (wireOnly()) return { no: ONLY_WIRE };
     if (!set.on || !set.ways.includes(way) || (way === 'term') !== !!user) return { no: 'That way in is not turned on there.' };
     if (lately.length >= MOST.tries) return { no: 'Too many tries. Wait ten minutes.' };
-    if (live.size >= MOST.atOnce) return { no: 'Too many people are in already.' };
-    tries.set(dev, [...lately, now]);
-    const s = { since: new Date(now).toISOString(), dev, name: String(nameOf(dev) || '').slice(0, 60) || dev.slice(0, 8), way, over: false }; live.add(s);
-    const done = (why) => {
+    const mayReturn = way === 'term' && [...kept.values()].some((t) => t.s.dev === dev && t.user === user);
+    if (live.size >= MOST.atOnce && !mayReturn) return { no: 'Too many people are in already.' };
+    const port = way !== 'screen' && set.sshPort || ports[way], on = () => !wireOnly() && settings(dir).ways.includes(way) && own().includes(dev);
+    if (!mayReturn && !await answers(port)) return { no: way === 'screen' ? 'Screen sharing is off on that computer.' : 'Its SSH server is off. Turn on Remote Login there.' };
+    if (way === 'term') return termLine({ user, port, dev, on, data, hang });
+    const s = session(dev, way); tries.set(dev, [...lately, now]);
+    const far = await plug(port, { data, end: () => { s.done(); hang(); } });
+    if (!far) { s.done(); return { no: 'It could not be opened there.' }; }
+    s.cut = (why) => { s.done(why); far.close(); hang(); }; s.up();
+    if (!on()) { s.cut('turned off'); return null; }   // turned off while it was opening
+    return { send: far.send, close: () => { s.done(); far.close(); } };
+  };
+  /** one who is in: shown, told of on this computer's screen, and written down when it is over */
+  function session(dev, way) {
+    const s = { since: new Date(clock()).toISOString(), dev, name: String(nameOf(dev) || '').slice(0, 60) || dev.slice(0, 8), way, over: false }; live.add(s);
+    s.up = () => { s.open = true; shown(); tell(`${s.name} connected to this computer (${way}). To end it: remote off`); };
+    s.done = (why) => {
       if (s.over) return; s.over = true; live.delete(s); shown(); if (!s.open) return;
       try { fs.appendFileSync(f.log, JSON.stringify({ since: s.since, until: new Date(clock()).toISOString(), device: dev, name: s.name, way, ...(why ? { ended: why } : {}) }) + '\n', { mode: 0o600 }); } catch { /* the folder is gone */ }
       tell(`${s.name} is no longer connected to this computer.`);
     };
-    const bye = () => { done(); hang(); }, port = way !== 'screen' && set.sshPort || ports[way];
-    if (!await answers(port)) { done(); return { no: way === 'screen' ? 'Screen sharing is off on that computer.' : 'Its SSH server is off. Turn on Remote Login there.' }; }
-    const far = way === 'term' ? await login(user, port, { data, end: bye }) : await plug(port, { data, end: bye });
-    if (!far) { done(); return { no: 'It could not be opened there.' }; }
-    s.cut = (why) => { done(why); far.close(); hang(); }; s.open = true; shown();
-    tell(`${s.name} connected to this computer (${way}). To end it: remote off`);
-    if (wireOnly() || !settings(dir).ways.includes(way) || !own().includes(dev)) { s.cut('turned off'); return null; }   // turned off while it was opening
-    return { send: far.send, close: () => { done(); far.close(); } };
-  };
+    return s;
+  }
+  /** one login in a terminal: what it says goes to the line there is now, and the last of it is remembered for the next */
+  async function termOpen({ user, port, dev, mark }) {
+    const now = clock(), lately = (tries.get(dev) || []).filter((t) => now - t < MOST.windowMs); if (live.size >= MOST.atOnce) return null; tries.set(dev, [...lately, now]);
+    const s = session(dev, 'term'), t = { s, user, mark, line: null, said: '', timer: null }, key = `${dev} ${mark}`;
+    const finish = (why, code = null) => { if (s.over) return; clearTimeout(t.timer); if (mark) kept.delete(key); s.done(why); if (code !== null) t.line?.say({ exit: code }); t.line?.hang(); t.line = null; t.said = ''; };
+    const env = { PATH: '/usr/bin:/bin:/usr/local/bin', TERM: 'xterm-256color', LANG: process.env.LANG || 'C.UTF-8', HOME: '/' };
+    const pty = await openPty({ ...asks(user, port), cwd: '/', env, onData: (d) => { if (mark) t.said = (t.said + d).slice(-KEEP.ring); t.line?.say({ d }); }, onExit: (code) => finish('', code ?? 0) });
+    if (!pty) { s.done(); return null; }
+    t.end = s.cut = (why) => { pty.kill('SIGHUP'); finish(why); }; t.pty = pty; if (mark) kept.set(key, t); s.up(); return t;
+  }
+  /** a line that came for a terminal. Its first word says whether it is back for one (`keep`, a mark only that device and this computer know), and an older page says nothing of it: then the login ends with its line */
+  function termLine({ user, port, dev, on, data, hang }) {
+    const line = { say: (o) => data(new TextEncoder().encode(JSON.stringify(o) + '\n')), hang }; let t = null, buf = '', gone = false, step = Promise.resolve(); const dec = new TextDecoder();
+    const leave = () => { if (!t || t.line !== line) return; t.line = null; if (!t.mark) return t.end(); t.timer = setTimeout(() => t.end('did not come back'), keepMs); t.timer.unref?.(); };
+    const take = async (o) => {
+      if (gone && !t) return;
+      if (!t) {
+        const mark = isMark(o.keep) ? o.keep : '', had = mark && kept.get(`${dev} ${mark}`);
+        if (had && had.user === user) { t = had; clearTimeout(t.timer); const was = t.line; t.line = line; was?.say({ taken: 1 }); was?.hang(); line.say({ again: 1, d: t.said }); }
+        else { if (!await answers(port)) { line.say({ d: 'Its SSH server is off. Turn on Remote Login there.\r\n', exit: -1 }); return hang(); } t = await termOpen({ user, port, dev, mark }); if (!t) { line.say({ d: 'It could not be opened there.\r\n', exit: -1 }); return hang(); } t.line = line; if (t.said) line.say({ d: t.said }); }
+        if (!on()) return t.end('turned off');
+        if (gone) return leave();
+      }
+      if (t.line !== line) return;
+      if (o.bye) return t.end();
+      if (typeof o.d === 'string') t.pty.write(o.d); else if (Array.isArray(o.sz)) t.pty.resize(...o.sz.map((n) => Math.min(500, Math.max(1, Number(n) | 0))));
+    };
+    const quiet = setTimeout(() => { step = step.then(() => (t ? null : take({}))).catch(() => hang()); }, 1000); quiet.unref?.();   // typed gap: hand-set. A page from before marks says nothing until it is asked for a login
+    return { close: () => { gone = true; clearTimeout(quiet); leave(); }, send: (u8) => {
+      buf += dec.decode(u8, { stream: true }); if (buf.length > 1 << 20) return hang();
+      for (let i; (i = buf.indexOf('\n')) >= 0;) { let o = null; try { o = JSON.parse(buf.slice(0, i)); } catch { /* not ours */ } buf = buf.slice(i + 1); if (o && typeof o === 'object') step = step.then(() => take(o)).catch(() => hang()); }
+    } };
+  }
   const look = () => {
     const set = settings(dir), mine = own(), on = set.on && mine.includes(me) && !wireOnly();
     for (const s of live) if (s.cut && (!on || !set.ways.includes(s.way) || !mine.includes(s.dev))) s.cut(!mine.includes(s.dev) ? 'device removed' : 'turned off');

@@ -1,8 +1,8 @@
 /* Apps: every app in one place. A native app is one Foldbase comes with; it is one kind of app, and the list says the kind of each, so that another kind can stand beside it. */
 /** [{ id, icon, name, kind }], without what this device chose not to show (Settings > Appearance) */
-const nativeApps = () => [...SECTIONS.filter(([k]) => k !== 'apps' && shows(k)), ['auto', 'git-branch', 'Automations'], ['portals', 'user', 'Portals'], ['build', 'shapes', 'App builder'], ['sql', 'code', 'SQL']].map(([id, icon, name]) => ({ id, icon, name, kind: 'native' }));
+const nativeApps = () => [...SECTIONS.filter(([k]) => k !== 'apps' && shows(k)), ['auto', 'git-branch', 'Automations'], ['portals', 'user', 'Portals'], ['build', 'shapes', 'App builder'], ['terminal', 'code', 'Terminal'], ['sql', 'code', 'SQL']].map(([id, icon, name]) => ({ id, icon, name, kind: 'native' }));
 const isNativeApp = (id) => nativeApps().some((a) => a.id === id);
-function openApp(id) { if (id === 'browser') return openBrowser(); if (id === 'mail') U.mid = null; goSection(id); }
+function openApp(id) { if (id === 'browser') return openBrowser(); if (id === 'terminal') return openTerminals(); if (id === 'mail') U.mid = null; goSection(id); }
 function vApps() {
   return '<h1>Apps</h1><div class="appgrid">' + nativeApps().map((a) => '<button type="button" class="appicon" data-app="' + a.id + '" data-kind="' + a.kind + '" onclick="openApp(\'' + a.id + '\')"><i aria-hidden="true">' + ic(a.icon) + '</i><span>' + a.name + '</span></button>').join('')
     + appsRun().map((a) => '<button type="button" class="appicon" data-kind="run" data-repo="' + esc(a.repo) + '" data-name="' + esc(a.name) + '" onclick="appAgain(this.dataset.repo,this.dataset.name)"><i aria-hidden="true">' + esc(a.name.slice(0, 1)) + '</i><span>' + esc(a.name) + '</span></button>').join('')

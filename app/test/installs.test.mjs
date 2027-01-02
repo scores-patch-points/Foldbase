@@ -1,6 +1,7 @@
 // installs: the catalog of app kinds (app/installs.mjs) is held to the code, so the install instructions cannot quietly rot.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,4 +50,11 @@ test('4. the contract is read from code, and every place it cites exists', () =>
 
 test('5. app/INSTALL.md is the generated catalog (run node app/installs.mjs --write after changing it)', () => {
   assert.equal(read('app/INSTALL.md'), renderMarkdown());
+});
+
+test('the commands in the page\u2019s terminal are the catalog\u2019s, work from a new shell, and have nothing left to fill in but words in capitals', async () => {
+  const { renderCommands } = await import('../installs.mjs'), { commands, oneLine } = await import('../term-commands.mjs'); assert.equal(read('app/term-list.mjs'), await renderCommands(), 'run node app/installs.mjs --write');
+  const all = commands().flatMap((g) => g.list); assert.ok(all.length > 12); assert.equal(new Set(all.map((c) => c.cmd)).size, all.length);
+  for (const c of all) { assert.ok(!/[\r\n]|<[^>]+>|\.\.\./.test(c.cmd), c.cmd); execFileSync('/bin/sh', ['-n', '-c', c.cmd]); for (const [, f] of c.cmd.matchAll(/node ((?:app|extension)\/[\w./-]+\.mjs)/g)) assert.ok(fs.existsSync(path.join(repo, f)), f); if (c.cmd.includes('$PW')) assert.match(c.cmd, /read -r PW/); }
+  assert.equal(oneLine('a b\n\n c \r\nd'), 'a b && c && d');
 });

@@ -407,9 +407,11 @@ export function renderMarkdown() {
   return L.join('\n');
 }
 
+/** the commands the page's terminal offers (term-commands.mjs), as a file of their own */
+export const renderCommands = async () => `// term-list.mjs: written by \`node app/installs.mjs --write\` from the catalog there. Do not edit by hand.\nexport const LIST = [\n${(await import('./term-commands.mjs')).pick(APPS).map((c) => `  ${JSON.stringify(c)},\n`).join('')}];\n`;
 if (typeof process !== 'undefined' && process.argv && process.argv[1] && process.argv[1].endsWith('installs.mjs')) {
   const { writeFileSync } = await import('node:fs');
   const out = new URL('./INSTALL.md', import.meta.url);
-  if (process.argv.includes('--write')) { writeFileSync(out, renderMarkdown()); console.log('wrote app/INSTALL.md'); }
+  if (process.argv.includes('--write')) { writeFileSync(out, renderMarkdown()); writeFileSync(new URL('./term-list.mjs', import.meta.url), await renderCommands()); console.log('wrote app/INSTALL.md and app/term-list.mjs'); }
   else process.stdout.write(renderMarkdown());
 }

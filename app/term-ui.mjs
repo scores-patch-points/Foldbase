@@ -64,7 +64,7 @@ export function pasteBytes(text, bracketed = false) {
 export class Terminal {
   constructor({ url = '/term', key = '', fetchImpl = (typeof fetch === 'function' ? fetch.bind(globalThis) : null), onPaint, onExit, onStatus, cursor = true } = {}) {
     this.url = String(url).replace(/\/+$/, '');
-    this.key = key || '';
+    this.pass = key || '';   // not `key`: that is what feeds it a keydown, and one of that name here hid it
     this.fetch = fetchImpl;
     this.onPaint = onPaint || (() => {});
     this.onExit = onExit || (() => {});
@@ -85,7 +85,7 @@ export class Terminal {
   flush() { if (this._timer) { clearTimeout(this._timer); this._timer = null; } try { this.onPaint(this.screen.toHtml(), this.screen); } catch { /* page gone */ } }
 
   async _json(path, init = {}) {
-    const r = await this.fetch(this.url + path, { ...init, headers: termHeaders(this.key, init.headers || {}) });
+    const r = await this.fetch(this.url + path, { ...init, headers: termHeaders(this.pass, init.headers || {}) });
     let body = null; try { body = await r.json(); } catch { /* not json */ }
     if (!r.ok) { const err = new Error((body && body.error) || 'terminal: HTTP ' + r.status); err.status = r.status; throw err; }
     return body || {};
@@ -105,7 +105,7 @@ export class Terminal {
   }
 
   async _stream(signal) {
-    const r = await this.fetch(this.url + '/' + encodeURIComponent(this.id) + '/stream', { headers: termHeaders(this.key, { accept: 'text/event-stream' }), signal });
+    const r = await this.fetch(this.url + '/' + encodeURIComponent(this.id) + '/stream', { headers: termHeaders(this.pass, { accept: 'text/event-stream' }), signal });
     if (!r.ok) { let msg = 'terminal: HTTP ' + r.status; try { const b = await r.json(); msg = b.error || msg; } catch { /* text */ } throw new Error(msg); }
     const reader = r.body.getReader(), dec = new TextDecoder();
     let buf = '';

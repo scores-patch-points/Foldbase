@@ -22,12 +22,12 @@ const until = async (f, ms = 8000) => { for (const t = Date.now(); Date.now() - 
 const have = (p) => fs.existsSync(p);
 const sshd = ['/usr/sbin/sshd', '/usr/bin/sshd'].find(have), noSsh = sshd ? false : 'no SSH server program here';
 
-async function scene({ ways = ['ssh'], port } = {}) {
+async function scene({ ways = ['ssh'], port, ...more } = {}) {
   const R = await serve({ homes: true, origins: ['https://app.example'] }); closers.push(R.close);
   const echo = net.createServer((c) => { c.write('hello from the login\n'); c.on('data', (d) => c.write(d)); c.on('error', () => {}); }); await new Promise((r) => echo.listen(0, '127.0.0.1', r)); closers.push(() => new Promise((r) => { echo.close(r); }));
   const acct = 'a'.repeat(64), desk = person('desk'), laptop = person('laptop'), stranger = person('stranger'), own = [desk.pub, laptop.pub], dir = folder(), mine = folder(), told = [], relay = `ws://127.0.0.1:${R.port}/`;
   const p = port || echo.address().port, clock = { t: null };
-  const end = remoteEnd({ dir, relay, acct, me: desk.pub, sign: desk.sign, own: () => own, nameOf: () => 'laptop', ports: { ssh: p, screen: 1, term: p }, tell: (t) => told.push(t), lookMs: 100, againMs: 100, clock: () => clock.t ?? Date.now() }); closers.push(() => end.stop());
+  const end = remoteEnd({ dir, relay, acct, me: desk.pub, sign: desk.sign, own: () => own, nameOf: () => 'laptop', ports: { ssh: p, screen: 1, term: p }, tell: (t) => told.push(t), lookMs: 100, againMs: 100, clock: () => clock.t ?? Date.now(), ...more }); closers.push(() => end.stop());
   const devices = () => [desk, laptop].map((d) => ({ pub: d.pub, name: d.name, self: d === laptop, status: own.includes(d.pub) ? 'active' : 'revoked' }));
   const ask = await remoteAsk({ dir: mine, relay, acct, me: laptop.pub, sign: laptop.sign, own: () => own, devices }); closers.push(() => ask.stop());
   if (ways) { turnOn(dir, ways); await wait(500); }
@@ -133,4 +133,28 @@ test('the page\u2019s terminal shows the far computer\u2019s own login prompt, a
   await t.close(); assert.ok(await until(() => !inNow(S.dir).length), 'closing the page ends the session there');
   await assert.rejects(new FarTerminal({ line, user: '-oProxyCommand=x' }).start(), /not a user name/);
   turnOff(S.dir); await wait(400); await assert.rejects(new FarTerminal({ line, user: 'me' }).start(), /did not answer/); assert.equal(ended, false);
+});
+
+// ---- a terminal that outlives its line. In place of the computer's login these tests use a plain shell, so that they need no password
+const shells = { asks: () => ({ shell: '/bin/sh', args: ['-i'] }) }, seenBy = () => { let t = null, at = ''; const o = { onPaint: () => { at = t.screen.text(); }, get text() { return at; }, set term(x) { t = x; } }; return o; };
+const lineOf = (S, who = S.laptop, drops = []) => ({ relay: S.relay, acct: S.acct, home: S.desk.pub, me: who.pub, sign: who.sign, own: () => S.own, WS: class extends WebSocket { constructor(...a) { super(...a); drops.push(this); } } });
+test('a line that drops does not end what is running: the same page comes back to it, and sees what it said meanwhile', { timeout: 60000 }, async () => {
+  const S = await scene({ ways: ['term'], ...shells }), drops = [], said = [], see = seenBy();
+  const t = new FarTerminal({ line: lineOf(S, S.laptop, drops), user: 'me', again: [0.05], onPaint: () => see.onPaint(), onStatus: (s) => said.push(s.state) }); see.term = t; await t.start({ cols: 80, rows: 20 });
+  await t.send('echo be$((1+1))fore; (sleep 1.5; echo wh$((2+2))ile) &\r'); assert.ok(await until(() => /be2fore/.test(see.text)), see.text);
+  for (const w of drops) w.close(); assert.ok(await until(() => said.includes('lost')), said.join()); assert.ok(await until(() => said.filter((s) => s === 'open').length === 2), said.join());
+  assert.ok(await until(() => /be2fore/.test(see.text) && /wh4ile/.test(see.text)), see.text); assert.equal(inNow(S.dir).length, 1, 'one login, not two');
+  await t.send('echo st$((3+3))ill\r'); assert.ok(await until(() => /st6ill/.test(see.text)), see.text);
+  const next = seenBy(), u = new FarTerminal({ line: lineOf(S), user: 'me', mark: t.mark, onPaint: () => next.onPaint() }); next.term = u; await u.start({ cols: 80, rows: 20 });
+  assert.ok(await until(() => /st6ill/.test(next.text)), 'a page that was closed by the phone and opened again'); assert.equal(inNow(S.dir).length, 1);
+  await u.close(); assert.ok(await until(() => !inNow(S.dir).length), 'closing it ends it there'); await t.close();
+});
+test('a login left behind ends: when nobody comes back in time, and at once when this is turned off or the device is removed; another mark never opens it', { timeout: 60000 }, async () => {
+  for (const how of ['time', 'off', 'removed']) {
+    const S = await scene({ ways: ['term'], ...shells, keepMs: how === 'time' ? 1500 : 60_000 }), drops = [], see = seenBy(), t = new FarTerminal({ line: lineOf(S, S.laptop, drops), user: 'me', again: [999], onPaint: () => see.onPaint() }); see.term = t; await t.start();
+    await t.send('echo mi$((4+4))ne\r'); assert.ok(await until(() => /mi8ne/.test(see.text)), see.text); for (const w of drops) w.close(); await wait(300); assert.equal(inNow(S.dir).length, 1, 'it waits');
+    if (how === 'time') { const o = seenBy(), u = new FarTerminal({ line: lineOf(S), user: 'me', onPaint: () => o.onPaint() }); o.term = u; await u.start(); await u.send('echo ot$((5+4))her\r'); assert.ok(await until(() => /ot9her/.test(o.text))); assert.ok(!/mi8ne/.test(o.text), 'without its mark it is a new one'); await u.close(); }
+    if (how === 'off') turnOff(S.dir); if (how === 'removed') S.own.splice(S.own.indexOf(S.laptop.pub), 1);
+    assert.ok(await until(() => !inNow(S.dir).length), how); await t.close();
+  }
 });

@@ -27,7 +27,7 @@ export const COPY = {
     // a computer of mine as the way out for my browsing (home-line.mjs): turned on at both ends
     via: 'Browse through it', viaStop: 'Stop browsing through it', serve: 'Let my devices browse through here',
     // a terminal on a computer of mine, over the same line (remote-term.mjs). That computer must have been set to allow it, at it
-    control: 'Control it', controlAsk: (name) => `Your user name on ${name || 'that computer'}. It will then ask for its own password.`, serveStop: 'Stop', serving: 'My devices can browse through here. Sites see this computer\u2019s address.',
+    control: 'Terminal', controlAsk: (name) => `Your user name on ${name || 'that computer'}. It will then ask for its own password.`, serveStop: 'Stop', serving: 'My devices can browse through here. Sites see this computer\u2019s address.',
   },
   badgeTip: (node) => `This device in this network: ${node}. Tap for details.`,
   who: {
