@@ -112,7 +112,8 @@ test('the real VLC: the bridge starts it on a copy, passes its playhead and a co
   try {
     assert.deepEqual(await vlc.state(), { supported: true, installed: true, running: false });
     const r = await vlc.play({ id: 'real-test-1', ext: 'aiff', size: bytes.length, body: Readable.from([bytes]) }); assert.equal(r.playing, true);
-    const n = await vlc.now(); assert.equal(n.running, true); assert.ok(n.length >= 1, `its length: ${JSON.stringify(n)}`); assert.equal(fs.statSync(vlc.sock).isSocket(), true); assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+    let n = await vlc.now(); assert.equal(n.running, true); for (let i = 0; i < 100 && !(n.length >= 1); i++) { await new Promise((r) => setTimeout(r, 100)); n = await vlc.now(); } // VLC answers before it has opened the sound; the app asks again and again too
+    assert.ok(n.length >= 1, `its length: ${JSON.stringify(n)}`); assert.equal(fs.statSync(vlc.sock).isSocket(), true); assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
     const p = await vlc.command('pause'); assert.equal(p.running, true); assert.equal((await vlc.command('volume', '128')).running, true); assert.equal((await vlc.state()).running, true);
   } finally { try { await rcAsk(vlc.sock, ['quit'], { quiet: 100, wait: 1500 }); } catch (e) { /* not running */ } fs.rmSync(dir, { recursive: true, force: true }); }
 });
