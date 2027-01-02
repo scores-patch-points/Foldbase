@@ -1,0 +1,7 @@
+/* laid over the chat's own page (chat/page.html) where it stands alone: the message box is one rounded card in the middle, as people know it from other chats. Nothing of the chat is taken away: its settings are under one small line */
+body{font-size:16px}main{padding:12px 20px 28px}.in{max-width:720px}.me{background:var(--s2);color:var(--ink);border-radius:20px;padding:10px 16px}
+form{border-top:0;padding:0 16px max(14px,env(safe-area-inset-bottom));display:flex;flex-direction:column-reverse}form>.in{width:100%;align-items:center;gap:6px;background:var(--s1);border:1px solid var(--line2);border-radius:26px;padding:6px}form>.in:focus-within{border-color:var(--dim)}
+form>.in #t{border:0;outline:0;padding:10px 6px;font-size:16px}form>.in>button{border-radius:22px;min-width:44px}#fa{background:transparent;border-color:transparent;font-size:22px;line-height:1}#fs{max-width:720px;width:100%;margin:0 auto 6px}
+.how{max-width:720px;width:100%;margin:8px auto 0;font-size:13px;color:var(--dim)}
+body.first main{flex:0 1 auto;margin-top:auto}body.first form{margin-bottom:auto}body.first .wrap{flex:0 1 auto;margin-top:auto}body.first #log{text-align:center}body.first #log .said{font-size:26px;font-weight:600}
+.mk-now{display:inline-block;margin:0 0 -6px}.mk-now .lmk,.mk-now .mk{width:34px;height:34px;margin:0}:root[data-theme="light"] .mk-d,:root[data-theme="dark"] .mk-l{display:none}

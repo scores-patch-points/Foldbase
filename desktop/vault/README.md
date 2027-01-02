@@ -30,7 +30,8 @@ Tests: `node --test app/test/vault.test.mjs app/test/vault-home.test.mjs app/tes
 | Videos, podcast downloads, large files | Vault |
 | What an app running on another of your devices lets a browser keep | **Readable**: the browser’s own files, not the vault |
 | The optional language model for radio messages (a public file) | The browser’s own files, not the vault |
-| Elinor's own files in the browser, and what she has been told there (app/native; fetched by themselves once a download place exists) | Vault, as large files |
+| Elinor's own files in the browser, and what she has been told there (app/native; fetched when its button is pressed) | Vault, as large files |
+| Elinor's own page on the web (`/elinor/`): its files, and what it is told | **Readable**: the browser’s own storage (that page is not opened in the app) |
 | Workspace, voices | Vault |
 | Google keys, saved logins, kept sign-ins, your keys for external models | Vault |
 | Session storage, reading cache, kept Gmail, offline copies, open tabs | Memory, gone at lock or quit |

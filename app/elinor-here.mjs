@@ -1,6 +1,6 @@
-// elinor-here.mjs: AI Chat's reader is a computer's Elinor when there is one (vendor/chat/reader-client.mjs); else hers on this device (native/). When neither is there yet, her files fetch themselves from the download
-// place beside the app (elinor-files/, or window.ELINOR_PLACE) the first time AI Chat is open, going on from where a closed tab left off. Where there is no place, nothing shows and nothing is fetched.
-import { installed } from './native/store.mjs';
+// elinor-here.mjs: AI Chat's reader is a computer's Elinor when there is one (vendor/chat/reader-client.mjs); else hers on this device (native/). When neither is there yet, one button under the chat says how
+// much there is to fetch from the download place beside the app (elinor-files/, or window.ELINOR_PLACE); nothing is fetched until it is pressed. Once pressed, a closed tab goes on by itself. Where there is no place, nothing shows.
+import { begun, installed } from './native/store.mjs';
 
 const AGAIN_MS = 60_000;
 /** the computer's Elinor, heard as she speaks: a fetch for reader-client.mjs that asks for lines, tells `on` of each, and hands the client the whole reply it waits for */
@@ -28,13 +28,13 @@ export async function wholeOf(r, on = () => {}) {
 }
 export function withElinorHere(far, live = null) {
   let asked = 0;
-  let computer = null, have = null, own = null, getting = null, said = '', tried = 0, redraw = () => {};
+  let computer = null, have = null, own = null, getting = null, said = '', tried = 0, offered = null, chosen = false, redraw = () => {};
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const look = async () => { computer = await far.available(); have = computer ? false : !!(await installed()); };
   const mine = async () => (own ??= (await import('./native/client.mjs')).makeNativeElinor());
   const percent = () => `${Math.floor((getting ?? 0) * 100)}%`;
   async function fetchHer() {
-    if (getting !== null || Date.now() - tried < AGAIN_MS) return;
+    if (getting !== null || (offered !== null && !chosen) || Date.now() - tried < AGAIN_MS) return;
     if (!navigator.storage?.getDirectory || !navigator.serviceWorker || !globalThis.DecompressionStream) return;
     tried = Date.now();
     const from = new URL(globalThis.ELINOR_PLACE || './elinor-files/', location.href);
@@ -43,6 +43,7 @@ export function withElinorHere(far, live = null) {
       const m = await import('./native/install.mjs');
       try {
         const list = await m.offer(from); if (!list) return;
+        if (!chosen && !(await begun())) { offered = list.packed ?? 0; redraw(); return; }
         getting = 0; said = ''; redraw();
         await m.install(from, (f) => { getting = f; if (f - shown >= 0.01) { shown = f; redraw(); } }, list);
         have = true;
@@ -69,6 +70,8 @@ export function withElinorHere(far, live = null) {
       if (r.answered && view?.docs?.length) r.text += '\n\nElinor cannot read your space here yet.';
       return r;
     },
+    /** the button was pressed */
+    getElinor() { chosen = true; tried = 0; fetchHer(); redraw(); },
     /** the line under the chat: how her download stands; `changed` is called when it should be drawn again */
     getHtml(changed) {
       redraw = changed;
@@ -78,6 +81,7 @@ export function withElinorHere(far, live = null) {
       if (computer || have) return '';
       fetchHer();
       const line = getting !== null ? `Downloading Elinor: ${percent()}` : said;
+      if (!line && offered !== null && !chosen) return `<div id="getelinor" style="padding:4px 12px"><button class="b" onclick="READER.getElinor()">Get Elinor${offered ? ` (${Math.round(offered / 1e6)} MB)` : ''}</button></div>`;
       return line ? `<div class="note" id="getelinor" style="padding:4px 12px">${esc(line)}</div>` : '';
     },
   };

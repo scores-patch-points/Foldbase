@@ -9,6 +9,8 @@ async function line() {
   await new Promise((ok) => queue.push(ok));
 }
 const BASE = new URL('./', location.href).pathname;
+// the headers a page whose workers share memory asks of every worker it starts (elinor/sw.js says why)
+const own = (r) => { const h = new Headers(r.headers); h.set('Cross-Origin-Embedder-Policy', 'require-corp'); h.set('Cross-Origin-Resource-Policy', 'same-origin'); return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h }); };
 async function code(p) {
   const top = await (await navigator.storage.getDirectory()).getDirectoryHandle('elinor'), h = await (await top.getDirectoryHandle('code')).getFileHandle(encodeURIComponent(p));
   return new Response(await h.getFile(), { headers: { 'content-type': 'text/javascript' } });
@@ -18,6 +20,6 @@ addEventListener('fetch', (e) => {
   if (u.origin !== location.origin) return;
   if (u.pathname === BASE + '__sys') return e.respondWith((async () => { const id = ++n, body = await r.arrayBuffer(); await line(); const back = new Promise((ok) => wait.set(id, ok)); port.postMessage({ id, body }, [body]); return new Response(await back); })());
   if (r.method !== 'GET') return;
-  if (u.pathname.startsWith(BASE + 'inst/')) return e.respondWith(code('/inst/' + decodeURIComponent(u.pathname.slice(BASE.length + 5))).catch(() => new Response(null, { status: 404 })));
-  e.respondWith((async () => { const c = await caches.open('elinor-native'); try { const got = await fetch(r); if (got.ok) await c.put(r, got.clone()); return got; } catch (err) { const kept = await c.match(r); if (kept) return kept; throw err; } })());
+  if (u.pathname.startsWith(BASE + 'inst/')) return e.respondWith(code('/inst/' + decodeURIComponent(u.pathname.slice(BASE.length + 5))).then(own, () => new Response(null, { status: 404 })));
+  e.respondWith((async () => { const c = await caches.open('elinor-native'); try { const got = await fetch(r); if (got.ok) await c.put(r, got.clone()); return got.status === 200 ? own(got) : got; } catch (err) { const kept = await c.match(r); if (kept) return own(kept); throw err; } })());
 });
