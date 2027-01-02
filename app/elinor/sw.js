@@ -4,5 +4,5 @@ addEventListener('install', () => skipWaiting()); addEventListener('activate', (
 const own = (r) => { const h = new Headers(r.headers); h.set('Cross-Origin-Opener-Policy', 'same-origin'); h.set('Cross-Origin-Embedder-Policy', 'require-corp'); h.set('Cross-Origin-Resource-Policy', 'same-origin'); return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h }); };
 addEventListener('fetch', (e) => {
   const r = e.request, u = new URL(r.url); if (r.method !== 'GET' || u.origin !== location.origin || u.pathname.includes('/elinor-files/')) return;
-  e.respondWith((async () => { const c = await caches.open('elinor-page'); try { const got = await fetch(r); if (got.ok) await c.put(r, got.clone()); return got.status === 200 ? own(got) : got; } catch (err) { const kept = await c.match(r); if (kept) return own(kept); throw err; } })());
+  e.respondWith((async () => { let got; try { got = await fetch(r, { cache: 'no-cache' }); } catch (err) { const kept = await caches.open('elinor-page').then((c) => c.match(r)).catch(() => null); if (kept) return own(kept); throw err; } if (got.ok) { const copy = got.clone(); e.waitUntil(caches.open('elinor-page').then((c) => c.put(r, copy)).catch(() => {})); /* no room is no reason to fail */ } return got.status === 200 ? own(got) : got; })());
 });
