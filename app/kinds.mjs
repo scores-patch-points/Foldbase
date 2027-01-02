@@ -129,7 +129,6 @@ export const APP_KINDS = [
   { op: 'dm-invite+', kind: 'dm-invite', cell: 'INS·Figure', addr: (b) => `dm-invite:${b.id}`, owners: { paths: [['s'], ['who']], bind: (b) => `dm-invite|${b.id}` } },
   { op: 'dm-invite=', kind: 'dm-invite-set', cell: 'DEF·Figure', addr: (b) => `dm-invite:${b.id}:set` },
   // find me (find.mjs): whether this person is on the public list, as what, and the keys made for it
-  { op: 'apps-key=', kind: 'apps-key-set', cell: 'DEF·Figure', addr: (b) => `apps-key:${b.id}:set`, owners: { paths: [['k']], bind: (b) => `apps-key-set|${b.id}` } },
   { op: 'dm-find=', kind: 'dm-find-set', cell: 'DEF·Figure', addr: (b) => `dm-find:${b.id}:set`, owners: { paths: [['k']], bind: (b) => `dm-find-set|${b.id}` } },
   { op: 'dm-in+', kind: 'dm-in', cell: 'INS·Figure', addr: (b) => `dm-in:${b.pair}:${b.id}` },
   { op: 'dm-out+', kind: 'dm-out', cell: 'INS·Figure', addr: (b) => `dm-out:${b.pair}:${b.id}` },
