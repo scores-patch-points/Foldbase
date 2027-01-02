@@ -34,7 +34,7 @@ test('1. a guest opens a share link in a SEPARATE browser (own storage) and sees
   const r = await relay(); const { A, G } = await pair([r.url]);
   assert.equal(G.role, 'guest'); assert.deepEqual(G.view().map((e) => e.op), BASE.map((b) => b[0]), 'the guest sees what the founder wrote');
   A.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v: 'from founder' }); await A.syncOnce(); await G.syncOnce(); assert.equal(cell(G), 'from founder');
-  G.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v: 'from guest' }); await G.syncOnce(); await A.syncOnce(); assert.equal(cell(A), 'from guest');
+  G.append('row+', { tb: 't1', id: 'r2', v: { f1: 'start' } }); G.append('cell=', { tb: 't1', rid: 'r2', fid: 'f1', v: 'from guest' }); await G.syncOnce(); await A.syncOnce(); assert.equal(cell(A), 'from guest');
   assert.ok(G.view().every((e) => e.ok) && A.view().every((e) => e.ok), 'everything on both sides verifies');
   assert.deepEqual(A.view().map((e) => e.id), G.view().map((e) => e.id), 'the same log on both sides, same order');
 });
@@ -137,7 +137,7 @@ test('13. the link names the space: a guest joins a founder whose space has anot
   const G = await open(mk(), { name: 'Work (shared)', join: link });   // stored under any local name
   assert.equal(G.role, 'guest'); assert.equal(G.logName, 'Family archive');
   assert.deepEqual(G.view().map((e) => e.op), BASE.map((b) => b[0]));
-  G.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v: 'from guest' }); await G.syncOnce(); await A.syncOnce(); assert.equal(cell(A), 'from guest');
+  G.append('row+', { tb: 't1', id: 'r2', v: { f1: 'start' } }); G.append('cell=', { tb: 't1', rid: 'r2', fid: 'f1', v: 'from guest' }); await G.syncOnce(); await A.syncOnce(); assert.equal(cell(A), 'from guest');
 });
 
 test('14. a link from before the name was carried still joins under a matching name, and under a different one says why it cannot', async () => {

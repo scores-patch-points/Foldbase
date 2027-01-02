@@ -29,9 +29,10 @@ async function scenario(commons, { routes = 1, adapters, passes = 12 } = {}) {
   const A = await open(mk(), { commons, adapters }); for (const [op, body] of BASE) A.append(op, body);
   const link = await A.share({ routes: rs.map((r) => `relay:${r.url}`) }); await A.settle();
   const G = await open(mk(), { join: link, commons, adapters });
+  G.append('row+', { tb: 't1', id: 'r2', v: { f1: 'start' } });   // a row of its own: one that somebody else wrote is changed by nobody but them (whose.mjs)
   const log = [];
   for (let i = 0; i < passes; i++) {
-    A.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v: `A${i}` }); G.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v: `G${i}` });
+    A.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v: `A${i}` }); G.append('cell=', { tb: 't1', rid: 'r2', fid: 'f1', v: `G${i}` });
     log.push(sums(await A.syncOnce()), sums(await G.syncOnce()));
   }
   await A.syncOnce(); await G.syncOnce(); await A.syncOnce();

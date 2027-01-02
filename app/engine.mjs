@@ -664,6 +664,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // (`autosync`); passes do not overlap (syncOnce queues), so a burst of changes is one pass. Typed gap: the 50 ms that lets a burst gather is hand-set.
   let wakeTimer = null, lane = null, byHandNow = 0, laneTook = 0;   // lane: the quick lane (lane.mjs), once the sync loop has started;  byHandNow: a file passed by hand is being taken;  laneTook: how often the lane has taken something in
   const wake = () => { if (!autosync || shut || !share || wakeTimer) return; wakeTimer = setTimeout(() => { wakeTimer = null; if (shut) return; if (lane && laneOpen()) linksNow().catch(() => {}).then(() => lane.all()).catch(() => {}); syncOnce(pulse ? { devices: true, auto: true } : { auto: true }).catch(() => {}); }, 50); if (wakeTimer.unref) wakeTimer.unref(); };   // hiding: a write goes at once to devices and direct links, and to the places on their next tick
+  let sayAgain = null;   // one's own edits said over in the row's writer's name (whose.mjs). Nothing until the space is open: a pass runs before that, to join
   let big = null;   // the lane large files go by (bulk-lane.mjs): a change made here goes before what is under way there
   const soon = () => { if (big) big.small(); if (wakeIdle) wakeIdle(); if (timer) return; timer = setTimeout(() => { timer = null; signNow(); status(); wake(); }, 120); };
   store.watch(() => { recompute(); changed(); openOwn().then((n) => { if (n) changed(); }, () => {}); openOwnerFields().then((n) => { if (n) changed(); }, () => {}); });                  // another tab wrote: re-verify and tell the page
@@ -1944,7 +1945,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (syncState.idler) syncState.idler.pass({ found: got.entries > 0 });   // a pass that failed (above) says nothing about quiet and is not counted
       if (await openOwn()) changed(); if (await tendOwn()) { await openOwn(); signNow(); queueMicrotask(() => { syncOnce(); }); }
       await asking.tend().catch(() => {});
-      if (!mirror && !dead && space.ownerHere() && theirRows.sayOver()) { changed(); signNow(); queueMicrotask(() => { syncOnce(); }); }
+      if (!mirror && !dead && sayAgain && sayAgain()) { changed(); signNow(); queueMicrotask(() => { syncOnce(); }); }
       if (await resealOwnerFields()) changed();
       if (suspects) suspects.close({ h, roots });   // what this pass's places served is settled against what the log says of it (suspect.mjs)
       if (dmState && !dmState.closed && !guest) await closeDm().catch(() => {});
@@ -4441,6 +4442,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   function someoneElse() { const makers = makerKeys(), { mine, own } = nodeMarks(); return capsNow.some((c) => c.subject !== dev.pub && !makers.has(c.subject) && !mine.has(c.subject) && !own.has(c.subject) && String(c.writer).startsWith(`guest.${c.subject.slice(0, 8)}`)); }
   const theirRows = rowsByWriter({ writer, view: () => space.viewOfLine(), stamp: () => `${logStamp()}:${ownRev}:${openBranch}:${refused.size}`, vouched: () => okSet, known: (e) => e.ok || mineIds.has(e.id) || space.authors(e).length > 0, marked: markedNames,
     others: () => space.ownerHere() && someoneElse(), append: (op, body) => space.append(op, body), clashes: () => space.conflicts(), opOf: (kind) => KIND_OP[kind] });
+  sayAgain = () => space.ownerHere() && theirRows.sayOver();
   function shape(e, seq) {
     const op = KIND_OP[e.kind];
     return { id: e.id, writer: e.by, seq, ts: Date.parse(e.at), op, body: op === 'retract' ? { of: e.of[0], ...e.body } : OF.has(op) ? readable.get(e.id) || e.body : e.body, of: e.of || [], seen: e.seen || [], sig: sigOf.get(e.id) || '', ok: okSet.has(e.id), addr: e.addr, br: e.basis && typeof e.basis.br === 'string' ? e.basis.br : null };

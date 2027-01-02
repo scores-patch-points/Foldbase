@@ -31,7 +31,10 @@ function counting({ hole = () => false, late = () => 0 } = {}) {
   return { calls, adapters, total: () => Object.values(calls).reduce((s, n) => s + n.list + n.get + n.put, 0), of: (u) => calls[u] || { list: 0, get: 0, put: 0 } };
 }
 const values = (sp) => sp.view().filter((x) => x.op === 'cell=').map((x) => x.body.v).sort();
-const write = (sp, v) => sp.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v });
+const write = (sp, v) => {   // each in a row of its own: one that somebody else wrote is changed by nobody but them (whose.mjs)
+  const rid = sp.role === 'guest' ? 'r2' : 'r1'; if (rid === 'r2' && !sp.view().some((x) => x.op === 'row+' && x.body.id === rid)) sp.append('row+', { tb: 't1', id: rid, v: { f1: 'start' } });
+  return sp.append('cell=', { tb: 't1', rid, fid: 'f1', v });
+};
 
 async function world({ repair = false, pace = false, commons = false, hole, late, live } = {}) {
   const rs = []; for (let i = 0; i < 2; i++) { const r = await startRelay({}); relays.push(r); rs.push(r); }
