@@ -2,9 +2,11 @@
 // What is written waits in memory, never in a plain file. When it is asked to be safe (`commit`), or has waited, only the pieces around what changed are cut and kept again: the cuts fall where they fell before, so the rest of the recipe stays.
 // The old version stays in the log, and its pieces on the drive (pieces.mjs `past`).
 // SAFE: what was committed (programs do that when they save, macOS when a file is closed) is on the drive before the answer. A new name, a rename or a removal follows within SOON: a crash may lose the last of those, never a file that was there.
-// Typed gaps: SOON, IDLE, MOST, ALL and ROOM are typed in. A program that commits a few bytes at a time (a database) keeps about one piece each time.
+// A program that commits a few bytes at a time (a database) would keep about one piece each time. With `soon` (soon.mjs) everything that is done is written there first, in order, and only now and then cut into pieces and named in the log
+// (`checkpoint`); what a crash leaves is then the state as it was at some moment, and never before the last commit.
+// Typed gaps: SOON, IDLE, MOST, ALL, ROOM, FULL, EVERY and BIG are typed in.
 import { cutAt, MAX } from './pieces.mjs';
-const BLOCK = 64 * 1024, SOON = 1000, IDLE = 5000, MOST = 64 * 1024 * 1024, ALL = 256 * 1024 * 1024, ROOM = 192 * 1024 * 1024;
+const BLOCK = 64 * 1024, SOON = 1000, IDLE = 5000, MOST = 64 * 1024 * 1024, ALL = 256 * 1024 * 1024, ROOM = 192 * 1024 * 1024, FULL = 32 * 1024 * 1024, EVERY = 10 * 60 * 1000, BIG = 8 * 1024 * 1024, RECORD = 1024 * 1024;
 const fail = (code, message) => Object.assign(new Error(message || code), { code });
 /** one after another; one that fails does not stop the next */
 const line = () => { let last = Promise.resolve(); return (go) => { const r = last.then(go); last = r.catch(() => {}); return r; }; };
@@ -12,7 +14,7 @@ export const turns = line;
 export const pathOf = (n) => { const p = []; for (; n.up; n = n.up) p.push(n.name); return p.reverse().join('/'); };
 
 /** inStore: the one turn at the store, shared by all that write to it (`turns()`). room(): bytes free where the store is. touch(): someone is here */
-export function makeLive(store, { room = () => Infinity, touch = () => {}, saw = () => {}, soon = SOON, idle = IDLE, most = MOST, tell = () => {}, inStore = line() } = {}) {
+export function makeLive(store, { room = () => Infinity, touch = () => {}, saw = () => {}, soon = SOON, idle = IDLE, most = MOST, tell = () => {}, inStore = line(), journal = null, every = EVERY, full = FULL } = {}) {
   const { state } = store, pending = new Set();
   let total = 0, broken = null, next = null, timer = null, stamped = 0, closed = false;
   const whole = () => { if (broken) throw fail(broken.code === 'ENOSPC' || broken.say === 'the drive is full' ? 'ENOSPC' : 'EIO', `nothing more can be written until the drive is opened again: ${broken.message}`); if (closed) throw fail('EIO', 'closed'); };
@@ -20,6 +22,21 @@ export function makeLive(store, { room = () => Infinity, touch = () => {}, saw =
   /** what is said from here on was done now, by hand */
   const stamp = (every = 0) => { const now = Date.now(); if (now - stamped > every || !state.live) { stamped = now; store.say(['at', new Date(now).toISOString(), true]); } };
   const flush = () => (next ||= inStore(() => { next = null; return storing(() => store.flush()); }));
+
+  // ---- with `journal`: changes go in beside each other; what must be alone waits until they are out, and they wait for it
+  let inside = 0, shutting = null, emptied = null, point = null, began = Date.now(), redoing = false, changed = false; const alones = line();
+  const enter = async () => { touch(); while (shutting) await shutting; inside++; }, leave = () => { if (!--inside && emptied) emptied(); };
+  const change = async (go) => { if (!journal) return go(); await enter(); try { return await go(); } finally { leave(); } };
+  const alone = (go) => alones(async () => { let open; shutting = new Promise((r) => { open = r; }); try { if (inside) await new Promise((r) => { emptied = r; }); emptied = null; return await go(); } finally { shutting = null; open(); } });
+  const jot = (what, bytes) => { if (!journal || redoing) return; whole(); changed = true; journal.add(what, bytes); };
+  const due = () => changed || pending.size > 0 || store.waiting > 0;
+  async function turnOver() { for (const n of [...pending]) await save(n); await storing(async () => { store.say(['soon', await journal.next(), journal.secret]); }); changed = false; await flush(); journal.forget(); began = Date.now(); }
+  /** everything so far is in the log, and the journal begins again */
+  const checkpoint = () => (point ||= (async () => { whole(); for (const n of [...pending]) await save(n); await alone(turnOver); })().finally(() => { point = null; }));
+  const dirty = (n, a, b) => { if (!journal || redoing) return; const D = n.dirty ||= [], l = D.at(-1); if (l && a <= l[1] && b >= l[0]) { l[0] = Math.min(l[0], a); l[1] = Math.max(l[1], b); } else D.push([a, b]); };
+  const owing = (n) => (n.dirty || []).reduce((x, [a, b]) => x + b - a, 0);
+  /** what was written to a file and not yet put down, put down */
+  const down = (n) => { if (!n.dirty?.length) return null; return waits(n).turn(async () => { const D = n.dirty; n.dirty = null; if (!D) return; for (const [a, z] of D) for (let p = a; p < Math.min(z, n.m.size); p += RECORD) { const b = await view(n, p, Math.min(p + RECORD, z, n.m.size)); if (n.dead) return; jot(['w', pathOf(n), p], b); } if (!n.dead) jot(['m', pathOf(n), n.m.size, n.m.note]); }); };
 
   /** what waits for a file: blocks over a base of whole pieces. Past the base and outside the blocks it is zeros */
   const waits = (n) => (n.w ||= { blocks: new Map(), base: { recipe: n.m.recipe, size: n.m.size }, clip: null, at: 0, turn: line() });
@@ -74,12 +91,23 @@ export function makeLive(store, { room = () => Infinity, touch = () => {}, saw =
   };
   const mark = (n) => { if (!n.up || n.dead) return; pending.add(n); if (!timer && !closed) timer = setTimeout(tick, soon); };
   async function tick() {
-    try { for (const n of [...pending]) if (!n.w?.blocks.size || Date.now() - n.w.at >= idle) await save(n); if (store.waiting) await flush(); } catch (e) { if (!broken) tell(`${e.message}`); }
+    try { if (journal) { if (!redoing && due() && (Date.now() - began > every || journal.size > full)) await checkpoint(); timer = null; if (due() && !broken && !closed) timer = setTimeout(tick, soon); return; } for (const n of [...pending]) if (!n.w?.blocks.size || Date.now() - n.w.at >= idle) await save(n); if (store.waiting) await flush(); } catch (e) { if (!broken) tell(`${e.message}`); }
     timer = null; if ((pending.size || store.waiting) && !broken && !closed) timer = setTimeout(tick, soon);
   }
   const set = (n, note, size = n.m.size) => { n.m = { ...n.m, size, note: { ...n.m.note, ...note } }; n.ctime = Date.now(); mark(n); };
-  const gone = (n, at) => { n.dead = true; pending.delete(n); if (n.w) { for (const i of [...n.w.blocks.keys()]) drop(n.w, i); } if (state.made.has(at)) { stamp(); store.say(['gone', at]); } if (!timer && !closed) timer = setTimeout(tick, soon); };
+  const gone = (n, at, said = false) => { if (!said) jot(['g', at]); n.dead = true; n.dirty = null; pending.delete(n); if (n.w) { for (const i of [...n.w.blocks.keys()]) drop(n.w, i); } if (state.made.has(at)) { stamp(); store.say(['gone', at]); } if (!timer && !closed) timer = setTimeout(tick, soon); };
   const live = {
+    /** run a change of names or bytes: beside others, never while the log is being brought up to date */
+    change, checkpoint,
+    /** a new thing: it is there from now on */
+    born(n) { mark(n); jot(['b', pathOf(n), n.m.note]); },
+    /** what is said about a thing is another: its rights, its owner, its time */
+    noted(n, note) { set(n, note); jot(['n', pathOf(n), note]); },
+    /** before a file takes another's place, or is seen under a second name: what was written to it is not lost with the old one */
+    ready: (n) => (journal ? down(n) : save(n)),
+    copied(from, to) { jot(['c', from, to]); },
+    /** do again what the journal holds (`redo` does one), then go on from there */
+    async redo(redo) { redoing = true; let n; try { n = await journal.replay(store.state.soon?.n || 0, redo); } finally { redoing = false; } store.held = true; await alone(turnOver); return n; },
     whole() { touch(); whole(); },
     set, mark, gone,
     async read(n, from, to) { return n.w ? n.w.turn(() => view(n, from, Math.min(to, n.m.size))) : null; },
@@ -93,7 +121,7 @@ export function makeLive(store, { room = () => Infinity, touch = () => {}, saw =
           if (!k) { k = p === from && z === from + BLOCK ? Buffer.alloc(BLOCK) : Buffer.concat([await view(n, from, Math.max(from, Math.min(from + BLOCK, n.m.size))), Buffer.alloc(BLOCK)], BLOCK); w.blocks.set(i, k); total += BLOCK; }
           b.copy(k, p - from, p - at, z - at); p = z;
         }
-        if (w.clip !== null && at < w.clip) w.clip = null;
+        if (w.clip !== null && at < w.clip) w.clip = null; dirty(n, at, at + b.length);
         w.at = Date.now(); set(n, { mtime: w.at }, Math.max(n.m.size, at + b.length));
         if (w.blocks.size * BLOCK >= most || total >= ALL) await settle(n, false);
         touch();
@@ -111,21 +139,25 @@ export function makeLive(store, { room = () => Infinity, touch = () => {}, saw =
             w.base = { recipe: w.base.recipe.slice(0, k), size: o }; w.clip = o;
           }
         }
-        w.at = Date.now(); set(n, { mtime: w.at }, size);
+        if (n.dirty) n.dirty = n.dirty.filter(([a]) => a < size); w.at = Date.now(); set(n, { mtime: w.at }, size); jot(['s', pathOf(n), size]);
       });
     },
     /** before a file takes another's place: it is all there */
     save,
-    renamed(from, to, over) { stamp(); if (over) gone(over, to); store.say(['named', from, to]); if (!timer && !closed) timer = setTimeout(tick, soon); },
-    async commit(n) { touch(); whole(); if (pending.has(n)) await save(n); await flush(); touch(); },
+    renamed(from, to, over, dir = true) { stamp(); if (over) gone(over, to, true); jot(['r', from, to]); if (!journal || dir || state.made.has(from)) store.say(['named', from, to]); /* with a journal, a file the log never had leaves no trace in it */ if (!timer && !closed) timer = setTimeout(tick, soon); },
+    async commit(n) {
+      if (!journal) return live.put(n); touch(); whole(); if (owing(n) > BIG) return checkpoint();   // much at once goes into pieces straight away, and is written once
+      await change(async () => { await down(n); await storing(() => journal.sync()); }); if (journal.size > full) { const p = checkpoint(); if (journal.size > 4 * full) await p; else p.catch(() => {}); }
+    },
+    async put(n) { touch(); whole(); if (pending.has(n)) await save(n); await flush(); touch(); },
     /** this file is that version now: a change like any other, so it can be taken back too */
     async become(n, m) { whole(); const go = () => { if (n.dead) return; if (n.w) { for (const i of [...n.w.blocks.keys()]) drop(n.w, i); n.w.base = { recipe: m.recipe, size: m.size }; n.w.clip = null; } n.m = m; n.ctime = Date.now(); mark(n); }; return n.w ? n.w.turn(go) : go(); },
     /** all that was changed so far is in the log */
-    async settled() { for (const n of [...pending]) await save(n); await flush(); },
+    async settled() { if (journal) return checkpoint(); for (const n of [...pending]) await save(n); await flush(); },
     /** alone with the store: nothing is kept meanwhile */
-    alone: (go) => inStore(go),
-    get waiting() { return pending.size > 0 || store.waiting > 0; }, get broken() { return broken; },
-    async close() { try { if (!broken) { for (const n of [...pending]) await save(n); await flush(); } } finally { closed = true; clearTimeout(timer); } if (broken) throw broken; },
+    alone: (go) => (journal ? alone(async () => { if (due()) await turnOver(); return inStore(go); }) : inStore(go)),
+    get waiting() { return due(); }, get broken() { return broken; },
+    async close() { try { if (journal && !broken) { if (due()) await checkpoint(); await journal.close(); } else if (!broken) { for (const n of [...pending]) await save(n); await flush(); } } finally { closed = true; clearTimeout(timer); } if (broken) throw broken; },
   };
   return live;
 }

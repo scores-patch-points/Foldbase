@@ -20,6 +20,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { makeSoon } from '../app/hyphae/soon.mjs';
 import { makeLive, turns } from '../app/hyphae/live.mjs';
 import { compare, together } from '../app/hyphae/lines.mjs';
 import { makeFlux } from '../app/flux-capacitor.mjs';
@@ -167,6 +168,8 @@ async function openStore(space, id) {
   let toolLeft = false;
   const store = {
     state, say,
+    /** true: a pack may be written, but what was said waits for `flush`, so that the log only ever goes from one whole state to the next (live.mjs, with `soon`) */
+    held: false,
     /** the same store, written to and seen on one line of time */
     on: (id) => ({ state: state.line(id), say: (e) => sayOn(id, e), keep: store.keep, flush: store.flush, bytes: store.bytes, get waiting() { return said.length; } }),
     /** the number of the piece holding these bytes, kept now if it was not */
@@ -176,15 +179,15 @@ async function openStore(space, id) {
       const own = Buffer.from(b), lay = (shrinking.on && shrink(own)) || own;
       say(had !== undefined ? ['repacked', [[had, packs + 1, full, lay.length]]] : shrinking.on ? ['packed', hash, packs + 1, full, own.length, lay.length] : ['piece', hash, packs + 1, full, own.length]); open.push(lay); waiting.set(full, own); full += lay.length;
       const n = had ?? state.pieces.length - 1;
-      if (full >= PACK) await store.send();
+      if (full >= PACK) await store.send(!store.held);
       return n;
     },
     /** begin writing what is gathered, once the write before it is done: one pack fills while one is written, never more. A write that failed is said here, and nothing is written after it */
-    async send() {
+    async send(names = true) {
       await writing;
-      if (said.length && !toolLeft) { toolLeft = true; if (!sameLog(space.out)) leaveTool(space.out); }   // the tool beside the drive must be able to read what is written now
-      const b = full ? Buffer.concat(open) : null, p = b ? ++packs : 0, l = said.length ? JSON.stringify(said) : null, s = l ? ++segments : 0;
-      open = []; full = 0; said = []; if (b) flying = { pack: p, at: waiting }; waiting = new Map();
+      if (names && said.length && !toolLeft) { toolLeft = true; if (!sameLog(space.out)) leaveTool(space.out); }   // the tool beside the drive must be able to read what is written now
+      const b = full ? Buffer.concat(open) : null, p = b ? ++packs : 0, l = names && said.length ? JSON.stringify(said) : null, s = l ? ++segments : 0;
+      open = []; full = 0; if (names) said = []; if (b) flying = { pack: p, at: waiting }; waiting = new Map();
       writing = (async () => { if (b) await write(nameOf('pack', p), b); if (l) await write(nameOf('log', s), Buffer.from(l)); })();
       writing.catch(() => {});   // it is thrown to whoever waits next
     },
@@ -388,7 +391,7 @@ export async function restore(out, into, passphrase, { only = '', keepFree = 0, 
 }
 
 /** the drive's files as a disk at `at`. What is changed there is kept, and what was there before stays in the past. `asOf` (ms): as it was then, read-only. -> { close, ... } */
-export async function show(out, at, passphrase, { mounting = mount, quiet = QUIET, asOf = null, flux = false, title = path.basename(at), diskless = false, live: how = {}, look = (at) => fs.promises.readdir(at), tell = console.error, ...opts } = {}) {
+export async function show(out, at, passphrase, { mounting = mount, quiet = QUIET, asOf = null, flux = false, title = path.basename(at), diskless = false, live: how = {}, soon = false, owners = null, look = (at) => fs.promises.readdir(at), tell = console.error, ...opts } = {}) {
   if (!fs.existsSync(path.join(out, 'log'))) throw new Error('there is no Hyphae folder there');
   await clearDead(at); fs.mkdirSync(at, { recursive: true });
   if (fs.readdirSync(at).length) throw final(new Error('open it on an empty folder'));
@@ -400,10 +403,10 @@ export async function show(out, at, passphrase, { mounting = mount, quiet = QUIE
     let last = Date.now(), seen = [], resting = null, closing = false, unchecked = store.state.held().some((p) => !p.tried || !store.state.checked.has(p.pack)), tidy = false;
     const disk = () => { const d = fs.statfsSync(out); return { size: d.blocks * d.bsize, free: d.bavail * d.bsize }; };
     const saw = (n) => { last = Date.now(); if (seen.at(-1) !== n) seen.push(n); if (seen.length > 2 * ENTRIES) seen = seen.slice(-ENTRIES); };
-    const living = { room: () => disk().free, touch: () => { last = Date.now(); unchecked = true; }, saw, tell, inStore: turns(), ...how }, live = asOf !== null ? null : makeLive(store, living);
+    const living = { room: () => disk().free, touch: () => { last = Date.now(); unchecked = true; }, saw, tell, inStore: turns(), ...(soon && asOf === null ? { journal: makeSoon(path.join(out, 'soon'), store.state.soon?.secret || crypto.randomBytes(32).toString('hex')) } : {}), ...how }, live = asOf !== null ? null : makeLive(store, living);
     const note = async () => { if (seen.length) { store.say(['at', new Date().toISOString(), store.state.live]); store.say(['read', seen]); seen = []; } await store.flush(); }, alone = live ? live.alone : (go) => go();
     const bytesOf = async (m, from, to) => { const parts = []; for await (const b of store.bytes(m, from, to, saw)) parts.push(b); return parts.length === 1 ? parts[0] : Buffer.concat(parts); };
-    served = await serve([...(asOf === null ? store.state.made : store.state.asOf(asOf).made)], async (m, from, to) => { return bytesOf(m, from, to); }, { name: path.basename(at), live, disk });
+    served = await serve([...(asOf === null ? store.state.made : store.state.asOf(asOf).made)], async (m, from, to) => { return bytesOf(m, from, to); }, { name: path.basename(at), live, disk, owners }); if (living.journal) await live.redo(served.redo);
     let mounted = true; try { await mounting(served, at, { write: !!live }); } catch (e) { if (!diskless) throw e; mounted = false; tell(`no disk here (${e.message}): the window alone`); }
     // macOS asks once for each app whether it may open files on a "network volume", and holds the first look until someone answers: say so, and wait
     const held = setTimeout(() => tell('Waiting to open the drive. If macOS asks to let this app open files on a network volume, that is this drive: choose Allow.'), 3000);
