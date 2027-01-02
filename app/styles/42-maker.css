@@ -49,3 +49,27 @@
   #mkbox:not(.see) .mk-see, #mkbox.see .mk-form { display: none; }
   .mk-see { border-left: 0; }
 }
+
+/* ---- crm: Foldbase CRM (crm.js), the tabs over its tables and its first page ---- */
+.crmtabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.crmtab { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--mut); font: inherit; font-size: 14px; cursor: pointer; }
+.crmtab.on { background: var(--accbg); color: var(--ink); font-weight: 600; }
+.crmtab svg { width: 16px; height: 16px; flex: none; }
+#crmui { display: flex; flex-direction: column; gap: 6px; max-width: 720px; overflow-wrap: anywhere; }
+#crmui h2 { margin: 14px 0 2px; font-size: 16px; }
+#crmui .b { min-height: 44px; }
+.crmacts { display: flex; flex-wrap: wrap; gap: 8px; }
+.crmdo { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.crmtick { display: grid; place-items: center; width: 44px; height: 44px; flex: none; cursor: pointer; }
+.crmtick input { width: 20px; height: 20px; }
+.crmopen, .tvpointed { flex: 1; min-width: 0; min-height: 44px; padding: 8px 4px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.crmopen small { display: block; color: var(--mut); }
+.crmopen .crmlate { color: var(--warn); }
+.crmstage { display: grid; grid-template-columns: minmax(5.5em, 8em) 1fr 2.5em minmax(5em, max-content); align-items: center; gap: 10px; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.crmstage > i { display: block; height: 10px; border-radius: 5px; background: var(--s2); overflow: hidden; }
+.crmstage > i > i { display: block; height: 100%; background: var(--acc); }
+.crmstage span:nth-of-type(n+2) { text-align: right; font-variant-numeric: tabular-nums; }
+.tvpoint { border-top: 1px solid var(--line); padding-top: 4px; }
+.tvpoint > header { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.tvpoint > header .tool { margin-left: auto; min-width: 44px; min-height: 44px; justify-content: center; }
+.tvpointed { display: block; width: 100%; }
