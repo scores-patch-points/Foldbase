@@ -109,6 +109,11 @@
   border-radius: 18px 18px 0 0;
   padding-bottom: calc(22px + env(safe-area-inset-bottom));
 }
+/* a sheet comes up from the bottom of a phone; where there is room it stands in the middle, as any other pop-up */
+@media (min-width:801px) and (min-height:501px),(min-width:801px) and (pointer:fine) {
+  .modal.bottom.on { align-items: center; padding: 24px 16px; }
+  .modal.bottom .sheet { max-width: 480px; max-height: 84vh; overflow: auto; border-radius: 16px; padding: 20px 24px 16px; }
+}
 @media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   .modal.bottom .sheet { max-width: none; }
   .modal.bottom .sheet { max-height: 80vh; overflow: auto; }
@@ -332,6 +337,16 @@ button.btn {
 @media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #snack { bottom: calc(142px + env(safe-area-inset-bottom) + var(--podH)); }
 }
+
+/* while a pop-up is open nothing lies over it: the notice goes to the top, and the offer to open the app waits */
+body:has(.modal.on:not(.ctx)) #snack { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+html:has(.modal.on) #openinapp { visibility: hidden; }
+
+/* ---- the delete row: one line across, with its dots at the end ---- */
+.delrow { display: flex; align-items: stretch; border-top: 1px solid var(--line); }
+.delrow .srow { flex: 1; min-width: 0; border-top: 0; }
+.delrow .b { border: 0; min-width: 44px; justify-content: center; }
+.wide + .delrow { margin-top: 12px; }
 
 /* ---- shname ---- */
 .shname {

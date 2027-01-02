@@ -56,6 +56,8 @@ async function world() {
   const G = await open({ join: link }), M = await open({ join: await A.mirrorLink({ routes }) });
   for (const s of [G, M]) { await s.syncOnce(); await A.syncOnce(); }
   await sync(A, G, M);
+  const mine = async (D) => { assert.equal(await A.verifyMember(D.devicePub, await D.myCode()), true); await A.markMine(D.devicePub); };   // both are one person's: a row is changed by nobody but whoever wrote it (whose.mjs)
+  await mine(G); await sync(A, G, M);
   assert.equal(A.mirror, false); assert.equal(M.mirror, true, 'positive control: the third device really is one that can only look');
   return { A, G, M, link, routes };
 }
@@ -217,7 +219,8 @@ test('6. a device that can only look is told what happened and given no buttons;
   const { A, G, M } = await world(), pa = await pageOn(A), pg = await pageOn(G), pm = await pageOn(M);
   await pa.edit('d1', 'b1', 'alpha'); await pg.edit('d1', 'b1', 'beta'); await pa.cell('t1', 'ten'); await pg.cell('t1', 'twenty'); await sync(A, G, M); pa.changed(); pm.changed();
   assert.ok(keepButtons(pa.doc('d1')).length === 2 && keepButtons(pa.table('t1')).length === 2, 'positive control: the device that can write is offered the buttons');
-  for (const html of [pm.doc('d1'), pm.table('t1')]) {
+  assert.ok(!panelOf(pm.table('t1')), 'a device of nobody\'s in particular does not know the two are one person\'s: what the second wrote is a suggestion to the first (whose.mjs), not a clash');
+  for (const html of [pm.doc('d1')]) {
     assert.ok(panelOf(html), 'the device that can only look is told');
     assert.ok(html.includes('alpha') && html.includes('beta') || html.includes('ten') && html.includes('twenty'), 'with the versions');
     assert.equal(buttonsOf(html).filter((b) => (b.attrs.onclick || '').includes('settleContested')).length, 0, 'but no button that settles it');
@@ -225,7 +228,7 @@ test('6. a device that can only look is told what happened and given no buttons;
   }
   const n = M.viewAll().length, place = pm.listed().find((x) => x.kind === 'block');
   await pm.run(`settleContested(${JSON.stringify(place.id)},'0')`);
-  assert.equal(pm.calls.mirror, 1, 'calling the handler anyway says it is a mirror'); assert.equal(M.viewAll().length, n, 'and writes nothing'); assert.equal(pm.listed().length, 2, 'the two places are still listed');
+  assert.equal(pm.calls.mirror, 1, 'calling the handler anyway says it is a mirror'); assert.equal(M.viewAll().length, n, 'and writes nothing'); assert.equal(pm.listed().length, 1, 'the place is still listed');
 });
 
 test('7. asking again with nothing new does not read the history again; a new entry is read; and a place that is not listed is not asked about', async () => {

@@ -11,7 +11,7 @@ const delRedraw = () => { refreshLog(); D = fold(); render(); };
 /** where a "Delete" row is: Delete (or Hide, for what is not yours to delete) and the dots */
 function delRow(eid, name, run, word) {
   const can = delCan(eid);
-  return '<div style="display:flex;align-items:stretch"><button class="srow' + (can ? ' danger' : '') + '" style="flex:1" onclick="' + (can ? run : "delHide('" + eid + "')") + '">' + ic(can ? 'trash' : 'eye-slash') + '<span>' + (can ? word || 'Delete' : 'Hide') + '</span></button>' + delDots(eid) + '</div>';
+  return '<div class="delrow"><button class="srow' + (can ? ' danger' : '') + '" onclick="' + (can ? run : "delHide('" + eid + "')") + '">' + ic(can ? 'trash' : 'eye-slash') + '<span>' + (can ? word || 'Delete' : 'Hide') + '</span></button>' + delDots(eid) + '</div>';
 }
 const delDots = (eid) => (eid ? '<button class="b g" aria-label="More" title="More" onclick="event.stopPropagation();delMore(\'' + eid + '\')">' + ic('dots') + '</button>' : '');
 
@@ -23,7 +23,7 @@ function delMore(ids, o) {
   const can = !o.local && delCan(ids);
   const html = (o.del && can ? row('trash', 'Delete', 'delDo()', true) : '') + (o.takeBack ? row('arrow-counter-clockwise', 'Take back', 'delTakeBack()') : '')
     + (o.local || ENGINE.mirror ? '' : row('eye-slash', 'Hide', 'delHide()')) + row('x', 'Remove from this device', 'delHere()')
-    + (!o.local && !ENGINE.mirror && ENGINE.ownerHere() ? row('trash', 'Delete forever', 'delForever()', true) : '');
+    + (!o.local && !ENGINE.mirror && ENGINE.ownerHere() && !delIds(ids).some(rowTheirs) ? row('trash', 'Delete forever', 'delForever()', true) : '');
   openSheet('<div class="fh u-mb6"><h2 class="shname">Delete</h2><button class="b g u-push" aria-label="Close" onclick="closeM()">' + ic('x') + '</button></div>' + html);
   document.getElementById('modal').classList.add('on', 'bottom');
 }

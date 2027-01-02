@@ -181,8 +181,8 @@ test('feeds: followed once each, only at an https address and with plain words f
 
 // THE BREAKS. Each is a change to the page's code, as text, that a careless edit could make; the oracle must go red on it (an assertion that compares and finds a difference, not a crash). `from` must be in the page exactly once.
 const BREAKS = [
-  ['a stale prefix accepted after a middle insert: refreshLog compares only the ends of the old part', "if(v.id!==LOGKEPT.ids[i]||v.seq!==LOGKEPT.seqs[i])keep=false;else{", "if((i===0||i===n0-1)&&(v.id!==LOGKEPT.ids[i]||v.seq!==LOGKEPT.seqs[i]))keep=false;else{", ['page']],
-  ['the seq ignored: an entry of another branch put in at the middle shifts every seq after it', "if(v.id!==LOGKEPT.ids[i]||v.seq!==LOGKEPT.seqs[i])keep=false;else{", "if(v.id!==LOGKEPT.ids[i])keep=false;else{", ['page']],
+  ['a stale prefix accepted after a middle insert: refreshLog compares only the ends of the old part', "if(v.id!==LOGKEPT.ids[i]||v.seq!==LOGKEPT.seqs[i]||(v.own||'')!==LOGKEPT.own[i])keep=false;else{", "if((i===0||i===n0-1)&&(v.id!==LOGKEPT.ids[i]||v.seq!==LOGKEPT.seqs[i]))keep=false;else{", ['page']],
+  ['the seq ignored: an entry of another branch put in at the middle shifts every seq after it', "if(v.id!==LOGKEPT.ids[i]||v.seq!==LOGKEPT.seqs[i]||(v.own||'')!==LOGKEPT.own[i])keep=false;else{", "if(v.id!==LOGKEPT.ids[i])keep=false;else{", ['page']],
   ['a LOG cleared by something else not noticed', 'let keep=V.length>=n0&&LOG.length===LOGKEPT.nLog;', 'let keep=V.length>=n0;', ['page']],
   ['ok and sig not copied into the entries kept', 'x.ok=v.ok;x.sig=v.sig;', '', ['page']],
   ['the fold takes the old part to be the same when only its last entry is', 'for(let i=0;same&&i<n;i++)if(LOG[i]!==E[i])same=false;', 'if(n&&LOG[n-1]!==E[n-1])same=false;', ['fold']],
@@ -233,6 +233,14 @@ test('4. each break of the incremental code, made on purpose, turns the oracle r
   for (const [name, red] of caught) console.log(`  red: ${name}\n       ${red}`);
   assert.equal(caught.length, BREAKS.length);
   assert.ok(caught.length >= 6, 'six breaks or more');
+});
+
+test('4b. an entry that comes to read otherwise, in the same place (somebody else\'s row after all, whose.mjs), is read again, and as written again after', () => {
+  const body = (op, b) => ({ op, body: b }), L = [body('ws+', { id: 'w', name: 'W' }), body('tb+', { id: 't', ws: 'w', name: 'T' }), body('fld+', { tb: 't', id: 'f', n: 'F', t: 'text' }), body('row+', { tb: 't', id: 'r', v: { f: 'mine' } }), body('cell=', { tb: 't', rid: 'r', fid: 'f', v: 'theirs' })];
+  let theirs = false; const code = (text) => makePage(NEW_CODE(text).page, () => L.map((e, i) => ({ id: 'e' + i, writer: 'w', seq: i + 1, ts: 1, ...e, of: [], seen: [], sig: '', ok: true, addr: 'a', br: null, ...(theirs && i === 4 ? { op: 'cell?', own: 'suggested' } : {}) })));
+  const read = (cx) => { cx.ev('refreshLog(); D = fold()'); return cx.state().tb[0].r[0].v.f; };
+  const cx = code(page); assert.equal(read(cx), 'theirs'); theirs = true; assert.equal(read(cx), 'mine'); theirs = false; assert.equal(read(cx), 'theirs');
+  const broken = code(page.replace("||(v.own||'')!==LOGKEPT.own[i]", '')); read(broken); theirs = true; assert.equal(read(broken), 'theirs', 'positive control: without the check the page keeps the old reading');
 });
 
 // THE COST. Measured by CPU time (process.cpuUsage), a generated log of cells edited and documents with blocks, one entry appended and then refreshLog and fold, as the page does after each action. The fake engine's view() builds the

@@ -363,7 +363,7 @@ function tvTick() {
 }
 
 /* ---- sheets: filter, sort, group, save ---- */
-function tvSheet(title, body) { bottomSheet(title, body); if (!phone()) document.getElementById('modal').classList.remove('bottom'); }
+function tvSheet(title, body) { bottomSheet(title, body); }
 const tvOpt = (v, label, on) => '<option value="' + esc(v) + '"' + (on ? ' selected' : '') + '>' + esc(label) + '</option>';
 const tvPickable = (t) => t.f.filter((f) => !TV.companion(f));
 function tvFilterSheet(tb, fid) {

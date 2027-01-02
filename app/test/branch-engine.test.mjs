@@ -18,12 +18,16 @@ const opened = [], relays = [];
 const open = async (extra = {}, b = mk()) => { const sp = await openSpace({ name: 'eodb', ...b, cells, autosync: false, ...extra }); opened.push(sp); return sp; };
 test.after(async () => { for (const sp of opened) sp.close(); for (const r of relays) await r.close(); });
 
-async function world(n = 2) {
+async function world(n = 2, onePerson = false) {
   const r = await startRelay({ port: 0 }); relays.push(r);
   const A = await open(); A.append('ws+', { id: 'w1', name: 'Work' }); A.append('tb+', { id: 't1', ws: 'w1', name: 'Contracts' }); A.append('fld+', { tb: 't1', id: 'f1', n: 'Amount', t: 'number' });
   A.append('row+', { tb: 't1', id: 'r1', v: { f1: 1 } }); A.append('row+', { tb: 't1', id: 'r2', v: { f1: 2 } });
   const link = await A.share({ routes: [`relay:${r.url}`] }); await A.settle(); await A.syncOnce();
   const rest = []; for (let i = 1; i < n; i++) rest.push(await open({ join: link }));
+  if (onePerson) {   // both devices are one person's: a row is changed by nobody but whoever wrote it (whose.mjs)
+    const pass = async () => { for (let i = 0; i < 2; i++) for (const s of [...rest, A]) { await s.settle(); await s.syncOnce(); } };
+    await pass(); for (const D of rest) { assert.equal(await A.verifyMember(D.devicePub, await D.myCode()), true); await A.markMine(D.devicePub); } await pass(); await pass();
+  }
   return { all: [A, ...rest], link, relay: r };
 }
 const sync = async (...s) => { for (const x of s) { await x.settle(); await x.syncOnce(); } };
@@ -67,7 +71,7 @@ test('the open line is this device\'s choice and survives closing it; a branch t
 });
 
 test('two devices: a branch made on one is listed on the other, is not in its main, and can be opened and added to there', async () => {
-  const { all: [A, G] } = await world(2);
+  const { all: [A, G] } = await world(2, true);
   const b = await A.branch.create({ name: 'draft' }); edit(A, 'r1', 111);
   await sync(A, G);
   assert.deepEqual(rows(G), { r1: 1, r2: 2 }, 'G\'s main is untouched');
@@ -99,7 +103,7 @@ test('merge: the branch\'s work arrives in main on every device, and not before'
 
 test('a conflict stops the merge and names the place; naming a side settles it the same way on every device, whichever side', async () => {
   for (const side of ['from', 'into']) {
-    const { all: [A, G] } = await world(2);
+    const { all: [A, G] } = await world(2, true);
     const b = await A.branch.create({ name: 'x' }); edit(A, 'r1', 'branch'); await sync(A, G);
     G.branch.checkout('main'); edit(G, 'r1', 'main'); await sync(G, A);
     const err = await G.branch.merge({ from: b.id, into: 'main' }).then(() => null, (e) => e);
@@ -125,7 +129,7 @@ test('deleting on a branch hides it there only; merging brings the deletion', as
 });
 
 test('machinery written while a branch is open belongs to no branch, and an older device\'s untagged entries are main\'s', async () => {
-  const { all: [A, G] } = await world(2);
+  const { all: [A, G] } = await world(2, true);
   const b = await A.branch.create({ name: 'x' });
   A.append('auto-claim+', { trigger: 'tr', worker: A.writer }); A.append('dev=', { device: 'ffffffffffffffff', alwaysOn: true });
   assert.ok(A.viewAll().filter((e) => e.op === 'auto-claim+' || e.op === 'dev=').every((e) => e.br === null), 'untagged');
