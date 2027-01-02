@@ -26,7 +26,7 @@ try {
   const port = await freePort(), origin = `http://localhost:${port}`;
   app = spawn(process.execPath, ['app/serve.mjs', String(port)], { cwd: APP, stdio: 'ignore', env: { ...process.env, EODB_NO_BRIDGES: '1' } });
   await waitFor(async () => (await fetch(`${origin}/`)).ok, 'the app server');
-  const c = await launch(dir); chrome = c.process; const cdp = await connect(c.version.webSocketDebuggerUrl);
+  const c = await launch(dir, { args: ['--force-device-scale-factor=2'] }); chrome = c.process; const cdp = await connect(c.version.webSocketDebuggerUrl);
   /* no call waits for ever: a page that is stopped (a dialog, a lost frame) says so */
   const send = (method, params, s) => { let t; return Promise.race([cdp.send(method, params, s), new Promise((_, no) => { t = setTimeout(() => no(new Error(`no answer to ${method}: ${String(params?.expression || '').slice(0, 120)}`)), 12000); })]).finally(() => clearTimeout(t)); };
   const rootOf = new Map(), contexts = new Map(), at = (s, id) => `${s}/${id}`;
@@ -45,7 +45,7 @@ try {
     const { targetId } = await send('Target.createTarget', { url: 'about:blank', ...(context ? { browserContextId: context } : {}) }), session = (await send('Target.attachToTarget', { targetId, flatten: true })).sessionId; rootOf.set(session, session);
     for (const d of ['Runtime', 'Page', 'Network']) await send(`${d}.enable`, {}, session);
     await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, session);
-    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: width < 800 }, session);
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false }, session);
     await send('Page.navigate', { url }, session);
     const value = (r) => { if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result?.value; };
     const run = async (expression) => value(await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }, session));
@@ -85,6 +85,7 @@ try {
   ok('the stranger sees the app and nothing of Foldbase', !/foldbase/i.test(await guest.text()) && !/foldbase/i.test(await guest.inApp('document.body.innerText')));
   ok('somebody who only looks leaves nothing behind', (await guest.run('localStorage.length')) === 0);
   await guest.shot('4-app.png');
+  const sizes = [await guest.inApp('[innerWidth, innerHeight]'), await guest.run(`(() => { const r = document.querySelector('#app iframe').getBoundingClientRect(); return [r.width, r.height]; })()`)]; ok('the app fills the page above the line', Math.abs(sizes[0][0] - sizes[1][0]) < 2 && Math.abs(sizes[0][1] - sizes[1][1]) < 2, JSON.stringify(sizes));
   const fill = (name) => guest.inApp(`(() => { document.querySelector('[name=Name]').value = ${JSON.stringify(name)}; document.querySelector('form').requestSubmit(); return 1; })()`);
   await fill('PRIVATE7f3a Ana'); await waitFor(async () => (await guest.text()).includes('Let Garden party read what you enter?'), 'the question'); await guest.shot('5-question.png');
   await guest.press('Keep to myself'); await waitFor(async () => (await guest.text()).includes('Only you can read this'), 'their line');
