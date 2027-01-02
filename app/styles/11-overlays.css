@@ -442,3 +442,30 @@ html.sealedview select:not([data-plain]) { pointer-events: none; }
 @media (max-width:800px),(max-height:500px) and (pointer:coarse) {
   #sealedbar { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
+
+/* ---- where a file lives (file-homes-ui.js) ---- */
+.homerow { border-top: 1px solid var(--line); padding: 8px 0; }
+.homeh { display: flex; align-items: center; gap: 10px; min-height: 48px; }
+.homeh .b { flex: none; min-height: 44px; }
+.homen { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.homen small { display: block; color: var(--mut); }
+.homes-say { margin: 4px 0 10px; }
+.homes-say svg { width: 16px; height: 16px; vertical-align: -3px; }
+.homes-say.locked svg { color: var(--ok, currentColor); }
+.homes-say.open svg, .homes-say.open b { color: var(--bad); }
+.homes-at { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 0 0 10px; font-size: 13px; }
+.homes-at dt { color: var(--mut); }
+.homes-at dd { margin: 0; overflow-wrap: anywhere; }
+.homes-at .mono, .homes-hex { font-family: var(--mono, ui-monospace, Menlo, monospace); }
+.homes-at .mono { font-size: 12px; }
+.homes-hex { margin: 8px 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 11px; line-height: 1.6; max-height: 320px; overflow: auto; white-space: pre; }
+.homes-hex i { font-style: normal; color: var(--mut); }
+.homes-hex b { font-weight: 400; }
+#homes .vmodes { padding: 6px 0; border: 0; }
+#homes .vmodes button { min-height: 44px; }
+.dmv.eye { opacity: .45; }   /* seen without being pointed at, and quiet until it is */
+.drow:hover .dmv.eye, .vtr:hover .dmv.eye, .arow:hover .dmv.eye, .dmv.eye:hover, .dmv.eye:focus-visible { opacity: 1; }
+@media (max-width:800px),(max-height:500px) and (pointer:coarse) { .dmv.eye { opacity: .7; } }
+.vwrap .dmv.eye { margin-left: auto; }
+.homes-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.homes-acts .b { min-height: 44px; }

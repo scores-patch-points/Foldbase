@@ -34,7 +34,8 @@ test('2. a guest joins over a mailbox route and edits flow both ways, through a 
   const m = await box(); const { A, G } = await pair([m.route]);
   assert.equal(G.role, 'guest'); assert.deepEqual(G.view().map((e) => e.op), BASE.map((b) => b[0]));
   A.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v: 'from founder' }); await A.syncOnce(); await G.syncOnce(); assert.equal(cell(G), 'from founder');
-  G.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v: 'from guest' }); await G.syncOnce(); await A.syncOnce(); assert.equal(cell(A), 'from guest');
+  G.append('row+', { tb: 't1', id: 'r2', v: { f1: 'start' } });   // a row of its own: one that somebody else wrote is changed by nobody but them (whose.mjs)
+  G.append('cell=', { tb: 't1', rid: 'r2', fid: 'f1', v: 'from guest' }); await G.syncOnce(); await A.syncOnce(); assert.equal(cell(A), 'from guest');
   assert.ok(A.view().every((e) => e.ok) && G.view().every((e) => e.ok));
   assert.equal((await fetch(`${m.url}/v1/list`)).status, 401, 'no token, no listing');
 });

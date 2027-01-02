@@ -48,7 +48,7 @@ function bfView() {
     if (met) body += '<div class="alert" role="status">' + ic('warning') + ' ' + esc(met) + '</div>';
     body += here && BF.error ? '<p class="note">' + esc(BF.error) + '</p><p>' + bigBtn('bfAgain()', 'arrows-clockwise', 'Try again') + '</p>'
       : '<div class="dlist">' + (here ? BF.rows : []).map((x, i) => (x.dir ? '<div class="drow" onclick="bfGo(' + h + ',' + esc(JSON.stringify(x.dir)) + ')"><span class="dic">' + ic('folder') + '</span><div class="dnm">' + esc(x.name) + '</div></div>'
-        : '<div class="drow" onclick="bfOpen(' + h + ',' + i + ')"><span class="dic">' + ic('file-text') + '</span><div class="dnm">' + esc(x.name) + (x.twin ? '<small class="dsub">Two devices added a file of this name: both are kept</small>' : '') + '</div><div class="dmeta">' + fmtSize(x.size) + '</div></div>')).join('') + '</div>'
+        : '<div class="drow" onclick="bfOpen(' + h + ',' + i + ')"><span class="dic">' + ic('file-text') + '</span><div class="dnm">' + esc(x.name) + (x.twin ? '<small class="dsub">Two devices added a file of this name: both are kept</small>' : '') + '</div><div class="dmeta">' + fmtSize(x.size) + '</div>' + eyeBtn('bf', i) + '</div>')).join('') + '</div>'
       + (BF.busy || !here ? '<p class="note" role="status">Getting the list…</p>' : BF.next ? '<p>' + bigBtn('bfLoad(true)', 'caret-down', 'Show more') + '</p>' : BF.rows.length ? '' : '<p class="note">Nothing here.</p>');
     if (can && !at.dir) body += bfCare(f);
   }

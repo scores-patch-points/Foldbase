@@ -1,0 +1,11 @@
+--- a/lib/browser-store.mjs
++++ b/lib/browser-store.mjs
+@@ -370,6 +370,8 @@
+     stat(n) { const s = streams.get(n); if (!s) throw new Error(`no stream ${n}`); return { size: s.len, gen: 0, stamp: s.stamp }; },
+     read(n, from, to) { const s = streams.get(n); return s.buf.slice(from, to === undefined ? s.len : Math.min(to, s.len)); },   // a copy of the range, never of the spare room
+     append(n, bytes) { const s = grab(n); fill(s, bytes); s.stamp++; (queue.get(n) || queue.set(n, []).get(n)).push(new Uint8Array(bytes)); schedule(); },
++    /** what the disk itself holds of a stream, still sealed: { kind, id, chunks: [{ seq, record }] }, `id` being the name it has there. null when nothing of it is saved yet. Opens nothing and changes nothing */
++    async onDisk(n) { const s = streams.get(n); if (!s || !s.id) return null; return { kind: backend.kind || 'custom', id: s.id, chunks: await backend.chunks(s.id) }; },
+     watch(cb) { watchers.add(cb); return () => watchers.delete(cb); },
+     flush,
+     /** keep a small secret (an account seed, a token) encrypted beside the data, bound to its name; null if absent */

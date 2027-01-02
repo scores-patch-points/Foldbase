@@ -458,6 +458,8 @@ export function sealedBlobNames(raw, sealer) {
     if (form(n) === 'sealed') return null;
     const y = await raw.get(n); if (y) forms.set(`blob|${n}`, 'plain'); return y;   // written before names were sealed
   };
+  /** the name this place itself holds it under, once it has been read or listed here: what a person looking at the place would see */
+  w.nameAt = async (n) => (permuted(n) ? ((await raw.get((await names()).wire(n))) ? (await names()).wire(n) : n) : !isFileObject(n) || form(n) === 'plain' ? n : sealer.seal('blob', await salt(), n));
   w.putNew = async (n, bytes) => {
     if (permuted(n)) return raw.putNew((await names()).wire(n), bytes);
     if (!isFileObject(n) || form(n) === 'plain') return raw.putNew(n, bytes);
@@ -470,6 +472,13 @@ export function sealedBlobNames(raw, sealer) {
     if (form(n) !== 'sealed') await raw.del(n);   // a name not yet seen either way is removed in both forms: the key of a file deleted for good must not be left
   };
   return w;
+}
+
+/** one piece of the history exactly as a place holds it: { at, bytes }, or null. `n` is the piece's own name; what it is called there is sealed (or was not, before names were) */
+export async function segmentAt(raw, sealer, n) {
+  const salts = [await saltOf(raw)(), earlierSalt(raw)].filter((s) => s !== null);
+  for (const at of [...await Promise.all(salts.map((s) => sealer.seal('seg', s, n))), n]) { const bytes = await raw.get(at); if (bytes) return { at, bytes }; }
+  return null;
 }
 
 /** a space's log segments on a route: sealed as sealedCarrier seals them, and cut into pieces only when the route will not take one whole, so

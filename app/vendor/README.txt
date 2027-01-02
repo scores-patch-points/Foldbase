@@ -128,3 +128,9 @@ konva/ is Konva 10.14.0 (MIT, LICENSE beside it, konvajs.org), its konva.min.js,
 fonts/ are the designs' typefaces, latin letters only, from Fontsource (SIL Open Font License 1.1, fonts/LICENSE.txt names each and its version). They are here so that a design looks the same on every device.
 
 js-yaml/ is js-yaml 4.3.3 (MIT, LICENSE beside it), its dist/js-yaml.mjs, never edited: it reads what a container app says it needs (app/box-plan.mjs).
+
+A FOURTEENTH LOCAL PATCH, pharos/browser-store.mjs again (2 Jan 2027): tools/upstream/on-disk/store.patch, applied to the result of the tenth. A stream has a name on the disk that only the store can work out, so nothing could show a person what is really stored of one file. The patch adds onDisk(name): the sealed records as the backend holds them, and the name they have there. It reads only. Not sent upstream: that is the owner's decision.
+The browser store as it was before this patch is kept unchanged as tools/upstream/on-disk/fixtures/browser-store-before-on-disk.mjs.
+pharos browser-store.mjs with the store buffer, add-passphrase, store-choice and full-disk sha256 (the fixture above): 9625ec46581977f941f7eb1ecb3c2ebe8fd56b140b0773c99a14219a9070ddb0
+on-disk patch sha256: 56fd6eca00a59ebb05c2bf30122f60413dd44493ffd74bbc8ef961dc6c924f8b
+app/test/file-homes.test.mjs holds what this one does.

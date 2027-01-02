@@ -25,7 +25,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const cells = JSON.parse(fs.readFileSync(path.join(here, '..', 'vendor', 'pharos', 'cells.json'), 'utf8'));
 const mk = () => ({ backend: B.memoryBackend(), blobBackend: B.memoryBackend() });
 const BASE = [['ws+', { id: 'w1', name: 'Shared work' }], ['tb+', { id: 't1', ws: 'w1', name: 'T' }], ['fld+', { tb: 't1', id: 'f1', n: 'N', t: 'text' }], ['row+', { tb: 't1', id: 'r1', v: { f1: 'start' } }]];
-const write = (sp, v) => sp.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v });
+const write = (sp, v) => {   // each in a row of its own: one that somebody else wrote is changed by nobody but them (whose.mjs)
+  const rid = sp.role === 'guest' ? 'r2' : 'r1'; if (rid === 'r2' && !sp.view().some((x) => x.op === 'row+' && x.body.id === rid)) sp.append('row+', { tb: 't1', id: rid, v: { f1: 'start' } });
+  return sp.append('cell=', { tb: 't1', rid, fid: 'f1', v });
+};
 const values = (sp) => sp.view().filter((x) => x.op === 'cell=').map((x) => x.body.v).sort();
 const MIN = 60_000, HOUR = 60 * MIN;
 const SLOW = { timeout: 900_000 };   // typed gap: hours of beats with real engines take minutes on a loaded machine, past the suite's own per-test limit

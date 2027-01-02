@@ -54,7 +54,8 @@ test('2. THE GATE: with pacing on, both devices end holding exactly what they ho
   const out = {};
   for (const pace of [false, true]) {
     const w = await world({ pace });
-    for (let i = 0; i < 12; i++) { w.A.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v: `A${i}` }); w.G.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v: `G${i}` }); await w.pass(w.A); await w.pass(w.G); }
+    w.G.append('row+', { tb: 't1', id: 'r2', v: { f1: 'start' } });   // a row of its own: one that somebody else wrote is changed by nobody but them (whose.mjs)
+    for (let i = 0; i < 12; i++) { w.A.append('cell=', { tb: 't1', rid: 'r1', fid: 'f1', v: `A${i}` }); w.G.append('cell=', { tb: 't1', rid: 'r2', fid: 'f1', v: `G${i}` }); await w.pass(w.A); await w.pass(w.G); }
     await settle(w, 3 * CEILING);
     out[pace] = { a: values(w.A), g: values(w.G) };
   }

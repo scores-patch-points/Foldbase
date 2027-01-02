@@ -74,7 +74,7 @@ function objTable(sec, rows) {
     return '<th scope="col"' + (on ? ' aria-sort="' + (s.dir === 'asc' ? 'ascending' : 'descending') + '"' : '') + '><button type="button" class="vth" onclick="vSort(\'' + sec + '\',\'' + c.k + '\')">' + esc(c.l) + (on ? '<i aria-hidden="true">' + (s.dir === 'asc' ? ' ▲' : ' ▼') + '</i>' : '') + '</button></th>';
   }).join('');
   const body = list.map((r) => '<tr class="vtr' + (r.away ? ' away' : '') + '"' + vmMenu(r.m) + ' tabindex="0" onclick="' + r.go + '" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}">'
-    + cols.map((c, i) => i === 0 ? '<th scope="row" class="vname"><span class="vwrap"><span class="vic">' + (r.icon || '') + '</span><span class="vtx">' + esc(r.v.name) + '</span></span></th>' : '<td class="v-' + c.t + '">' + vmCell(c, r.v[c.k]) + '</td>').join('') + '</tr>').join('');
+    + cols.map((c, i) => i === 0 ? '<th scope="row" class="vname"><span class="vwrap"><span class="vic">' + (r.icon || '') + '</span><span class="vtx">' + esc(r.v.name) + '</span>' + (r.eye || '') + '</span></th>' : '<td class="v-' + c.t + '">' + vmCell(c, r.v[c.k]) + '</td>').join('') + '</tr>').join('');
   return '<div class="vtw"><table class="vtable" data-sec="' + sec + '"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>';
 }
 /** what a part draws: its own objects, or the table of the same things. Both are given as functions, so only the one in use is built. */
@@ -92,6 +92,7 @@ function vmFilesRows(list) {
     const isFile = x.t === 'file', big = isFile && typeof bigRow === 'function' ? bigRow(x.hash) : '', here = !isFile || !!big || BLOBS.has(x.hash), st = here ? null : fileStateOf(x.hash);
     return {
       icon: isFile ? ic(iconFor(fileKind(x))) : ic(x.t === 'note' ? 'note-pencil' : x.t === 'sheet' ? 'grid-nine' : 'file-text'), away: !here,
+      eye: eyeBtn(isFile ? 'hash' : 'id', isFile ? x.hash : x.id),
       go: isFile ? "U.view='" + x.hash + "';render()" : "U.sel='doc:" + x.id + "';render()", m: isFile ? { menu: 'item', k: 'file', key: x.hash, sec: 'files' } : { menu: 'item', k: x.t, key: x.id, sec: '' },
       v: { name: isFile ? shownName(x.name) : x.name, kind: isFile ? vmFileKind(x) : vmKind[x.t], size: isFile ? (x.size || 0) : undefined,
         where: !isFile ? '' : big ? big.slice(3) : here ? 'Here' : st.state === 'arriving' ? 'Arriving' : st.state === 'stuck' ? 'Stuck' : 'Listed only', changed: when.get(isFile ? x.hash : x.id) },
@@ -109,9 +110,9 @@ function vmDocRows(list, sec) {
 }
 function vmVideoRows(list) {
   const when = vmWhen();
-  return list.map((m) => ({ icon: ic('film-slate'), go: "videoSheet('" + m.id + "')", m: { menu: 'video', key: m.id }, v: { name: m.title || 'Video', length: m.secs, size: m.size, where: serverName(m.server), changed: when.get(m.id) } }));
+  return list.map((m) => ({ icon: ic('film-slate'), go: "videoSheet('" + m.id + "')", eye: eyeBtn('video', m.id), m: { menu: 'video', key: m.id }, v: { name: m.title || 'Video', length: m.secs, size: m.size, where: serverName(m.server), changed: when.get(m.id) } }));
 }
 function vmAudioRows(list) {
   const when = vmWhen();
-  return list.map((x) => ({ icon: ic('file-audio'), away: !x.doc, go: x.doc ? "U.sel='doc:" + x.doc + "';render()" : 'void 0', m: { menu: 'item', k: 'audio', key: x.hash, sec: 'audio' }, v: { name: x.title || 'Recording', length: x.secs, changed: when.get(x.hash) || when.get(x.doc) } }));
+  return list.map((x) => ({ icon: ic('file-audio'), away: !x.doc, go: x.doc ? "U.sel='doc:" + x.doc + "';render()" : 'void 0', eye: eyeBtn('hash', x.hash), m: { menu: 'item', k: 'audio', key: x.hash, sec: 'audio' }, v: { name: x.title || 'Recording', length: x.secs, changed: when.get(x.hash) || when.get(x.doc) } }));
 }

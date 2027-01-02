@@ -204,6 +204,8 @@ async function tx(mode, fn) { const d = await db(); try { return await new Promi
 const vaulted = () => (inVault() ? mediaKept(inVault().ask) : null);
 export const keep = (id, what) => vaulted()?.keep(id, what) ?? tx('readwrite', (s) => s.put(what, id));
 export const forget = (id) => vaulted()?.forget(id) ?? tx('readwrite', (s) => s.delete(id));
+/** how a video is kept on this device: 'vault' (in the computer's locked store), 'folder' (the person's own file, where it was), 'copy' (in this browser), or null */
+export async function keptHow(id) { if (inVault()) return 'vault'; const x = await tx('readonly', (s) => s.get(id)); return !x ? null : typeof x.getFile === 'function' ? 'folder' : 'copy'; }
 /** the file for an id, or null. Throws NEEDS_PERMISSION for a folder file the browser wants to be asked about again. */
 export async function fileFor(id) {
   if (inVault()) return vaulted().fileFor(id);
