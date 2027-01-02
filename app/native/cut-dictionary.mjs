@@ -14,4 +14,4 @@ export function cut(from, to, codes) {
   }
   flush(); const last = Buffer.from(JSON.stringify({ ...M, chunks, words, entriesKept: entries, languagesKept: [...keep] })); put(last); foot.writeUInt32LE(last.length, 0); put(foot); fs.closeSync(out); fs.closeSync(fd); return { words, entries, bytes: off, chunks: chunks.length };
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) { const [a, b, c] = process.argv.slice(2); if (!c) { console.error('node app/native/cut-dictionary.mjs <in.pack> <out.pack> en,mul'); process.exit(2); } console.log(JSON.stringify(cut(a, b, c.split(',')))); }
+if (process.argv[1] && fs.existsSync(process.argv[1]) && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) { const [a, b, c] = process.argv.slice(2); if (!c) { console.error('node app/native/cut-dictionary.mjs <in.pack> <out.pack> en,mul'); process.exit(2); } console.log(JSON.stringify(cut(a, b, c.split(',')))); }

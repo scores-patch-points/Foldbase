@@ -25,7 +25,7 @@ export async function run(to, port = 8797, door = port + 1) {
   const up = async (at) => { for (const end = Date.now() + 180000; Date.now() < end; await new Promise((ok) => setTimeout(ok, 200))) { if (all.some((p) => p.exitCode !== null)) break; if (await fetch(at).then(() => true, () => false)) return; } close(); throw new Error(`${at} did not open: see ${to}/run/*.log`); };
   await up(`http://127.0.0.1:${door}/`); await up(`http://127.0.0.1:${port}/`); return { at: `http://127.0.0.1:${port}/`, close };
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   const [a, b, c] = process.argv.slice(2); if (!b) { console.error('node tools/elinor-unpack.mjs <place> <folder> [size]   |   --run <folder> [port]'); process.exit(2); }
   if (a === '--run') { const r = await run(path.resolve(b), +(c ?? 8797)); console.log('Elinor: ' + r.at); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { r.close(); process.exit(0); }); }
   else { const r = await unpack(a, path.resolve(b), c, (n, of) => process.stdout.write(`${n}/${of} `)); console.log(`\n${r.version}: ${r.files} files, ${(r.fetched / 1e6).toFixed(0)} MB laid out`); }
