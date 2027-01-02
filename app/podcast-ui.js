@@ -167,7 +167,7 @@ async function podKeep(key) {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     from = await podFetch(ep.audio, get.stop.signal); let k = localStorage.getItem('eodb-pod-key'); if (!k) { k = P_().newKey(); localStorage.setItem('eodb-pod-key', k); }
     const sealed = await P_().sealSound(from.body, { key: k, id, signal: get.stop.signal, on: (n) => { const pc = from.size ? Math.min(99, Math.floor(n / from.size * 100)) : 0; if (pc !== get.pc) { get.pc = pc; podKeepPaint(id); } } });
-    const type = String(from.type || '').split(';')[0].trim().toLowerCase(); await EODB_MEDIA.keep(podFile(id), new Blob([sealed], { type: type.startsWith('audio/') ? type : 'audio/mpeg' }));
+    const type = String(from.type || '').split(';')[0].trim().toLowerCase(); await EODB_MEDIA.keep(podFile(id), new Blob([sealed], { type: type.startsWith('audio/') ? type : 'audio/mpeg' }), { sealed: true });
     podChange((s) => { s.kept[id] = sealed.size; podWrite(s, ep, i.text); }); snack('Kept on this device');
   } catch (e) { if (!get.stop.signal.aborted) snack(e && e.name === 'QuotaExceededError' ? 'No room on this device' : String((e && e.message) || e)); }
   if (from) from.end(); POD.getting.delete(id); podKeepPaint(id); if (U.sel === 'feeds') render();

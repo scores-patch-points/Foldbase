@@ -4,6 +4,7 @@
 import * as B from './vendor/pharos/browser-store.mjs';
 import { vaultPlace, mediaKept, largeKept, folderKept, boxKept, each, encode } from './vault-page.mjs';
 import { runs } from './bulk-places.mjs';
+import { idsOf, isLocked, pieceAt } from './media-lock.mjs';
 import { deviceBox } from './google-key.mjs';
 import * as Stay from './keys/sig-figure/stay.mjs';
 
@@ -54,8 +55,10 @@ export async function moveIn(ask) {
     const m = /(?:^|:)(foldbase-media|eodb-places|foldbase-google-app|foldbase-drive-html:.*)$/.exec(name), plain = m ? m[1] : name, whose = name.slice(0, name.length - plain.length);   // regex-ok: a database's name, after its account's (accounts.js)
     if (plain === 'foldbase-media') {
       const db = await openDb(name), keep = mediaKept(ask, whose);
-      for (const id of await read(db, 'files', (s) => s.getAllKeys())) {
-        const x = await read(db, 'files', (s) => s.get(id)); let f = x; if (typeof x.getFile === 'function') { try { f = await x.getFile(); } catch { n.left.push('a video in a folder of yours'); continue; } }
+      for (const id of idsOf(await read(db, 'files', (s) => s.getAllKeys()))) {
+        const x = await read(db, 'files', (s) => s.get(id)); let f = x;
+        if (isLocked(x)) { const from = (i) => read(db, 'files', (s) => s.get(pieceAt(id, i))); await keep.bring(id, x, from); const back = await keep.fileFor(id); if (!back || !back.head || back.head.n !== x.n || !same(back.head.box, x.box)) throw bad('file'); for (let i = 0; i < x.n; i++) if (!same(await from(i), await back.piece(i))) throw bad('file'); n.media++; continue; }
+        if (typeof x.getFile === 'function') { try { f = await x.getFile(); } catch { n.left.push('a video in a folder of yours'); continue; } }
         await keep.keep(id, f); const back = await keep.fileFor(id); if (back.size !== f.size) throw bad('file');
         for (let at = 0; at < f.size; at += 8 << 20) if (!same(new Uint8Array(await f.slice(at, at + (8 << 20)).arrayBuffer()), new Uint8Array(await back.slice(at, at + (8 << 20)).arrayBuffer()))) throw bad('file'); n.media++;
       } db.close();

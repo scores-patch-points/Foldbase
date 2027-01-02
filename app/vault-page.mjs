@@ -73,8 +73,11 @@ export function mediaKept(ask, whose = mine()) {
       const n = Math.ceil(f.size / PART); for (let i = 0; i < n; i++) await q('put', at(id) + i, new Uint8Array(await f.slice(i * PART, (i + 1) * PART).arrayBuffer()));
       await q('put', `${at(id)}#`, encode({ type: f.type || '', size: f.size, name: f.name || '', n }));   // last: without it there is no file
     },
+    /** one that was locked in the browser is brought in as it is: its key comes in with the secrets of its Foldbase */
+    async bring(id, head, piece) { await forget(id); for (let i = 0; i < head.n; i++) await q('put', at(id) + i, await piece(i)); await q('put', `${at(id)}#`, encode(head)); },
     async fileFor(id) {
-      const h = await q('get', `${at(id)}#`); if (!h.there) return null; const { type, size, name, n } = decode(h.body), parts = [];
+      const h = await q('get', `${at(id)}#`); if (!h.there) return null; const head = decode(h.body); if (head.sealed) return { head, piece: async (i) => { const r = await q('get', at(id) + i); return r.there ? r.body : null; } };   // brought in locked (media-lock.mjs): media.mjs opens it
+      const { type, size, name, n } = head, parts = [];
       for (let i = 0; i < n; i++) { const r = await q('get', at(id) + i); if (!r.there) throw new Error('A part of that file is missing.'); parts.push(r.body); }
       const f = name ? new File(parts, name, { type }) : new Blob(parts, { type }); if (f.size !== size) throw new Error('A part of that file is missing.'); return f;
     },

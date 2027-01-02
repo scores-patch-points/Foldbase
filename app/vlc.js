@@ -51,7 +51,7 @@ async function vlcTry(m, from) {
   if (!st.installed) { if (m.playable === false) { vlcInstallSheet(m.id); return true; } return false; }
   let file = null; try { file = await EODB_MEDIA.fileFor(m.id); } catch (e) { /* not kept here */ }
   const ext = file && vlcExt(file.name, file.type || m.mime); if (!file || !ext) return false;
-  const r = await vlcSend({ id: m.id, blob: file, ext, from });
+  const r = await vlcSend({ id: m.id, blob: file.whole ? await file.whole() : file, ext, from });
   if (!r.ok) { if (r.code === 'NO_VLC') VLC_STATE = { ...st, installed: false }; if (typeof snack === 'function') snack('VLC could not play it (' + r.why + '). Playing it here.'); return false; }
   vlcBarOpen({ kind: 'video', id: m.id, title: m.title || 'Video' }); return true;
 }
