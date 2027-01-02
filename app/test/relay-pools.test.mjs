@@ -63,3 +63,14 @@ test('a person\u2019s spaces and devices come to one key by themselves, sealed i
   const before = a.view().length; await settlePool(a, laptop); assert.equal(a.view().length, before, 'and then nothing more is written');
   assert.ok(!JSON.stringify(a.view()).includes(JSON.parse(laptop.get()).priv));
 });
+
+test('a device that becomes the owner\u2019s later, and made a key meanwhile, is brought to the one key, and nobody goes on answering', async () => {
+  const low = { pub: '0'.repeat(64), priv: 'a' }, high = { pub: 'f'.repeat(64), priv: 'b' }, log = []; let bIsOwner = false;
+  const device = (who, mine) => { let v = JSON.stringify(mine), key = null; return { get key() { return key; }, store: { get: () => v, set: (x) => { v = x; } }, space: { owner: () => ({ here: true, owns: () => true }), view: () => log, setPool: (k) => { key = k; },
+    sealForOwners: async (t) => JSON.stringify({ to: bIsOwner ? ['a', 'b'] : [who], t }), openForMe: async (s) => { const x = JSON.parse(s); if (!x.to.includes(who)) throw new Error('not for here'); return x.t; }, append: (op, body) => log.push({ op, body }) } }; };
+  const a = device('a', low), b = device('b', high), turn = async (d) => settlePool(d.space, d.store);
+  await turn(a); await turn(b); assert.notEqual(a.key.pub, b.key.pub);
+  for (let i = 0; i < 6; i++) { await turn(a); await turn(b); } assert.ok(log.length <= 4, `never able to read each other: ${log.length} entries, and no more`);
+  log.length = 0; await turn(a); bIsOwner = true; await turn(b); for (let i = 0; i < 6; i++) { await turn(a); await turn(b); }
+  assert.equal(b.key.pub, low.pub); assert.ok(log.length <= 3, String(log.length));
+});

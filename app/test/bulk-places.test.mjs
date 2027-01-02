@@ -5,7 +5,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { openPlace, runs, pickedFolder } from '../bulk-places.mjs';
+import { openPlace as openReal, runs, pickedFolder, checkPlace, KINDS } from '../bulk-places.mjs';
+import * as SEAL from '../keys/seg-figure/sealed.mjs';
+import { SERVICES } from '../storage-services.mjs';
+import { prepare } from '../inbox-storage.mjs';
 import { driveCarrier, BIG } from '../gdrive.mjs';
 import { serve } from '../mailbox/mailbox.mjs';
 import { diskStore } from '../bulk-store.mjs';
@@ -19,6 +22,10 @@ after(async () => { for (const c of closers) await c(); fs.rmSync(tmp, { recursi
 const listen = async (handler) => { const s = http.createServer(async (req, res) => { const c = []; for await (const x of req) c.push(x); handler(req, res, Buffer.concat(c)); }); await new Promise((r) => s.listen(0, '127.0.0.1', r)); closers.push(() => new Promise((r) => { s.close(r); s.closeAllConnections(); })); return `http://127.0.0.1:${s.address().port}`; };
 const TAG = 'ab'.repeat(16), OTHER = 'cd'.repeat(16), bytes = (n, k = 1) => Uint8Array.from({ length: n }, (_, i) => (i * k) & 255);
 
+// these tests put plain numbers and look at what lies there, so they lock each piece on the way in and open it on the way out; that a place takes nothing else is tested at the end
+const KEY = new Uint8Array(32).fill(7);
+const openPlace = (...a) => { const at = openReal(...a); return { ...at, put: async (tag, i, b, how) => at.put(tag, i, await SEAL.seal(b, KEY, `${tag}/${i}`), how), get: async (tag, i) => { const b = await at.get(tag, i); return b && SEAL.open(b, KEY, `${tag}/${i}`); } }; };
+
 /** what every kind must do */
 async function holds(at, { lists = true } = {}) {
   assert.equal(await at.get(TAG, 0), null, 'what is not there is null');
@@ -30,7 +37,7 @@ async function holds(at, { lists = true } = {}) {
 test('your own server: pieces on its disk, only with its token, and only when it was told to keep large files', async () => {
   const dir = path.join(tmp, 'nas'), on = await serve({ datadir: path.join(tmp, 'm1'), token: 'secret-token', big: dir, keepFree: 0, open: true }), off = await serve({ datadir: path.join(tmp, 'm2'), token: 'secret-token', open: true }); closers.push(on.close, off.close);
   const at = openPlace('server', { url: `http://127.0.0.1:${on.port}`, token: 'secret-token' }); await holds(at); assert.ok(await at.free() > 0);
-  await at.put(TAG, 1500, bytes(50), {}); assert.equal(fs.statSync(path.join(dir, 'ab', TAG, '1', '1500')).size, 50, 'as it is, not in hex');
+  await at.put(TAG, 1500, bytes(50), {}); assert.equal(fs.statSync(path.join(dir, 'ab', TAG, '1', '1500')).size, 50 + 29, 'as it is, not in hex: the 50 and what locks them');
   const list = await (await fetch(`http://127.0.0.1:${on.port}/v1/list`, { headers: { authorization: 'Bearer secret-token' } })).json(); assert.deepEqual(list.objects, [], 'and never in the list a sync asks for');
   // a stranger, with work and a pass or without, is refused; so is the token's holder at a place that was not set up for it
   const pass = await BX.passFor(N.newSpaceKey(), `http://127.0.0.1:${on.port}`);
@@ -72,7 +79,7 @@ test('a network folder (WebDAV)', async () => {
     const say = (c, b = '') => { res.writeHead(c); res.end(b); }, p = req.url, parent = p.replace(/[^/]+\/?$/, ''); if (req.headers.authorization !== auth) return say(401);
     if (req.method === 'PROPFIND') return dirs.has(p) ? say(207, `<d:m xmlns:d="DAV:">${[...files.keys()].filter((k) => k.startsWith(p)).map((k) => `<d:href>${k}</d:href>`).join('')}</d:m>`) : say(404);
     if (req.method === 'MKCOL') { if (dirs.has(p)) return say(405); if (!dirs.has(parent)) return say(409); dirs.add(p); return say(201); }
-    if (req.method === 'PUT') { if (!dirs.has(parent)) return say(409); if (files.has(p)) return say(412); files.set(p, body); return say(201); }
+    if (req.method === 'PUT') { if (!dirs.has(parent)) return say(409); if (files.has(p) && req.headers['if-none-match']) return say(412); files.set(p, body); return say(201); }
     if (req.method === 'DELETE') { for (const k of [...files.keys()]) if (k.startsWith(p)) files.delete(k); dirs.delete(p); return say(204); }
     return files.has(p) ? say(200, files.get(p)) : say(404);
   });
@@ -142,4 +149,43 @@ test('an open mailbox holds a stranger to the same', async () => {
   const c = N.mailboxCarrier(`http://127.0.0.1:${m.port}`, '', { spaceKey: N.newSpaceKey() }), name = (i) => `blob/${String(i).padStart(64, '0')}`; let took = 0;
   await assert.rejects((async () => { for (let i = 0; i < 20; i++) { await c.putNew(name(i), new Uint8Array(20_000)); took += 20_000; } })(), (e) => e.status === 507); assert.ok(took <= 100_000 && took >= 60_000, `${took}: half of the whole, counted as it is stored`);
   await c.putNew('s1/rec', new Uint8Array(1000));
+});
+
+/** a stand-in for Azure: one container, opened by the signature in its link. It gives its list in two parts */
+const azureHere = async () => {
+  const files = new Map(), url = await listen((req, res, body) => {
+    const u = new URL(req.url, 'http://x'), say = (c, b = '') => { res.writeHead(c); res.end(b); }; if (u.searchParams.get('sig') !== 'S+/=' || !req.headers['x-ms-version']) return say(403);
+    if (u.searchParams.get('comp') === 'list') { if (u.pathname !== '/box') return say(400); const all = [...files.keys()].filter((k) => k.startsWith(u.searchParams.get('prefix'))).sort(), m = u.searchParams.get('marker'), half = m ? all.slice(2) : all.slice(0, 2); return say(200, `<R><Blobs>${half.map((k) => `<Blob><Name>${k}</Name></Blob>`).join('')}</Blobs>${!m && all.length > 2 ? '<NextMarker>2</NextMarker>' : '<NextMarker />'}</R>`); }
+    const k = u.pathname.slice('/box/'.length);
+    if (req.method === 'PUT') { if (req.headers['x-ms-blob-type'] !== 'BlockBlob') return say(400); files.set(k, body); return say(201); } if (req.method === 'DELETE') return say(files.delete(k) ? 202 : 404);
+    return files.has(k) ? say(200, files.get(k)) : say(404);
+  });
+  return { files, link: `${url}/box?sp=racwdl&sig=S%2B%2F%3D` };
+};
+test('Azure: a container opened by its own link, listed in parts', async () => {
+  const z = await azureHere(), c = await prepare({ kind: 'azure', link: z.link }); await holds(openPlace('azure', c)); assert.deepEqual([...z.files.keys()], [`foldbase-big/${OTHER}/0`]);
+  for (const [link, why] of [['https://a.blob.core.windows.net/box', /whole SAS link/], ['https://a.blob.core.windows.net/?sig=x', /whole SAS link/], ['http://a.blob.core.windows.net/box?sig=x', /https/], ['https://a.blob.core.windows.net/box?sp=r&sig=x', /must allow/]]) await assert.rejects(prepare({ kind: 'azure', link }), why);
+});
+test('no kind of place takes what is not locked, and the one who runs it can read nothing: not the bytes, not a name', async () => {
+  const z = await azureHere(), at = openReal('azure', await prepare({ kind: 'azure', link: z.link })), words = new TextEncoder().encode('my private words '.repeat(20)), key = SEAL.newKey(), good = await SEAL.seal(words, key, 'a diary.txt');
+  for (const bad of [words, good.slice(), new Uint8Array(good), good.subarray(0), new Uint8Array(0)]) await assert.rejects(at.put(TAG, 0, bad), (e) => e.code === 'not-sealed', 'not even a copy of what was locked'); assert.equal(z.files.size, 0);
+  await at.put(TAG, 0, good); const held = Buffer.concat([...z.files].flatMap(([k, b]) => [Buffer.from(k), b])).toString('latin1'); assert.ok(!held.includes('private') && !held.includes('diary'));
+  const back = new Uint8Array(good); await assert.rejects(at.put(TAG, 1, back)); assert.ok(await SEAL.open(back, key, 'a diary.txt')); await at.put(TAG, 1, back);   // opened with its key: it is locked
+  const wrong = new Uint8Array(good); assert.equal(await SEAL.open(wrong, SEAL.newKey(), 'a diary.txt'), null); await assert.rejects(at.put(TAG, 2, wrong));
+  let sent = 0; const fetcher = async () => { sent++; return new Response(null, { status: 200 }); }, config = { url: 'https://x.example', token: 't', user: 'u', password: 'p', endpoint: 'https://x.example', bucket: 'b', region: 'r', accessKey: 'a', secretKey: 's', appKey: 'k', refreshToken: 'r', link: z.link, client: '1-a.apps.googleusercontent.com' };
+  for (const kind of Object.keys(KINDS)) { const p = openReal(kind, config, { fetcher, picked: async () => { sent++; throw new Error('looked'); }, folder: async () => { sent++; throw new Error('looked'); } }); await assert.rejects(p.put(TAG, 0, words), (e) => e.code === 'not-sealed', kind); } assert.equal(sent, 0, 'nothing was asked of anyone');
+});
+test('a place is tried before it is kept: put, read back, taken away', async () => {
+  const z = await azureHere(), c = await prepare({ kind: 'azure', link: z.link }); await checkPlace(openReal('azure', c)); assert.equal(z.files.size, 0);
+  await assert.rejects(checkPlace(openReal('azure', { link: z.link.replace('sig=S', 'sig=T') })), /refused/);
+  const at = openReal('azure', c), swapped = { ...at, get: async (...a) => { const b = await at.get(...a); b[20] ^= 1; return b; } }; await assert.rejects(checkPlace(swapped), /not what was put/);
+});
+test('every service on the list makes a place, over https, and its commands hold nothing that was typed but plain names', async () => {
+  const sane = { region: 'eu-1', bucket: 'my-b', accessKey: 'AK', secretKey: 'SECRET!', account: 'abc', endpoint: 'https://s3.example.com', link: 'https://a.blob.core.windows.net/box?sp=racwdl&sig=x', url: 'https://nas.example/dav/', user: 'me', password: 'SECRET!' };
+  for (const s of SERVICES.filter((x) => x.fields)) {
+    const { kind, config } = s.place(sane); assert.equal(kind, s.kind, s.id); if (kind !== 'webdav') { const c = await prepare(config); assert.match(c.endpoint || c.link, /^https:/); } openReal(kind, config);
+    if (!s.setup) continue; const said = s.setup(sane, 'https://foldbase.org'); assert.ok(said.includes('https://foldbase.org') && !said.includes('SECRET!'), s.id); s.setup({}, 'https://foldbase.org');
+    assert.ok(!s.setup({ ...sane, bucket: "x'; rm -rf ~ #", region: '$(id)', user: '`id`' }, 'https://foldbase.org').match(/rm -rf|\$\(id\)|`id`/), s.id);
+  }
+  for (const s of SERVICES.filter((x) => x.fields && x.fields.some(([n]) => n === 'region') && x.id !== 's3')) assert.throws(() => s.place({ ...sane, region: 'evil.example/x?' }), /region/);
 });

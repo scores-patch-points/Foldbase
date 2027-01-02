@@ -15,11 +15,12 @@ import { openStorage } from './inbox-storage.mjs';
 import { webdavCarrier } from './webdav-carrier.mjs';
 import { driveCarrier } from './gdrive.mjs';
 import { LANES } from './limits.mjs';
+import * as SEAL from './keys/seg-figure/sealed.mjs';
 import { inVault, largeKept } from './vault-page.mjs';
 
 const FOLDER = 'foldbase-big';
 /** kind -> what it is called on screen */
-export const KINDS = Object.freeze({ folder: 'A folder', dropbox: 'Dropbox', gdrive: 'Google Drive', s3: 'Your bucket', webdav: 'Your network folder', server: 'Your server', device: 'A device' });
+export const KINDS = Object.freeze({ folder: 'A folder', dropbox: 'Dropbox', gdrive: 'Google Drive', s3: 'Your bucket', azure: 'Your Azure container', webdav: 'Your network folder', server: 'Your server', device: 'A device' });
 export const isKind = (k) => Object.hasOwn(KINDS, k);
 
 /** numbers, in any order, as runs */
@@ -35,13 +36,14 @@ const stoppable = (fetcher) => { let signal = null; return { fetch: (u, init = {
 const MAKE = {
   dropbox: (c, o) => folderOf({ ...c, kind: 'dropbox' }, o, true),
   s3: (c, o) => folderOf({ ...c, kind: 's3' }, o, false),
+  azure: (c, o) => folderOf({ ...c, kind: 'azure' }, o, false),
   webdav(c, { fetcher }) {
     const root = String(c.url).replace(/\/*$/, '/'), made = new Set();   // regex-ok: a closing slash
     const auth = () => ({ user: c.user, password: c.password }), at = (tag) => webdavCarrier(`${root}${FOLDER}/${tag}/`, { auth }), headers = { authorization: `Basic ${btoa(String.fromCharCode(...new TextEncoder().encode(`${c.user}:${c.password}`)))}` };
     webdavCarrier(root);   // throws for an address it would not reach (plain http off this computer, a password in the address)
     const folders = async (tag) => { for (const p of [`${FOLDER}/`, `${FOLDER}/${tag}/`]) if (!made.has(p)) { const r = await fetcher(root + p, { method: 'MKCOL', headers, redirect: 'error' }); if (!r.ok && r.status !== 405) throw Object.assign(new Error('the folder could not be made there'), { status: r.status }); made.add(p); } };
     return {
-      async put(tag, i, bytes) { await folders(tag); try { await at(tag).putNew(String(i), bytes); } catch (e) { if (e.status !== 409) throw e; } },
+      async put(tag, i, bytes) { await folders(tag); await at(tag).put(String(i), bytes); },
       get: (tag, i) => at(tag).get(String(i)),
       have: async (tag) => runs((await at(tag).list()).map(number).filter((n) => n !== null)),
       async drop(tag) { const r = await fetcher(`${root}${FOLDER}/${tag}/`, { method: 'DELETE', headers, redirect: 'error' }); if (!r.ok && r.status !== 404) throw Object.assign(new Error('it could not be removed there'), { status: r.status }); made.delete(`${FOLDER}/${tag}/`); },
@@ -71,7 +73,7 @@ const MAKE = {
   folder: (c, { picked }) => deviceFolder(picked || pickedFolder(c.ref), { room: false }),   // `picked`: for tests
   device: (c, { folder }) => folder?.place || deviceFolder(folder),
 };
-/** Dropbox and S3: the same calls, on names with the file's tag as a folder */
+/** Dropbox, S3 and Azure: the same calls, on names with the file's tag as a folder */
 function folderOf(config, { fetcher, urls }, whole) {
   const f = stoppable(fetcher), s = openStorage(config, f.fetch, urls, FOLDER);
   return {
@@ -135,7 +137,16 @@ export const privateFolder = (space) => (inVault() ? { place: largeKept(inVault(
 /** a place, opened. `config` is the person's sign-in for it: it stays among this device's secrets and is never in the log. */
 export function openPlace(kind, config, { fetcher = (...a) => fetch(...a), ...more } = {}) {
   if (!isKind(kind)) throw new Error('that is not a place for large files');
-  return MAKE[kind](config || {}, { fetcher, ...more });
+  const at = MAKE[kind](config || {}, { fetcher, ...more }), put = at.put;
+  // NOTHING THAT IS NOT LOCKED GOES ANYWHERE. Every kind is held to it, a folder too: a cloud's own program may be copying that folder. Only the bytes the sealer made or opened are taken (sealed.mjs `isSealed`)
+  return { ...at, async put(tag, i, bytes, how) { if (!SEAL.isSealed(bytes)) throw Object.assign(new Error('That was not locked, so it was not sent.'), { code: 'not-sealed' }); return put(tag, i, bytes, how); } };
+}
+/** does a place work? One small locked piece is put there, read back and taken away. Throws what went wrong, in words */
+export async function checkPlace(at) {
+  const random = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n)), tag = [...random(16)].map((x) => x.toString(16).padStart(2, '0')).join(''), key = SEAL.newKey(), what = random(64);
+  await at.put(tag, 0, await SEAL.seal(what, key, tag), {});
+  const back = await at.get(tag, 0), open = back && await SEAL.open(back, key, tag); await at.have(tag); await at.drop(tag);
+  if (!open || open.some((x, i) => x !== what[i])) throw new Error('What came back is not what was put there.');
 }
 /** a route of the space that is also the person's own storage: { kind, config }, else null. Every other route is a shared place, and none of them is ever given a large file. */
 export function ownStorage(uri, { dav = null } = {}) {

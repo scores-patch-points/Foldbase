@@ -22,11 +22,15 @@ export function unpack(packed) { const tl = packed[0]; return { type: td.decode(
 const aes = (key, usage) => subtle().importKey('raw', key, 'AES-GCM', false, [usage]);
 const aad = (name) => te.encode(`eodb-file:${name}`);
 
+// WHAT WAS LOCKED HERE. The very bytes `seal` made, or that `open` has opened, are remembered by identity (a copy of them is not): a place that somebody else runs takes those and nothing else (bulk-places.mjs).
+const locked = new WeakSet();
+export const isSealed = (bytes) => locked.has(bytes);
+
 /** encrypt packed bytes under `key` for the file called `name` */
 export async function seal(packed, key, name) {
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: aad(name) }, await aes(key, 'encrypt'), packed));
   const out = new Uint8Array(1 + 12 + ct.length); out[0] = VERSION; out.set(iv, 1); out.set(ct, 13);
-  return out;
+  locked.add(out); return out;
 }
 
 let newer = 0;
@@ -37,5 +41,5 @@ export const newerSeen = () => newer;
 export async function open(sealed, key, name) {
   if (!isLive(key) || !sealed || sealed.length < 13 + 16) return null;
   if (sealed[0] !== VERSION) { if (sealed[0] > VERSION) newer++; return null; }
-  try { return new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: sealed.subarray(1, 13), additionalData: aad(name) }, await aes(key, 'decrypt'), sealed.subarray(13))); } catch { return null; }
+  try { const out = new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: sealed.subarray(1, 13), additionalData: aad(name) }, await aes(key, 'decrypt'), sealed.subarray(13))); locked.add(sealed); return out; } catch { return null; }
 }

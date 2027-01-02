@@ -76,7 +76,7 @@ export const amount = (n) => { const u = ['bytes', 'KB', 'MB', 'GB', 'TB']; let 
 export const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 /** how many copies these places are: folders on one computer are one, and so are two accounts at one company */
-export const copiesOf = (at) => new Set(at.map((p) => (p.kind === 'device' || p.kind === 'folder' ? p.on || p.id : p.kind === 'server' || p.kind === 'webdav' || p.kind === 's3' ? p.id : operatorOf(`${p.kind}:`) || p.kind))).size;
+export const copiesOf = (at) => new Set(at.map((p) => (p.kind === 'device' || p.kind === 'folder' ? p.on || p.id : p.kind === 'server' || p.kind === 'webdav' || p.kind === 's3' || p.kind === 'azure' ? p.id : operatorOf(`${p.kind}:`) || p.kind))).size;
 
 /**
  * the lane of one space. Everything it needs is handed in, so that it can be run without one:
@@ -176,7 +176,7 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
 
   /** one piece of a job, sealed: cut from the file here, or taken as it is from a place that has it */
   async function pieceFor(job, f, i) {
-    if (job.kind === 'copy') { const b = await fetchPiece(f, i, job.to); if (!b) throw stop('None of the places that have it can be reached from here.', { wait: L.retry[2] }); return b; }
+    if (job.kind === 'copy') { const key = await fileKey(f.k, f.hash); if (!key) throw stop('The key of this file is not on this device yet.', { wait: L.retry[2] }); const b = await fetchPiece(f, i, job.to, key, true); if (!b) throw stop('None of the places that have it can be reached from here.', { wait: L.retry[2] }); return b; }
     if (!job.file) throw stop('Choose the file again to carry on.', { needsFile: true });
     let plainBytes; try { plainBytes = new Uint8Array(await job.file.slice(i * f.step, Math.min(f.size, (i + 1) * f.step)).arrayBuffer()); } catch (e) { throw stop('The original could not be read. Choose the file again to carry on.', { needsFile: true }); }
     if (plainBytes.length !== Math.min(f.step, f.size - i * f.step)) throw stop('The original changed while it was being copied. Add it again.', { over: true });
@@ -341,12 +341,12 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
   };
   const whereItIs = (f) => { const away = [...f.places.values()].filter((p) => !known().has(p.id)), folders = away.filter((p) => p.kind === 'folder'), clouds = away.filter((p) => p.kind !== 'device' && p.kind !== 'folder'); return clouds.length ? `It lives in ${list(clouds.map((p) => p.label))}. Sign in there on this device to open it.` : folders.length ? `It lives in ${list(folders.map((p) => p.label))} on another computer. If a cloud keeps that folder in step, choose the same folder on this device; otherwise add a copy somewhere else, from there.` : away.length ? `It is kept only on ${list(away.map((p) => p.label))}. Add a copy somewhere else, from there, to open it here.` : `${list([...f.places.values()].map((p) => p.label))} is not answering.`; };
   const speed = new Map();   // place -> how long a piece takes from it, lately
-  /** a piece as a place holds it (or opened, with `key`). This device first, then whichever has been quickest; one that fails, or gives what does not open, is passed over */
-  async function fetchPiece(f, i, not = null, key = null) {
+  /** a piece, opened with its key (or as the place holds it, with `raw`: opened all the same, so that only what is truly locked is ever passed on). This device first, then whichever has been quickest; one that fails, or gives what does not open, is passed over */
+  async function fetchPiece(f, i, not, key, raw = false) {
     const ids = [...f.places.keys()].filter((id) => id !== not && known().has(id)).sort((a, b) => (b === device.id) - (a === device.id) || (speed.get(a) ?? 0) - (speed.get(b) ?? 0));
     for (const id of ids) {
       const t0 = now(); let b = null;
-      try { b = await adapter(id).get(await tagOf(id, f.hash), i); if (b && key) b = await SEAL.open(b, key, bound(f.hash, i)); if (b && key && b.length !== Math.min(f.step, f.size - i * f.step)) b = null; } catch (e) { b = null; }
+      try { const held = await adapter(id).get(await tagOf(id, f.hash), i); b = held && await SEAL.open(held, key, bound(f.hash, i)); if (b && b.length !== Math.min(f.step, f.size - i * f.step)) b = null; if (b && raw) b = held; } catch (e) { b = null; }
       speed.set(id, (speed.get(id) ?? now() - t0) * 0.7 + (b ? now() - t0 : 15_000) * 0.3); if (b) return b;
     }
     return null;

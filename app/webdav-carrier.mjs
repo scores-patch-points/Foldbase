@@ -41,6 +41,8 @@ export function webdavCarrier(folder, { auth = () => null, waitMs = 20_000 } = {
       if (r.status === 412) { if (await taken()) return; }
       if (!r.ok) throw bad(r, 'put');
     },
+    /** put it there whatever was there before. No If-None-Match: a page may not send that to every server (rclone's allows a fixed list of headers without it), and a large file's pieces need none */
+    async put(name, bytes) { const r = await call('PUT', enc(name), { headers: { 'content-type': 'application/octet-stream' }, body: bytes }); if (!r.ok) throw bad(r, 'put'); },
     async del(name) { const r = await call('DELETE', enc(name)); if (!r.ok && r.status !== 404) throw bad(r, 'delete'); },
   };
 }

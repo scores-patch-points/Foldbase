@@ -78,6 +78,33 @@ const KINDS = {
       };
     },
   },
+  // Azure Blob Storage: the link of one container with its own signature (a SAS link), which the person makes and can end at Azure
+  azure: {
+    clean(c) {
+      let u; try { u = new URL(String(c.link || '').trim()); } catch { throw new Error('That is not a web address.'); }
+      if (u.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(u.hostname)) throw new Error('Use an https address.');
+      if (!u.searchParams.get('sig') || u.pathname.replaceAll('/', '') === '') throw new Error('Paste the whole SAS link of the container.');
+      const may = u.searchParams.get('sp') || ''; if (may && !['r', 'w', 'd', 'l'].every((x) => may.includes(x))) throw new Error('The link must allow read, write, delete and list.');
+      return { link: u.href };
+    },
+    open(c, fetcher, urls, folder = 'foldbase') {
+      const root = new URL(c.link), headers = { 'x-ms-version': '2021-08-06' };
+      const at = (name, more = {}) => { const u = new URL(root); if (name) u.pathname = `${u.pathname.replace(/\/+$/, '')}/${folder}/${name}`; for (const [k, v] of Object.entries(more)) u.searchParams.set(k, v); return u.href; };   // regex-ok: a closing slash
+      return {
+        async put(name, bytes) { const r = await fetcher(at(name), { method: 'PUT', headers: { ...headers, 'x-ms-blob-type': 'BlockBlob', 'content-type': 'application/octet-stream' }, body: bytes }); if (!r.ok) throw refused('Saving', r.status); },
+        async get(name) { const r = await fetcher(at(name), { headers }); if (!r.ok) throw refused('Reading', r.status); return new Uint8Array(await r.arrayBuffer()); },
+        async del(name) { const r = await fetcher(at(name), { method: 'DELETE', headers }); if (!r.ok && r.status !== 404) throw refused('Deleting', r.status); },
+        async list(under = '') {
+          const names = [], open = `<Name>${folder}/`;
+          for (let marker = ''; ;) {
+            const r = await fetcher(at('', { restype: 'container', comp: 'list', prefix: `${folder}/${under}`, ...(marker ? { marker } : {}) }), { headers }); if (!r.ok) throw refused('Listing', r.status);
+            const xml = await r.text(); names.push(...xml.split(open).slice(1).map((x) => x.slice(0, x.indexOf('</Name>'))));
+            marker = /<NextMarker>([^<]+)<\/NextMarker>/.exec(xml)?.[1] || ''; if (!marker) return names;   // regex-ok: Azure's XML answer
+          }
+        },
+      };
+    },
+  },
   // Dropbox, through an app the person makes themselves (App folder access): a long-lived refresh token, no app secret
   dropbox: {
     clean: (c) => ({ appKey: need(c.appKey, 'app key'), refreshToken: need(c.refreshToken, 'Dropbox permission') }),

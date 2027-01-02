@@ -3045,7 +3045,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** what the person has used at each relay of this space: [{ uri, used, most }]. One that knows nothing of pools, or gives no limit, is left out */
     async poolUse() {
       const keyHex = poolKey && await spaceKeyHexOf(); if (!keyHex) return [];
-      const one = async (r) => { try { const base = boxedBase(r.uri), res = await fetch(`${base}/o?for=pool`, { headers: { [BX.PASS_HEADER]: await BX.passFor(keyHex, base), [BX.POOL_HEADER]: await poolOf(base, keyHex) }, cache: 'no-store', signal: AbortSignal.timeout(8000) }), v = res.ok && await res.json(); return v && v.most > 0 && Number.isFinite(v.used) ? { uri: r.uri, used: v.used, most: v.most } : null; } catch { return null; } };
+      const one = async (r) => { try { const base = boxedBase(r.uri), res = await fetch(`${base}/o?for=pool`, { headers: { [BX.PASS_HEADER]: await BX.passFor(keyHex, base), [BX.POOL_HEADER]: await poolOf(base, keyHex) }, cache: 'no-store', signal: AbortSignal.timeout(8000) }), v = res.ok && await res.json(); return v && v.most > 0 && Number.isFinite(v.used) ? { uri: r.uri, used: v.used, most: v.most, files: Number.isFinite(v.files) ? v.files : v.most } : null; } catch { return null; } };
       return (await Promise.all(space.routeList().filter((r) => String(r.uri).startsWith('relay:')).map(one))).filter(Boolean);
     },
     async relayHeaders(url) { const key = relayKeys[BX.relayOrigin(url)]; return { [BX.PASS_HEADER]: await BX.passFor(await spaceKeyHexOf(), url), ...(key ? { [BX.KEY_HEADER]: key } : {}) }; },

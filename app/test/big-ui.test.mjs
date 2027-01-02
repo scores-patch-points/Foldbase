@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { LANES } from '../limits.mjs';
 import { laneFor, amount } from '../bulk-lane.mjs';
 
-const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), code = read('big-ui.js') + '\n' + read('big-folder-ui.js');
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), code = read('big-ui.js') + '\n' + read('big-folder-ui.js') + '\n' + read('room-ui.js');
 /** `press`: what the person presses in each question that is shown, in turn (a data-place or data-kind value, or null for "Not now") */
 function world({ press = [], places = [{ id: 'dev', kind: 'device', label: 'this device' }], pick = true, form = null } = {}) {
   const kept = new Map(), shown = [], added = [], rows = [], timers = [];
@@ -48,10 +48,14 @@ test('a place that was disconnected is not used in silence: the question comes b
 });
 test('what is offered needs no registration, and the words are plain', async () => {
   const w = world({ press: [null] }); await w.cx.bigSort([file('film.mov', 9e9)]); const q = w.shown[0];
-  assert.ok(q.indexOf('A folder or drive on this computer') < q.indexOf('A bucket of my own')); assert.match(q, /Dropbox, Google Drive, OneDrive or iCloud keeps in step/);
+  assert.ok(q.indexOf('A folder or drive on this computer') < q.indexOf('Cloud storage of my own')); assert.match(q, /Dropbox, Google Drive, OneDrive or iCloud keeps in step/);
   assert.ok(!/data-kind="(dropbox|gdrive|onedrive)"/.test(q), 'a cloud through an app is in Settings only'); assert.ok(!/relay|mailbox|chunk|blob|index|OAuth|WebDAV|S3|sealed|backed up/i.test(q.replace(/<[^>]*>/g, ' ')), q); // regex-ok: words a person should not meet
   const n = world({ press: [null], pick: false }); await n.cx.bigSort([file('film.mov', 9e9)]); assert.ok(!n.shown[0].includes('data-kind="folder"'), 'not offered where the browser cannot');
   assert.match(w.cx.bigCard(), /Foldbase has no app at Dropbox or Google/);
+});
+test('where the shared room is used up, by all of a person\u2019s devices, what has no room there is asked about like a large file', async () => {
+  const w = world({ press: ['dev'] }); vm.runInContext('CLOUD.pool = { used: 90, most: 200, files: 100 }', w.cx);
+  const rest = await w.cx.bigSort([file('a', 6), file('b', 6), file('c', 3)]); await settle(); assert.deepEqual([...rest].map((f) => f.name), ['a', 'c']); assert.deepEqual(w.added, [['b', 'dev']]);
 });
 test('nobody with a few files reads a word about large ones', async () => {
   const w = world(); assert.equal(w.cx.bigCard(), ''); await w.cx.bigSort([file('a', 10), file('b', 20)]); assert.equal(w.cx.bigCard(), ''); assert.equal(w.shown.length, 0); assert.equal(w.cx.bfRows(), '');

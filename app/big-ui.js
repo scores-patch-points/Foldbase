@@ -11,8 +11,7 @@ const bigIcon = (kind) => ({ folder: 'folder', device: 'broadcast', server: 'cpu
 const bigWays = () => [
   ...(EODB_BIG.canPickFolder() ? [['folder', 'A folder or drive on this computer', 'A folder that Dropbox, Google Drive, OneDrive or iCloud keeps in step works too']] : []),
   ['server', 'My own computer or server that stays on', 'It needs its address and its password'],
-  ['webdav', 'A network folder', 'Such as a home storage box (NAS) or Nextcloud'],
-  ['s3', 'A bucket of my own', 'With its key'],
+  ['cloud', 'Cloud storage of my own', 'AWS, Cloudflare, Google, Azure, Nextcloud and more'],
 ];
 
 /** a small form over whatever is on screen: fields are [name, words, type]. Gives what was typed, or null */
@@ -33,9 +32,9 @@ async function bigConnect(kind, as) {
   try {
     let made = null;
     if (kind === 'folder') made = await EODB_BIG.pickFolder();
-    else if (kind === 'server') { const c = await bigForm('Your own computer or server', 'It has to run Foldbase\u2019s mailbox with a folder for large files.', [['url', 'Address', 'url'], ['token', 'Password (its token)', 'password']]); made = c && { kind, label: 'your server (' + new URL(c.url).hostname + ')', config: c }; }
-    else if (kind === 'webdav') { const c = await bigForm('A network folder', 'What you type stays on this device.', [['url', 'Address of the folder', 'url'], ['user', 'User name'], ['password', 'Password', 'password']]); made = c && { kind, label: 'your network folder (' + new URL(c.url).hostname + ')', config: c }; }
-    else if (kind === 's3' || kind === 'dropbox') { const c = await askStorage(kind, kind === 's3' ? 'Your bucket (it must allow this page to read it: CORS)' : 'Your Dropbox, through an app you made there'); made = c && { kind, label: kind === 's3' ? 'your bucket' : 'Dropbox', config: await EODB_SIGNIN.prepare({ kind, ...c }) }; }
+    else if (kind === 'server') return await connectSheet(OWN_SERVER, as);
+    else if (kind === 'dropbox') { const c = await askStorage(kind, 'Your Dropbox, through an app you made there'); made = c && { kind, label: 'Dropbox', config: await EODB_SIGNIN.prepare({ kind, ...c }) }; }
+    else return await chooseCloud(kind === 'cloud' ? null : kind, as);   // room-ui.js
     return made && await ENGINE.big.addPlace({ ...made, ...(as ? { as } : {}) });
   } catch (e) { if (!e || e.name !== 'AbortError') alert('That did not work: ' + (e && e.message || e)); return null; }   // AbortError: the folder window was closed
 }
@@ -69,8 +68,8 @@ async function bigHome(what) { await ENGINE.big.ready; const had = bigChosen(); 
 async function bigSort(list, keepTree) {
   if (!ENGINE.big || ENGINE.mirror) return list;
   list = await bfOffer(list, keepTree); if (!list.length) return list;   // very many files: a big folder (big-folder-ui.js)
-  const small = [], big = []; let used = ENGINE.big.smallBytes();
-  for (const f of list) if (f.size && EODB_BIG.laneFor(f.size, used) === 'big') big.push(f); else { small.push(f); used += f.size; }
+  const small = [], big = []; let used = ENGINE.big.smallBytes(), added = 0;
+  for (const f of list) if (f.size && (EODB_BIG.laneFor(f.size, used) === 'big' || poolFull(added + f.size))) big.push(f); else { small.push(f); used += f.size; added += f.size; }
   if (!big.length) return list;
   if (UNSAVED && !await keepNow()) return small;
   const size = EODB_BIG.amount(big.reduce((n, f) => n + f.size, 0)), to = await bigHome(big.length === 1 ? big[0].name + ', ' + size : big.length + ' files, ' + size + ' together');
