@@ -65,6 +65,7 @@ import * as G from './graph.mjs';
 import { makeName } from './naming.mjs';
 import * as Br from './branches.mjs';
 import { keptList } from './viewkept.mjs';
+import { rowsByWriter } from './whose.mjs';
 import { syncMap, deviceOf as syncDeviceOf } from './syncmap.mjs';
 import { openWitness } from './witness.mjs';
 import { makeReadings } from './readings.mjs';
@@ -1943,6 +1944,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (syncState.idler) syncState.idler.pass({ found: got.entries > 0 });   // a pass that failed (above) says nothing about quiet and is not counted
       if (await openOwn()) changed(); if (await tendOwn()) { await openOwn(); signNow(); queueMicrotask(() => { syncOnce(); }); }
       await asking.tend().catch(() => {});
+      if (!mirror && !dead && space.ownerHere() && theirRows.sayOver()) { changed(); signNow(); queueMicrotask(() => { syncOnce(); }); }
       if (await resealOwnerFields()) changed();
       if (suspects) suspects.close({ h, roots });   // what this pass's places served is settled against what the log says of it (suspect.mjs)
       if (dmState && !dmState.closed && !guest) await closeDm().catch(() => {});
@@ -2375,6 +2377,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       if (!OPS[op]) throw new core.PharosError('UNKNOWN_OP', `unknown operation "${op}"`);
       const left = asking.intercept(op, body); if (left) return left;
       body = clean(body);
+      const had = branch === undefined && !mirror && theirRows.alreadySaid(op, body); if (had) return had;
       const parts = body && blobApi.partsFor(body); if (parts) body = { ...body, parts };
       const bare = OF.clear(op, body); if (bare) throw new core.PharosError('SECRET_IN_THE_CLEAR', `"${bare}" is for the owner's devices only, and everybody who can read this space could read it: write it with appendSealed`);
       const [kind, cell] = OPS[op]; const spec = { cell, kind, addr: K.addr(op, body), body };
@@ -2406,7 +2409,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     weaveRaw(entry) { mustWrite(); const e = core.weave(h, entry); soon(); return e; },
     /** the page's LOG: app entries in causal order, in the page's shape */
     /** the page's LOG as the open line of the history shows it: with no branches this is every entry, as it always was */
-    view() {
+    view() { return theirRows.asRead(space.viewOfLine()); },
+    /** the same before it is asked whose each row is (whose.mjs): who wrote what, as written */
+    viewOfLine() {
       const all = space.viewAll();
       if (!keptAll.counted()) return all;   // no branch has been made: the log is the one line
       const stamp = `${logStamp()}/${all.length}`;   // and the length of what is shown, which changes when who is refused does
@@ -3178,6 +3183,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     ownerHere() { return !mirror && (!guest || !!askSecret()); },
     /** may this device delete (into the bin, for everyone) the entry `id` */
     canDelete(id) { if (mirror) return false; if (space.ownerHere()) return true; const e = graphOf().get(id); return !!e && OD.deviceName(e.by) === OD.deviceName(writer); },
+    /** a row belongs to whoever wrote it: whose one is, what others suggest for it, and the answers (whose.mjs says what each does) */
+    rowOwner: (tb, rid) => theirRows.rowOwner(tb, rid),
+    rowsOfAnother: (eid) => theirRows.rowsOfAnother(graphOf().get(eid)),
+    writerDevice: (by) => (String(by).startsWith('guest.') ? String(by).split('.')[1] : ''),
+    suggestions: () => theirRows.suggestions(),
+    hiddenByOwner: () => theirRows.hiddenByOwner(),
+    answerSuggestion: (id, use) => theirRows.answer(id, use),
     /** out of one's own view, on every device of one's own. Others still see it */
     hide(id, on = true) { return mirror ? space.removeHere(id, on) : OD.sayHidden(space, id, on); },
     /** out of sight on this device only: nothing is written to the log */
@@ -4422,6 +4434,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   }
   // what a link names: the ways to dial, or else that it goes with a file
   function linkRoutes() { share.linkAt = Date.now(); saveShare().catch(() => {}); const real = share.routes.filter((r) => !isHand(r)); return real.length ? real : [BY_HAND]; }
+  /* WHOSE EACH ROW IS (whose.mjs). Who wrote an entry is known by whoever signed it: a name nobody has vouched for proves nothing. Everybody the maker's account speaks for is one person; the devices the maker marked as the owner's are that person too, but only
+     the owner's devices know it, so to anybody else they are people of their own until the row's device has said their edits over. */
+  const markedNames = () => (space.ownerHere() ? new Set([...nodeMarks().mine].map((p) => `guest.${p.slice(0, 8)}`)) : new Set());
+  /** is there anybody here but the owner: a device that holds a grant of its own and that the owner has not marked. An invitation nobody has used is nobody */
+  function someoneElse() { const makers = makerKeys(), { mine, own } = nodeMarks(); return capsNow.some((c) => c.subject !== dev.pub && !makers.has(c.subject) && !mine.has(c.subject) && !own.has(c.subject) && String(c.writer).startsWith(`guest.${c.subject.slice(0, 8)}`)); }
+  const theirRows = rowsByWriter({ writer, view: () => space.viewOfLine(), stamp: () => `${logStamp()}:${ownRev}:${openBranch}:${refused.size}`, vouched: () => okSet, known: (e) => e.ok || mineIds.has(e.id) || space.authors(e).length > 0, marked: markedNames,
+    others: () => space.ownerHere() && someoneElse(), append: (op, body) => space.append(op, body), clashes: () => space.conflicts(), opOf: (kind) => KIND_OP[kind] });
   function shape(e, seq) {
     const op = KIND_OP[e.kind];
     return { id: e.id, writer: e.by, seq, ts: Date.parse(e.at), op, body: op === 'retract' ? { of: e.of[0], ...e.body } : OF.has(op) ? readable.get(e.id) || e.body : e.body, of: e.of || [], seen: e.seen || [], sig: sigOf.get(e.id) || '', ok: okSet.has(e.id), addr: e.addr, br: e.basis && typeof e.basis.br === 'string' ? e.basis.br : null };

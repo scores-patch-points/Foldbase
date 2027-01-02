@@ -65,7 +65,7 @@ export function bin(L, { isSuperseded = () => false } = {}) {
 export const restore = (item) => ({ op: 'retract', body: { of: item.retractId, why: 'restore' } });
 
 // what a person sees in the actions: only what they did, not the machinery under it
-const QUIET = new Set(['at=', 'app=', 'vfile-check+', 'dev=', 'hide+', 'dm-in+', 'dm-out+', 'dm-done+', 'login-grant+', 'login-call+', 'login-done+', 'sinv+', 'splice-key+', 'chatmsg+', 'read', 'voice-t=', 'pim-claim+', 'pim-done+', 'pim-cred+', 'pim-key+', 'pim-acct=', 'pim-helper=', 'pim-ok=', 'mail+', 'mail-out+', 'mail-st+', 'cal-out+', 'ct-out+', 'pgp+', 'pgp-me=', 'auto-run+', 'auto-node+', 'auto-claim+', 'auto-event+', 'infer+', 'infer-node=', 'infer-claim+', 'infer-done+', 'ice=', 'browse=', 'pos=', 'space=', 'url-in+', 'rule=']);
+const QUIET = new Set(['retract?', 'tomb?', 'cell~', 'row~', 'at=', 'app=', 'vfile-check+', 'dev=', 'hide+', 'dm-in+', 'dm-out+', 'dm-done+', 'login-grant+', 'login-call+', 'login-done+', 'sinv+', 'splice-key+', 'chatmsg+', 'read', 'voice-t=', 'pim-claim+', 'pim-done+', 'pim-cred+', 'pim-key+', 'pim-acct=', 'pim-helper=', 'pim-ok=', 'mail+', 'mail-out+', 'mail-st+', 'cal-out+', 'ct-out+', 'pgp+', 'pgp-me=', 'auto-run+', 'auto-node+', 'auto-claim+', 'auto-event+', 'infer+', 'infer-node=', 'infer-claim+', 'infer-done+', 'ice=', 'browse=', 'pos=', 'space=', 'url-in+', 'rule=']);
 const EDITS = new Set(['blk+', 'blk=', 'blkm=']);
 const WITHIN_MS = 90 * 1000;
 
@@ -83,6 +83,7 @@ function describe(e, byId) {
   if (e.op === 'tb=' || e.op === 'ws=') return { verb: 'Renamed', what: named({ kind: e.op === 'tb=' ? 'table' : 'database', name: b.name }) };
   if (e.op === 'fld=') return { verb: 'Changed', what: 'a field' };
   if (e.op === 'cell=') return { verb: 'Edited', what: 'a cell' };
+  if (e.op === 'cell?') return { verb: 'Suggested', what: 'a cell' };
   if (e.op === 'row+' || e.op === 'rows+') return { verb: 'Added', what: e.op === 'rows+' ? `${(b.rows || []).length} rows` : 'a row' };
   if (e.op === 'in=') return { verb: 'Moved', what: 'an item' };
   if (e.op === 'ficon=') return { verb: 'Changed', what: 'a folder icon' };

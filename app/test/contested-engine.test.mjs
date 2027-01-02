@@ -32,6 +32,9 @@ async function world(n = 2) {
   const link = await A.share({ routes: [`relay:${r.url}`] }); await A.settle(); await A.syncOnce();
   const rest = []; for (let i = 1; i < n; i++) rest.push(await open({ join: link }));
   for (const s of rest) { await s.syncOnce(); await A.syncOnce(); }
+  const mine = async (D) => { assert.equal(await A.verifyMember(D.devicePub, await D.myCode()), true); await A.markMine(D.devicePub); };   // both are one person's: a row is changed by nobody but whoever wrote it (whose.mjs)
+  for (const s of rest) await mine(s);
+  for (let i = 0; i < 2 && rest.length; i++) for (const s of [A, ...rest]) { await s.settle(); await s.syncOnce(); }
   return { all: [A, ...rest], link, relay: r };
 }
 const sync = async (...s) => { for (let i = 0; i < 2; i++) for (const x of s) { await x.settle(); await x.syncOnce(); } };

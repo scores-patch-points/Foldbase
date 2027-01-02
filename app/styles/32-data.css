@@ -798,3 +798,12 @@ table.grid th.tvhead { padding: 4px 8px; text-align: left; white-space: nowrap; 
   .vwho .link { position: relative; }
   .vwho .link::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%); }
 }
+/* a row belongs to whoever wrote it (whose-ui.js): a dot where somebody suggests something else, and the suggestions at the top of the record */
+table.grid td:has(> .rowdot) { position: relative; }
+.rowdot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
+.rowsug { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; margin: -4px 0 14px; padding: 4px 4px 4px 12px; border-radius: 10px; background: var(--sel); overflow-wrap: anywhere; }
+.rowsugw { flex: 1 1 140px; min-width: 0; display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; font-size: 14px; color: var(--mut); }
+.rowsugw > :last-child { color: var(--ink); font-weight: 600; }
+.rowsugb { display: flex; gap: 4px; margin-left: auto; }
+.rowsugb .b { min-height: 44px; min-width: 64px; justify-content: center; }
+.rownote { margin: -2px 0 14px; }
