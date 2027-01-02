@@ -30,6 +30,8 @@ export const LIMITS = {
   perDevice: 4,          // windows of one device at once
   calls: 4,              // introductions being made at once, each way
   candidates: 32,        // network addresses taken from another device's introduction
+  parting: 16,           // links being let go at once; one more is closed on the spot
+  partMs: 3000,          // a link let go for another to the same device is closed after this, whatever the other end says
   pendingMs: 300_000,    // a device met beside this one (beside.mjs) is kept this long before its grant arrives, then let go
 };
 const isKeyName = (n) => /^key\/[0-9a-f]{64}$/.test(n);   // regex-ok: object name format
@@ -96,6 +98,7 @@ export function peerLinks({ self, members, verify, intro, holds, held: heldFor =
   // meeting says nothing. Kept in memory only, the last 60 lines, never in the log or a link. Names are the device ids already shown elsewhere.
   const events = []; const note = (text) => { events.push({ at: Date.now(), text: String(text).slice(0, 200) }); if (events.length > 60) events.shift(); };
   const links = new Map();    // `<device>.<tab>` -> link
+  const leaving = new Set();  // links let go for another to the same device, still finishing what was on its way: nothing new is put on them
   const pending = new Map();  // device id -> { pub, at }: met beside this one, its grant not here yet (beside.mjs); its connection is not closed for want of one, for `pendingMs`
   const boxes = new Map();    // device -> what it has sent here
   const trying = new Set(), tried = new Map();   // device -> { fails, next }
@@ -115,6 +118,8 @@ export function peerLinks({ self, members, verify, intro, holds, held: heldFor =
     }, listenWait(listenStep, listenFirstMs, listenMs));
     listenTimer.unref?.();
   }
+  /** two devices that called each other at once have two links, and one is let go. Closed on the spot, it took what was crossing it with it (a live note is sent once): so it finishes first, and is closed when the other end has it all */
+  function letGo(link) { if (leaving.size >= most.parting) return link.close(); leaving.add(link); const t = setTimeout(link.close, most.partMs); t.unref?.(); link.finish().then(link.close); }
   const linked = (id) => [...links.values()].some((l) => l.peer === id);
   const held = () => [...boxes.values()].reduce((n, box) => n + box.bytes(), 0);
 
@@ -126,14 +131,15 @@ export function peerLinks({ self, members, verify, intro, holds, held: heldFor =
     note(`link open with ${peer}`);
     const key = `${peer}.${tab}`, had = links.get(key);
     // both called at once: keep the one the lower id made, which both ends can tell
-    if (had) { if (had.dialer <= dialer) return channel.close(); links.delete(key); had.close(); }
+    const extra = !!had && had.dialer <= dialer;   // the one to let go is this new one
+    if (had) { if (!extra) { links.delete(key); letGo(had); } }
     else {
       const windows = [...links.values()].filter((l) => l.peer === peer);
       if (windows.length >= most.perDevice) windows[0].close();   // one long gone makes way for the newest
       else if (links.size >= most.links) return channel.close();
     }
     const box = boxes.get(peer) || boxes.set(peer, makeBox()).get(peer);
-    const { serving, calling, live } = bothWays(channel, { sealer: typeof liveSealer === 'function' ? liveSealer() : liveSealer });   // a function, so a key change is followed: it is asked for at each link
+    const { serving, calling, live, finish } = bothWays(channel, { sealer: typeof liveSealer === 'function' ? liveSealer() : liveSealer });   // a function, so a key change is followed: it is asked for at each link
     live.onMessage((note) => { try { onLive(peer, tab, note); } catch (e) { /* a listener must not break the link */ } });   // `peer` is the device the introduction was signed by, never something the note says
     directServer(serving, {
       keys: async () => new Set([...box.keys(), ...await holds(), ...(heldFor ? [ANSWERS_HELD] : [])]), get: (n) => box.get(n),
@@ -160,7 +166,7 @@ export function peerLinks({ self, members, verify, intro, holds, held: heldFor =
     };
     const read = new Set();   // taken from the box since it was last cleared
     let answersHeld = false;
-    const link = { peer, dialer, path: () => (channel.path ? channel.path() : null), uri: `webrtc:${key}`, node: `d:${peer}`, close: () => channel.close(), live: (note) => live.send(note) };
+    const link = { peer, dialer, path: () => (channel.path ? channel.path() : null), uri: `webrtc:${key}`, node: `d:${peer}`, close: () => channel.close(), live: (note) => live.send(note), finish };
     /** what the other device says about who holds `ids` (peers-first.mjs), or null when it is a build that cannot say */
     link.held = async (ids) => (answersHeld ? call(remote.held(ids)) : null);
     link.raw = {
@@ -175,6 +181,8 @@ export function peerLinks({ self, members, verify, intro, holds, held: heldFor =
         try { await call(remote.putNew(n, bytes), bytes.length); } catch (e) { if (e.code === 'EXISTS') e.status = 409; throw e; }
       },
     };
+    channel.onClose(() => leaving.delete(link));
+    if (extra) return letGo(link);
     links.set(key, link); try { opened(peer); } catch (e) { /* a listener must not break the link */ }
     channel.onClose(() => { note(`link with ${peer} closed`); if (links.get(key) === link) links.delete(key); if (!linked(peer)) boxes.delete(peer); gone(link); });
   }
@@ -253,9 +261,11 @@ export function peerLinks({ self, members, verify, intro, holds, held: heldFor =
     finally { answering = false; }
   }
 
-  function drop() { era++; stop.abort(); stop = new AbortController(); listened = 0; stopListening(); listenStep = 0; apartNow = ''; meeting = false; for (const l of [...links.values()]) l.close(); links.clear(); boxes.clear(); tried.clear(); pending.clear(); }
+  function drop() { era++; stop.abort(); stop = new AbortController(); listened = 0; stopListening(); listenStep = 0; apartNow = ''; meeting = false; for (const l of [...links.values(), ...leaving]) l.close(); leaving.clear(); links.clear(); boxes.clear(); tried.clear(); pending.clear(); }
   return {
     links: () => [...links.values()],
+    /** how many links are being let go and not closed yet */
+    leaving: () => leaving.size,
     /** one live note to every device connected now: heard if it is listening, kept nowhere. Returns how many links it was put on. */
     live(note) { let n = 0; for (const l of links.values()) { try { l.live(note); n++; } catch (e) { /* a link that cannot send is on its way out */ } } return n; },
     /** who is being called now, and who is waiting to be called again: `calls` says this device is the one that will (else the other calls) */
@@ -269,7 +279,7 @@ export function peerLinks({ self, members, verify, intro, holds, held: heldFor =
       if (over) return;
       const all = members(), ids = new Set(all.map((m) => m.id));
       for (const [id, p] of pending) if (ids.has(id) || Date.now() - p.at > most.pendingMs) pending.delete(id);   // its grant came, or it did not
-      for (const l of [...links.values()]) if (!ids.has(l.peer) && !pending.has(l.peer)) l.close();   // its grant is gone
+      for (const l of [...links.values(), ...leaving]) if (!ids.has(l.peer) && !pending.has(l.peer)) l.close();   // its grant is gone
       if (!canMeet) { meeting = false; apartNow = ''; stopListening(); return; }
       const apart = all.filter((m) => !linked(m.id));
       meeting = all.length > 0 && apart.length > 0; const apartKey = apart.map((m) => m.id).sort().join(',');
