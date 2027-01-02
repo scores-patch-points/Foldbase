@@ -12,6 +12,12 @@ class Buf extends Uint8Array {
   static isBuffer(x) { return x instanceof Buf; }
   static byteLength(s, e) { return typeof s === 'string' ? Buf.from(s, e).length : s.byteLength; }
   toString(e = 'utf8', from = 0, to = this.length) { const v = this.subarray(from, to); e = e.toLowerCase(); if (e === 'hex') return Array.from(v, (x) => x.toString(16).padStart(2, '0')).join(''); if (e === 'base64' || e === 'base64url') { let s = ''; for (let i = 0; i < v.length; i += 8192) s += String.fromCharCode(...v.subarray(i, i + 8192)); s = btoa(s); return e === 'base64url' ? s.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : s; } if (e === 'latin1' || e === 'binary') return l1.decode(v); if (e === 'ascii') return l1.decode(v.map((x) => x & 127)); if (/^(utf-?16le|ucs-?2)$/.test(e)) { let s = ''; for (let i = 0; i + 1 < v.length; i += 2) s += String.fromCharCode(v[i] | v[i + 1] << 8); return s; } return td.decode(v.buffer instanceof ArrayBuffer ? v : v.slice()); }
+  readUIntBE(o, n) { let v = 0; for (let i = 0; i < n; i++) v = v * 256 + this[o + i]; return v; }
+  readUIntLE(o, n) { let v = 0; for (let i = n - 1; i >= 0; i--) v = v * 256 + this[o + i]; return v; }
+  writeUIntBE(v, o, n) { for (let i = n - 1; i >= 0; i--) { this[o + i] = v % 256; v = Math.floor(v / 256); } return o + n; }
+  writeUIntLE(v, o, n) { for (let i = 0; i < n; i++) { this[o + i] = v % 256; v = Math.floor(v / 256); } return o + n; }
+  latin1Slice(a, b) { return this.toString('latin1', a, b); }
+  utf8Slice(a, b) { return this.toString('utf8', a, b); }
   equals(o) { return this.length === o.length && this.every((x, i) => x === o[i]); }
   dv() { return new DataView(this.buffer, this.byteOffset, this.byteLength); }
   readUInt8(o = 0) { return this[o]; }
