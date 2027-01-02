@@ -3216,6 +3216,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** the devices that can open what sealForOwners sealed: for one of them to ask. [] where this device cannot open it */
     async sealReaders(wraps) { if (!OwnList.isSaid(wraps)) return Object.keys(wraps || {}); await space.openForMe(wraps); return [...(sealedTo.get(wraps.box) || [])]; },
+    /** the devices that what is sealed for the owner now would be made for */
+    ownerReaders() { return Object.entries(ownerBoxes()).filter(([, box]) => PQ.isWrapKey(box)).map(([pub]) => pub); },
     /** the person's own devices, this one included, as the sealed list has them; [] on a device that is not on it */
     ownNodes() { const m = nodeMarks(), makers = [...makerKeys()], on = !guest || m.own.has(dev.pub) || m.mine.has(dev.pub); return on ? [...new Set([...makers, dev.pub, ...m.own, ...m.mine])] : []; },
     /** this device's keys in this space, for the person's own other devices to be the same one here (openSpace `adopt`). It is everything this device is here: it goes in the sealed list and nowhere else */
