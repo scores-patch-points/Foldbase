@@ -7,6 +7,11 @@ const now = (t) => { $('now').textContent = t; }, show = (...on) => { for (const
 // Foldbase's own moving mark (../load-mark.js): the whole proof while her files come or she starts, the short one in the chat while she thinks. For whoever asked for less motion it stands still
 const moving = (on) => { if (on === !$('mark').hidden) return; $('mark').hidden = !on; $('mark').innerHTML = on ? loading('', true) : ''; };
 let door = null;
+// THE WORKERS SHARE MEMORY where the page is served with two headers, and a plain web host sends none: this page's own service worker (sw.js) sets them, from the second time the page is read. So on a first visit it is read twice, before
+// anything is shown to do. Where that does not take (a hard reload, a browser without it) she runs all the same, slower
+const ISO = 'elinor-shared', once = { get: () => { try { return sessionStorage.getItem(ISO); } catch { return 'no'; } }, set: (v) => { try { v ? sessionStorage.setItem(ISO, v) : sessionStorage.removeItem(ISO); } catch { /* kept nowhere */ } } };
+if (globalThis.crossOriginIsolated) once.set(null);
+else if (navigator.serviceWorker && !once.get()) { once.set('tried'); try { const reg = await navigator.serviceWorker.register(new URL('sw.js', import.meta.url), { scope: new URL('./', import.meta.url).href }), sw = reg.installing || reg.waiting || reg.active; if (sw.state !== 'activated') await Promise.race([new Promise((ok) => sw.addEventListener('statechange', () => sw.state === 'activated' && ok())), new Promise((ok) => setTimeout(ok, 5000))]); location.reload(); await new Promise(() => {}); } catch (e) { console.error(e); } }
 
 /** the chat's own page, with its calls going to her door and its own script set in it */
 async function chat() {

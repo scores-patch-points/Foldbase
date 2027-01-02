@@ -1,6 +1,6 @@
 // one "process": the globals a part expects, then the part's own file, unchanged
 import './node/globals.mjs';
-import { S, call } from './node/sys.mjs';
+import { S, call, seen } from './node/sys.mjs';
 import { Emitter } from './node/events.mjs';
 // the log's lock naps between tries with Atomics.wait, which a page without special headers has no shared memory for: it waits the time out instead
 if (!globalThis.SharedArrayBuffer) { globalThis.SharedArrayBuffer = class extends ArrayBuffer {}; const wait = Atomics.wait.bind(Atomics); Atomics.wait = (a, i, v, ms) => { if (!(a.buffer instanceof globalThis.SharedArrayBuffer)) return wait(a, i, v, ms); for (const end = performance.now() + ms; performance.now() < end;); return 'timed-out'; }; }
@@ -15,6 +15,9 @@ const realTimeout = setTimeout.bind(self), realInterval = setInterval.bind(self)
 const timer = (make) => (f, ms, ...a) => { const t = { id: make(f, ms, ...a), unref() { return t; }, ref() { return t; } }; return t; };
 globalThis.setTimeout = timer(realTimeout); globalThis.setInterval = timer(realInterval); globalThis.clearTimeout = globalThis.clearInterval = (t) => realClear(t?.id ?? t);
 globalThis.setImmediate = (f, ...a) => realTimeout(f, 0, ...a);
+// WHETHER A PROCESS IS THERE costs a computer a millionth of a second and a worker a whole request, and the log asks it for every step owed: 1,000 times in a row, nine tenths of all the waiting (measured 2027-01-02).
+// So it is looked at as a file is (node/seen.mjs): a process that starts or ends is news
+const living = (pid) => pid === process.pid || seen.get(`/pid/${pid}`, 'there', () => call({ op: 'alive', pid }), () => call({ op: 'news' }));
 const pending = new Map(); let rid = 0; const realFetch = fetch.bind(self);
 globalThis.fetch = (u, o = {}) => { const x = new URL(u, location.href); if (x.hostname !== '127.0.0.1' || x.port === location.port) return realFetch(u, o);
   return new Promise((ok, no) => { pending.set(++rid, { ok, no }); S.port.postMessage({ op: 'fetch', rid, at: x.port, method: o.method ?? 'GET', path: x.pathname + x.search, body: o.body ?? null, type: o.headers?.['content-type'] ?? null }); }); };
@@ -23,8 +26,9 @@ onmessage = async ({ data: m }) => {
   if (m.t === 'eof') return feed('end');
   if (m.t === 'say') return thread?.on_?.message?.length ? thread.emit('message', m.m) : toThread.push(m.m);
   S.port = m.port; process.pid = m.pid;
-  process.kill = (pid, how) => { if (!call({ op: 'alive', pid: +pid })) { const e = new Error('kill ESRCH'); e.code = 'ESRCH'; throw e; } if (how !== 0 && how !== undefined) throw new Error('a browser stops a process only from the one that started it'); return true; };
+  process.kill = (pid, how) => { if (!living(+pid)) { const e = new Error('kill ESRCH'); e.code = 'ESRCH'; throw e; } if (how !== 0 && how !== undefined) throw new Error('a browser stops a process only from the one that started it'); return true; };
   S.port.onmessage = ({ data: r }) => {
+    if (r.t === 'changed') return seen.hear(r.n);
     if (r.t === 'request') return serve(r); if (r.t === 'gone') return globalThis.__gone?.(r);
     const p = pending.get(r.rid); if (!p) return; if (r.failed) { pending.delete(r.rid); return p.no(new Error(r.failed)); }
     if (r.status) { p.body = new ReadableStream({ start: (c) => { p.c = c; } }); p.ok(new Response([204, 304].includes(r.status) ? null : p.body, { status: r.status, headers: r.type ? { 'content-type': r.type } : {} })); } else if (r.chunk) p.c.enqueue(r.chunk); else if (r.end) { pending.delete(r.rid); p.c.close(); }

@@ -10,6 +10,8 @@ const CHAT = '/inst/parts/Foldbase/app/elinor/chat/chat.mjs', DOOR = '8797';
 /** her whole door, as a browser on her own computer has it: { fetch(path, options) → Response, its body as it is written, close }. `say` hears how the start goes; `log` keeps what the parts said of themselves */
 export const openNativeDoor = async ({ onDead = () => {}, env = {} } = {}) => makeNativeElinor().door(onDead, env);
 
+// how much of her dictionary's tables she holds, in pages of 64 KB: a computer has room for 128 MB, and a page let go too soon is read again and again (9,550 readings of a table of 1,600 pages in five sayings); a phone keeps to 48 MB
+const roomy = () => (navigator.deviceMemory ?? 8) >= 4 && !/Android|iPhone|iPad|Mobile/.test(navigator.userAgent);
 export function makeNativeElinor() {
   let running = null, turn = Promise.resolve(), release = null;
   const stop = () => { const r = running; running = null; r?.then((x) => x.end()).catch(() => {}); release?.(); release = null; };
@@ -26,7 +28,7 @@ export function makeNativeElinor() {
     navigator.serviceWorker.addEventListener('message', asked); navigator.serviceWorker.startMessages();
     const env0 = await new Promise((ok, no) => { kernel.onmessage = ({ data }) => (data.failed ? no(new Error(data.failed)) : ok(data.env)); kernel.onerror = (e) => no(new Error(e.message)); kernel.postMessage({ start: true }); });
     wire();
-    const env = { ...env0, PATH: '/bin', HOME: '/inst/home', ELINOR_DOOR: `http://127.0.0.1:${PORT}`, INSTANCE_ROOT: '/inst', KHORA_COMPILED_DIR: '/inst/home/.khora/compiled', ...more };
+    const env = { ...env0, PATH: '/bin', HOME: '/inst/home', ELINOR_DOOR: `http://127.0.0.1:${PORT}`, INSTANCE_ROOT: '/inst', KHORA_COMPILED_DIR: '/inst/home/.khora/compiled', HL_PAGES: String(roomy() ? 2048 : 768), ...more };
     const run = (argv) => {
       const ch = new MessageChannel(), w = new Worker(here('boot.mjs'), { type: 'module' }); workers.push(w);
       const pid = newPid(); kernel.postMessage({ port: ch.port1, pid }, [ch.port1]); w.postMessage({ port: ch.port2, pid, env, argv }, [ch.port2]);
