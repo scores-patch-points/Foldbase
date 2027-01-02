@@ -46,6 +46,7 @@ export async function start({ args = [], env = {} } = {}) {
       note: (title) => ev(`(() => { const id = uid('d'); return appendQ('doc+', { id, ws: 'w1', title: ${JSON.stringify(title)}, kind: 'note' }).then(() => appendQ('blk+', { doc: id, id: uid('b'), after: null, t: 'p', x: ${JSON.stringify('the words of ' + title)} })).then(() => { D = fold(); return id; }); })()`),
       sees: (title, ms = 90000) => waitFor(`"${title}" on ${name || 'the other device'}`, async () => (await titles()).includes(title), ms),
       offline: (off) => cdp('Network.emulateNetworkConditions', { offline: off, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }, tab),
+      front: () => cdp('Emulation.setFocusEmulationEnabled', { enabled: true }, tab),   // somebody is looking at this one. Only the first page of a headless Chrome is not `hidden`, and a browser loads no video in a hidden page
       reload: async () => { await cdp('Page.reload', {}, tab); await sleep(500); await ready(); },
       text: () => ev('(document.getElementById("modal")?.classList.contains("on") ? document.getElementById("sheet").innerText : "") + [...document.querySelectorAll(".gcard, body > div form.card")].map((x) => x.innerText).join("|")'),
       where: () => ev('(document.getElementById("sheet")?.innerText || document.body.innerText.slice(0, 500)) + " said: " + JSON.stringify(window.__said)'),

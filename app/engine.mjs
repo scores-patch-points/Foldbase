@@ -3759,6 +3759,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     },
     /** this device as a node that can hold a file */
     nodeId: selfNode,
+    /** the keys of the videos kept on this device (media.mjs). They never leave it */
+    mediaKeys: { get: (id) => blobStore.getSecret(`media:${id}`), put: (id, key) => blobStore.putSecret(`media:${id}`, key), drop: (id) => blobStore.putSecret(`media:${id}`, SEAL.destroyedKey) },
     /** everywhere else a file can be stored: the routes ({ id, kind: 'place', type, name, operator, uri, ok }; two of one operator fail together) and the other devices ({ id, kind: 'device', dev, mirror, name, device }) */
     nodes() {
       if (!share) return [];

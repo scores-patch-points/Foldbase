@@ -13,7 +13,8 @@ async function homesFind(what) {
   if (what.video) {
     const m = videos().find((x) => x.id === what.video); if (!m) return null; const mine = m.server === myServer(), how = mine ? await EODB_MEDIA.keptHow(m.id) : null;
     const look = async () => { const f = await EODB_MEDIA.fileFor(m.id); if (!f) return null; const b = new Uint8Array(await f.slice(0, 65536).arrayBuffer()); return { in: how === 'folder' ? 'your own folder, where it was' : 'this browser’s database', at: how === 'folder' ? f.name : 'foldbase-media › files › ' + m.id, bytes: b, plain: b, size: f.size }; };
-    return { name: m.title || 'Video', list: [{ kind: mine ? 'here' : 'device', name: serverName(m.server), why: how === 'vault' ? 'In the locked store on this computer.' : mine ? '' : undefined, see: mine && how !== 'vault' ? look : null }] };
+    const locked = async () => { const x = await EODB_MEDIA.look(m.id); return x && { in: 'this browser’s database', ...x, at: 'foldbase-media › files › ' + x.at }; };
+    return { name: m.title || 'Video', list: [{ kind: mine ? 'here' : 'device', name: serverName(m.server), why: how === 'vault' ? 'In the locked store on this computer.' : mine ? '' : undefined, see: !mine || how === 'vault' ? null : how === 'locked' ? locked : look }] };
   }
   if (what.bf !== undefined) { const row = BF.rows[what.bf], at = bfAt(); return row && { name: row.name, list: bfs().homes(at.id, row).map((p) => ({ kind: 'large', name: p.label, see: p.look && (async () => { const x = await p.look(); return x && { in: p.label, ...x }; }) })) }; }
   const f = what.hash && D.files.find((x) => x.hash === what.hash), d = what.id && DOC(what.id), a = what.hash && !f && audioItems().find((x) => x.hash === what.hash);

@@ -12,6 +12,8 @@
 // Two networks that cannot reach each other directly need a TURN server, and none is configured: that is reported, never hidden.
 
 import { inVault, mediaKept } from './vault-page.mjs';
+import { lockUp, openLocked, isLocked, pieceAt, PART } from './media-lock.mjs';
+import { newKey } from './keys/seg-figure/sealed.mjs';
 const te = new TextEncoder(), td = new TextDecoder();
 const pipe = async (bytes, s) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(s)).arrayBuffer());
 // an introduction is squeezed to fit a relay's one-time drop (also used by the direct sync route, direct.mjs and peers.mjs)
@@ -200,16 +202,29 @@ export async function connect({ signal, server, auth, ice = [], policy = 'all', 
 const DB = 'foldbase-media';
 const db = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 async function tx(mode, fn) { const d = await db(); try { return await new Promise((res, rej) => { const t = d.transaction('files', mode), q = fn(t.objectStore('files')); t.oncomplete = () => res(q && q.result); t.onerror = t.onabort = () => rej(t.error); }); } finally { d.close(); } }
-/** keep a file for serving: a copy (a File/Blob), or a handle to it where it is */
 const vaulted = () => (inVault() ? mediaKept(inVault().ask) : null);
-export const keep = (id, what) => vaulted()?.keep(id, what) ?? tx('readwrite', (s) => s.put(what, id));
-export const forget = (id) => vaulted()?.forget(id) ?? tx('readwrite', (s) => s.delete(id));
-/** how a video is kept on this device: 'vault' (in the computer's locked store), 'folder' (the person's own file, where it was), 'copy' (in this browser), or null */
-export async function keptHow(id) { if (inVault()) return 'vault'; const x = await tx('readonly', (s) => s.get(id)); return !x ? null : typeof x.getFile === 'function' ? 'folder' : 'copy'; }
+// WHERE THE KEYS ARE: with the secrets of the Foldbase that is open (engine.mjs mediaKeys): { get(id), put(id, key), drop(id) }. A video is offered only by the Foldbase it was added in, so that is the one that has its key
+let keys = () => null; export const useKeys = (f) => { keys = f; };
+const dropHere = (id) => tx('readwrite', (s) => { s.delete(IDBKeyRange.bound(`${id}#`, `${id}#\uffff`)); return s.delete(id); });
+/** keep a file for serving: a copy, locked under a key of its own, or a handle to it where it is. `sealed`: it was sealed before it came here (podcast-ui.js) */
+export async function keep(id, what, { sealed = false } = {}) {
+  if (sealed || typeof what.getFile === 'function') { if (inVault()) return vaulted().keep(id, what); await dropHere(id); return tx('readwrite', (s) => s.put(what, id)); }
+  if (inVault()) return vaulted().keep(id, what);   // the computer's locked store seals it
+  const k = keys(); if (!k) throw new Error('Open a Foldbase first: the key to a video is kept in one.');
+  await forget(id); const key = newKey(); await k.put(id, key);   // the key first: nothing is ever here that cannot be opened
+  try { const head = await lockUp(id, what, key, (i, b) => tx('readwrite', (s) => s.put(b, pieceAt(id, i)))); await tx('readwrite', (s) => s.put(head, id)); }
+  catch (e) { await dropHere(id).catch(() => {}); await k.drop(id).catch(() => {}); throw e; }   // the disk filled up part way: what was written is taken away again
+}
+export async function forget(id) { if (inVault()) await vaulted().forget(id); else await dropHere(id); const k = keys(); if (k) await k.drop(id); }
+const opened = async (id, head, get) => { const k = keys(); return openLocked(id, head, k && await k.get(id), get); };
+/** how a video is kept on this device: 'vault' (in the computer's locked store), 'folder' (the person's own file, where it was), 'locked' or 'copy' (in this browser), or null */
+export async function keptHow(id) { if (inVault()) return 'vault'; const x = await tx('readonly', (s) => s.get(id)); return !x ? null : typeof x.getFile === 'function' ? 'folder' : isLocked(x) ? 'locked' : 'copy'; }
+/** the last piece of a locked video (the smallest) as it is on the disk, and opened: { at, bytes, plain }, or null */
+export async function look(id) { const x = await tx('readonly', (s) => s.get(id)); if (!isLocked(x) || !x.n) return null; const name = pieceAt(id, x.n - 1), bytes = await tx('readonly', (s) => s.get(name)), f = await fileFor(id); return bytes && { at: name, bytes, plain: new Uint8Array(await f.slice((x.n - 1) * PART).arrayBuffer()) }; }
 /** the file for an id, or null. Throws NEEDS_PERMISSION for a folder file the browser wants to be asked about again. */
 export async function fileFor(id) {
-  if (inVault()) return vaulted().fileFor(id);
-  const x = await tx('readonly', (s) => s.get(id)); if (!x) return null;
+  if (inVault()) { const f = await vaulted().fileFor(id); return f && f.head ? opened(id, f.head, f.piece) : f; }
+  const x = await tx('readonly', (s) => s.get(id)); if (!x) return null; if (isLocked(x)) return opened(id, x, (i) => tx('readonly', (s) => s.get(pieceAt(id, i))));
   if (typeof x.getFile !== 'function') return x;
   if (x.queryPermission && await x.queryPermission({ mode: 'read' }) !== 'granted') throw Object.assign(new Error('allow access to the video folder again on the device that has it'), { code: 'NEEDS_PERMISSION' });
   return x.getFile();
