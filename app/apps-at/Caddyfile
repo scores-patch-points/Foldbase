@@ -1,0 +1,49 @@
+*.@HOST@ {
+	tls {
+		on_demand
+	}
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+	@door path /__foldbase/ /__foldbase/index.html /__foldbase/door.js /__foldbase/worker.js /__foldbase/in.js
+	handle @door {
+		rewrite /__foldbase/ /__foldbase/index.html
+		uri replace /__foldbase/ /appdoor/
+		header {
+			Service-Worker-Allowed /
+			Cache-Control no-cache
+			Content-Security-Policy "frame-ancestors https://foldbase.org https://www.foldbase.org https://appassets.androidplatform.net"
+			defer
+		}
+		reverse_proxy https://@FROM@ {
+			header_up Host {upstream_hostport}
+			header_up -Cookie
+			header_up -X-Forwarded-For
+			header_up -X-Forwarded-Host
+		}
+	}
+	handle {
+		respond "Open this app from Foldbase." 503
+	}
+}
+http://127.0.0.1:@ASK@ {
+	bind 127.0.0.1
+	map {query.domain} {app} {
+		~^([a-z0-9][a-z0-9-]{0,40})\.@HOST_RE@$ "${1}"
+		default ""
+	}
+	@app expression `{app} != ""`
+	handle @app {
+		rewrite * /getumbrel/umbrel-apps/master/{app}/umbrel-app.yml
+		reverse_proxy https://raw.githubusercontent.com {
+			header_up Host {upstream_hostport}
+			header_up -X-Forwarded-For
+			header_up -X-Forwarded-Host
+		}
+	}
+	handle {
+		respond 404
+	}
+}

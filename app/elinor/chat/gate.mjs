@@ -8,3 +8,6 @@ export const settles = (r) => given(r) || r.said.some((s) => !!(s.unanswered?.ve
 export const beyond = (r) => r.said.some((s) => !!(s.about && s.act === "question" && s.unanswered && s.unanswered.verdict !== "clash" && (s.asksWho || s.unanswered.gaps.length)));
 /** something was asked, in whatever language: by what it was heard as, for a door that has no marks of its own for that language */
 export const asks = (r) => r.said.some((s) => s.act === "question");
+/** WHO IS ASKED FIRST, in a language but English (2027-01-01: told "Mona a nagé avant Tariq.", "Qui a nagé en premier ?" was answered with an article whose name has "premier" in it, for the look-up had begun first and its find won):
+ *  a person's own texts, then what she was told in the talk, and only then what is looked up. own, look: () → whether it answered; has: what was told answers it; open: lets out what was found meanwhile. → "own" | "told" | "found" | null */
+export async function firstAsked({ own = async () => false, has = false, open = () => {}, look }) { if (await own()) return "own"; if (has) return "told"; await open(); return (await look()) ? "found" : null; }

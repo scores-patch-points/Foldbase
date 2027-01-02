@@ -81,6 +81,7 @@ export function bothWays(channel, { sealer = null } = {}) {
   const te = new TextEncoder();
   const mine = sealer ? b64e(crypto.getRandomValues(new Uint8Array(16))).replace(/=+$/, '') : null;   // regex-ok: base64 padding, not language
   let theirs = null, sent = 0, recvd = 0, met = () => {}; const knew = new Promise((r) => { met = r; });
+  let parted = () => {}; const apart = new Promise((r) => { parted = r; });
   let inQ = Promise.resolve(), outQ = Promise.resolve(), waiting = 0; const PENDING_MAX = 8;   // typed gap (rule 13): notes held while the other end has not yet said hello; a hand-set bound
   const wire = async (body) => channel.send(JSON.stringify({ t: 'live', s: b64e(await sealer.seal(te.encode(JSON.stringify(body)))) }));
   const hello = () => { wire({ h: mine }).catch(() => { /* the channel is not open yet or sealing failed: the other end's hello, or a stale note, asks again */ }); };
@@ -101,6 +102,9 @@ export function bothWays(channel, { sealer = null } = {}) {
       inQ = inQ.then(() => takeSealed(m)).catch(() => {});                  // one at a time, in the order they came: opening is async and a note must not pass the one before it
       return;
     }
+    // LETTING GO of a link (peers.mjs): `bye` is the last thing sent on it, and `byed` says that what came before it was taken and what was on its way back has gone out
+    if (m.t === 'bye') { inQ.then(() => outQ).then(() => channel.send(JSON.stringify({ t: 'byed' }))).catch(() => {}); return; }
+    if (m.t === 'byed') { inQ.then(parted); return; }
     const f = REQUESTS.has(m.t) ? server : caller; if (f) f(text);
   });
   if (sealer) hello();
@@ -116,7 +120,9 @@ export function bothWays(channel, { sealer = null } = {}) {
     },
     onMessage(cb) { heard = (m) => { const { t, ...body } = m; cb(body); }; },
   };
-  return { serving: end((f) => { server = f; }), calling: end((f) => { caller = f; }), live };
+  /** let go of this link: what is under way goes out first. Settles when the other end has taken it; an older build never says so, so the caller sets a limit. */
+  const finish = () => { outQ.then(() => channel.send(JSON.stringify({ t: 'bye' }))).catch(() => {}); return apart; };
+  return { serving: end((f) => { server = f; }), calling: end((f) => { caller = f; }), live, finish };
 }
 
 // ---- a WebRTC DataChannel, made to look like a channel (browser only; RTCPeerConnection is native there) -----------------

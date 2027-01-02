@@ -16,7 +16,7 @@ test('the past is shown, handed over, put back and taken back again; a moment op
   try {
     const { url, door } = disk.flux, get = async (w, q) => { const r = await fetch(`${url}api/${w}?${new URLSearchParams(q)}`); return { status: r.status, ...await r.json() }; }, post = async (w, b, h = { 'content-type': 'application/json' }) => { const r = await fetch(`${url}api/${w}`, { method: 'POST', headers: h, body: JSON.stringify(b) }); return { status: r.status, ...await r.json() }; };
     assert.equal(fs.statSync(door).mode & 0o777, 0o600); assert.match(await (await fetch(url)).text(), /DESTINATION TIME/);
-    await pause(20); const t0 = Date.now(); await pause(20);
+    await pause(1020 - Date.now() % 1000); const t0 = Date.now(); await pause(20);   // a later second than the backup's: what changed in one second is told as one
     await F.writeFile(p('a.txt'), 'second'); await F.rm(p('dir'), { recursive: true }); await F.writeFile(p('new'), 'n'); await pause(1500);
     const then = await get('list', { when: t0 }); assert.deepEqual(then.items.map((x) => [x.name, x.is]), [['dir', ''], ['a.txt', 'changed'], ['x.html', '']]);
     assert.deepEqual((await get('list', { when: t0, dir: 'dir/deep' })).items.map((x) => [x.name, x.is]), [['c', 'gone']]);

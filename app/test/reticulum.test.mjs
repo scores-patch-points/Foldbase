@@ -37,9 +37,10 @@ test.before(async () => {
 }, { timeout: 11 * 60 * 1000 });
 test.after(async () => { for (const sp of opened) sp.close(); for (const p of procs) p.kill(); for (const s of servers) await s.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
-function rnsConfig(dir, iface, { shared = false } = {}) {
+// A shared instance is found by its name on Linux, but on a Mac (and Windows) by a port that is the same for everyone, so two of them there need ports of their own: the second would join the first instead.
+function rnsConfig(dir, iface, { shared = null } = {}) {
   fs.mkdirSync(dir, { recursive: true });
-  const share = shared ? `  share_instance = Yes\n  instance_name = eodb-${path.basename(dir)}-${process.pid}\n` : '  share_instance = No\n';
+  const share = shared ? `  share_instance = Yes\n  instance_name = eodb-${path.basename(dir)}-${process.pid}\n  shared_instance_port = ${shared[0]}\n  instance_control_port = ${shared[1]}\n` : '  share_instance = No\n';
   fs.writeFileSync(path.join(dir, 'config'), `[reticulum]\n  enable_transport = False\n${share}  respond_to_probes = No\n[interfaces]\n${iface ? `  [[link]]\n    enabled = yes\n${iface}\n` : ''}`);
   return dir;
 }
@@ -105,8 +106,8 @@ test('3. a destination nobody announced is refused by the bridge with a typed re
 test('4. both bridges ATTACH to running rnsd shared instances (no Reticulum setup of their own), and a space syncs through them', { skip, timeout: 180000 }, async () => {
   const wire = await freePort(), store = new Map();
   const target = await tcpServer({ port: 0 }, (ch) => directServer(ch, store)); servers.push(target);
-  const aCfg = rnsConfig(path.join(tmp, 'sa'), `    type = TCPServerInterface\n    listen_ip = 127.0.0.1\n    listen_port = ${wire}`, { shared: true });
-  const bCfg = rnsConfig(path.join(tmp, 'sb'), `    type = TCPClientInterface\n    target_host = 127.0.0.1\n    target_port = ${wire}`, { shared: true });
+  const aCfg = rnsConfig(path.join(tmp, 'sa'), `    type = TCPServerInterface\n    listen_ip = 127.0.0.1\n    listen_port = ${wire}`, { shared: [await freePort(), await freePort()] });
+  const bCfg = rnsConfig(path.join(tmp, 'sb'), `    type = TCPClientInterface\n    target_host = 127.0.0.1\n    target_port = ${wire}`, { shared: [await freePort(), await freePort()] });
   await rnsd(aCfg); await rnsd(bCfg);
   const serve = spawn(py, [bridge, 'serve', '--rns-config', aCfg, '--require-shared', '--target', `127.0.0.1:${target.port}`], { stdio: ['ignore', 'pipe', 'pipe'] }); procs.push(serve);
   const serveErr = stderrOf(serve); const dest = await firstLine(serve);
@@ -129,7 +130,7 @@ test('4. both bridges ATTACH to running rnsd shared instances (no Reticulum setu
 });
 
 test('5. --require-shared refuses to start when no shared instance is running, and says what to start', { skip, timeout: 60000 }, async () => {
-  const cfg = rnsConfig(path.join(tmp, 'none'), '', { shared: true });
+  const cfg = rnsConfig(path.join(tmp, 'none'), '', { shared: [await freePort(), await freePort()] });
   const r = spawnSync(py, [bridge, 'connect', '--rns-config', cfg, '--require-shared', '--listen', `127.0.0.1:${await freePort()}`], { encoding: 'utf8', timeout: 30000 });
   assert.equal(r.status, 3);
   assert.match(r.stderr, /no shared Reticulum instance is running|refused/);

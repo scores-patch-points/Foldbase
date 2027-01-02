@@ -73,3 +73,7 @@ test('an answer cut short is given at once, looked for again, and on no log unti
   give(K, ask()); assert.equal(K.find(ask()).none, false); assert.deepEqual(K.find(ask()).lines, [PARIS[1]]); assert.equal(on(), 1);
   give(K, ask({ text: 'Who?' }), [{ tongue: { unmet: true, says: [] } }]); assert.equal(K.find(ask({ text: 'Who?' })).none, true);
 });
+test('whether anything was told in a talk is known, and a question is no telling', () => {
+  const K = fresh(); assert.equal(K.told('a'), false); K.heard('a', 'Who swam?', heard()); assert.equal(K.told('a'), false);
+  K.heard('a', 'Mona swam.', { said: [{ act: 'statement', asserted: true }] }); assert.equal(K.told('a'), true); assert.equal(K.told('b'), false);
+});

@@ -196,6 +196,8 @@
     "app/vendor/fold/",
     "app/branches.mjs",
     "app/suspect.mjs",
+    "app/hash-ahead.mjs",
+    "app/read-whole.mjs",
     "app/syncmap.mjs",
     "app/witness.mjs",
     "app/vaccine-makers.mjs",

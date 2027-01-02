@@ -23,7 +23,7 @@ export const cutShort = (lines) => lines.some((x) => x.tongue?.cut);
 const passing = (x) => "looking" in x || "thinks" in x || "free" in x || "recall" in x;
 /** the files a door is made of, as one mark */
 export const markOf = (dir) => sha(fs.readdirSync(dir).filter((f) => f.endsWith(".mjs")).sort().map((f) => sha(fs.readFileSync(path.join(dir, f), "utf8"))));
-/** openKept({ P, dir, version, talks }) → { find(ask) → { lines, none, language } or null, keep(ask, lines, how) → whether it was kept, heard(talk, text, heard), looked(id, lines), offers(id), forget() }.
+/** openKept({ P, dir, version, talks }) → { find(ask) → { lines, none, language } or null, keep(ask, lines, how) → whether it was kept, heard(talk, text, heard), looked(id, lines), offers(id), told(talk), forget() }.
  *  ask: { talk, text, locale, mode, own, before }; own: the marks of the person's own texts open to her, [] where none is.
  *  how: { by: "settled" | "meant" | "found" | "never" (not to be kept) | null (nothing answered it), heard, language, offers: (id) → what was offered under it }. talks: the folder of the talk's log, for what was told in a talk before this start */
 export function openKept({ P, dir, version, talks = null, say = console.error }) {
@@ -52,6 +52,8 @@ export function openKept({ P, dir, version, talks = null, say = console.error })
     /** what came of a press takes the place of the offer: asked again, it is what is given */
     looked(id, said) { const k = pressed.get(id), e = k && all.get(k), lines = said.filter((x) => !passing(x)); if (!e || !lines.length || lines.some((x) => x.error || OFFERS.some((n) => x[n])) || empty(lines)) return; const n = { ...e, lines: [...linesOf(e).filter((x) => !OFFERS.some((y) => x[y])), ...lines], none: cutShort(lines), cut: cutShort(lines), offers: {} }; put(k, n); write(k, n); },
     named: (id, k) => { pressed.set(id, k); },
+    /** whether anything was told in this talk */
+    told: (talk) => toldIn(talk).length > 0,
     heard(talk, text, r) { const L = toldIn(talk); if (r?.said?.some((s) => s.act === "statement" && s.asserted)) L.push(sha(plain(text))); },
     /** a person's own text has gone: nothing that was said while it lay open is held any longer */
     forget() { for (const [k, e] of all) if (e.own) all.delete(k); },
