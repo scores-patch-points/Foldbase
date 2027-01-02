@@ -66,6 +66,7 @@ import { makeName } from './naming.mjs';
 import * as Br from './branches.mjs';
 import { keptList } from './viewkept.mjs';
 import { rowsByWriter } from './whose.mjs';
+import { fileHomes } from './file-homes.mjs';
 import { syncMap, deviceOf as syncDeviceOf } from './syncmap.mjs';
 import { openWitness } from './witness.mjs';
 import { makeReadings } from './readings.mjs';
@@ -2153,6 +2154,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     has: (hash) => blobs.has(hash), get: (hash) => blobs.get(hash), all: () => [...blobs.entries()], forget: (hash) => { blobs.delete(hash); },
     /** kept plain before sealing existed: it can be hidden for good, but its stored bytes cannot be destroyed */
     isPlain: (hash) => plainOnDisk.has(hash),
+    /** what its bytes are called in the store */
+    streamOf: (hash) => (blobStore.list().includes(`s-${placeOf(hash)}.bin`) ? `s-${placeOf(hash)}.bin` : `b-${hash}.bin`),
     /** keep a file: at once in memory, then sealed under a new key of its own and saved (the key first, so the ciphertext is never saved without one) */
     /** `again`: the person is adding this file now (or another device says they did), so one deleted for good before is a file again. Without it a deleted file stays deleted: a copy left at a place cannot bring it back. */
     put(hash, bytes, type = '', { again = false } = {}) {
@@ -3768,6 +3771,8 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       }
       return [...places, ...devices.values()];
     },
+    /** every place one file, note or document lives, and its bytes exactly as they are there (file-homes.mjs). Reads only */
+    homes: (what) => homes(what),
     /** the nodes a file is stored on, or null for all of them */
     keptAt: (hash) => placements()(hash),
     /** how many places have this file now, by asking each what it has: what was sent is only sent when some place says so (one that takes no files says nothing of it) */
@@ -4472,6 +4477,10 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     for (const hash of cut) await records.forget(hash);   // this device's memory of its key. The record at each place goes with the file's objects (place-delete.mjs), which decides which tombstones count for that
     return n;
   };
+  const homes = fileHomes({
+    handle: h, store, blobStore, blobs: blobApi, placeOf: (x) => rawBlobs.streamOf(x), routes, keyHex: spaceKeyHexOf, blobName, records, sealer: () => N.nameSealer(share.key), big: () => big, nodes: () => space.nodes(), keptAt: (x) => space.keptAt(x), selfNode, view: () => space.view(),
+    names: { log: `eodb-log-${name}`, blobs: `eodb-blobs-${name}` },
+  });
   // LARGE FILES (bulk-lane.mjs): their pieces go only to storage the person owns, never by routes(). This hands the lane what it needs of the space; `bulk` replaces any of it (tests, a node with a folder of its own)
   space.big = big = makeBulkLane({
     view: () => space.viewAll(), append: (op, body) => space.append(op, body), changed,

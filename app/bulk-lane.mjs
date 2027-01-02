@@ -169,6 +169,7 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
   const gear = {
     loaded, stop, plain, places: known, probes: also, busy: () => shut,
     async put(placeId, name, i, bytes) { await turn(); const at = adapter(placeId); if (!at) throw stop('Connect it again to carry on.', { needsPlace: true }); await send(at, await tagOf(placeId, name), i, bytes); },
+    nameAt: (placeId, name) => tagOf(placeId, name),
     async ask(placeId, call, name, ...a) { const at = adapter(placeId); if (!at) throw stop('It is not connected on this device.', { needsPlace: true }); return call === 'free' ? (at.free ? at.free() : null) : at[call](await tagOf(placeId, name), ...a); },
   };
   /** a small change was made here (engine.mjs): what is under way makes way for it, if it still has long to go */
@@ -333,6 +334,13 @@ export function makeBulkLane({ view, append, keys, secrets, own = () => [], devi
         for (let i = Math.floor(a / f.step); i * f.step < b; i++) { const bytes = await piece(i), start = i * f.step; out.set(bytes.subarray(Math.max(0, a - start), Math.min(bytes.length, b - start)), Math.max(0, start - a)); }
         return out;
       } };
+    },
+    /** one piece of a file exactly as a place holds it: { at, bytes, plain } (`plain`: the same piece opened, null where its key is not here), or null where the place does not have it.
+     *  The last piece, as it is the smallest: these are up to LANES.piece long, and may come over a phone's connection */
+    async look(hash, id) {
+      await loaded; const f = index.files.get(hash), at = adapter(id); if (!f || !at) return null;
+      const i = f.pieces - 1, tag = await tagOf(id, hash), bytes = await at.get(tag, i); if (!bytes) return null;
+      const key = await fileKey(f.k, hash); return { at: `${tag}/${i}`, bytes, plain: key && await SEAL.open(bytes, key, bound(hash, i)) };
     },
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
     /** how much of the connection large files take just now, and whether they give way */

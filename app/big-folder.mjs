@@ -411,6 +411,13 @@ export function makeBigFolders({ view, append, keys, secrets, gear, destroy = as
         for (let i = Math.floor(a / step); i * step < b; i++) { const bytes = await piece(i), start = i * step; out.set(bytes.subarray(Math.max(0, a - start), Math.min(bytes.length, b - start)), Math.max(0, start - a)); } return out;
       } };
     },
+    /** where one file (a row) lives: [{ id, label, look() -> { at, bytes, plain } | null }], its last piece exactly as the place holds it. `look` is null where this device does not reach the place */
+    homes(id, row) {
+      const f = get(id), n = Math.ceil(row.size / f.step); return [...f.places.values()].map((p) => ({ id: p.id, label: p.label, look: !gear.places().has(p.id) || !n ? null : async () => {
+        const [v, at] = home(row.s + n - 1), name = named(f, row.shelf, v), bytes = await gear.ask(p.id, 'get', name, at); if (!bytes) return null;
+        return { at: `${await gear.nameAt(p.id, name)}/${at}`, bytes, plain: await SEAL.open(bytes, await keyOf(f), bound(f, row.shelf, v, at)) };
+      } }));
+    },
     /** delete files (rows), or everything under a directory ({ dir }). Their pieces are taken away; a further copy follows */
     remove(id, what) {
       const f = get(id), job = begin(f, 'remove', [...f.places.values()][0]?.label || 'its place');
