@@ -27,7 +27,7 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
   const take = (...a) => { for (const [what, id, name] of swap(assets(), ...a)) { if (what === 'delete') run('gh', 'api', '-X', 'DELETE', `repos/${REPO}/releases/assets/${id}`); else run('gh', 'api', '-X', 'PATCH', `repos/${REPO}/releases/assets/${id}`, '-f', `name=${name}`); } };
   const site = async (want) => { run('gh', 'workflow', 'run', 'pages.yml', '-R', REPO, '--ref', 'main'); for (const end = Date.now() + 30 * 60000; Date.now() < end; await nap(20000)) if ((await served().catch(() => '')) === want) return; throw new Error('the site did not change within 30 minutes'); };
   const end = (good, why, more = {}) => { fs.writeFileSync(at('published.json'), JSON.stringify({ what: here, good, why, at: new Date().toISOString(), ...more }, null, 1)); say(good ? 'published' : `NOT published: ${why}`); process.exitCode = good ? 0 : 1; };
-  const look = at('look'), tar = at(NEXT); let was = null;
+  const look = path.join(fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'elinor-look-')), 'x'), tar = at(NEXT);   /* not under this computer's home: unpacking writes the folder it unpacks to into three settings files */ let was = null;
   try {
     fs.rmSync(look, { recursive: true, force: true }); execFileSync(process.execPath, [path.join(HERE, 'tools/elinor-unpack.mjs'), at('place'), look], { stdio: 'ignore' });
     let mail = []; try { mail = fs.readFileSync(at('private.txt'), 'utf8').split('\n').map((l) => l.trim()).filter(Boolean); } catch { /* none written down */ } const found = [...holding(look, own({ mail })), ...holding(at('place'), own({ mail }))]; fs.rmSync(look, { recursive: true, force: true });
@@ -37,5 +37,5 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
     was = await served(); take(); await site(here); say('the site serves it');
     const r = spawnSync('nice', ['-n', '15', process.execPath, path.join(HERE, 'app/e2e/elinor-page.mjs')], { env: { ...process.env, AT: new URL('elinor/', SITE).href }, encoding: 'utf8', maxBuffer: 1 << 26 }); let ran; try { ran = JSON.parse(r.stdout.trim().split('\n').at(-1)); } catch { ran = { good: false, error: 'the check said nothing' }; }
     if (!ran.good) { const why = ran.error ?? Object.entries(ran.held ?? {}).filter(([, v]) => v === false).map(([n]) => n).join('; '); if (was) { take(BEFORE, NEXT); await site(was); } end(false, `${why}${was ? ' (the one before is back)' : ''}`, { ran }); } else end(true, ran.of, { ran });
-  } catch (e) { end(false, String(e.stderr || e.message || e).slice(0, 400)); } finally { for (const f of [look, tar]) fs.rmSync(f, { recursive: true, force: true }); }
+  } catch (e) { end(false, String(e.stderr || e.message || e).slice(0, 400)); } finally { for (const f of [path.dirname(look), tar]) fs.rmSync(f, { recursive: true, force: true }); }
 }
