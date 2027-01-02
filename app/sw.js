@@ -144,7 +144,7 @@ async function held(pin, path, navigate) {
    host, as one; only with no network, from whatever is kept. */
 const PART = new Set(SHELL.concat(LATER).map((p) => p.slice(1)));
 async function notOurs(r, e) {
-  const own = (at) => { const u = new URL(at); return u.origin === self.location.origin ? u.pathname : null; }, c = r.mode === 'navigate' ? null : e.clientId && await self.clients.get(e.clientId), at = r.mode === 'navigate' ? own(r.url) : c && c.type === 'window' ? own(c.url) : null;
+  const own = (at) => { const u = new URL(at); return u.origin === self.location.origin ? u.pathname : null; }, c = r.mode === 'navigate' ? null : e.clientId && self.clients && await self.clients.get(e.clientId).catch(() => null), at = r.mode === 'navigate' ? own(r.url) : c && c.type === 'window' ? own(c.url) : null;
   return !!at && /^\/elinor\//.test(at) && !PART.has(at);   // regex-ok: path
 }
 async function fresh(r, e) {
