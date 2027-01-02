@@ -26,7 +26,7 @@ async function orphan(cmd) {
   const r = spawnSync('sh', ['-c', `${cmd} >/dev/null 2>&1 & echo $!`], { encoding: 'utf8' });
   const pid = Number(r.stdout.trim()); if (!pid) return null; strays.push(pid);
   if (!(await until(() => ppidOf(pid) === 1, 3000))) return null;
-  assert.ok(await until(() => etimeOf(pid) >= 1, 4000), 'it has been running a second');
+  assert.ok(await until(() => etimeOf(pid) >= 2, 5000), 'it has been running a second');   // ps counts ticks of the clock: 1 can be a few hundredths after the start, before a busy loop has used anything
   return pid;
 }
 const BUSY = `${JSON.stringify(process.execPath)} -e "const t=Date.now()+20000;while(Date.now()<t){}"`;   // a throwaway busy loop that ends by itself

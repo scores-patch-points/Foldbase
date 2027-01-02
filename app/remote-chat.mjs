@@ -75,7 +75,7 @@ export async function shareOpencode(space, on, cfg = { url: '/oc', bridge: true 
   const config = { url: cfg.url || '/oc', bridge: cfg.bridge ?? /\/oc\/?$/.test(String(cfg.url || '/oc')), password: cfg.password || '', username: cfg.username || 'opencode', cwd: cfg.cwd || '.' };
   let there = null;
   try { there = await Opencode.info(config); } catch { there = null; }
-  if (!there) return `No OpenCode answered at ${config.url}. Start it (opencode serve) or connect it in Settings first.`;
+  if (!there) return `No OpenCode answered at ${config.url}. It has to be one that Foldbase starts, whose address ends in /oc.`;
   if (mine !== ocTurn) return '';   // pressed again while this was starting
   ocStop = serve(space, { generate: opencodeGenerate({ cfg: config }) });
   return '';

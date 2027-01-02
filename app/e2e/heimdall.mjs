@@ -6,6 +6,7 @@ import { start, waitFor } from './devices.mjs';
 import { Session } from '../connect/session.mjs';
 import { makeKeeper, askKeeper, doorOf } from '../connect/keeper.mjs';
 import { createTable, addRows } from '../connect/data.mjs';
+import { shape } from '../test/_eot.mjs';
 
 const WORDS = 'made up words for this test', tmp = await mkdtemp(path.join(tmpdir(), 'e2e-heim-')), dir = path.join(tmp, 's');
 const session = new Session({ dir, words: WORDS, write: true, syncMs: 3_600_000 }), space = await session.create({ name: 'Rentals' });
@@ -13,7 +14,7 @@ createTable(space, { name: 'Tenants', fields: [{ name: 'Name' }, { name: 'Mail',
 await addRows(space, { table: 'Tenants', rows: [{ Name: 'Ada Quillon', Mail: 'ada@made-up.example', Rent: 900 }] }); await space.settle();
 const keeper = await makeKeeper(session, { judge: async (ts) => ts.map(() => []) }); await keeper.listen({ idleMs: 0 });
 const at = doorOf(dir), say = (m) => askKeeper(at, m), { lease } = await say({ op: 'lease', words: WORDS, agent: 'Claude', expires: Date.now() + 7200e3 });
-const o = await say({ op: 'ask', lease, tool: 'space_overview', args: {} }); await say({ op: 'ask', lease, tool: 'query', args: { table: o.databases[0].tables[0].name } });
+const o = await say({ op: 'ask', lease, tool: 'space_overview', args: {} }); await say({ op: 'ask', lease, tool: 'query', args: { table: shape(o).tables[0].name } });
 await say({ op: 'ask', lease, tool: 'read_file', args: {} }).catch(() => {}); await say({ op: 'ask', lease: 'none', tool: 'query', args: {} }).catch(() => {});
 
 let failed = 0; const ok = (name, pass, detail = '') => { if (!pass) failed++; console.log((pass ? 'PASS ' : 'FAIL ') + name + (pass || !detail ? '' : ' — ' + detail)); };

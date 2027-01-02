@@ -15,7 +15,7 @@ const WAIT = 5_000;    // typed gap: ms a handed-in predictor is waited for
 /** the commits there were at `head` (now, without one), newest first, each its files */
 export async function commitsAt(work, project, head) {
   if (head === '') return [];
-  const r = await run('git', ['-c', 'core.quotePath=false', 'log', '--no-merges', '-n', '200', '--format=%x01', '--name-only', ...(head ? [head] : [])], work.rootOf(project));
+  const r = await run(...work.git(project, ['-c', 'core.quotePath=false', 'log', '--no-merges', '-n', '200', '--format=%x01', '--name-only', ...(head ? [head] : [])]), work.rootOf(project));
   return r.ok ? r.text.split('\u0001').map((c) => c.split('\n').filter(Boolean)).filter((c) => c.length) : [];
 }
 
@@ -54,13 +54,13 @@ export async function predict({ work, project, ask, files, text, module = proces
       for (const o of kept) [by[`organ${o.n}`]] = await runOrgan(o.code, [inputFor({ ask, files: [...files], commits, past })]);
     }
   } catch (e) { failed = [failed, String(e.message || e)].filter(Boolean).join('; '); }
-  const at = await run('git', ['rev-parse', '-q', '--verify', 'HEAD'], work.rootOf(project)), head = at.ok ? at.text.trim() : '';
+  const at = await run(...work.git(project, ['rev-parse', '-q', '--verify', 'HEAD']), work.rootOf(project)), head = at.ok ? at.text.trim() : '';
   return { ask, head, files: files.length, by, ...(fired?.length ? { fired } : {}), ...(failed ? { failed } : {}) };
 }
 
 /** the files there were when an ask was made: those of its commit, with any it then read */
 export async function filesAt(work, project, o) {
-  const r = o.head ? await run('git', ['-c', 'core.quotePath=false', 'ls-tree', '-r', '--name-only', o.head], work.rootOf(project)) : null;
+  const r = o.head ? await run(...work.git(project, ['-c', 'core.quotePath=false', 'ls-tree', '-r', '--name-only', o.head]), work.rootOf(project)) : null;
   return [...new Set([...(r?.ok ? r.text.split('\n').filter(Boolean) : await work.files(project)), ...o.read])];
 }
 

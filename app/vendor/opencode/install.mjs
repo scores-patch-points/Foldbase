@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// install.mjs: put a copy of the OpenCode server where the app looks for one when nothing is running (app/vendor/opencode/bin/opencode).
+// install.mjs: put a copy of the OpenCode server where the app looks for one first (app/vendor/opencode/bin/opencode).
 //
 //   node app/vendor/opencode/install.mjs --from /path/to/opencode     copy one you already have
 //   node app/vendor/opencode/install.mjs --from https://…/opencode    download one
@@ -42,7 +42,7 @@ function versionOf(file) {
 const target = path.resolve(opt('to', DEFAULT));
 
 if (has('check')) {
-  if (!fs.existsSync(target)) fail(`no copy at ${target}: serve.mjs will find a server already running here, else say there is none.\nPut one there with: node app/vendor/opencode/install.mjs --from <path or url>`);
+  if (!fs.existsSync(target)) fail(`no copy at ${target}: serve.mjs will start the one installed on this computer, if there is one.\nPut one there with: node app/vendor/opencode/install.mjs --from <path or url>`);
   const v = versionOf(target);
   if (!v.ok) fail(`the copy at ${target} will not run: ${v.why}`);
   say(`${target} — ${v.version}`);
@@ -88,4 +88,4 @@ try {
   catch (e2) { fs.rmSync(tmp, { force: true }); fail(`could not put it at ${target}: ${e2.message}`); }
 }
 say(`${target} — ${v.version}`);
-say('serve.mjs will start it when nothing else answers on this computer. Set EODB_OPENCODE_BIN to use a copy somewhere else.');
+say('serve.mjs will start it when Code first asks. Set EODB_OPENCODE_BIN to use a copy somewhere else.');

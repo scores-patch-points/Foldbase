@@ -79,7 +79,7 @@ try {
   // 2. a relay of our own as an onion service, and three nodes through it
   const free = await new Promise((r) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
   const ownerKey = crypto.randomBytes(24).toString('hex');
-  const relay = run(process.execPath, [path.join(app, 'serve.mjs'), String(free)], { EODB_HOST: '127.0.0.1', EODB_NO_BRIDGES: '1', EODB_RELAY_KEY: ownerKey, EODB_OPENCODE_URL: 'http://127.0.0.1:9' });
+  const relay = run(process.execPath, [path.join(app, 'serve.mjs'), String(free)], { EODB_HOST: '127.0.0.1', EODB_NO_BRIDGES: '1', EODB_RELAY_KEY: ownerKey, EODB_OPENCODE_BIN: '/nowhere/opencode' });
   await until('serve.mjs listening', () => { relay.alive(); return relay.out.includes('http://127.0.0.1'); }, 30_000);
   const data = path.join(work, 'tor-data'), service = path.join(work, 'tor-onion'), torrc = path.join(work, 'torrc');
   for (const d of [data, service]) fs.mkdirSync(d, { mode: 0o700 });

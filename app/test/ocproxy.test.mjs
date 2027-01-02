@@ -4,9 +4,15 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fakeOpencode } from './_opencode.mjs';
 
-const USER = 'opencode', PASS = 'pw', KEY = 'the-key-of-this-test-server', PAGE = 'https://page.example';
-const basic = (req) => req.headers.authorization === 'Basic ' + Buffer.from(`${USER}:${PASS}`).toString('base64');
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-ocproxy-'));
+
+const KEY = 'the-key-of-this-test-server', PAGE = 'https://page.example';
+const basic = (req) => String(req.headers.authorization).startsWith('Basic ');   // the stand-in program has checked it is the right one
 
 function mockOpenCode() {
   const s = http.createServer((req, res) => {
@@ -28,8 +34,8 @@ let BOOT = null;
 async function boot() {
   if (BOOT) return BOOT;
   const oc = await mockOpenCode();
-  process.env.EODB_OPENCODE_URL = `http://127.0.0.1:${oc.address().port}`;
-  process.env.EODB_OPENCODE_PASSWORD = PASS;
+  process.env.HOME = process.env.USERPROFILE = home;
+  process.env.EODB_OPENCODE_BIN = fakeOpencode(home, { up: `http://127.0.0.1:${oc.address().port}` });
   process.env.EODB_BRIDGE_TOKEN = KEY;
   process.env.FOLDBASE_ALLOW_ORIGIN = PAGE;
   const { server } = await import('../serve.mjs');
@@ -39,7 +45,7 @@ async function boot() {
 after(async () => {
   if (!BOOT) return;
   await shutdown(BOOT.server); await shutdown(BOOT.oc);
-  for (const k of ['EODB_OPENCODE_URL', 'EODB_OPENCODE_PASSWORD', 'EODB_BRIDGE_TOKEN', 'FOLDBASE_ALLOW_ORIGIN']) delete process.env[k];
+  for (const k of ['EODB_OPENCODE_BIN', 'EODB_BRIDGE_TOKEN', 'FOLDBASE_ALLOW_ORIGIN']) delete process.env[k];
 });
 
 test('the /oc proxy forwards to opencode and injects Basic auth (same-origin, no CORS)', async () => {

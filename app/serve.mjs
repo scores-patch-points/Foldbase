@@ -11,8 +11,8 @@
 // The page and the relay are for everyone, as before.
 //
 //   node app/serve.mjs [port]          -> http://127.0.0.1:<port>   (page + relay + opencode proxy); EODB_HOST=0.0.0.0 opens it to the network
-//   EODB_OPENCODE_URL=http://127.0.0.1:4096 EODB_OPENCODE_PASSWORD=pw node app/serve.mjs 8852   (optional: without it the server
-//   already running here is found, else the copy bundled at app/vendor/opencode/bin/opencode is started — see oc-local.mjs)
+//   EODB_OPENCODE_BIN=/path/to/opencode node app/serve.mjs   -> the OpenCode to start, if not the installed one. It is always one this
+//   server starts, kept to its project (oc-local.mjs, project-box.mjs)
 //   ngrok http <port>                  -> https://<host>.ngrok.app (all of it, over HTTPS)
 //   EODB_RELAY_KEY=<secret> node app/serve.mjs    -> the relay takes new spaces only from whoever holds that secret (box.mjs)
 //   EODB_NO_BRIDGES=1 node app/serve.mjs          -> the OpenCode, mail and terminal bridges answer nobody (say this behind a Tor onion service)
@@ -21,7 +21,8 @@
 //   /tts speaks with an installed open voice; a cloud voice is refused (ai-doors.mjs)
 import http from 'node:http';
 import fs from 'node:fs';
-import { resolveOc, discover, answers, bundledBinary, requireSealed } from './oc-local.mjs';
+import { startOpencode, answers, opencodeBinary } from './oc-local.mjs';
+import { canBox } from './project-box.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { helped, failed } from './cli-start.mjs';
@@ -46,49 +47,24 @@ watchTraffic();   // Heimdall's Network list
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const relay = relayCalls({ ownerKey: process.env.EODB_RELAY_KEY || '', limits: fromVars(process.env, 'EODB_'), work: process.env.EODB_WORK === '1' ? workFromVars(process.env, 'EODB_') : null, pairWork: process.env.EODB_WORK !== '0', pairsPerSource: process.env.EODB_PAIRS_PER_SOURCE, trustProxy: process.env.EODB_TRUST_PROXY === '1', claimsFile: process.argv[1] && process.argv[1].endsWith('serve.mjs') ? claimsFileFrom(process.env, process.argv[2] || 8852) : '' });   // the same boxes, passes, pairing drops and limits (limits.mjs) as relay.mjs
 const extensionZips = new Map();   // origin -> its package, each built once: the package says where it came from, so an installed copy can ask whether a newer one exists
-// the OpenCode server: the one named by EODB_OPENCODE_URL, the newest answering service.json on this computer (including
-// ~/.foldbase/opencode, where the Foldbase terminal starts), else the copy bundled beside the app (oc-local.mjs). Looked for
-// again every few seconds, so `opencode` started in the terminal is picked up by the chat; the bundled copy starts at boot.
-const OC_ENV = { ...process.env };   // read as this server loads, as its other settings are: a change to the environment later is not a change to what it uses
-let OC = null, OC_AT = 0;
-const OC_TTL = 3000;   // how long a look lasts before the running servers are looked at again (an `opencode` typed in the Foldbase terminal is found on the next look)
-/** the OpenCode server to use. Named addresses are fixed; otherwise the newest answering service.json is preferred, so a server the
- *  person starts in the terminal on this computer (in ~/.foldbase/opencode, where terminals start) becomes the one the chat uses. */
-async function opencode(force = false) {
-  const now = Date.now();
-  if (OC && !force && now - OC_AT < OC_TTL) return OC;
-  const base = { env: OC_ENV, home: os.homedir(), cwd: process.cwd() };
-  if (OC_ENV.EODB_OPENCODE_POCKET || OC_ENV.EODB_OPENCODE_URL) {
-    if (!OC || force) OC = await resolveOc(base);
-    OC_AT = now; return OC;
-  }
-  let found = null;
-  try { found = await discover(base); if (found) requireSealed(found.url, 'the server running on this computer'); } catch { found = null; }
-  if (found) {
-    const same = OC && OC.source === 'found' && OC.url === found.url && OC.password === found.password;
-    if (!same) { if (OC && OC.source === 'bundled') { try { OC.stop?.(); } catch { /* already gone */ } } OC = found; }
-    OC_AT = now; return OC;
-  }
-  if (OC) {
-    let live = false; try { live = await answers(OC); } catch { /* treat as gone */ }
-    if (live) { OC_AT = now; return OC; }
-    if (OC.source === 'bundled') { try { OC.stop?.(); } catch { /* already gone */ } }
-    OC = null;
-  }
-  OC = await resolveOc({ ...base, env: { ...OC_ENV, EODB_OPENCODE_POCKET: '', EODB_OPENCODE_URL: '' } });
-  OC_AT = now; return OC;
+// the OpenCode server: always one this server starts, kept to its project (oc-local.mjs). Started when it is first asked for.
+const OC_ENV = { ...process.env };   // read as this server loads, as its other settings are
+let OC = null, OC_SOON = null, OC_AT = 0;
+const OC_TTL = 3000;   // how long an answer from it is taken to hold
+async function opencode() {
+  if (OC && Date.now() - OC_AT < OC_TTL) return OC;
+  return (OC_SOON ||= (async () => {
+    if (OC && !(await answers(OC))) { OC.stop(); OC = null; }
+    OC ||= await startOpencode({ env: OC_ENV, home: os.homedir() });
+    OC_AT = Date.now(); return OC;
+  })().finally(() => { OC_SOON = null; }));
 }
-/** what OpenCode the host sees, without starting anything (for the terminal panel's status line) */
-async function opencodeSeen() {
-  if (OC_ENV.EODB_OPENCODE_POCKET) return { url: OC_ENV.EODB_OPENCODE_POCKET, source: 'EODB_OPENCODE_POCKET' };
-  if (OC_ENV.EODB_OPENCODE_URL) return { url: OC_ENV.EODB_OPENCODE_URL, source: 'EODB_OPENCODE_URL' };
-  try { const found = await discover({ env: OC_ENV, home: os.homedir(), cwd: process.cwd() }); if (found) return { url: found.url, source: 'found' }; } catch { /* none */ }
-  if (OC) { try { if (await answers(OC)) return { ...OC }; } catch { /* none */ } }
-  return null;
-}
+process.once('exit', () => OC?.stop());
+/** for the terminal panel's status line: whether there is one to use, without starting anything */
+const opencodeSeen = () => (OC || (canBox() && opencodeBinary({ env: OC_ENV })) ? { url: '/oc', source: 'own' } : null);
 /** the terminal bridge (/term/*): made when first asked for, so a server that never sees a terminal starts no shell */
 let TERM = null;
-const termRoutes = async () => (TERM ||= import('./term-bridge.mjs').then((m) => ({ ...m.makeTermRoutes({ env: { ...process.env, FOLDBASE_OPENCODE_BIN: bundledBinary({ env: OC_ENV }) }, home: os.homedir(), opencodeStatus: opencodeSeen }), make: m })));
+const termRoutes = async () => (TERM ||= import('./term-bridge.mjs').then((m) => ({ ...m.makeTermRoutes({ env: process.env, home: os.homedir(), opencodeStatus: opencodeSeen }), make: m })));
 /** coding on this node (codenode/): off unless asked for, made when first used, so a copy without Anthropic's library still starts */
 let CODE = null;
 const code = async () => (CODE ||= import('./codenode/routes.mjs').then((m) => m.makeCodeRoutes()));
@@ -249,8 +225,9 @@ function bridges(req, res, u) {
 
 /** /ai-record: what was asked of a model in the page, handed to the Foldbase unlocked on this computer, for `foldbase audit`. Rows only go in; nothing comes back but how many.
  *  /ai-record/traffic (a list) and /traffic-record (Zeek's conn.log, to save): the connections of this process and of the desktop window (traffic.mjs): addresses and sizes, in memory only.
- *  /ai-record/watch, /look and /end: Heimdall's screen. The words are handed on to that Foldbase, which checks them, and are kept nowhere here. */
-const HEIMDALL = { watch: ({ words }) => ({ words: String(words) }), look: ({ view, since }) => ({ view: String(view), since }), end: ({ view, which }) => ({ view: String(view), which: String(which) }) };
+ *  /ai-record/watch, /look and /end: Heimdall's screen. /lease: a pass made in Settings, AI. Each but /look and /end takes the person's words, every time. The words are handed on to that Foldbase, which checks them, and are kept nowhere here. */
+const PASS_MAX = 30 * 24;   // typed gap: hours
+const HEIMDALL = { lease: ({ words, agent, hours }) => { const h = Number(hours); if (!(h > 0 && h <= PASS_MAX)) throw new Error('hours'); return { words: String(words), agent: String(agent), purpose: 'made in Settings', expires: Date.now() + h * 3600e3 }; }, watch: ({ words }) => ({ words: String(words) }), look: ({ view, since }) => ({ view: String(view), since }), end: ({ view, which }) => ({ view: String(view), which: String(which) }) };
 async function aiRecord(req, res, what = '') {
   if (what === 'traffic' || what === 'traffic-record') return req.method === 'POST' ? say(res, 200, what === 'traffic' ? traffic.snapshot() : { record: traffic.record() }) : say(res, 405, { error: 'method' });
   if (what.startsWith('mac-')) return import('./hyphae/flows.mjs').then((m) => m.macRoute(req, res, what, say)).catch((e) => say(res, 503, { error: 'This Mac could not be watched: ' + e.message }));   // other programs' traffic, for Heimdall
@@ -261,7 +238,7 @@ async function aiRecord(req, res, what = '') {
   catch (e) { return say(res, e.status === 410 ? 410 : 503, { error: e.name === 'Refused' ? e.message : 'the record could not be reached' }); }
 }
 
-/** proxy /oc/* to the OpenCode server (found or bundled), injecting Basic auth and streaming (SSE) responses through unchanged. */
+/** proxy /oc/* to the OpenCode server (the one started here), injecting Basic auth and streaming (SSE) responses through unchanged. */
 function proxyOc(req, res, oc, u) {
   const target = oc.url.replace(/\/+$/, '') + u.pathname.slice(3) + u.search;
   const headers = { ...req.headers, host: new URL(oc.url).host };
@@ -387,7 +364,7 @@ const server = http.createServer((req, res) => {
   });
 });
 
-// the bundled OpenCode server is this server's child, so it goes when this one does; a found one is not ours to stop. Terminals go too.
+// the OpenCode server is this server's child, so it goes when this one does. Terminals go too.
 // started again on a newer version (local/stay.mjs), what the relay holds, all of it sealed, is handed on: it is in memory only
 const HOLD = process.env.FOLDBASE_HOLD || '';
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => {
@@ -421,6 +398,8 @@ export function ownLine(req, socket, lines = LINES) {
 }
 relay.push.attach(server, { gate: GATE, trustProxy: TRUST_PROXY, other: (req, socket, ...more) => ownBoxLine(req, socket) || ownLine(req, socket, ...more) });
 
+server.on('close', () => OC?.stop());
+
 export { server };
 if (process.platform === 'darwin') server.once('listening', () => { if (fs.existsSync(path.join(os.homedir(), '.hyphae', 'traffic', 'on'))) import('./hyphae/flows.mjs').then((m) => m.theWatch().resume()).catch((e) => console.error('flows: ' + e.message)); });   // only if the person had turned it on
 
@@ -445,8 +424,6 @@ if (process.argv[1] && process.argv[1].endsWith('serve.mjs') && !(await stay({ s
       if (process.stdout.isTTY && /^https:/i.test(pub)) console.log(`  a page on another host can reach this device with: #oc=${encodeURIComponent(pub + '/oc')}#${encodeURIComponent(key)}`);
       if (process.env.FOLDBASE_ALLOW_ORIGIN) console.log(`  pages on ${process.env.FOLDBASE_ALLOW_ORIGIN} may use /oc from another host`);
     } catch (e) { console.log(`mail and OpenCode are off: the key could not be made (${e.message})`); }
-    // where OpenCode came from, said once at start; the bundled one is started now rather than at the first request
-    opencode().then((oc) => console.log(`OpenCode: ${oc.source === 'found' ? 'the server already running on this computer' : oc.source === 'bundled' ? 'the copy bundled with this app' : 'EODB_OPENCODE_URL'}, at ${oc.url}`))
-      .catch((e) => console.log(`OpenCode is off until one can be reached: ${e.message}`));
+    for (const k of ['EODB_OPENCODE_URL', 'EODB_OPENCODE_POCKET']) if (OC_ENV[k]) console.log(`${k} is no longer used: Foldbase starts its own OpenCode, kept to its project`);
   });
 }

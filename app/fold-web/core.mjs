@@ -199,7 +199,7 @@ async function runLocal({ files, asks, text, model, signal, onEvent, fetchImpl, 
   const before = asks.slice(-RECENT).map((a) => `- ${line(a.ask, ONE)}`).join('\n');
   const prompt = [before && `Asked before:\n${before}`, now === undefined ? `Write the file ${path}.` : `This is ${path} as it is now:\n\n${block(path, now)}`, `The ask: ${text}`].filter(Boolean).join('\n\n');
   const read = agentDoor.hand([{ role: 'system', content: LOCAL_SYSTEM }, { role: 'user', content: prompt }], { model: whereAndName(model)[1], material: 1, own: LOCAL_SYSTEM, window: null });
-  if (read.refused.length) throw new Error(`Gary refused the prompt (${read.refused.map((r) => r.rule).join(', ')})`);
+  if (read.refused.length) throw new Error(`Elinor refused the prompt (${read.refused.map((r) => r.rule).join(', ')})`);
   const got = await ask({ provider: 'local', model, system: read.messages[0].content, prompt: read.messages[1].content, signal, fetchImpl, inBrowser });
   const written = fileIn(got.text, path);
   if (written === null || !written.trim()) throw new Error('the model gave no whole file; nothing was written');
@@ -226,7 +226,7 @@ export async function run({ files, asks = [], text, provider, key, model, sealKe
   for (let n = 0; n < STEPS; n++) {
     const prompt = compose({ files, asks, ask: text, steps, seal });
     const read = agentDoor.hand([{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }], { model, material: 1, own: SYSTEM, window: null });
-    if (read.refused.length) throw new Error(`Gary refused the prompt (${read.refused.map((r) => r.rule).join(', ')})`);
+    if (read.refused.length) throw new Error(`Elinor refused the prompt (${read.refused.map((r) => r.rule).join(', ')})`);
     const got = await ask({ provider, key, model, system: read.messages[0].content, prompt: read.messages[1].content, signal, fetchImpl });
     const said = egress.restoreText(got.text);
     if (said) onEvent({ type: 'say', text: said });

@@ -11,6 +11,8 @@ Tests run on your own computer: the commands are in [`AGENTS.md`](AGENTS.md#run)
 
 `foldbase-mcp` lets Claude, or any other [MCP](https://modelcontextprotocol.io) client, look into a Foldbase. It never holds the Foldbase or a key to it: it shows a lease to a program you unlocked, and gets what the gate lets out. It needs Node 18 or later and git. What the gate does and does not stop: [`app/hyphae/BOUNDARY.md`](app/hyphae/BOUNDARY.md).
 
+In the app, **Settings, AI** draws all of this: what stands between an AI and your Foldbase, what it would see of your own rows, what is connected, and the steps below with a Copy button each.
+
 **1. At a terminal, you:**
 
 ```sh
@@ -42,13 +44,15 @@ claude mcp add foldbase -e FOLDBASE_LEASE_TOKEN=LEASE -- npx -y -p github:scores
 
 **What it sees:** how many tables, rows and fields there are; numbers, dates and yes/no from fields of their own; a stand-in for every address, long number, name and word that could name someone. The same thing is always the same stand-in. Passwords and keys are taken out for good. Text is withheld altogether until this computer has a name reader: `foldbase reader install` (about 560 MB; it needs Python 3.12 to 3.14). It cannot search, open notes or files, or change anything.
 
+All of it leaves in one shape, EOT: a line for each thing, named by a referent that says nothing (`INS·Figure row row-1f… in table-9c…`, `DEF·Figure cell field-3a… in row-1f… = 900`). Elinor reads every answer before it goes, strikes a key if one is left, and sends nothing refused. MCP, the HTTP API and AI Chat's external models use the same way out ([`app/hyphae/ai-eot.mjs`](app/hyphae/ai-eot.mjs)); no field and no lease is an exception.
+
 **What it saw:** `foldbase audit`, by `--assistant` and `--since`; `--check` says whether the record was changed. What you asked a model in the app is there too, once the app has been open while this is unlocked.
 
 **To stop it:** `foldbase end-lease Claude`, or `foldbase lock`.
 
 **On a Mac,** `foldbase ai run -- claude` starts a tool that cannot open Foldbase's folders, and `foldbase ai login` gives AIs a login of their own.
 
-**If you connected an assistant before:** its settings hold `FOLDBASE_LINK`, which opens everything. It is refused now, and says what to do. Take it out, cut the assistant off in the app (Settings, Connect an assistant), and start from 1. A folder made before (`~/.foldbase/spaces/...`) still opens: `foldbase protect` locks it with words of yours. Assistants can no longer write.
+**If you connected an assistant before:** its settings hold `FOLDBASE_LINK`, which opens everything. It is refused now, and says what to do. Take it out, cut the assistant off in the app (Settings, AI), and start from 1. A folder made before (`~/.foldbase/spaces/...`) still opens: `foldbase protect` locks it with words of yours. Assistants can no longer write.
 
 ## Use Foldbase from a program or a shell
 

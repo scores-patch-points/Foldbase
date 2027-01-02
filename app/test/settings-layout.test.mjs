@@ -9,7 +9,7 @@ const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 const page = wholePage();
 const vp = page.slice(page.indexOf('function vProfile(){'), page.indexOf("return '<h1>Settings</h1>'"));
 const body = vp.slice(vp.indexOf('const body={'), vp.indexOf('}[sec]||'));
-const tab = (k) => { const m = new RegExp(`\\b${k}:([^]*?)(?=,(?:conn|devices|recovery|security|look|backup|tools|more|who):|$)`).exec(body.replace(/^const body=\{/, '').replace(/^profile:/, 'profile:')); return m ? m[1] : ''; };   // regex-ok: our own source, not language
+const tab = (k) => { const m = new RegExp(`\\b${k}:([^]*?)(?=,(?:conn|devices|recovery|security|look|backup|ai|tools|more|who):|$)`).exec(body.replace(/^const body=\{/, '').replace(/^profile:/, 'profile:')); return m ? m[1] : ''; };   // regex-ok: our own source, not language
 
 test('six of the sections, each with a line saying what it is for, and Advanced no longer wears Appearance\'s icon', () => {
   const secs = [...vp.matchAll(/\['(\w+)','([^']+)','([\w-]+)'\]/g)].map((m) => m.slice(1)).filter((x) => ['profile', 'devices', 'security', 'look', 'backup', 'more'].includes(x[0]));
@@ -32,10 +32,10 @@ test('there is ONE card for this device: the network card carries how it signs, 
   assert.equal((vp.match(/<div class="gt">THIS DEVICE<\/div>/g) || []).length, 1, 'one fallback heading in Settings');   // regex-ok: our own source
 });
 
-test('every piece is in exactly one tab, the assistant is in Advanced, and the colour of the space is in Appearance beside the theme', () => {
+test('every piece is in exactly one tab, the assistants have their own, and the colour of the space is in Appearance beside the theme', () => {
   const pieces = ['P.name', 'P.you', 'P.access', 'P.passkey', 'P.device', 'P.link', 'P.devices', 'P.people', 'P.routes', 'P.byfile', 'P.security', 'P.moreSecurity', 'P.menu', 'P.assistant', 'P.voice', 'P.cover', 'P.version', 'P.ext'];
-  for (const p of pieces) { const where = ['profile', 'devices', 'security', 'look', 'backup', 'more'].filter((k) => tab(k).includes(p + '+') || tab(k).endsWith(p) || new RegExp(`${p.replace('.', '\\.')}(?![\\w])`).test(tab(k))); assert.equal(where.length, 1, `${p} is in ${where.join(' and ') || 'no tab'}`); }   // regex-ok: our own source
-  assert.ok(tab('more').startsWith('P.assistant+P.voice+P.cover+P.version'));
+  for (const p of pieces) { const where = ['profile', 'devices', 'security', 'look', 'backup', 'ai', 'more'].filter((k) => tab(k).includes(p + '+') || tab(k).endsWith(p) || new RegExp(`${p.replace('.', '\\.')}(?![\\w])`).test(tab(k))); assert.equal(where.length, 1, `${p} is in ${where.join(' and ') || 'no tab'}`); }   // regex-ok: our own source
+  assert.equal(tab('ai'), 'P.assistant'); assert.ok(tab('more').startsWith('P.voice+P.cover+P.version'));
   assert.ok(tab('look').startsWith("vLook()+(typeof spaceLookCard==='function'?spaceLookCard():'')+P.menu"), 'theme, this space\'s colour, then the menus');
 });
 

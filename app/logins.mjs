@@ -35,11 +35,11 @@ export const SERVICES = [
   },
   {
     id: 'opencode', name: 'OpenCode', icon: 'terminal-window', cat: 'Dev',
-    note: 'The key for the OpenCode server that drives chat and coding: its server password or a pairing token. Several servers may be saved; one is chosen for chat and coding. A pocket device is paired from the OpenCode button in the header; it lands here too.',
+    note: 'The OpenCode that a Foldbase started, kept to its project. Its address ends in /oc, and it takes that Foldbase\'s key.',
     auth: ['token', 'basic'],
     fields: ['url'],
     chat: true,
-    defaultUrl: 'http://127.0.0.1:4096',
+    defaultUrl: '/oc',
     test: { url: '{url}/api/info', header: 'Bearer', accountField: 'name' },
   },
   {

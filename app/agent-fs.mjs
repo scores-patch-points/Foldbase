@@ -7,8 +7,12 @@
 import { inVault, folderKept } from './vault-page.mjs';
 export const ROOT = 'workspace';
 
+// folders under the same storage that hold the person's own things (native/store.mjs, bulk-places.mjs, pharos): never a workspace
+const OURS = (name) => name === 'elinor' || name === 'foldbase-big' || name.startsWith('pharos-');
+
 /** this browser's workspace, or a named one under it */
 export async function opfsFs(root = ROOT) {
+  if (OURS(String(root).trim().toLowerCase())) throw new Error(`${root} holds your own things, not a project: name another folder`);
   if (inVault()) return folderKept(inVault().ask, root);
   if (typeof navigator === 'undefined' || !navigator.storage?.getDirectory) {
     throw new Error('this browser has no origin-private file system, so the agent has no workspace here. It needs https or localhost (not file:), and a browser with OPFS.');

@@ -1,21 +1,19 @@
-// opencode.mjs: the browser driver against a real HTTP+SSE server with Basic auth (a mock standing in for opencode).
+// opencode.mjs: the browser driver against a real HTTP+SSE server at /oc with a key (a mock standing in for a Foldbase and its OpenCode).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { info, createSession, prompt, chat, pair, connect } from '../opencode.mjs';
+import { info, createSession, prompt, chat, listSessions } from '../opencode.mjs';
 
-const USER = 'opencode', PASS = 'pw';
-const auth = (req) => req.headers.authorization === 'Basic ' + Buffer.from(`${USER}:${PASS}`).toString('base64');
+const USER = 'opencode', PASS = 'the-key';
+const auth = (req) => req.headers.authorization === 'Bearer ' + PASS;
 const sse = (res, obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
 
 function server() {
   let prompted = false;
   const s = http.createServer((req, res) => {
-    const u = new URL(req.url, 'http://x');
-    if (!auth(req) && !u.pathname.startsWith('/auth/connect/')) { res.writeHead(401); return res.end(JSON.stringify({ _tag: 'UnauthorizedError', message: 'Authentication required' })); }
+    const u = new URL(req.url.replace('/oc/', '/'), 'http://x');
+    if (!auth(req)) { res.writeHead(401); return res.end(JSON.stringify({ _tag: 'UnauthorizedError', message: 'Authentication required' })); }
     if (u.pathname === '/api/info') return res.end(JSON.stringify({ version: '2.0.29' }));
-    if (u.pathname === '/api/pair' && req.method === 'POST') return res.end(JSON.stringify({ code: 'abc123', expires_in: 60 }));
-    if (u.pathname === '/auth/connect/abc123' && req.method === 'GET') return res.end(JSON.stringify({ token: 'tok123' }));
     if (u.pathname === '/api/session' && req.method === 'POST') return res.end(JSON.stringify({ id: 'sess1' }));
     if (u.pathname === '/api/session/sess1/prompt' && req.method === 'POST') { prompted = true; res.end(JSON.stringify({})); return; }
     if (u.pathname === '/api/event') {
@@ -40,7 +38,7 @@ const shutdown = (s) => { s.closeAllConnections ? s.closeAllConnections() : null
 
 test('auth, createSession and prompt round-trip', async () => {
   const s = await server();
-  const cfg = { url: `http://127.0.0.1:${s.address().port}`, username: USER, password: PASS };
+  const cfg = { url: `http://127.0.0.1:${s.address().port}/oc`, username: USER, password: PASS };
   const i = await info(cfg);
   assert.equal(i.version, '2.0.29');
   const sess = await createSession(cfg, { cwd: '.' });
@@ -51,7 +49,7 @@ test('auth, createSession and prompt round-trip', async () => {
 
 test('chat() streams text deltas for the session and resolves on idle', async () => {
   const s = await server();
-  const cfg = { url: `http://127.0.0.1:${s.address().port}`, username: USER, password: PASS };
+  const cfg = { url: `http://127.0.0.1:${s.address().port}/oc`, username: USER, password: PASS };
   const deltas = [];
   const r = await chat(cfg, 'sess1', 'say hi', { onDelta: (d) => deltas.push(d) });
   assert.equal(r.text, 'Hello world');
@@ -62,20 +60,8 @@ test('chat() streams text deltas for the session and resolves on idle', async ()
 
 test('wrong password is rejected', async () => {
   const s = await server();
-  const cfg = { url: `http://127.0.0.1:${s.address().port}`, username: USER, password: 'nope' };
+  const cfg = { url: `http://127.0.0.1:${s.address().port}/oc`, username: USER, password: 'nope' };
   await assert.rejects(createSession(cfg, { cwd: '.' }), /Authentication required/);
-  await shutdown(s);
-});
-
-test('pair() mints a code (authed); connect() redeems it without auth', async () => {
-  const s = await server();
-  const url = `http://127.0.0.1:${s.address().port}`;
-  const cfg = { url, username: USER, password: PASS };
-  const p = await pair(cfg);
-  assert.equal(p.code, 'abc123');
-  // redeeming needs no password — the code is the credential
-  const r = await connect({ url }, 'abc123');
-  assert.equal(r.token, 'tok123');
   await shutdown(s);
 });
 
@@ -84,26 +70,23 @@ test('a plain address on another machine is refused before anything is sent, who
   const real = globalThis.fetch;
   globalThis.fetch = async () => { asked++; return { ok: true, status: 200, json: async () => ({}) }; };
   t.after(() => { globalThis.fetch = real; });
-  const plain = { url: 'http://10.0.0.5:4096', username: 'opencode', password: 'pw' };
+  const plain = { url: 'http://10.0.0.5:8852/oc', username: 'opencode', password: 'pw' };
   for (const go of [
     () => info(plain),
     () => createSession(plain),
     () => prompt(plain, 's', 'hi'),
-    () => pair(plain),
-    () => connect(plain, 'code'),
+    () => listSessions(plain),
   ]) await assert.rejects(go, /not encrypted/);
   assert.equal(asked, 0, 'nothing left this computer');
 });
 
-test('the same driver still talks to this computer and to an encrypted address', async (t) => {
-  const seen = [];
-  const real = globalThis.fetch;
-  globalThis.fetch = async (url, init) => { seen.push([url, init.headers.authorization]); return { ok: true, status: 200, json: async () => ({ ok: true }) }; };
+test('only a Foldbase\'s own OpenCode is asked: any other address is refused before anything is sent', async (t) => {
+  const seen = [], real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { seen.push([url, init.headers.Authorization]); return { ok: true, status: 200, json: async () => ({ ok: true }) }; };
   t.after(() => { globalThis.fetch = real; });
-  await info({ url: 'http://127.0.0.1:4096', password: 'pw' });
-  await info({ url: 'https://pocket.example', password: 'pw' });
-  await info({ url: 'http://abc.onion', password: 'pw' });
-  assert.equal(seen.length, 3);
-  assert.equal(seen[1][0], 'https://pocket.example/api/info');
+  for (const url of ['http://127.0.0.1:4096', 'https://pocket.example', 'http://127.0.0.1:4096/?x=/oc', 'http://127.0.0.1:4096/#/oc']) for (const go of [() => info({ url }), () => createSession({ url }), () => prompt({ url }, 's', 'hi'), () => info({ url, bridge: true })]) await assert.rejects(go, /not a Foldbase's own OpenCode/, url);
+  assert.equal(seen.length, 0);
+  for (const url of ['http://127.0.0.1:8852/oc', 'https://pocket.example/oc', 'http://abc.onion/oc/']) await info({ url, password: 'k' });
+  assert.deepEqual(seen.map((x) => x[1]), ['Bearer k', 'Bearer k', 'Bearer k']);
+  assert.equal(seen[1][0], 'https://pocket.example/oc/api/info');
 });
-

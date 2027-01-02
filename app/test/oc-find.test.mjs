@@ -56,10 +56,7 @@ test('nothing anywhere: no server, nothing locked, and every address is still re
   assert.deepEqual(r.tried.map((t) => t.state), ['refused', 'refused']);
 });
 
-test("the candidates lead with this page's own server: it needs no CORS at all", () => {
-  assert.equal(CANDIDATES[0], '/oc');
-  assert.ok(CANDIDATES.includes('http://127.0.0.1:4096'));
-});
+test("only this page's own server is looked for", () => assert.deepEqual(CANDIDATES, ['/oc']));
 
 test('an address on another machine is used only encrypted: https, or an onion service', () => {
   assert.equal(place('https://pocket.example').kind, 'encrypted');

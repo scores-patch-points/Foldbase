@@ -10,9 +10,9 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { Refused, model } from './data.mjs';
+import { Refused } from './data.mjs';
 import { same } from './guard.mjs';
-import { Said, fieldsNamed } from './leased.mjs';
+import { Said } from './leased.mjs';
 import { callTool, TOOLS } from './tools.mjs';
 import { grant, revoke } from '../hyphae/agent.mjs';
 import { want } from '../keys/sig-ground/agent-want.mjs';
@@ -60,9 +60,8 @@ export async function makeKeeper(session, { judge = null, log = () => {}, now = 
     journal,
     list: () => leases.map(({ lease, ended }) => ({ id: lease.id, agent: lease.agent, purpose: lease.purpose, mode: lease.mode, until: lease.expires, ended: ended?.at ?? null })),
     async lease({ agent, purpose = 'not said', mode = 'gated', expires, fields = [] }) {
-      const m = fields.length ? model(await session.fresh()) : null;
-      for (const name of fields) { const hits = fieldsNamed(m, name); if (hits.length !== 1) throw new Refused(hits.length ? `more than one field is called ${name}. Say which: ${hits.map((h) => h.full).join(', ')}` : `there is no field called ${name}. Write it as Table.Field`); }
-      const lease = grant(want({ agent, purpose, mode }), { expires, open: { fields }, now: now() }), token = `fbl_${randomBytes(32).toString('base64url')}`;
+      if (fields.length) throw new Refused('no field goes to an AI as it stands: every one is sealed and put into EOT first');
+      const lease = grant(want({ agent, purpose, mode }), { expires, now: now() }), token = `fbl_${randomBytes(32).toString('base64url')}`;
       leases = [...leases.filter((l) => l.lease.expires > now() - 30 * 86_400_000), { token: digest(token), lease }]; await keep();
       return { lease: token, id: lease.id, agent: lease.agent, mode: lease.mode, until: new Date(lease.expires).toISOString() };
     },

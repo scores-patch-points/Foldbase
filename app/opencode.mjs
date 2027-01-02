@@ -1,5 +1,5 @@
 // opencode.mjs: drive a local (or remote) OpenCode server over its HTTP API, from the browser. Browser-safe (fetch + btoa + TextDecoder).
-// Auth is HTTP Basic (username defaults to "opencode", password from OPENCODE_SERVER_PASSWORD or a pairing session token).
+// It is always the one a Foldbase started, reached at that Foldbase's /oc, with its key as a Bearer token.
 //
 //   info(config)                    -> server info (null if unreachable)
 //   createSession(config, {cwd})    -> { id, ... }
@@ -7,33 +7,31 @@
 //   chat(config, sessionId, text, { onDelta, onTool }) -> { text, tools, sessionId }  (streams deltas via the SSE /api/event)
 //   listSessions(config) / getSession(config, id)
 
+import { isBridgeUrl } from './oc-find.mjs';
+
 const base = (config) => String(config.url || '').replace(/\/+$/, '');
 const rootOf = (config) => String(config.root || (typeof location !== 'undefined' ? location.href : 'http://localhost'));
 const LOOP = (host) => host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host === '0.0.0.0' || /^127\./.test(host);
 
-/** nothing is said to an address that carries it in the clear to another machine: the prompts, the files read and the answers are the
+/** an OpenCode is used only through a Foldbase's own /oc: that one was started in its box (project-box.mjs), and any other may open what it
+ *  likes. And nothing is said to an address that carries it in the clear to another machine: the prompts, the files read and the answers are the
  *  whole of what this does. Checked here, at the one place every request passes, so no caller can go around it. A relative address is
  *  judged by the page it is on. */
 function sealed(config) {
   let u;
   try { u = new URL(base(config), rootOf(config)); } catch { return; }
   const host = u.hostname.replace(/^\[|\]$/g, '');
+  if (!isBridgeUrl(u.pathname)) throw Object.assign(new Error(`opencode: ${u.origin} is not a Foldbase's own OpenCode, so nothing was sent. Its address ends in /oc`), { refusal: true });
   if (LOOP(host) || u.protocol === 'https:' || /\.onion$/i.test(host)) return;
   const err = new Error(`opencode: ${u.origin} is not encrypted, so nothing was sent: the prompts and what it reads would be readable on the way. Use https, an .onion address, or this computer`);
   err.refusal = true;
   throw err;
 }
-/** /oc is this app's own server, not OpenCode itself: it takes the server's key as a Bearer token, where OpenCode takes a Basic password.
- *  With no key the same-origin case sends nothing at all and the browser's pairing cookie speaks for it. */
-const viaBridge = (config) => config.bridge === true || /\/oc\/?$/.test(String(config.url || ''));
-// A URL that starts with "/" is a same-origin proxy prefix (the app's server injects auth); otherwise send Basic auth ourselves.
-// ngrok-skip-browser-warning bypasses the free-tier interstitial page for XHR/fetch; harmless everywhere else.
+/** /oc takes that Foldbase's key as a Bearer token. With no key the same-origin case sends nothing at all and the browser's pairing
+ *  cookie speaks for it. ngrok-skip-browser-warning bypasses the free-tier interstitial page for XHR/fetch; harmless everywhere else. */
 const auth = (config) => {
   sealed(config);
-  const h = { 'ngrok-skip-browser-warning': '1' };
-  if (viaBridge(config)) { if (config.password) h.Authorization = 'Bearer ' + config.password; }
-  else if (!(config.url && String(config.url).startsWith('/'))) h.Authorization = 'Basic ' + btoa((config.username || 'opencode') + ':' + (config.password || ''));
-  return h;
+  return { 'ngrok-skip-browser-warning': '1', ...(config.password ? { Authorization: 'Bearer ' + config.password } : {}) };
 };
 
 async function j(r) {
@@ -47,12 +45,6 @@ export async function createSession(config, { cwd } = {}) { const body = (cwd &&
 export async function prompt(config, sessionId, text) { return j(await fetch(base(config) + '/api/session/' + encodeURIComponent(sessionId) + '/prompt', { method: 'POST', headers: { ...auth(config), 'content-type': 'application/json' }, body: JSON.stringify({ text }) })); }
 export async function listSessions(config) { const s = await j(await fetch(base(config) + '/api/session', { headers: auth(config) })); return s.data ?? s; }
 export async function getSession(config, sessionId) { const s = await j(await fetch(base(config) + '/api/session/' + encodeURIComponent(sessionId), { headers: auth(config) })); return s.data ?? s; }
-
-/** create a short-lived, single-use pairing code (requires an already-authenticated client). Returns { code, expires_in }. */
-export async function pair(config) { return j(await fetch(base(config) + '/api/pair', { method: 'POST', headers: { ...auth(config), 'content-type': 'application/json' }, body: JSON.stringify({}) })); }
-
-/** redeem a pairing code (no auth — the code IS the credential). Returns { token }, used as the password. */
-export async function connect(config, code) { sealed(config); return j(await fetch(base(config) + '/auth/connect/' + encodeURIComponent(code), { headers: { accept: 'application/json', 'ngrok-skip-browser-warning': '1' } })); }
 
 /** subscribe to the SSE event stream. onEvent(type, data). Returns an abort() function. */
 export function stream(config, onEvent, onError) {

@@ -7,9 +7,8 @@
 // shuts it with the rest. The key is stripped from the shell's environment: holding it is the right to open a terminal, not a secret
 // handed to every command typed into one.
 //
-// THE OPENCODE LINK. Sessions start in ~/.foldbase/opencode by default (the same folder oc-local.mjs uses for the bundled server),
-// and oc-local.mjs looks for a service.json there; so running `opencode` in this terminal lets the chat's Code mode find and use it.
-// GET /term/status says which OpenCode server the host currently sees so the page can show it and point the chat at it.
+// A shell here is the person's own. An OpenCode they start in it is not used by the chat: that one is started by serve.mjs, in its box
+// (oc-local.mjs). GET /term/status says whether there is one.
 //
 // Routes (all under the bridge key; JSON in/out except the stream):
 //   GET  /term/status          {enabled, cwd, shell, opencode:{url,source}|null}
@@ -27,7 +26,7 @@ import { openPty } from './term-pty.mjs';
 export const TERM_ENV = 'EODB_TERMINAL';
 export const isEnabled = (env = process.env) => env[TERM_ENV] === '1';
 
-/** where a terminal starts: the folder the bundled OpenCode uses, so a server it writes service.json for is found by the chat. */
+/** where a terminal starts: the folder the chat's OpenCode works in, so both see the same project files. */
 export const termWorkDir = (home = os.homedir()) => path.join(home, '.foldbase', 'opencode');
 
 /** the environment a shell gets: this server's own, less the keys it holds for the bridges, and marked as a terminal. */

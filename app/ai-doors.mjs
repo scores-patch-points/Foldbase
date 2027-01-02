@@ -3,7 +3,7 @@
 // no call at all from the app, and an outside assistant gets only what the gate lets out under a lease (connect/keeper.mjs).
 // Two exceptions (owner, 2026-12-27): the coding agent's frontier door (agent-frontier.mjs) sends only folded, Gary-read, sealed content
 // (agent-egress.mjs: secrets and addresses replaced by stand-ins and put back here) to an encrypted address; and AI Chat's external model
-// (own-model.mjs) sends notes only sealed the same way (the question is the person's own words). `sealed: true` marks those doors.
+// (own-model.mjs) sends notes only as an outside assistant would get them: through the gate, as EOT, read by Gary (hyphae/ai-eot.mjs). The question is the person's own words. `sealed: true` marks those doors.
 // codenode/ (coding on this node, off unless EODB_CODE=1) also asks Claude, sealed by the same stand-ins (agent-egress.mjs).
 // Code and prose still leave readable there: only secrets, addresses, long numbers and home paths are stood in for.
 // And (owner, 2026-12-28) foldcode in a browser (fold-web/) calls the maker of the model whose key the person pasted. It sends the

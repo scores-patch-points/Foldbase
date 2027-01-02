@@ -10,6 +10,7 @@ import { want } from '../keys/sig-ground/agent-want.mjs';
 import { grant, revoke, check, live, fromLines, LeaseError, READ_TOOLS } from '../keys/def-pattern/agent-lease.mjs';
 import { makeGate, gateFs, kindOf, WITHHELD } from '../keys/seg-ground/agent-gate.mjs';
 import { run } from '../agent.mjs';
+import { shape } from './_eot.mjs';
 import { mcpClient, children } from './mcp-client.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'foldbase-lease-'));
@@ -125,14 +126,14 @@ test('over MCP: an assistant on a lease can read only overview and query; a name
   const gated = start('gated', { fields: ['Customers.Nickname'] }); await gated.open();
   assert.deepEqual((await gated.tools()).sort(), [...READ_TOOLS].sort(), 'a connection on a lease is offered nothing else, whatever FOLDBASE_WRITE says');
   const ov = await seenBy(gated, 'space_overview');
-  const table = ov.databases[0].tables[0], fields = table.fields.map((f) => f.name);
+  const table = shape(ov).tables[0], fields = table.fields.map((f) => f.name);
   assert.ok(table.name.startsWith('table-') && fields.every((f) => f.startsWith('field-')), 'names go out as handles'); assert.equal(table.rows, 2);
   assert.deepEqual(table.fields.map((f) => f.type), ['text', 'email', 'phone', 'url', 'longtext', 'number', 'date', 'single', 'text']);
   const q = await seenBy(gated, 'query', { table: table.name });
-  assert.equal(q.mode, 'gated'); assert.equal(q.total, 2); const col = (n) => q.rows.map((r) => r[q.columns.indexOf(fields[n])]);
+  assert.equal(q.mode, 'gated'); assert.equal(q.total, 2); const col = (n) => shape(q).rows.map((r) => r.v[fields[n]]);
   assert.deepEqual(col(0), [WITHHELD, WITHHELD], 'a text field holds names: it stays home'); assert.equal(col(1)[0], col(1)[1], 'the same email is the same stand-in in both rows'); assert.match(col(1)[0], /^email-/);
   assert.deepEqual(col(5), [120.5, 80]); assert.deepEqual(col(6), ['2024-03-01', '2025-01-09']); assert.deepEqual(col(7), [WITHHELD, WITHHELD], 'a choice is a label the owner typed: free text');
-  assert.deepEqual(col(8), ['Biscuit', 'Mochi'], 'the owner opened Nickname');
+  assert.deepEqual(col(8), [WITHHELD, WITHHELD], 'an older lease opened Nickname: it is not opened any more');
   assert.match(await gated.refused('query', { sql: 'SELECT * FROM Customers' }), /cannot rewrite/); assert.match(await gated.refused('query', { table: 'Customers' }), /no table with that handle/);
   for (const t of ['search', 'list_documents', 'read_document', 'list_files', 'read_file', 'get_link', 'add_rows', 'create_space', 'shred']) assert.match(await gated.refused(t, { text: 'x', document: 'x', file: 'x', table: 'x' }), /lease allows|free text|no tool|this lease/, t);
 
@@ -141,7 +142,7 @@ test('over MCP: an assistant on a lease can read only overview and query; a name
   assert.match(await gated.refused('space_overview'), /ended by the owner/); await gated.close();
 
   const sealed = start('sealed'); await sealed.open();
-  const so = await seenBy(sealed, 'space_overview'); assert.deepEqual(Object.keys(so).sort(), ['documents', 'files', 'forms', 'mode', 'notes', 'rows', 'spreadsheets', 'tables'].sort()); assert.equal(so.rows, 2);
+  const so = await seenBy(sealed, 'space_overview'); const said = shape(so).lines; assert.deepEqual(said.map((l) => l.ref).sort(), ['documents', 'files', 'forms', 'notes', 'rows', 'spreadsheets', 'tables']); assert.equal(said.find((l) => l.ref === 'rows').value, 2);
   assert.match(await sealed.refused('query', { table: 'table-1' }), /no table with that handle/, 'a sealed lease never issued a handle');
   await sealed.close();
   fs.rmSync(file); const gone = mcpClient(home, { FOLDBASE_DIR: dir, FOLDBASE_LEASE: file }); await gone.open();
