@@ -3,12 +3,7 @@
 <link rel="stylesheet" href="../styles/00-tokens.css"><link rel="stylesheet" href="../styles/37-browse.css"><link rel="stylesheet" href="page.css"></head>
 <body><header><b>Elinor</b><span id="which"></span><button id="about" type="button">How it works</button><button id="new" type="button" hidden>New chat</button></header>
 <main id="start" aria-live="polite"><div id="mark" hidden></div><h1>Elinor</h1><p id="says">No large language model: conventional programs that run on this device. What you say, and the files you add, stay here.</p><div id="sizes" role="group" aria-label="Size" hidden></div><button id="go" type="button" hidden></button><progress id="bar" max="1" hidden></progress><p id="now" class="dim"></p></main>
-<dialog id="how" aria-labelledby="how-h"><form method="dialog"><h2 id="how-h">How Elinor works</h2><button aria-label="Close">×</button></form>
-<p>Elinor uses no large language model. It is a series of conventional computer programs, run one after another:</p>
-<ol><li><b>Read.</b> Your sentence is taken apart: who does what, to whom, when and where.</li><li><b>Find the intent.</b> What you said is told apart as a question, a request or something to know.</li><li><b>Set a goal.</b> What a reply must hold to meet it.</li><li><b>Look and reason.</b> In your files, this chat, a dictionary and an encyclopedia, all on this device.</li><li><b>Write, and check.</b> The reply is put together to meet the goal, then checked against it. If it falls short, Elinor says so.</li></ol>
-<h3>You can check all of it</h3>
-<p>Every step is kept on a log on this device, and answers that come from a source name it. Reading is learned, as counts and weights, from public collections of sentences with their grammar marked. Each learned file is on record with the collection it came from and its licence: <a href="https://github.com/scores-patch-points/Zenodotus/releases/tag/priors-v1">training sources</a>, <a href="https://github.com/scores-patch-points/Zenodotus/releases">all releases</a>.</p>
-<p>For telling stories, lines from four old books were compared beforehand with a small embedding model (bge-m3). Only the resulting numbers are here; the model is not.</p>
-<h3>The programs</h3><ul id="repos"></ul></dialog>
+<dialog id="how" aria-label="How Elinor works"></dialog>
+<template id="more"><ul id="repos"></ul><p class="fine">What the reading was <a href="https://github.com/scores-patch-points/Zenodotus/releases/tag/priors-v1">learned from</a>, file by file, with its licences. Stories also use numbers made beforehand by a small embedding model (bge-m3); the model itself is not here.</p></template>
 <iframe id="chat" title="Chat" hidden></iframe>
 <script>const MARK='<img class="mk mk-l" src="../brand/mark-light.svg" alt=""><img class="mk mk-d" src="../brand/mark-dark.svg" alt="">'</script><script src="../load-mark.js"></script><script type="module" src="page.mjs"></script></body></html>

@@ -7,7 +7,7 @@ import { SIZES, inSize } from './sizes.mjs';
 import { cut } from './cut-dictionary.mjs';
 export const PIECE = 8 << 20;
 const sha = (b) => createHash('sha256').update(b).digest('hex');
-const NOT_CODE = /(^|\/)(\.github|eval|evals|experiments|tests?|fixtures|demo|docs)\/|\.test\.|\.(md|py|pyc|html|pdf|wav|mid|png|jpg)$|STAMP|PREREG|RESULT/i, KEEP = /(^|\/)(LICEN[CS]E[^/]*|NOTICE[^/]*)$/;
+const NOT_CODE = /(^|\/)(\.github|eval|evals|experiments|tests?|fixtures|demo|docs)\/|\.test\.|\.(md|py|pyc|html|pdf|wav|mid|png|jpg)$|STAMP|PREREG|RESULT/i, KEEP = /(^|\/)(LICEN[CS]E[^/]*|NOTICE[^/]*)$|^app\/elinor\/chat\/[^/]+\.html$/;   // the chat's own page is part of the program
 // of the library: the program files she runs and the tables she reads with no library on the device
 const LIBRARY = /^(LICENSE|DATA-LICENCES\.tsv|holon\.json|antistrauss-physics\.txt|(scripts\/(library|wiktionary)|native|identity\/givers|derived-priors\/(reader-held-back|identity-priors|case-priors))\/)/;
 // old workshop programs of the library that she does not run
@@ -27,6 +27,8 @@ export function published(inst, notice) {
 }
 /** the index made from a reader carries its size and time in its name: one made from another reader than the one here is left behind */
 export const ofThisReader = (inst, name) => { const m = /^(ud-parser-.*\.json\.gz)\.(\d+)-(\d+)\.ud-index-/.exec(name); if (!m) return true; const f = path.join(inst, 'data/priors', m[1]); if (!fs.existsSync(f)) return false; const t = fs.statSync(f); return t.size === +m[2] && Math.trunc(t.mtimeMs) === +m[3]; };
+// of the maker of things, only what a chat runs: its repo is private, so nothing else of it goes out
+const MAKES = /^(LICENSE|NOTICE|instance\.json$|instance\/|lib\/|modules\/(meaning|overviews|research|story|wikidata)\/)/;
 // the maker's own computer and person: a home folder, or whatever the maker names in PACK_REFUSE (words split by commas)
 const refused = () => [os.homedir(), '/Users/' + os.userInfo().username, ...(process.env.PACK_REFUSE ?? '').split(',').filter(Boolean)].map((t) => Buffer.from(t));
 
@@ -36,7 +38,7 @@ export const scrubbed = (p, b) => { if (!p.endsWith('.pack')) return b; const at
 export function list(inst) {
   const out = [], tracked = (dir) => execFileSync('git', ['-C', path.join(inst, dir), 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0').filter(Boolean);
   const code = (dir, only) => { for (const f of tracked(dir)) if ((!only || only.test(f)) && (KEEP.test(f) || !NOT_CODE.test(f)) && !NOT_CLEARED.test(f) && !WORKSHOP.test(`${dir}/${f}`)) out.push(dir === '.' ? f : `${dir}/${f}`); };
-  if (fs.existsSync(path.join(inst, '.git'))) code('.'); for (const p of ['Panini', 'khora', 'janus', 'penelope', 'pharos', 'tekne', 'heimdall', 'scores-patch-points']) code(`parts/${p}`); code('parts/Foldbase', DOOR); code('parts/Zenodotus', LIBRARY);
+  if (fs.existsSync(path.join(inst, '.git'))) code('.'); for (const p of ['Panini', 'khora', 'janus', 'penelope', 'pharos', 'heimdall', 'scores-patch-points']) code(`parts/${p}`); code('parts/tekne', MAKES); code('parts/Foldbase', DOOR); code('parts/Zenodotus', LIBRARY);
   const walk = (d) => { for (const e of fs.readdirSync(path.join(inst, d), { withFileTypes: true })) { const p = `${d}/${e.name}`; if (e.isDirectory()) walk(p); else if (e.isFile() && !/\.(py|pid|part)$/.test(p)) out.push(p); } };
   DATA.filter((d) => fs.existsSync(path.join(inst, d))).forEach(walk);
   const compiled = 'home/.khora/compiled'; if (fs.existsSync(path.join(inst, compiled))) for (const f of fs.readdirSync(path.join(inst, compiled))) if (/^(language-loop-counts|letters|word-weights|ud-parser-[^/]*\.ud-index-\d)/.test(f) && ofThisReader(inst, f)) out.push(`${compiled}/${f}`);

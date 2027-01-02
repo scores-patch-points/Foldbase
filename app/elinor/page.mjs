@@ -37,13 +37,14 @@ async function get(size) {
 async function newer(have) { /* TYPED GAP: her files are in use while she runs, so the change is fetched at the next start, before she is started, and that start waits for it */ const s = await sizes(FROM).catch(() => null), z = s?.sizes[have.size ?? s?.usual]; return z && z.version !== have.version ? { size: have.size ?? s.usual, z } : null; }
 
 // how she works, and the very versions this copy is made of: from the list that came with the files, so it never says another
-const REPOS = [['Panini', 'Reads language'], ['khora', 'Takes in what was said'], ['janus', 'Works out what follows'], ['penelope', 'Weighs it and puts the reply together'], ['pharos', 'Keeps the log of every step'], ['Zenodotus', 'Holds the sources and what was learned from them'], ['heimdall', 'Handles sharing and delivery'], ['Foldbase', 'This page and the chat'], ['scores-patch-points', 'The map of it all']];
+const REPOS = { Ground: [['khora', 'Khōra', 'senses'], ['janus', 'Jānus', 'reasons'], ['penelope', 'Pēnelopē', 'decides']], Figure: [['Zenodotus', 'Zēnodotos', 'holds the sources'], ['Panini', 'Pāṇini', 'reads who does what'], ['pharos', 'Pharos', 'records each step']], Pattern: [['heimdall', 'Heimdallr', 'delivers'], ['Foldbase', 'Foldbase', 'is where you meet'], ['tekne', 'Tekhnē', 'makes', true]] };   // each name as its own language has it: χώρα, Jānus, Πηνελόπη, Ζηνόδοτος, पाणिनि, Φάρος, Heimdallr, τέχνη. Across: tells apart, relates, brings forth. The last one's repo is not public, so it is named and not linked
+let deck = null;
 $('about').onclick = async () => {
-  $('how').showModal(); const parts = (await sizes(FROM).catch(() => null))?.parts ?? {};
-  $('repos').replaceChildren(...REPOS.map(([r, does]) => { const li = document.createElement('li'), a = document.createElement('a'), at = /^[0-9a-f]{40}$/.test(parts[r] ?? '') ? parts[r] : null; a.href = `https://github.com/scores-patch-points/${r}` + (at ? `/tree/${at}` : ''); a.textContent = r; li.append(a, `: ${does.toLowerCase()}${at ? `, version ${at.slice(0, 7)}` : ''}`); return li; }));
-  for (const a of $('how').querySelectorAll('a')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+  if (!deck) { const more = document.createElement('div'); more.className = 'more'; more.append($('more').content.cloneNode(true)); deck = (await import('./how.mjs')).slides($('how'), more);
+    const list = (parts) => { more.querySelector('#repos').replaceChildren(...Object.entries(REPOS).flatMap(([row, R]) => { const h = document.createElement('li'); h.className = 'row'; h.textContent = row; return [h, ...R.map(([r, name, does, shut]) => { const li = document.createElement('li'), a = document.createElement(shut ? 'b' : 'a'), at = /^[0-9a-f]{40}$/.test(parts[r] ?? '') ? parts[r] : null; if (!shut) a.href = `https://github.com/scores-patch-points/${r}` + (at ? `/tree/${at}` : ''); a.textContent = name; li.append(a, does); return li; })]; })); for (const a of more.querySelectorAll('a')) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } };
+    list({}); sizes(FROM).then((s) => list(s?.parts ?? {})).catch(() => {}); }
+  deck.open();
 };
-$('how').onclick = (e) => { if (e.target === $('how')) $('how').close(); };
 $('new').onclick = () => chat();
 if (!navigator.storage?.getDirectory || !navigator.serviceWorker || !globalThis.DecompressionStream) now('This browser cannot run Elinor. A current Chrome, Edge, Firefox or Safari can.');
 else {
