@@ -47,6 +47,14 @@ test('what is taken out stays out after a restart, and an erased box leaves no f
   const [k, ...more] = relayDisk(dir).load(); assert.equal(more.length, 0); assert.deepEqual([...k.objects.keys()], ['seg/1']); assert.deepEqual([...k.hidden], ['seg/1']); assert.deepEqual(fs.readdirSync(dir), [box]);
 });
 
+test('the bytes are on the disk and not in memory, and a box written anew still opens, by the same run and the next', async (t) => {
+  const dir = home(t), d = relayDisk(dir), box = 'f'.repeat(64), all = new Map(); for (const [n, v] of [['key/1', 'k'], ['seg/1', ''], ['seg/2', 'second'], ['seg/3', 'third']]) all.set(n, d.put(box, n, Buffer.from(v)));
+  assert.deepEqual(Object.keys(all.get('seg/2')).sort(), ['box', 'length', 'pos']); all.delete('key/1'); d.rewrite(box, all); all.set('seg/4', d.put(box, 'seg/4', Buffer.from('fourth')));
+  const said = (o, k) => [...o].map(([n, v]) => [n, k.read(v).toString()]), want = [['seg/1', ''], ['seg/2', 'second'], ['seg/3', 'third'], ['seg/4', 'fourth']];
+  assert.deepEqual(said(all, d), want); const again = relayDisk(dir); assert.deepEqual(said(again.load()[0].objects, again), want);
+  const r = await startRelay(t, { dir: home(t) }); await at(r).put('seg/1', 'x'.repeat(1000)); for (const m of r.boxes?.values() || []) for (const v of m.values()) assert.ok(!Buffer.isBuffer(v)); assert.equal((await at(r).get('seg/1')).length, 1000);
+});
+
 test('erasing at the relay removes the file too', async (t) => {
   const dir = home(t); const r = await startRelay(t, { dir }); await at(r).put('seg/1', 'one'); assert.equal(fs.readdirSync(dir).length, 1);
   const x = await fetch(`${r.url}/o`, { method: 'DELETE', headers: { [PASS_HEADER]: PASS } });

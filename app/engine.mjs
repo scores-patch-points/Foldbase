@@ -722,7 +722,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (root && !placeKeys[own]) { placeKeys[own] = await BX.spaceToken(token, id, 'keep'); await store.putSecret('mailbox-keys', te.encode(JSON.stringify(placeKeys))); }
     return own;
   }));
-  const mailboxUnder = (uri, keyHex) => { const { base, token: given } = N.parseMailboxRoute(uri), token = placeKeys[uri] || given; return N.mailboxCarrier(base, token, { waitMs: waitFor(uri), myStore, spaceKey: () => keyHex || (share && share.key) }); };
+  const mailboxUnder = (uri, keyHex) => { const { base, token: given } = N.parseMailboxRoute(uri), token = placeKeys[uri] || given; return N.mailboxCarrier(base, token, { waitMs: waitFor(uri), myStore, spaceKey: () => keyHex || (share && share.key), pool: () => poolOf(base, keyHex || (share && share.key)) }); };
   /** a public Nostr relay as a place for sealed changes (nostr-shelf.mjs), one for each key: it remembers what it has read, so that asking again is little */
   const nostrShelves = new Map();
   const shelfUnder = (uri, keyHex) => { const at = `${uri} ${keyHex}`; let s = nostrShelves.get(at); if (!s) { s = nostrShelf(uri.slice('nostrbox:'.length), { spaceKey: keyHex, ...shelf }); nostrShelves.set(at, s); } return s; };
@@ -3045,8 +3045,9 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     /** what the person has used at each relay of this space: [{ uri, used, most }]. One that knows nothing of pools, or gives no limit, is left out */
     async poolUse() {
       const keyHex = poolKey && await spaceKeyHexOf(); if (!keyHex) return [];
-      const one = async (r) => { try { const base = boxedBase(r.uri), res = await fetch(`${base}/o?for=pool`, { headers: { [BX.PASS_HEADER]: await BX.passFor(keyHex, base), [BX.POOL_HEADER]: await poolOf(base, keyHex) }, cache: 'no-store', signal: AbortSignal.timeout(8000) }), v = res.ok && await res.json(); return v && v.most > 0 && Number.isFinite(v.used) ? { uri: r.uri, used: v.used, most: v.most, files: Number.isFinite(v.files) ? v.files : v.most } : null; } catch { return null; } };
-      return (await Promise.all(space.routeList().filter((r) => String(r.uri).startsWith('relay:')).map(one))).filter(Boolean);
+      const one = async (r) => { try { const box = String(r.uri).startsWith('mailbox:') ? N.parseMailboxRoute(r.uri) : null; if (box && (box.token || placeKeys[r.uri])) return null;   // the person's own: no limit
+        const base = box ? box.base : boxedBase(r.uri), res = await fetch(box ? `${base}/v1/pool` : `${base}/o?for=pool`, { headers: { [BX.PASS_HEADER]: await BX.passFor(keyHex, base), [BX.POOL_HEADER]: await poolOf(base, keyHex) }, cache: 'no-store', signal: AbortSignal.timeout(8000) }), v = res.ok && await res.json(); return v && v.most > 0 && Number.isFinite(v.used) ? { uri: r.uri, used: v.used, most: v.most, files: Number.isFinite(v.files) ? v.files : v.most } : null; } catch { return null; } };
+      return (await Promise.all(space.routeList().filter((r) => /^(relay|mailbox):/.test(String(r.uri))).map(one))).filter(Boolean);   // regex-ok: kinds of route
     },
     async relayHeaders(url) { const key = relayKeys[BX.relayOrigin(url)]; return { [BX.PASS_HEADER]: await BX.passFor(await spaceKeyHexOf(), url), ...(key ? { [BX.KEY_HEADER]: key } : {}) }; },
     /** is there a link that currently admits devices? (false after sharing was stopped: nothing re-creates it by itself) */

@@ -55,11 +55,11 @@ try {
   await waitFor(() => run('typeof ENGINE !== "undefined" && !!ENGINE && !!ENGINE.big && typeof D !== "undefined" && !!D && !!window.EODB_BIG'), 'the app');
   await run('(async () => { if (UNSAVED) await keepNow(); })()'); await sleep(800); await waitFor(() => run('!UNSAVED && !!ENGINE'), 'a saved space');
   await run(`(async () => { await ENGINE.addRoute('relay:${relay.url}', []); await poolKeep(); await ENGINE.syncOnce(); await poolAsk(); })()`);
-  await run('closeM(); openStorage(); 1'); await waitFor(async () => /SHARED SPACE/i.test(await text()), 'the Storage page');
-  await waitFor(async () => /All your devices together/.test(await text()), 'what is used'); ok('the Storage page says how much of the shared space is used, all devices together', /of 2\.9 MB/.test(await text()), (await text()).match(/[\d.]+ \w+ of 2\.9 MB/)?.[0]); await shot('own-1-storage.png');
+  await run('closeM(); openStorage(); 1'); await waitFor(async () => /WHERE FILES GO/i.test(await text()), 'the Storage page');
+  await waitFor(async () => /all your devices/.test(await text()), 'what is used'); ok('the Storage page says how much of the shared space is used, all devices together', /of 2\.9 MB/.test(await text()), (await text()).match(/[\d.]+ \w+ of 2\.9 MB/)?.[0]); await shot('own-1-storage.png');
 
   // a bucket: refused while it lets no page in, then with a wrong key, then connected
-  await run('void cloudAdd()'); await waitFor(async () => /Where should they live/.test(await text()), 'the question'); await shot('own-2-where.png'); await press('.whover [data-kind="cloud"]');
+  await run('void cloudAdd()'); await waitFor(async () => /Where should files go/.test(await text()), 'the question'); await shot('own-2-where.png'); await press('.whover [data-kind="cloud"]');
   await waitFor(async () => /Cloudflare R2/.test(await text()), 'the services'); await shot('own-3-services.png');
   const wide = () => run('document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".whover .sheet")].every((s) => s.scrollWidth <= s.clientWidth + 1)'); ok('nothing scrolls sideways on a phone', await wide());
   ok('every service can be pressed with a thumb', await run('[...document.querySelectorAll("[data-service]")].every((b) => b.getBoundingClientRect().height >= 44)'));
@@ -95,6 +95,12 @@ try {
     await waitFor(() => run(`ENGINE.big.files().some((f) => f.places.size === 3)`), 'the copy through rclone'); const files = (await readdir(held, { recursive: true, withFileTypes: true })).filter((f) => f.isFile()), m = new Map(); for (const f of files) m.set(f.name, await readFile(path.join(f.parentPath || f.path, f.name)));
     ok('through the real rclone, from a page: stored, and locked', m.size > 0 && !readable(all(m)), `${m.size} pieces`);
   } else console.log('skipped: rclone (set RCLONE=/path/to/rclone)');
+  // one press says where files go
+  await run('openStorage(); 1'); await waitFor(() => run(`document.querySelectorAll('#poolcard [data-place]').length >= 4`), 'the places'); const bucketId = await run(`ENGINE.big.places().find((p) => p.kind === 's3').id`);
+  ok('one is marked, the last one added', await run(`[...document.querySelectorAll('#poolcard [aria-checked="true"]')].length`) === 1); ok('each can be pressed with a thumb', await run(`[...document.querySelectorAll('#poolcard [data-place]')].every((b) => b.getBoundingClientRect().height >= 44)`));
+  await press(`#poolcard [data-place="${bucketId}"]`); await run(`document.querySelector('#poolcard input[type="checkbox"]').click()`); await shot('own-8-choose.png'); const n = bucket.files.size;
+  await run(`addFiles([new File(['a small note'], 'small.txt', { type: 'text/plain' })])`); await waitFor(() => run(`ENGINE.big.files().some((f) => f.name === 'small.txt' && f.places.has('${bucketId}'))`), 'the small file'); ok('small files too: a small one goes to the place chosen', bucket.files.size > n && !readable(all(bucket.files)));
+  await press('#poolcard [data-place=""]'); await run(`void addFiles([new File(['another note'], 'here.txt', { type: 'text/plain' })]).then(() => 1), 1`); await waitFor(() => run(`!!document.querySelector('.sheet.where [data-ok]')`), 'the ordinary question'); await press('.sheet.where [data-ok]'); await sleep(1500); ok('back to Foldbase: the next small one goes the ordinary way', await run(`!ENGINE.big.files().some((f) => f.name === 'here.txt') && fold().files.some((f) => f.name === 'here.txt')`));
   ok('the keys are not in the log', !/right-secret|sig=good/.test(await run('JSON.stringify(ENGINE.viewAll())')));
   await run('openStorage(); 1'); await sleep(600); await shot('own-6-connected.png'); await size(1100, 800, false); await sleep(300); await shot('own-7-wide.png');
   ok('no errors on the page', !errors.length, errors.join(' | ').slice(0, 300));

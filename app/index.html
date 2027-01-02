@@ -4980,8 +4980,8 @@ const FIC=(()=>{let at=-1,v=null;return()=>{if(at===LOG.length&&v)return v;const
  at=LOG.length;return v=m;};})();
 const _iurl=new Map();
 const ASKED=new Set();   // showing a thing is asking for it: fetched once, then drawn
-function askFor(hash){if(ASKED.has(hash)||!ENGINE.report().share)return;ASKED.add(hash);ENGINE.fetchFile(hash).then(ok=>{if(ok)render();}).catch(()=>{});}
-function iconUrl(hash){if(_iurl.has(hash))return _iurl.get(hash);const b=BLOBS.get(hash);if(!b){askFor(hash);return '';}const u=URL.createObjectURL(new Blob([b.bytes],{type:['image/png','image/jpeg','image/gif','image/webp'].includes(b.type)?b.type:'image/png'}));_iurl.set(hash,u);return u;}
+function fetchIcon(hash){if(ASKED.has(hash)||!ENGINE.report().share)return;ASKED.add(hash);ENGINE.fetchFile(hash).then(ok=>{if(ok)render();}).catch(()=>{});}
+function iconUrl(hash){if(_iurl.has(hash))return _iurl.get(hash);const b=BLOBS.get(hash);if(!b){fetchIcon(hash);return '';}const u=URL.createObjectURL(new Blob([b.bytes],{type:['image/png','image/jpeg','image/gif','image/webp'].includes(b.type)?b.type:'image/png'}));_iurl.set(hash,u);return u;}
 function folderIcons(){const per=new Map();
  for(const x of homeItems()){const f=DRV().place.get('home|home:'+x.key)||'';if(!f)continue;const k=x.k==='file'?iconFor(fileKind(D.files.find(y=>y.hash===x.key)||{hash:'',type:'',name:''})):KINDS.find(k=>k[0]===x.k)[3];
   const o=per.get(f)||{n:0,by:{}};o.n++;o.by[k]=(o.by[k]||0)+1;per.set(f,o);}

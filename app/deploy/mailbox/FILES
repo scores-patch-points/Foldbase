@@ -29,3 +29,4 @@ vendor/pharos/vendor/noble-hashes/sha2.js
 vendor/pharos/vendor/noble-hashes/utils.js
 relay-immune.mjs
 commons-immune.mjs
+relay-pools.mjs

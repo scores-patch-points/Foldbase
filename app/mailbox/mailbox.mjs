@@ -19,8 +19,9 @@ import http from 'node:http';
 import { parseAllow, allows, clientAddress } from '../gate.mjs';
 import * as Work from '../relay-work.mjs';
 import { warranted, makeStarts } from '../relay-immune.mjs';
-import { DEFAULTS as ROOM, mayPut, isFileObject, OTHERS_SHARE } from '../limits.mjs';
-import { PASS_HEADER, STORE_HEADER, KEEPER_ONLY, RELEASE_HEADER, WORD_HEADER, boxOf, releaseMark, spaceOfToken } from '../keys/def-ground/box.mjs';
+import { LANES, DEFAULTS as ROOM, mayPut, isFileObject, OTHERS_SHARE } from '../limits.mjs';
+import { poolBook } from '../relay-pools.mjs';
+import { POOL_HEADER, poolSent, PASS_HEADER, STORE_HEADER, KEEPER_ONLY, RELEASE_HEADER, WORD_HEADER, boxOf, releaseMark, spaceOfToken } from '../keys/def-ground/box.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -103,7 +104,7 @@ export async function serve(opts = {}) {
   const key = loadKey(opts, datadir);
   const token = opts.token || process.env.MAILBOX_TOKEN || null;                     // CHANGE (1)
   const cors = !!opts.cors, maxObject = opts.maxObject || MAX_OBJECT;                 // CHANGE (2), (4)
-  const CORS = cors ? { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers': `Authorization, Content-Type, ${Work.WORK_HEADER}, ${PASS_HEADER}, ${STORE_HEADER}, ${RELEASE_HEADER}, ${WORD_HEADER}`, 'Access-Control-Max-Age': '600' } : {};
+  const CORS = cors ? { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers': `Authorization, Content-Type, ${Work.WORK_HEADER}, ${PASS_HEADER}, ${STORE_HEADER}, ${RELEASE_HEADER}, ${WORD_HEADER}, ${POOL_HEADER}`, 'Access-Control-Max-Age': '600' } : {};
   const private_ = !!opts.private;
   const W = opts.open || opts.winter ? Work.settings(opts.work || {}) : null;   // CHANGE (7): a mailbox nobody owns
   const starts = makeStarts();
@@ -117,6 +118,8 @@ export async function serve(opts = {}) {
   // what each box holds, so that a box above the usual pays more (commons-member.mjs). The line is worked out again at most once a minute.
   const Member = W ? await import('../commons-member.mjs') : null, held = new Map(), heldObjects = new Map();   // CHANGE (10): how many objects each box holds, too
   if (W) for (const o of walk(path.join(objectsDir, 'box'))) { const b = o.name.split('/')[0]; held.set(b, (held.get(b) || 0) + o.size); heldObjects.set(b, (heldObjects.get(b) || 0) + 1); }
+  // CHANGE (16): what one person may hold here, all their spaces together (relay-pools.mjs). Off unless given (`poolBytes`), and never for whoever holds the token: it is their own place. In stored bytes, which are twice what was sent
+  const pools = W && opts.poolBytes ? poolBook(path.join(datadir, 'pools')) : null, poolUse = (pool) => pools.boxes(pool).reduce((n, b) => n + (held.get(b) || 0) + 2 * (coming.get(b) || 0), 0);
   let line = null, lineAt = 0;
   // CHANGE (12): strangers get a small cache for a short time, not a store. A box the owner has not vouched for is a guest's: it holds at most
   // `guestBox` bytes, all guests together at most `guestTotal`, and what is older than `guestDays` is shredded. All off unless given.
@@ -181,6 +184,10 @@ export async function serve(opts = {}) {
         return await Big(req, res, u, { send, fail });
       }
 
+      if (u === '/v1/pool') {   // CHANGE (16): told to whoever proves the pool, and to nobody else
+        const box = pools && req.method === 'GET' ? await boxOf(req.headers[PASS_HEADER]) : null, pool = box && poolSent(req.headers[POOL_HEADER], box);
+        return !pools ? fail(res, 404, 'nobody is counted here') : pool ? send(res, 200, { used: poolUse(pool) / 2, most: opts.poolBytes, files: Math.floor(opts.poolBytes * LANES.fileShare) }) : fail(res, 401, 'pass and pool required');
+      }
       if (u === '/v1/list') {
         const box = mine || space || !W ? null : await boxOf(req.headers[PASS_HEADER]);   // CHANGE (9)
         if (!mine && !space && !box) return fail(res, 401, 'token or pass required');
@@ -209,14 +216,15 @@ export async function serve(opts = {}) {
           if (!owner && !W) return fail(res, 401, 'token required');
           if (fs.existsSync(full)) return fail(res, 409, 'object already exists (immutable: never overwrite)');
           if (store && used >= quota) { req.resume(); return fail(res, 507, 'no room to take more just now'); }
-          let declared = null;
+          let declared = null, pool = null;
           if (!owner) {   // CHANGE (7): no token: the put is paid for, by its size and by how full the mailbox is, and cannot take the reserve
             declared = Number(req.headers['content-length']);
             const no = (code, message) => { req.resume(); fail(res, code, message); };
             if (!Number.isSafeInteger(declared) || declared < 0) return no(411, 'length required');
             if (declared > maxObject) return no(413, `object over ${maxObject} bytes`);
             // CHANGE (10): what one space may hold here. A stored object is written in hex, so it takes twice its size, and is counted so
-            const full_ = mayPut({ ...ROOM, ...(opts.limits || {}), boxBytes: ROOM.boxBytes * 2, totalBytes: quota }, { size: declared * 2, use: { bytes: (held.get(box) || 0) + 2 * (coming.get(box) || 0), objects: heldObjects.get(box) || 0 }, isNew: false, boxes: 0, total: used, file: isFileObject(name) });
+            pool = pools && (pools.of(box) || poolSent(req.headers[POOL_HEADER], box));
+            const full_ = mayPut({ ...ROOM, ...(opts.limits || {}), boxBytes: ROOM.boxBytes * 2, totalBytes: quota, poolBytes: pools ? opts.poolBytes * 2 : 0 }, { size: declared * 2, use: { bytes: (held.get(box) || 0) + 2 * (coming.get(box) || 0), objects: heldObjects.get(box) || 0 }, isNew: false, boxes: 0, total: used, file: isFileObject(name), pool: pool ? poolUse(pool) + (pools.of(box) === pool ? 0 : held.get(box) || 0) : null });
             if (full_) return no(full_.status, full_.why);
             const L = { totalBytes: quota, boxes: 0 }, source = clientAddress(req, { trustProxy: !!opts.trustProxy }), isNew = !held.has(box);
             const bits = warranted(W, { box, lately: starts.lately(source), fill: quota ? used / quota : 1 }) ? Work.askFor(Math.max(1, Work.price(W, L, { size: declared, isNew: !held.has(box), used: W.freeBytes, total: used })) + Member.extraBits(usual(), (held.get(box) || 0) + (coming.get(box) || 0) + declared - Back.given(box))) : 0;
@@ -224,6 +232,7 @@ export async function serve(opts = {}) {
             if (Work.room(W, L, { size: declared, total: used, paid: bits > 0 })) return no(413, 'quota exceeded');
             if (isNew) starts.started(source);
           }
+          if (pool) pools.set(box, pool);
           if (G && !owner && box && isGuest(box)) {
             const mine_ = (held.get(box) || 0) + (coming.get(box) || 0);
             if (mine_ + declared > G.box || guestBytes() + declared > G.total) { req.resume(); return fail(res, 507, 'no room to take more just now'); }
@@ -297,8 +306,8 @@ async function main(argv) {
     const a = argv[i];
     if (a.startsWith('--')) { const k = a.slice(2); const nxt = argv[i + 1]; if (nxt === undefined || nxt.startsWith('--')) flags[k] = true; else { flags[k] = nxt; i++; } continue; }
   }
-  if (flags.help || argv.includes('-h')) { console.log('usage: node mailbox.mjs --datadir /mnt/mailbox [--token T] [--open] [--quota BYTES] [--winter BYTES] [--big DIR] [--guest-days N [--guest-box BYTES] [--guest-total BYTES]] [--key-file F | MAILBOX_KEY=hex] [--port N] [--private] [--cors] [--max-object BYTES]  (token may also come from MAILBOX_TOKEN)\n  default quota 1 TB; reads are open (sealed ciphertext) unless --private; --open takes puts with no token for a price in work; --winter is an open mailbox that takes pieces while this computer has room, BYTES at most; --big keeps large files for whoever has the token, in DIR, as much as the disk holds; --guest-days shreds what strangers left after N days, and --guest-box and --guest-total cap one and all of them.'); return; }
-  const s = await serve({ datadir: flags.datadir, token: flags.token, guestDays: Number(flags['guest-days']) || 0, guestBox: Number(flags['guest-box']) || 0, guestTotal: Number(flags['guest-total']) || 0, open: !!flags.open, winter: flags.winter ? Number(flags.winter) : undefined, big: typeof flags.big === 'string' ? path.resolve(flags.big) : undefined, quota: flags.quota ? Number(flags.quota) : undefined, keyFile: flags['key-file'], private: !!flags.private, cors: !!flags.cors || !!flags.winter, allowFrom: typeof flags['allow-from'] === 'string' ? flags['allow-from'] : undefined, trustProxy: !!flags['trust-proxy'], maxObject: flags['max-object'] ? Number(flags['max-object']) : undefined, port: flags.port ? Number(flags.port) : 0 });
+  if (flags.help || argv.includes('-h')) { console.log('usage: node mailbox.mjs --datadir /mnt/mailbox [--token T] [--open] [--quota BYTES] [--pool BYTES] [--winter BYTES] [--big DIR] [--guest-days N [--guest-box BYTES] [--guest-total BYTES]] [--key-file F | MAILBOX_KEY=hex] [--port N] [--private] [--cors] [--max-object BYTES]  (token may also come from MAILBOX_TOKEN)\n  default quota 1 TB; reads are open (sealed ciphertext) unless --private; --open takes puts with no token for a price in work; --winter is an open mailbox that takes pieces while this computer has room, BYTES at most; --big keeps large files for whoever has the token, in DIR, as much as the disk holds; --guest-days shreds what strangers left after N days, and --guest-box and --guest-total cap one and all of them.'); return; }
+  const s = await serve({ datadir: flags.datadir, token: flags.token, guestDays: Number(flags['guest-days']) || 0, guestBox: Number(flags['guest-box']) || 0, guestTotal: Number(flags['guest-total']) || 0, open: !!flags.open, poolBytes: Number(flags.pool) || 0, winter: flags.winter ? Number(flags.winter) : undefined, big: typeof flags.big === 'string' ? path.resolve(flags.big) : undefined, quota: flags.quota ? Number(flags.quota) : undefined, keyFile: flags['key-file'], private: !!flags.private, cors: !!flags.cors || !!flags.winter, allowFrom: typeof flags['allow-from'] === 'string' ? flags['allow-from'] : undefined, trustProxy: !!flags['trust-proxy'], maxObject: flags['max-object'] ? Number(flags['max-object']) : undefined, port: flags.port ? Number(flags.port) : 0 });
   process.stdout.write(JSON.stringify({ listening: `127.0.0.1:${s.port}`, datadir: flags.datadir || './mailbox', note: 'expose through nginx or Caddy; this server binds loopback' }) + '\n');
   const stop = async () => { await s.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);

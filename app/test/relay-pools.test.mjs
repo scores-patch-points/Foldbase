@@ -44,10 +44,10 @@ test('what is taken away gives its room back, and the count outlives a restart',
   await a.c.putNew('op/1', bytes(40 * KB)); await one.close(); const two = await startRelay({ port, limits: { poolBytes: 50 * KB }, ...opts }); closers.push(() => two.close());
   await assert.rejects(b.c.putNew('op/1', bytes(40 * KB)), full); await a.c.erase(); await b.c.putNew('op/1', bytes(40 * KB));
 });
-test('a box in nobody\u2019s pool is as before, unless the relay gives such boxes less; a relay with an owner key sets no pool', async () => {
+test('a box in nobody\u2019s pool is as before, unless the relay gives such boxes less; a relay of one\u2019s own has no limit by person', async () => {
   const r = await relay({ poolBytes: 10 * KB }), s = space(r, null); await s.c.putNew('op/1', bytes(40 * KB));
   const l = await relay({ looseBytes: 10 * KB }); await assert.rejects(space(l, null).c.putNew('op/1', bytes(20 * KB)), full); await space(l, BX.newPool()).c.putNew('op/1', bytes(20 * KB));
-  assert.equal((await relay({}, { ownerKey: 'k' })).limits.poolBytes, 0); assert.ok((await relay({})).limits.poolBytes > 0);
+  assert.equal((await relay({}, { ownerKey: 'k' })).limits.poolBytes, 0); assert.equal((await relay({})).limits.poolBytes, 0);
 });
 test('an app somebody makes is counted with the rest', async () => {
   const r = await relay({ poolBytes: 60 * KB }), me = BX.newPool(), keys = await M.newKeys(r.url), fetcher = BX.pooled((...a) => fetch(...a), () => me);

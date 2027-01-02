@@ -521,3 +521,11 @@ button.hopen:hover { background: var(--sel); }
   .airoad small { display: none; }
   .aisees { grid-template-columns: 1fr; }
 }
+
+/* where files go (room-ui.js) */
+#poolcard .srow { padding: 8px 6px; border-top: 0; border-bottom: 1px solid var(--line); }
+#poolcard .srow > span { overflow: visible; white-space: normal; min-width: 0; }
+#poolcard .srow small, .placeall small { display: block; }
+#poolcard .srow progress { display: block; width: 100%; margin-top: 4px; }
+.placeall { display: flex; gap: 12px; align-items: center; min-height: 52px; padding: 4px 6px; cursor: pointer; }
+.placeall input { width: 22px; height: 22px; flex: none; accent-color: var(--acc); }

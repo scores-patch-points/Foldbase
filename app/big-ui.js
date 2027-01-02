@@ -6,6 +6,7 @@
 
 const bigKey = () => 'eodb-big:' + ENGINE.name;
 const bigChosen = () => { const id = localStorage.getItem(bigKey()); return id && ENGINE.big.places().find((p) => p.id === id) || null; };
+const bigAll = () => localStorage.getItem('eodb-big-all:' + ENGINE.name) === '1';   // small files go to the chosen place too
 const bigIcon = (kind) => ({ folder: 'folder', device: 'broadcast', server: 'cpu', webdav: 'folder' }[kind] || 'upload-simple');
 /** the ways to add a place: [kind, name, what it means] */
 const bigWays = () => [
@@ -69,7 +70,7 @@ async function bigSort(list, keepTree) {
   if (!ENGINE.big || ENGINE.mirror) return list;
   list = await bfOffer(list, keepTree); if (!list.length) return list;   // very many files: a big folder (big-folder-ui.js)
   const small = [], big = []; let used = ENGINE.big.smallBytes(), added = 0;
-  for (const f of list) if (f.size && (EODB_BIG.laneFor(f.size, used) === 'big' || poolFull(added + f.size))) big.push(f); else { small.push(f); used += f.size; added += f.size; }
+  for (const f of list) if (f.size && ((bigAll() && bigChosen()) || EODB_BIG.laneFor(f.size, used) === 'big' || poolFull(added + f.size))) big.push(f); else { small.push(f); used += f.size; added += f.size; }
   if (!big.length) return list;
   if (UNSAVED && !await keepNow()) return small;
   const size = EODB_BIG.amount(big.reduce((n, f) => n + f.size, 0)), to = await bigHome(big.length === 1 ? big[0].name + ', ' + size : big.length + ' files, ' + size + ' together');

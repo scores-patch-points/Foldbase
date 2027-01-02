@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { serve } from '../mailbox/mailbox.mjs';
-import { PASS_HEADER, boxOf } from '../keys/def-ground/box.mjs';
+import { PASS_HEADER, POOL_HEADER, boxOf, newPool, poolFor } from '../keys/def-ground/box.mjs';
 import * as Work from '../relay-work.mjs';
 
 const TOKEN = 'test-token-' + 'x'.repeat(20), DAY = 86_400_000, pass = (c) => c.repeat(64);
@@ -59,4 +59,13 @@ test('a guest box that was full of objects has room again once they are gone', a
   assert.equal(await put(url, a, 'one', 100), 201); assert.equal(await put(url, a, 'two', 100), 201); assert.equal(await put(url, a, 'three', 100), 507);
   ahead = 8 * DAY; await new Promise((r) => setTimeout(r, 150)); ahead = 0;
   assert.equal(await put(url, a, 'three', 100), 201, 'the count went down with what was shredded');
+});
+
+test('a mailbox that gives each person so much counts all their boxes together, and says what is used; one that was not told to limits nobody', async (t) => {
+  const { url } = await setup(t, { poolBytes: 4000 }), me = newPool(), headers = async (c, k = me) => ({ [PASS_HEADER]: pass(c), [POOL_HEADER]: poolFor(k, await boxOf(pass(c))) });
+  const send = async (c, name, size, k) => { const h = await headers(c, k), body = new Uint8Array(size), go = (x) => fetch(`${url}/v1/objects/${name}`, { method: 'PUT', headers: { ...h, ...x }, body }); let r = await go({}); if (r.status === 428) { const { work } = await r.json(); r = await go({ [Work.WORK_HEADER]: await Work.solve({ box: await boxOf(pass(c)), name, size, ...work }) }); } return r.status; };
+  assert.equal(await send('a', 'one', 2500), 201); assert.equal(await send('b', 'one', 2500), 507, 'another space of the same person'); assert.equal(await send('b', 'one', 2500, newPool()), 201, 'somebody else');
+  const r = await fetch(`${url}/v1/pool`, { headers: await headers('a') }), v = await r.json(); assert.equal(v.most, 4000); assert.ok(v.used >= 2500 && v.used < 2700, String(v.used));
+  assert.equal((await fetch(`${url}/v1/pool`, { headers: { [PASS_HEADER]: pass('a') } })).status, 401); assert.equal(await owner(url, 'PUT', 'mine', new Uint8Array(20_000)), 201, 'whoever holds the token has no limit');
+  const free = await setup(t, {}); assert.equal((await fetch(`${free.url}/v1/pool`)).status, 404);
 });

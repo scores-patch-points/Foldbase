@@ -9,6 +9,7 @@ relay-claims.mjs
 relay-disk.mjs
 relay-immune.mjs
 relay-pairs.mjs
+relay-pools.mjs
 relay-push.mjs
 relay-work.mjs
 relay.mjs

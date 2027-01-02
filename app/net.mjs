@@ -81,7 +81,7 @@ export function httpCarrier(base, { spaceKey, ownerKey, keeper, pool, waitMs, ne
 
 // mailboxCarrier(base, token): the same three calls against a mailbox server (app/mailbox/mailbox.mjs): objects at /v1/objects/<name>, a list at /v1/list.
 // The token, if any, goes in an Authorization header (never in a URL). A route is written  mailbox:<base url>#<token>  : the part after # is the token.
-export function mailboxCarrier(base, token, { waitMs, spaceKey, myStore } = {}) {
+export function mailboxCarrier(base, token, { waitMs, spaceKey, myStore, pool } = {}) {
   const root = base.replace(/\/+$/, '');
   let pass = null;
   // with no token, a mailbox nobody owns shows only the box this pass opens (keys/def-ground/box.mjs). `spaceKey`: hex, or a function giving it once there is one.
@@ -109,6 +109,7 @@ export function mailboxCarrier(base, token, { waitMs, spaceKey, myStore } = {}) 
     }),
     async putNew(name, bytes, { release, again } = {}) {
       const headers = await headed();
+      const counted = !token && pool ? await pool() : null; if (counted) headers[POOL_HEADER] = counted;
       Object.assign(headers, await offering(headers), release ? { [RELEASE_HEADER]: await releaseMark(await releaseWord(release, base, name)) } : {});
       const r = await paying((more) => fetchT(`${root}/v1/objects/${path(name)}`, { method: 'PUT', headers: { ...headers, ...more }, body: bytes }, waitMs), async () => ({ box: (await boxOf(headers[PASS_HEADER])) || 'mailbox', name, size: bytes.length }), again);   // the work is for this box alone. A mailbox nobody owns asks for work from whoever has no token
       if (r.status === 409) throw Object.assign(new Error(`${name} exists; carriers never overwrite`), { status: 409 });

@@ -162,7 +162,7 @@ test('no relay asks more work for a box than a device will pay: a price of 30 bi
 const shipped = () => Object.fromEntries([...fs.readFileSync(path.join(root, 'app', 'deploy', 'relay', 'relay.service'), 'utf8').matchAll(/^Environment=(.*)$/gm)].flatMap((m) => m[1].split(' ')).map((p) => p.split('=')));   // regex-ok: a settings file
 test('the public relay as shipped: one address that starts boxes without end is priced out, a new space from elsewhere still comes in, and it keeps what it holds', async () => {
   const vars = shipped(); assert.ok(vars.EODB_DIR && vars.EODB_CLAIMS_FILE && vars.EODB_TRUST_PROXY === '1' && vars.EODB_WORK === undefined, 'on disk, behind one proxy, asking for work');
-  const lim = L.limits(L.fromVars(vars, 'EODB_')); assert.ok(lim.totalBytes > 0 && lim.totalBytes < 500 * L.MB && lim.boxBytes < lim.totalBytes / 2 && lim.idleMs >= 30 * L.DAY);
+  const lim = L.limits(L.fromVars(vars, 'EODB_')); assert.ok(lim.poolBytes === 300 * L.MB && lim.boxBytes === lim.poolBytes && lim.totalBytes > 20 * lim.poolBytes && lim.idleMs >= 30 * L.DAY, 'one person gets 300 MB, in one space or in many, and no few of them fill it');
   const r = await startRelay({ limits: L.fromVars(vars, 'EODB_'), trustProxy: true, work: Work.fromVars({ ...vars, EODB_WORK_BOX_BITS: '1', EODB_WORK_WARN_FILL: '0' }, 'EODB_') }); closers.push(() => r.close());   // a low starting price, so that the test is quick
   const { url } = r, from = (ip) => ({ 'x-forwarded-for': ip });
   const pass = (n) => n.toString(16).padStart(64, '0'), asked = async (n, ip) => { const r = await put(url, pass(n), seg(1), 1, from(ip)); return r.status === 428 ? JSON.parse(await r.text()).work.bits : r.status; };

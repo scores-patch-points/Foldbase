@@ -7,7 +7,7 @@
 3. In Caddy, inside the site: `handle_path /relay/* { reverse_proxy 127.0.0.1:8854 }`. `caddy validate`, then reload.
 4. Check: `https://<host>/relay/health` says `ok`.
 
-What it holds is in memory too, so `EODB_RELAY_MB` stays well under the service's `MemoryMax`.
+**What people get here: 300 MB each** (`EODB_POOL_MB`), all their devices and spaces together. What they bring themselves has no limit. `EODB_RELAY_MB` is for everyone together and is a matter of the disk: memory holds only where each object lies. Look at `df` for the disk `EODB_DIR` is on before setting it.
 
 Tests and trials must not fill it: a browser a program drives never uses our relays unless it sets `window.EODB_LIVE=true` (`TRIAL` in `app/index.html`).
 

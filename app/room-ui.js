@@ -1,4 +1,4 @@
-// room-ui.js: room of one's own, when the shared room is not enough. Two things: how much of the shared room this person has used, all their devices together (relay-pools.mjs), and a way to connect storage they rent or run
+// room-ui.js: room of one's own, when the shared room is not enough. Two things: where this person's files go, with how much of what Foldbase gives they have used, all their devices together (relay-pools.mjs), and a way to connect storage they rent or run
 // (storage-services.mjs). What is typed is tried before it is kept, and stays on this device. Everything is locked before it is sent (bulk-places.mjs). A classic script: it uses the page's helpers (esc, ic, render, ENGINE).
 'use strict';
 const CLOUD = { pool: null, asked: 0, seen: -1, busy: false };
@@ -17,18 +17,26 @@ async function poolAsk() {
 }
 /** would this much more not fit in the shared room? Then it goes to storage of one's own, as a large file does */
 const poolFull = (size) => !!CLOUD.pool && CLOUD.pool.used + size > CLOUD.pool.files;
+/** where files go: one list, one press. What Foldbase gives is small and shared out by person; what is the person's own has no limit here */
 function poolCard() {
   if (ENGINE.mirror) return '';
-  if (Date.now() - CLOUD.asked > 60_000) poolAsk().then(() => { const el = document.getElementById('poolcard'); if (el) el.innerHTML = poolInside(); });   // typed gap: asked again after a minute
-  return '<div class="gt">SHARED SPACE</div><div class="card" id="poolcard">' + poolInside() + '</div>';
+  if (Date.now() - CLOUD.asked > 60_000) poolAsk().then(poolDraw);   // typed gap: asked again after a minute
+  return '<div class="gt">WHERE FILES GO</div><div class="card" id="poolcard">' + poolInside() + '</div>';
 }
+const poolDraw = () => { const el = document.getElementById('poolcard'); if (el) el.innerHTML = poolInside(); };
 function poolInside() {
-  const p = CLOUD.pool, own = ENGINE.big ? ENGINE.big.places().filter((x) => x.kind !== 'device') : [];
-  return (p ? '<b>' + sizeWords(p.used) + ' of ' + sizeWords(p.most) + '</b><div class="note">All your devices together</div><progress style="width:100%" max="' + p.most + '" value="' + Math.min(p.used, p.most) + '" aria-label="Shared space used"></progress>' : '<div class="note">For passing things between devices.</div>') +
-    own.map((x) => '<div class="whline">' + ic('cloud') + '<span class="u-grow">' + esc(x.label[0].toUpperCase() + x.label.slice(1)) + '</span></div>').join('') +
-    (ENGINE.big ? '<div class="u-mt10"><button class="b' + (own.length ? '' : ' p') + '" onclick="cloudAdd()">' + ic('plus') + ' Connect storage</button></div>' : '');
+  const p = CLOUD.pool, all = ENGINE.big ? ENGINE.big.places() : [], own = all.filter((x) => x.kind !== 'device'), dev = all.find((x) => x.kind === 'device'), now = ENGINE.big ? bigChosen() : null;
+  const row = (id, icon, name, small, more = '') => '<button class="srow kept' + ((now ? now.id : '') === id ? ' on' : '') + '" role="radio" aria-checked="' + ((now ? now.id : '') === id) + '" data-place="' + esc(id) + '" onclick="placeFiles(this.dataset.place)">' + ic(icon) + '<span class="u-grow">' + esc(name) + '<small class="note">' + esc(small) + '</small>' + more + '</span>' + ((now ? now.id : '') === id ? ic('check') : '') + '</button>';
+  return '<div role="radiogroup" aria-label="Where files go">' +
+    row('', 'cloud', 'Foldbase', p ? sizeWords(p.used) + ' of ' + sizeWords(p.most) + ', all your devices' : 'Small files only', p ? '<progress max="' + p.most + '" value="' + Math.min(p.used, p.most) + '" aria-label="Foldbase space used"></progress>' : '') +
+    own.map((x) => row(x.id, bigIcon(x.kind), x.label[0].toUpperCase() + x.label.slice(1), 'No limit')).join('') + (dev ? row(dev.id, 'broadcast', 'This device', 'Only here') : '') + '</div>' +
+    (now ? '<label class="placeall"><input type="checkbox"' + (bigAll() ? ' checked' : '') + ' onchange="placeAll(this.checked)"><span>Small files too<small class="note">Others need that storage to open them</small></span></label>' : '') +
+    (ENGINE.big ? '<div class="u-mt10"><button class="b' + (own.length ? '' : ' p') + '" onclick="cloudAdd()">' + ic('plus') + ' Add a place</button></div>' : '');
 }
-async function cloudAdd() { const id = await askBig('Large files, and what the shared space has no room for, go there.', { title: 'Where should they live?', foot: '' }); if (id) { localStorage.setItem(bigKey(), id); render(); } }
+/** new files go there from now on; what is stored already stays where it is */
+function placeFiles(id) { if (id) localStorage.setItem(bigKey(), id); else { localStorage.removeItem(bigKey()); placeAll(false); } poolDraw(); }
+function placeAll(on) { if (on) localStorage.setItem('eodb-big-all:' + ENGINE.name, '1'); else localStorage.removeItem('eodb-big-all:' + ENGINE.name); }
+async function cloudAdd() { const id = await askBig('New files go there.', { title: 'Where should files go?', foot: '' }); if (id) { localStorage.setItem(bigKey(), id); render(); } }
 
 /** pick a service, then fill it in -> the id of the place, or null. `kind`: only those of one kind (signing in again to what is already used) */
 function chooseCloud(kind, as) {

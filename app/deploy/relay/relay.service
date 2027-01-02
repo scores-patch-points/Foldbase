@@ -9,8 +9,8 @@ StateDirectory=foldbase-relay
 StateDirectoryMode=0700
 ExecStart=/usr/bin/env node /opt/foldbase-relay/relay.mjs 8854 127.0.0.1
 Environment=EODB_DIR=/var/lib/foldbase-relay/boxes EODB_CLAIMS_FILE=/var/lib/foldbase-relay/claims.log
-# a box nobody uses for 30 days goes. EODB_RELAY_MB is held in memory too, so it stays well under MemoryMax
-Environment=EODB_TRUST_PROXY=1 EODB_RELAY_MB=300 EODB_BOX_MB=128 EODB_MAX_BOXES=5000 EODB_IDLE_DAYS=30
+# a box nobody uses for 30 days goes. EODB_RELAY_MB is for everyone together, on the disk EODB_DIR is on: see that it has it (df). EODB_POOL_MB is what one person gets, all their devices and spaces together; what they bring themselves has no limit
+Environment=EODB_TRUST_PROXY=1 EODB_RELAY_MB=20000 EODB_BOX_MB=300 EODB_MAX_BOXES=5000 EODB_IDLE_DAYS=30 EODB_POOL_MB=300
 Restart=always
 RestartSec=3
 MemoryMax=640M

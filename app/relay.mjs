@@ -35,9 +35,9 @@ const READ_PAST = 1024 * 1024;   // typed gap: how much past the limit is read b
  * `limits` are limits.mjs's: unset, a quarter of this machine's memory is the most it holds and a box nobody touches for 90 days goes (typed gap: our guesses). `now` is the clock, for tests.
  */
 export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOptions = {}, limits: given = {}, now = Date.now, work = null, carry = false, pairWork = true, pairsPerSource, trustProxy = false, claimsFile = '', pull = true, onlyBoxes = null, dir = '' } = {}) {
-  const disk = dir ? relayDisk(dir) : null;
+  const disk = dir ? relayDisk(dir) : null, bytesOf = (v) => (disk ? disk.read(v) : v);   // with a folder, memory holds only where each object lies
   const carried = carry ? makeCarryStore({ now }) : null;   // the common carry (carry-store.mjs): for anyone, so only when the relay is told to (EODB_CARRY=1)
-  const L = limitsOf(given, { ...DEFAULTS, totalBytes: Math.floor(os.totalmem() / 4), idleMs: 90 * DAY, poolBytes: ownerKey ? 0 : 1024 * MB });   // typed gap: hand-set. One person's room, all their spaces together; a relay whose owner says who may start a box gives its own people what they need
+  const L = limitsOf(given, { ...DEFAULTS, totalBytes: Math.floor(os.totalmem() / 4), idleMs: 90 * DAY });   // typed gap: hand-set. What one PERSON may hold (poolBytes) is off: it is for a place that gives room to others (deploy/relay/relay.service sets 300 MB on ours). A relay of somebody's own has no such limit
   const W = work && !ownerKey ? Work.settings(work) : null;   // a relay whose owner says who may start a box asks nobody for work
   const boxes = new Map();   // box -> Map(name -> bytes)
   const starts = makeStarts(now);   // who started boxes lately, in memory only: what the immune response reads
@@ -114,7 +114,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
     if (req.method === 'GET') {
       if (!box && !isFileName(name)) return refuse(401, NO_PASS);
       const b = box ? (hidden.get(box)?.has(name) ? undefined : boxes.get(box)?.get(name)) : files.get(name);
-      return b ? send(200, b, 'application/octet-stream') : send(404, 'no such object');
+      return b ? send(200, bytesOf(b), 'application/octet-stream') : send(404, 'no such object');
     }
     // besides a whole box, the only thing that is ever removed is a content key (a key/ object), with the same keeper: everything else stays as it was put
     if (req.method === 'DELETE' && name.startsWith('key/')) {
@@ -145,7 +145,7 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
       if (size !== null && body.length !== size) return send(400, 'that is not the size it was said to be');
       const have = boxes.get(box)?.get(name);
       if (have && hidden.get(box)?.delete(name)) disk?.rewrite(box, boxes.get(box), hidden.get(box));   // put again by a holder of the pass: listed again
-      if (have) return Buffer.compare(have, body) === 0 ? send(200, 'same') : send(409, 'exists with different bytes');   // the same object again is no put: never refused for room
+      if (have) return Buffer.compare(bytesOf(have), body) === 0 ? send(200, 'same') : send(409, 'exists with different bytes');   // the same object again is no put: never refused for room
       const isNew = !boxes.has(box);
       if (isNew) sweep(true);   // make room before saying no
       const pub = claimSent(req.headers[KEEPER_PUB_HEADER], req.headers[KEEPER_SIG_HEADER], box);
@@ -153,12 +153,12 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
       const said = poolSent(req.headers[POOL_HEADER], box), keeps = !pins.has(box) || pins.get(box) === pub, pool = said && (keeps || !pools.of(box)) ? said : pools.of(box);
       const no = mayPut(L, { size: body.length, use: { bytes: use.get(box)?.bytes || 0, objects: boxes.get(box)?.size || 0 }, isNew, boxes: boxes.size, total, file: isFileObject(name), others: pins.has(box) && pins.get(box) !== pub, pool: pool ? poolUse(pool) + (pools.of(box) === pool ? 0 : use.get(box)?.bytes || 0) : null });
       if (no) return send(no.status, no.why);
-      try { disk?.put(box, name, body); } catch (e) { console.warn(`could not be kept on disk: ${e.message}`); return send(507, 'this relay has no room'); }   // before anything says it is kept
+      let kept = body; try { if (disk) kept = disk.put(box, name, body); } catch (e) { console.warn(`could not be kept on disk: ${e.message}`); return send(507, 'this relay has no room'); }   // before anything says it is kept
       if (pub && !pins.has(box)) pins.set(box, pub);
       if (pool) pools.set(box, pool);
-      const mine = boxes.get(box) || new Map(); mine.set(name, body); boxes.set(box, mine);
+      const mine = boxes.get(box) || new Map(); mine.set(name, kept); boxes.set(box, mine);
       use.set(box, { bytes: (use.get(box)?.bytes || 0) + body.length, last: now() }); total += body.length;
-      if (isFileName(name) && !files.has(name)) { files.set(name, body); fileBox.set(name, box); }
+      if (isFileName(name) && !files.has(name)) { files.set(name, kept); fileBox.set(name, box); }
       send(201, 'created');
       push.notify(box);
     });
@@ -166,9 +166,9 @@ export function relayCalls({ maxBytes = 8 * 1024 * 1024, ownerKey = '', pullOpti
   return {
     boxes, files, limits: L, push, sweep: () => sweep(true), get total() { return total; },
     /** everything held, by name, whichever box it is in: for tests that check what a relay can see */
-    get store() { const all = new Map(); for (const b of boxes.values()) for (const [n, v] of b) if (!all.has(n)) all.set(n, v); return all; },
+    get store() { const all = new Map(); for (const b of boxes.values()) for (const [n, v] of b) if (!all.has(n)) all.set(n, bytesOf(v)); return all; },
     /** everything held, to give to the next run of this server, and taking it over (serve.mjs): the objects are sealed; the claims are on disk already (relay-claims.mjs) */
-    held: () => (total || pairs.size ? { boxes, use, hidden, fileBox, pairs: pairs.all() } : null),
+    held: () => (disk ? { boxes: new Map(), use: new Map(), hidden: new Map(), fileBox: new Map(), pairs: pairs.all() } : total || pairs.size ? { boxes, use, hidden, fileBox, pairs: pairs.all() } : null),
     hold(was) {
       for (const [box, m] of was.boxes) { const mine = new Map([...m].map(([n, v]) => [n, Buffer.from(v)])); boxes.set(box, mine); use.set(box, was.use.get(box)); total += was.use.get(box).bytes; if (was.hidden.has(box)) hidden.set(box, was.hidden.get(box)); }
       for (const [n, box] of was.fileBox) if (boxes.get(box)?.has(n)) { files.set(n, boxes.get(box).get(n)); fileBox.set(n, box); }
