@@ -31,6 +31,7 @@ None of them is run, paid for or registered by Foldbase. **Set it up** on each g
 
 ## A terminal, to set these up
 Apps > Terminal, from any of a person's devices, a phone too (`app/terminal-ui.js`). It lists their own computers. **Commands** types an install or set-up command at the prompt; nothing runs until Enter. **Set it up** on a storage service can go straight there.
+**What it installs stays in a box** (`app/term-box.sh`): one folder, `~/FoldbaseBox`, that the installed programs cannot see or write out of. macOS holds it with its own sandbox, Linux with bubblewrap; where there is neither, nothing runs. In their reach: the internet and the local network, and on Linux services on the same computer. Remove it all deletes the folder, and the files stored in it. The Mac app and the desktop app need windows of their own, so they are not in the list: see `app/INSTALL.md`.
 
 The computer has to let it in once, and only somebody at it can: in the Foldbase app, its icon near the clock > Let my devices control this computer > By a terminal in Foldbase; or `node app/remote.mjs on term` beside a node started with `--remote`. Its SSH server must be on (Mac: Remote Login). It asks for its own user name and password each time.
 
