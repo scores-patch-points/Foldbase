@@ -107,8 +107,9 @@ export function makeLive(store, { room = () => Infinity, touch = () => {}, saw =
           const cut = w.blocks.get(Math.floor(size / BLOCK)); if (cut) cut.fill(0, size % BLOCK);
           if (size < w.base.size) {   // whole pieces stay; what is left of the one it ends in waits with the rest
             let k = 0, o = 0; while (o + state.pieces[w.base.recipe[k]].size <= size) o += state.pieces[w.base.recipe[k++]].size;
+            const kept = w.clip !== null || ![...w.blocks.keys()].some((i) => i * BLOCK < o);   // is all before `o` as the base has it? A change before it that still waits must be cut again, or it is lost
             const first = Math.floor(o / BLOCK); for (let i = first; i * BLOCK < size; i++) if (!w.blocks.has(i)) { const b = Buffer.alloc(BLOCK); (await view(n, i * BLOCK, Math.min(size, (i + 1) * BLOCK))).copy(b); w.blocks.set(i, b); total += BLOCK; }
-            w.base = { recipe: w.base.recipe.slice(0, k), size: o }; w.clip = o;
+            w.base = { recipe: w.base.recipe.slice(0, k), size: o }; w.clip = kept ? o : null;
           }
         }
         w.at = Date.now(); set(n, { mtime: w.at }, size);
