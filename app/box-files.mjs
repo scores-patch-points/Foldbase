@@ -32,7 +32,8 @@ export function makeFiles({ dir, d, hosts = () => ['192.168.5.2', 'host.docker.i
     /** the person's key for the apps of this computer. Another one than the apps here were made with is refused */
     unlock(hex) {
       if (!/^[0-9a-f]{64}$/.test(hex || '')) throw new Error('not a key'); const k = Buffer.from(hex, 'hex'), f = path.join(dir, '.whose'), tag = crypto.createHmac('sha256', k).update('foldbase apps').digest('hex');   // regex-ok: a key in hex
-      if (key) { if (!crypto.timingSafeEqual(key, k)) throw new Error('The apps here belong to another account.'); return false; } fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); if (!fs.existsSync(f)) fs.writeFileSync(f, tag, { mode: 0o600, flag: 'wx' }); else if (fs.readFileSync(f, 'utf8') !== tag) throw new Error('The apps here belong to another account.'); key = k; return true;
+      const none = () => !fs.existsSync(dir) || !fs.readdirSync(dir).some((n) => !n.startsWith('.'));   // no app here yet: nothing was sealed with any key, so the newest is the one
+      if (key && !crypto.timingSafeEqual(key, k) && none()) { key = null; fs.rmSync(f, { force: true }); } if (key) { if (!crypto.timingSafeEqual(key, k)) throw new Error('The apps here belong to another account.'); return false; } fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); if (!fs.existsSync(f)) fs.writeFileSync(f, tag, { mode: 0o600, flag: 'wx' }); else if (fs.readFileSync(f, 'utf8') !== tag && none()) fs.writeFileSync(f, tag, { mode: 0o600 }); else if (fs.readFileSync(f, 'utf8') !== tag) throw new Error('The apps here belong to another account.'); key = k; return true;
     },
     /** something only this person can work out, the same every time: what an app is given as its seed and password */
     secret: (id, what) => of('secret\n' + what + '\n' + id).toString('hex'),

@@ -1,0 +1,8 @@
+// The key to the apps' files is made only in a Foldbase that is kept (box-ui.js boxKey): one made in the page's throwaway Foldbase went with it, and the files could never be opened again.
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import vm from 'node:vm';
+const src = fs.readFileSync(new URL('../box-ui.js', import.meta.url), 'utf8'), part = (from, to) => { const i = src.indexOf(from); return src.slice(i, src.indexOf(to, i) + to.length); };
+test('no key is made or given before the Foldbase is kept, and one is right after', async () => {
+  const said = [], space = (n) => ({ devicePub: n, kept: new Map(), ownRead() { return this.kept; }, async ownSay(k, v) { this.kept.set(k, v); }, heldNote: async () => null }), old = space('old'), real = space('real');
+  const code = part('const boxKey = ', '})());'.replace('})());', '.finally(() => { BOX_KEY = null; }));')).replace("import('./box-key.mjs')", 'KEYS()').replace('const boxKey', 'globalThis.boxKey'), c = vm.createContext({ BOX_KEY: null, FRAMED: null, UNSAVED: true, ENGINE: old, acctEngine: () => null, homeHere: () => true, KEYS: () => import('../box-key.mjs'), boxAsk: async (w, post, b) => { if (w === 'facts') return { locked: !said.length, has: false }; said.push(b.keys); } }); vm.runInContext(code, c);
+  await c.boxKey(true); assert.equal(said.length + old.kept.size, 0); c.ENGINE = real; c.UNSAVED = false; await c.boxKey(true); assert.equal(said.length, 1); assert.deepEqual([...real.kept.values()], [...said[0]], 'what the computer was given is what the person keeps');
+});

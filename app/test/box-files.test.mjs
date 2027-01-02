@@ -19,3 +19,6 @@ test('Docker is told the way it can reach, once it was found; the address stays 
   assert.equal(f.arg('pics', './data/', '/d', true), 'type=volume,src=foldbase-pics--files,dst=/d,volume-nocopy,volume-subpath=data,readonly'); assert.throws(() => f.arg('pics', '../x', '/d')); const { port } = (await f.open('pics')).served; await f.closeAll(); const two = scene(dir).f; assert.equal((await two.open('pics')).served.port, port); await two.closeAll();
   const none = makeFiles({ dir: folder(), d: async (a) => { if (a[0] === 'run') throw new Error('no'); } }); none.unlock(K); await assert.rejects(none.mount('pics', 'im'), /cannot reach/); await none.closeAll();
 });
+test('before there is an app, a newer key takes the place of the one given first; after, none does', async () => {
+  const other = crypto.randomBytes(32).toString('hex'), { f, dir } = scene(); assert.equal(f.unlock(other), true, 'nothing was sealed yet'); await f.closeAll(); const b = scene(dir, null).f; assert.equal(b.unlock(K), true, 'after a restart too'); b.put('pics', 'plan', 'p'); assert.throws(() => b.unlock(other), /another account/); assert.throws(() => scene(dir, null).f.unlock(other), /another account/); assert.equal(scene(dir).f.get('pics', 'plan'), 'p');
+});

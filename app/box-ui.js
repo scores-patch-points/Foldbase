@@ -7,7 +7,8 @@ const boxCan = () => BOX.on || BOX.far.some((f) => f.can);
 let BOX_LOOK = null, BOX_KEY = null;
 /** this computer's apps keep their files sealed (box-files.mjs): the key is in my own log, and its helper is given it. `make`: one is made if there is none. Once given, the apps that were on go on */
 const boxKey = (make) => (BOX_KEY ||= (async () => {
-  if (FRAMED || !homeHere()) return; const f = await boxAsk('facts').catch(() => null); if (!f || !f.locked || (!make && !f.has)) return; const { boxKeys } = await import('./box-key.mjs'), A = acctEngine(), keys = [];
+  if (FRAMED || UNSAVED || !homeHere()) return;   // not from a Foldbase that is not kept yet: it is dropped when the kept one is made, and the key with it
+  const f = await boxAsk('facts').catch(() => null); if (!f || !f.locked || (!make && !f.has)) return; const { boxKeys } = await import('./box-key.mjs'), A = acctEngine(), keys = [];
   for (const E of new Set([A, ENGINE].filter(Boolean))) keys.push(...await boxKeys(E, { make: false })); if (!keys.length && make) keys.push(...await boxKeys(A || ENGINE)); if (keys.length) await boxAsk('key', true, { keys });
 })().finally(() => { BOX_KEY = null; }));
 /** what my devices can do, asked when Apps is opened. No Docker is woken by it. Each is taken in as it answers */
@@ -45,7 +46,7 @@ async function boxRun(store, id, name) {
   const files = $('[data-do=files]'); files.onclick = () => { const on = files.getAttribute('aria-pressed') !== 'true'; files.setAttribute('aria-pressed', String(on)); $('.boxfiles')?.remove(); const f = $('iframe'); if (f) f.hidden = on; if (on) boxFiles($('main'), pub, id, '', say); };
   stop.onclick = async () => { stop.disabled = true; say('Stopping\u2026'); try { await boxTell(pub, 'stop', { id }); } catch (e) { say(e.message); stop.disabled = false; return; } if (APP_ON === me) appClose(); boxLook(); };
   try {
-    const F = await import('./box-far.mjs'); let home = boxHome(repo); if (home && BOX_WHO && home === BOX_WHO.me) home = ''; if (home && !HOME_OWN.includes(home)) home = null;
+    await boxKey(true).catch((e) => console.warn('apps:', e && e.message || e)); const F = await import('./box-far.mjs'); let home = boxHome(repo); if (home && BOX_WHO && home === BOX_WHO.me) home = ''; if (home && !HOME_OWN.includes(home)) home = null;
     const known = () => [BOX.near, ...BOX.far].filter(Boolean); let c = F.choose(known(), id, home); if (c.off || c.none || home === null) { say('Looking\u2026'); await boxLook(); c = F.choose(known(), id, home); } if (APP_ON !== me) return;
     if (c.off !== undefined) throw new Error('This app is on ' + (c.off ? boxName(c.off) : 'this computer') + ', which is not answering.'); if (c.none) throw new Error('None of your devices that are on can run this.');
     let j = null, first = ''; const cannot = new Set();
