@@ -142,13 +142,13 @@ const GOLDEN = {
    "thin": "dm-invite:v_id:set"
   }
  },
- "box-key=": {
-  "kind": "box-key-set",
+ "apps-key=": {
+  "kind": "apps-key-set",
   "cell": "DEF·Figure",
   "addr": {
-   "full": "box-key:v_id:set",
-   "empty": "box-key:undefined:set",
-   "thin": "box-key:v_id:set"
+   "full": "apps-key:v_id:set",
+   "empty": "apps-key:undefined:set",
+   "thin": "apps-key:v_id:set"
   }
  },
  "dm-find=": {

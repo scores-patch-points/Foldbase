@@ -306,7 +306,7 @@ Modules in `app/` outside `keys/` and `hyphae/` that use a cipher, a key derivat
 - `app/commons-immune.mjs`: the commons security family (commons-*.mjs); the commons is mapped as one act (map-membership), its suite is not read here
 - `app/commons-security.mjs`: the commons security family; not read here
 - `app/connect.mjs`: the link between two nodes, the steps to merge them, and the keys one person's devices share in it (HMAC of a secret they all hold), made from keys/ins-figure/merge-auth.mjs and keys/con-figure/own-list.mjs, no cipher of its own; no cell chosen
-- `app/box-run.mjs`: apps in containers: an app’s own password and seed are made from one random secret of this computer and the app’s name (HMAC-SHA256). Nothing of a person’s is locked or signed by it
+- `app/box-files.mjs`: the files of apps in containers: one random key for this computer, kept sealed in the person’s own log (box-key.mjs). From it (HMAC-SHA256) come the key of each app’s sealed store (tools/seal-drive.mjs), of its small notes (AES-256-GCM, each bound to its name), and the app’s own password and seed
 - `app/find.mjs`: the public list of people who asked to be found: a key made for one entry signs it, and a request is sealed to the key beside it by pq-wrap.mjs. The signature is ECDSA P-256, so a quantum attacker could change an entry, and not read a request
 - `app/folders.mjs`: shared folders: each a small Foldbase with a key of its own, opened through the engine; the keys one person's devices share in it are an HMAC of a secret they all hold; no cipher of its own; no cell chosen
 - `app/connect-copy.mjs`: hands one table, page or file across a link, and re-seals a file for the other end through the engine; no cipher of its own; no cell chosen
