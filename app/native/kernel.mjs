@@ -61,6 +61,7 @@ async function serve(body) {
       if (m.format === 'brotli') { const b = BrotliDecode(new Int8Array(data.buffer, data.byteOffset, data.byteLength)); return answer(1, new Uint8Array(b.buffer, b.byteOffset, b.byteLength)); }   // no browser inflates brotli for a page
       return answer(1, new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream(m.format))).arrayBuffer()));
     }
+    if (m.op === 'press') return answer(1, new Uint8Array(await new Response(new Blob([un(m.data)]).stream().pipeThrough(new CompressionStream(m.format))).arrayBuffer()));
     const r = await disk(m.fn, m.args.map(un));
     return r instanceof Uint8Array ? answer(1, r) : answer(2, json(r));
   } catch (e) { return answer(3, json({ code: e.code, message: String(e.message ?? e) })); }
@@ -69,8 +70,9 @@ function attach(port) {
   port.onmessage = ({ data: m }) => {
     if (m.op === 'port') return attach(m.port);
     if (m.op === 'listen') return void servers.set(m.at, port);
-    if (m.op === 'fetch') { const id = nextReq++; waiting.set(id, { port, rid: m.rid }); const s = servers.get(m.at); if (!s) return port.postMessage({ t: 'fetched', rid: m.rid, failed: 'ECONNREFUSED' }); return s.postMessage({ t: 'request', id, method: m.method, path: m.path, body: m.body }); }
-    if (m.op === 'response') { const w = waiting.get(m.id); waiting.delete(m.id); return w.port.postMessage({ t: 'fetched', rid: w.rid, status: m.status, body: m.body }); }
+    if (m.op === 'fetch') { const id = nextReq++; waiting.set(id, { port, rid: m.rid }); const s = servers.get(m.at); if (!s) return port.postMessage({ t: 'fetched', rid: m.rid, failed: 'ECONNREFUSED' }); return s.postMessage({ t: 'request', id, method: m.method, path: m.path, body: m.body, type: m.type }); }
+    if (m.op === 'gone') { for (const [id, w] of waiting) if (w.port === port && w.rid === m.rid) { waiting.delete(id); for (const s of new Set(servers.values())) s.postMessage({ t: 'gone', id }); } return; }
+    if (m.op === 'response') { const w = waiting.get(m.id); if (!w) return; if (m.end) waiting.delete(m.id); return w.port.postMessage({ t: 'fetched', rid: w.rid, status: m.status, type: m.type, chunk: m.chunk, end: m.end }); }
   };
 }
 // one call at a time: two writes to one file must not cross

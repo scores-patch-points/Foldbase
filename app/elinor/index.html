@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Elinor</title>
+<script>(()=>{const m=matchMedia("(prefers-color-scheme: light)"),go=()=>{let t=null;try{t=localStorage.getItem("eodb-theme")}catch{}document.documentElement.dataset.theme=t==="light"||t==="dark"?t:m.matches?"light":"dark"};go();m.onchange=go})()</script>
+<link rel="stylesheet" href="../styles/00-tokens.css"><link rel="stylesheet" href="../styles/37-browse.css"><link rel="stylesheet" href="page.css"></head>
+<body><header><b>Elinor</b><span id="which"></span><button id="new" type="button" hidden>New chat</button></header>
+<main id="start" aria-live="polite"><div id="mark" hidden></div><h1>Elinor</h1><p id="says">Elinor runs on this device. What you say, and the files you add, stay here.</p><div id="sizes" role="group" aria-label="Size" hidden></div><button id="go" type="button" hidden></button><progress id="bar" max="1" hidden></progress><p id="now" class="dim"></p></main>
+<iframe id="chat" title="Chat" hidden></iframe>
+<script>const MARK='<img class="mk mk-l" src="../brand/mark-light.svg" alt=""><img class="mk mk-d" src="../brand/mark-dark.svg" alt="">'</script><script src="../load-mark.js"></script><script type="module" src="page.mjs"></script></body></html>

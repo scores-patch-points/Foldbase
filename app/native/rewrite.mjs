@@ -5,4 +5,5 @@ export const IS_CODE = /\.[cm]?js$/;
 export const rewrite = (src, p, base) => src.replace(/^#![^\n]*/, '')
   .replace(/(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])(?:node:)?(dns\/promises|fs\/promises|fs|path|url|os|crypto|zlib|child_process|readline|http|module|events|worker_threads|util|perf_hooks|net)\2/g, (_, a, q, m) => `${a}${q}${base}node/${NODE[m]}.mjs${q}`)
   .replace(/\bimport\.meta\.url\b/g, JSON.stringify('file://' + p))
+  .replace(/\bimport\.meta\.(dirname|filename)\b/g, (_, k) => JSON.stringify(k === 'dirname' ? p.slice(0, p.lastIndexOf('/')) : p))
   .replace(/(?<![.\w])import\s*\(/g, '__import(') + `\nfunction __import(x) { return import(String(x).replace(/^(file:\\/\\/)?\\/inst\\//, ${JSON.stringify(base + 'inst/')})); }\n`;

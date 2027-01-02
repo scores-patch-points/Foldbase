@@ -1,4 +1,5 @@
-// only what a read uses: sha-256 (sync, so not WebCrypto's), random ids
+// only what the parts use: sha-256 (sync, so not WebCrypto's), random ids, one cipher (aes.mjs)
+import { counter } from './aes.mjs';
 const K = new Uint32Array(64), H0 = new Uint32Array(8);
 for (let n = 2, i = 0; i < 64; n++) { let p = true; for (let d = 2; d * d <= n; d++) if (n % d === 0) { p = false; break; } if (!p) continue; if (i < 8) H0[i] = (Math.sqrt(n) % 1) * 2 ** 32; K[i++] = (Math.cbrt(n) % 1) * 2 ** 32; }
 function sha256(data) {
@@ -16,4 +17,7 @@ function sha256(data) {
 }
 export function createHash(alg) { if (alg !== 'sha256') throw new Error(`no ${alg} here`); const parts = []; const h = { update(d, e) { parts.push(typeof d === 'string' ? Buffer.from(d, e ?? 'utf8') : d); return h; }, digest(e) { const o = sha256(parts.length === 1 ? parts[0] : Buffer.concat(parts)); return e ? o.toString(e) : o; } }; return h; }
 export const randomUUID = () => crypto.randomUUID(), randomBytes = (n) => crypto.getRandomValues(Buffer.alloc(n));
-export default { createHash, randomUUID, randomBytes };
+export const timingSafeEqual = (a, b) => { if (a.length !== b.length) throw new RangeError('not the same length'); let x = 0; for (let i = 0; i < a.length; i++) x |= a[i] ^ b[i]; return x === 0; }, randomInt = (a, b) => { const lo = b === undefined ? 0 : a, n = (b ?? a) - lo; return lo + Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * n); };
+const cipher = (kind, key, iv) => { if (kind !== 'aes-256-ctr') throw new Error(`no ${kind} here`); const go = counter(typeof key === 'string' ? Buffer.from(key) : key, typeof iv === 'string' ? Buffer.from(iv) : iv); return { update: (d, e) => Buffer.from(go(typeof d === 'string' ? Buffer.from(d, e) : d)), final: () => Buffer.alloc(0), setAutoPadding() {} }; };
+export const createCipheriv = cipher, createDecipheriv = cipher;
+export default { createHash, randomUUID, randomBytes, timingSafeEqual, randomInt, createCipheriv, createDecipheriv };
