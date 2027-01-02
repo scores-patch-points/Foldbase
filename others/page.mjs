@@ -9,7 +9,7 @@
 // Typed gaps: a page can still SAY anything, under our name in the address bar. A page changed by one byte has another address. Whether gateways answer is not ours to promise.
 export const MOST = 1024 * 1024;   // typed gap: hand-set. One block of IPFS, so that its address is the plain hash of the file
 export const GATES = ['https://ipfs.filebase.io/ipfs/', 'https://gateway.pinata.cloud/ipfs/', 'https://ipfs.orbitor.dev/ipfs/'], DNS = 'https://cloudflare-dns.com/dns-query?type=TXT&name=_dnslink.';
-const CID = /^bafkrei[a-z2-7]{52}$/, NAME = /^[a-z0-9][a-z0-9-]{1,40}$/, HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, LINK = /^"?dnslink=\/ipfs\/(bafkrei[a-z2-7]{52})\/?"?$/;   // regex-ok: the formats of an address, a host name and a DNS record
+const CID = /^bafkrei[a-z2-7]{52}$/, NAME = /^[a-z0-9][a-z0-9-]{1,40}$/, HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/, LINK = /^"?dnslink=\/ipfs\/(bafkrei[a-z2-7]{52})\/?"?$/;   // regex-ok: the formats of an address, a host name and a DNS record
 /** '?bafkrei…', '?garden.example.org' or '?example' -> { cid }, { host } or { name }; anything else is not one */
 export function read(search) { const q = String(search).slice(1).toLowerCase(); return CID.test(q) ? { cid: q } : HOST.test(q) ? { host: q } : NAME.test(q) ? { name: q } : null; }
 const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
