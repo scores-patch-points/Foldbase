@@ -437,10 +437,10 @@ export async function show(out, at, passphrase, { mounting = mount, unmounting =
     const open = new Map(live ? [['', { live, served, folder: mounted ? at : null }]] : []), lineTurn = turns();   // the lines of time that are open, each with its own changes; a disk of its own when asked
     // nobody reading for a while, and enough read since it last slept: it looks after itself, and stops when someone reads
     const timer = setInterval(() => {
-      if (resting || closing || [...open.values()].some((l) => l.live.waiting || l.live.broken) || Date.now() - last < quiet) return;
+      if (resting || closing || [...open.values()].some((l) => (!living.journal && l.live.waiting) || l.live.broken) || Date.now() - last < quiet) return;
       if (!seen.length && store.state.fresh < ENOUGH && !unchecked && !tidy) return;
-      const began = last;
-      resting = alone(async () => { await note(); if (store.state.fresh >= ENOUGH || unchecked || tidy) { const r = await store.rest({ awake: () => closing || last !== began, room: disk().free - PACK }); if (r.found) tell(`${r.found} pieces did not come back as they were written. Look at the drive: it may be failing.`); if (!r.stopped) unchecked = tidy = false; } }).catch((e) => { clearInterval(timer); console.error(`it could not look after itself: ${e.message}`); }).finally(() => { resting = null; });
+      const began = last;   // with a journal something is always waiting: it is put away first, or the drive would only ever grow while it is open
+      resting = (living.journal && live.waiting ? live.settled() : Promise.resolve()).then(() => last !== began || closing ? null : alone(async () => { await note(); if (store.state.fresh >= ENOUGH || unchecked || tidy) { const r = await store.rest({ awake: () => closing || last !== began, room: disk().free - PACK }); if (r.found) tell(`${r.found} pieces did not come back as they were written. Look at the drive: it may be failing.`); if (!r.stopped) unchecked = tidy = false; } })).catch((e) => { clearInterval(timer); console.error(`it could not look after itself: ${e.message}`); }).finally(() => { resting = null; });
     }, Math.min(5000, quiet));
     // Flux Capacitor (app/flux-capacitor.mjs): its door is a file beside the disk that only this person can read
     const thens = new Map(), door = `${at} - Flux Capacitor.html`; let past = null;

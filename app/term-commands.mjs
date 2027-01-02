@@ -16,7 +16,7 @@ const starts = (c) => /^(node|npm|npx|pip|python3|cd desktop)\b/.test(c) && !/<[
 /** first what everything else needs. Each says what it does, in as few words as it can */
 const get = (what) => `sh ${BOX}/term-box.sh get ${what}`;
 const FIRST = [
-  { name: 'Make the box', note: `What you install stays in ${BOX}, away from your files`, cmd: `mkdir -p -m 700 ${BOX} && curl -fsSLo ${BOX}/term-box.sh https://foldbase.org/term-box.sh && ${boxed('echo The box is ready')}` },
+  { name: 'Make the box', note: `What you install stays in ${BOX}, away from your files. On a Mac it is one .phr file`, cmd: `mkdir -p -m 700 ${BOX} && curl -fsSLo ${BOX}/term-box.sh https://foldbase.org/term-box.sh && sh ${BOX}/term-box.sh make` },
   { name: 'Get Node', note: 'Into the box', cmd: get('node') },
   { name: 'Get Foldbase', note: 'Into the box, or bring it up to date', cmd: get('foldbase') },
 ];
@@ -28,7 +28,7 @@ const STORE = [
 const THE_BOX = [
   { name: 'Go into it', note: 'A shell that sees only the box. Type exit to leave', cmd: `sh ${BOX}/term-box.sh` },
   { name: 'What is in it?', note: 'Changes nothing', cmd: boxed('du -sh ~/* 2>/dev/null; node --version') },
-  { name: 'Remove it all', note: 'Everything installed, and every file stored in it', cmd: `rm -rf ${BOX}` },
+  { name: 'Remove it all', note: 'Everything installed, and every file stored in it', cmd: `sh ${BOX}/term-box.sh remove` },
 ];
 const WINDOW = /install-mac|cd desktop\b/;   // regex-ok: two commands of ours. They make a program with windows of its own, which the box does not let out: they are in app/INSTALL.md, for a terminal of your own
 const pip = (c) => c.replace(/^pip install /, 'python3 -m venv ~/python && ~/python/bin/pip install ');   // regex-ok: a command. The system's own Python is out of reach

@@ -106,3 +106,10 @@ test('two lines of time written to at once: after a crash each has its own saves
     for (const i of [0, 1, 2, 3, 4]) { assert.equal(await c.attr(`data/two${i}`), null); assert.equal(await b.attr(`data/one${i}`), null); assert.equal(String(await b.read(`data/two${i}`)), `two ${25 + i}`); } for (const i of [3, 10, 17, 24]) { assert.equal(String(await c.read(`data/moved${i}`)), `one ${i}`); assert.equal(await b.attr(`data/moved${i}`), null); } b.close(); };
   const k = await openAt(to, opening); await see(k, k.c); await k.close(true); two.close(); await d.close(true); const e = await openAt(out, opening); await see(e, e.c); await e.close(true);
 });
+test('left alone while it is open, it sleeps with the journal put away: what was written twice is there once and packed, and a write in the middle of that is not lost', async () => {
+  const out = await begun(), d = await openAt(out, { quiet: 400 }), t = Buffer.from(Array.from({ length: 60000 }, (_, i) => `line ${i} of a program\n`).join('')), size = () => { let n = 0; const go = (p) => { const s = fs.statSync(p, { throwIfNoEntry: false }); if (!s) return; if (s.isDirectory()) for (const f of fs.readdirSync(p)) go(path.join(p, f)); else n += s.size; }; for (const p of ONE ? [out] : ['log', 'pieces', 'soon'].map((k) => path.join(out, k))) if (fs.existsSync(p)) go(p); return n; };   // not the tool that a folder keeps beside them
+  try {
+  await d.c.write('data/a', 0, t); await d.c.commit('data/a'); await d.c.write('data/b', 0, t); await d.c.commit('data/b'); const big = size(); assert.ok(big > t.length, `${big}`);
+  for (let i = 0; i < 100 && size() > big / 2; i++) { await new Promise((r) => setTimeout(r, 200)); if (i === 2) { await d.c.write('data/mid', 0, Buffer.from('meanwhile')); await d.c.commit('data/mid'); } } assert.ok(size() < big / 2, `${size()} of ${big}`);
+  await d.c.write('data/c', 0, Buffer.from('after')); await d.c.commit('data/c'); const was = await all(d), then = await crashed(out); assert.equal(await all(then), was); await then.close(); } finally { await d.close(true); }
+});

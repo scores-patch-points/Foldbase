@@ -56,7 +56,7 @@ test('the commands in the page\u2019s terminal are the catalog\u2019s, work from
   const { renderCommands } = await import('../installs.mjs'), { commands, oneLine } = await import('../term-commands.mjs'); assert.equal(read('app/term-list.mjs'), await renderCommands(), 'run node app/installs.mjs --write');
   const all = commands().flatMap((g) => g.list); assert.ok(all.length > 12); assert.equal(new Set(all.map((c) => c.cmd)).size, all.length);
   for (const c of all) { assert.ok(!/[\r\n]|<[^>]+>|\.\.\./.test(c.cmd), c.cmd); execFileSync('/bin/sh', ['-n', '-c', c.cmd]); for (const [, f] of c.cmd.matchAll(/node ((?:app|extension)\/[\w./-]+\.mjs)/g)) assert.ok(fs.existsSync(path.join(repo, f)), f); if (c.cmd.includes('$PW')) assert.match(c.cmd, /read -r PW/); }
-  const { boxed, BOX } = await import('../term-commands.mjs'), free = all.filter((c) => !c.cmd.startsWith(`sh ${BOX}/term-box.sh`)).map((c) => c.name); assert.deepEqual(free, ['Make the box', 'Remove it all'], 'all else runs in the box');
+  const { boxed, BOX } = await import('../term-commands.mjs'), free = all.filter((c) => !c.cmd.startsWith(`sh ${BOX}/term-box.sh`)).map((c) => c.name); assert.deepEqual(free, ['Make the box'], 'all else goes through the box, and removing it too');
   assert.equal(execFileSync('/bin/sh', ['-c', boxed(`printf %s "it's \$HOME"`).replace(`sh ${BOX}/term-box.sh`, 'printf %s')], { encoding: 'utf8' }), `printf %s "it's \$HOME"`, 'handed over as it was written');
   assert.equal(oneLine('a b\n\n c \r\nd'), 'a b && c && d');
 });
