@@ -84,3 +84,11 @@ test('against a plain buffer: thousands of random writes, cuts and saves; a full
   await withStore(out, PASS, opts, async (s) => { const m = s.state.made.get('film'), n = { up: { up: null }, name: 'film', m }, said = [], live = makeLive(s, { tell: (l) => said.push(l) }); s.keep = async () => { throw Object.assign(new Error('gone'), { over: true }); }; await live.write(n, 0, Buffer.from('zz')); await assert.rejects(live.commit(n)); await assert.rejects(live.write(n, 0, Buffer.from('y')), { code: 'EIO' }); assert.equal(said.length, 1); await assert.rejects(live.close()); });
   await withStore(out, PASS, opts, async (s) => assert.ok(s.state.made.get('film').size > 0));
 });
+
+test('a change near the start that still waits is kept when the file is then made shorter', async () => {
+  const film = crypto.randomBytes(6e6), { out } = await make({ film }); await withStore(out, PASS, opts, async (s) => {
+    const live = makeLive(s), n = { up: { up: null }, name: 'film', m: s.state.made.get('film') }; let twin = film; const same = async (why) => { const l = []; for await (const b of s.bytes(s.state.made.get('film'))) l.push(Buffer.from(b)); assert.ok(Buffer.concat(l).equals(twin), why); };
+    for (const [at, size] of [[300000, 5e6], [10, 4e6], [3999990, 3999995]]) { const b = crypto.randomBytes(5); b.copy(twin, at); await live.write(n, at, b); twin = twin.subarray(0, size); await live.resize(n, size); assert.ok((await live.read(n, 0, size)).equals(twin)); await live.commit(n); await same(`written at ${at}, then cut to ${size}`); }
+    film.write('end', 3e6); await live.write(n, 3e6, Buffer.from('end')); twin = film.subarray(0, 3e6 + 3); await live.resize(n, 3e6 + 3); twin = Buffer.concat([twin.subarray(0, 1e6), Buffer.alloc(1e6)]); await live.resize(n, 1e6); await live.resize(n, 2e6); await live.commit(n); await same('shorter twice, then longer'); await live.close();
+  });
+});

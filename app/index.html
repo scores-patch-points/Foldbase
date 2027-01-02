@@ -4172,6 +4172,7 @@ async function homeTick(E){const hops=await import('./browse-hops.mjs');let st=n
 /* with no list of devices set up by hand: the devices this Foldbase itself knows are mine (own-home.mjs). Found by itself, a computer is only offered for a page (ask); browsing goes through it always only where I said so */
 async function ownHomeTick(){const E=ENGINE,{ownHome}=await import('./own-home.mjs'),o=ownHome(E);HOME_OWN=o?o.own:[];const via=localStorage.getItem(WAY_OUT),chosen=!!o&&via!==o.me&&o.own.includes(via),home=o?(chosen?via:o.home):'',sign=(t)=>E.signStatement(t);
   setHome(home?{acct:o.acct,home,me:o.me,own:()=>HOME_OWN,sign,ask:!chosen}:null);
+  await boxLineTick({acct:o&&o.acct,me:o?o.me:'',sign}).catch(e=>console.warn('apps:',e&&e.message||e));
   await homeServe(o&&beWayOut(HOME_OWN.length)&&homeHere()?o.acct+' '+o.me:'',o&&o.acct,o&&o.me,sign);}
 async function homeServe(sig,acct,me,sign){
   if(sig===HOME_SIG)return;HOME_SIG=sig;if(HOME_END){HOME_END.stop();HOME_END=null;}if(!sig)return;

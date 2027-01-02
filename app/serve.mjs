@@ -161,6 +161,8 @@ const vlc = async () => (VLC ||= import('./vlc-bridge.mjs').then((m) => ({ ...m,
 /** other people's apps in containers, set up and run on this computer (box-run.mjs); made when first asked for. FOLDBASE_DOCKER: the docker program to use, where it is not in a usual place */
 let BOXES = null;
 const boxes = async () => (BOXES ||= import('./box-run.mjs').then((m) => ({ ...m, one: m.makeBox({ bin: process.env.FOLDBASE_DOCKER || null }) })));
+/** before this program ends: the apps are stopped as they ask to be, and their files closed. They go on when it is opened again. At most `ms`: a power cut must be safe anyway (box-files.mjs) */
+export const restBoxes = (ms = 20_000) => (BOXES ? Promise.race([BOXES.then((m) => m.one.rest()).catch((e) => console.error('apps: ' + e.message)), new Promise((r) => setTimeout(r, ms))]) : Promise.resolve());
 /** reading a scanned page: a local service that runs pdftoppm and tesseract and Alhazen's looks (scan-bridge.mjs); made when first asked for, so a copy installed without the tools still starts */
 let SCAN = null;
 const scan = async () => (SCAN ||= import('./scan-bridge.mjs').then((m) => ({ ...m, one: m.makeScan() })));
@@ -370,7 +372,7 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => {
   OC?.stop?.();
   CODE?.then((c) => c.stop(), () => {});
   if (HOLD) try { const held = relay.held(); if (held) fs.writeFileSync(HOLD, serialize(held), { mode: 0o600 }); } catch (e) { console.error(`the relay's contents could not be handed on: ${e.message}`); }
-  process.exit(0);
+  if (!BOXES) process.exit(0); restBoxes().finally(() => process.exit(0));
 });
 
 // The page's own sealed lines (Gmail by app password, feeds from sites that refuse a browser) leave from this computer, not through anybody's pipe: only for a page opened on this computer, from this address.
