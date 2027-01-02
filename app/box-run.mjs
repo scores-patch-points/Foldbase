@@ -82,7 +82,8 @@ export function makeBox({ dir = path.join(os.homedir(), '.foldbase', 'apps'), ge
   async function storeFiles(store, id) {
     if (!REPO[store]) throw new Error('not a store that can be run here'); if (!ID.test(id)) throw new Error('not an app'); const api = 'https://api.github.com/repos/' + REPO[store];
     if (!tree || Date.now() - tree.t > 3600_000) { const c = await ask(api + '/commits/HEAD', 'json'), t = await ask(api + '/git/trees/' + c.commit.tree.sha + '?recursive=1', 'json'); if (t.truncated) throw new Error('The store\u2019s list came cut short.'); tree = { t: Date.now(), commit: c.sha, list: t.tree }; }
-    const L = tree.list.filter((x) => x.path.startsWith(id + '/')), files = L.filter((x) => x.type === 'blob').map((x) => ({ name: x.path.slice(id.length + 1), sha: x.sha, mode: x.mode === '100755' ? 0o755 : 0o644 })); if (!files.length) throw new Error('The store has no such app.');
+    const L = tree.list.filter((x) => x.path.startsWith(id + '/')), files = L.filter((x) => x.type === 'blob' && !/(^|\/)\.gitkeep$/.test(x.path)).map((x) => ({ name: x.path.slice(id.length + 1), sha: x.sha, mode: x.mode === '100755' ? 0o755 : 0o644 })); if (!files.length) throw new Error('The store has no such app.');
+    // .gitkeep only holds an empty folder's place in the store; the folder itself is made. A database will not begin in a folder with anything in it   regex-ok: a file's name
     const one = async (f) => { const b = await ask('https://raw.githubusercontent.com/' + REPO[store] + '/' + tree.commit + '/' + id + '/' + f.name.split('/').map(encodeURIComponent).join('/')); if (crypto.createHash('sha1').update('blob ' + b.length + '\0').update(b).digest('hex') !== f.sha) throw new Error('A file of the store came changed.'); return b; };
     return { commit: tree.commit, files, folders: L.filter((x) => x.type === 'tree').map((x) => x.path.slice(id.length + 1)), one, beside: files.map((f) => f.name) };
   }
