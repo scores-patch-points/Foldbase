@@ -100,6 +100,8 @@ import { makeRedundancy } from './redundancy.mjs';
 import { shredFile, shredAudit as auditShred } from './shred.mjs';
 import { makeSecurity, observationsOf } from './commons-security.mjs';
 import { makeSuspect } from './suspect.mjs';
+import { ahead as hashAhead, aheadOfStore } from './hash-ahead.mjs';
+import { startOf, toKeep, stillWhole } from './read-whole.mjs';
 import { DEPS, starterBundle } from './vaccine-makers.mjs';
 
 // the page's operation names  ->  [pharos kind, cell]. Creating things is INS; setting a value on an existing thing is DEF (so two devices setting the
@@ -194,12 +196,17 @@ export function parseJoin(link) {
    unlock only checks what is new. Only successes are saved; one that failed is remembered while the app is open, or a log holding false ones would check them again at every look. */
 const FAILED_MAX = 20_000;
 const verified = new Set(), failed = new Set(), enc8 = new TextEncoder();
+/* The fingerprint is a hash made in JavaScript, and every redraw asks again about the same few signatures (members(), each linked device's key): with no compiler (GrapheneOS's web view) that hashing was most of a redraw. So what verified while the app
+   is open is also known by its very text, key, signature and message, which the browser compares itself. latin1 gives each byte its own character, so two messages are one text only when they are the same bytes. Typed gap: TOLD_MOST is hand-set. */
+const TOLD_MOST = 4_000_000, told = new Set(), latin1 = new TextDecoder('latin1'); let toldSize = 0;
+const tell = (text) => { if (text.length > TOLD_MOST >> 4) return; if (toldSize + text.length > TOLD_MOST) { told.clear(); toldSize = 0; } told.add(text); toldSize += text.length; };
 function rememberVerified() {
   const base = I.provider;
   I.useCrypto({ ...base, verify(pub, bytes, sig) {
+    const text = `${pub}|${sig}|${latin1.decode(bytes)}`; if (told.has(text)) return true;
     const head = enc8.encode(`${pub}|${sig}|`), all = new Uint8Array(head.length + bytes.length); all.set(head); all.set(bytes, head.length);
-    const k = hex(core.sha256(all)); if (verified.has(k)) return true; if (failed.has(k)) return false;
-    const ok = base.verify(pub, bytes, sig); if (ok) verified.add(k); else { if (failed.size >= FAILED_MAX) failed.clear(); failed.add(k); } return ok;
+    const k = hex(core.sha256(all)); if (verified.has(k)) { tell(text); return true; } if (failed.has(k)) return false;
+    const ok = base.verify(pub, bytes, sig); if (ok) { verified.add(k); tell(text); } else { if (failed.size >= FAILED_MAX) failed.clear(); failed.add(k); } return ok;
   } });
 }
 /* What may enter from the network, on top of the vendored gate. The gate lets signatures, capabilities and device keys in unexamined, so one
@@ -302,6 +309,13 @@ function barredGuest(e, get) {
 const PROOF_MAX = 40_000;   // typed gap: hand-set, above a grant for 64 areas with the longest names. The ids an entry lists are counted apart
 const oversize = (e) => JSON.stringify(e).length > PROOF_MAX + 80 * (e.seen.length + (e.kind === 'signature' ? e.body.ids.length : 0));
 const capTrue = (log, b) => I.verifyBytes(b.grantedBy, enc8.encode(`pharos-cap/1\n${log}\n${b.subject}\n${b.writer}\n${[...b.scope].sort().join(',')}\n${[...b.rights].sort().join(',')}\n${b.from || ''}\n${b.until || ''}`), b.sig);   // the text access.mjs signs
+/* The same check, by the same code, made while a piece is coming in and the screen has its turns, so that judging what came finds it made (rememberVerified). It decides nothing: an entry that is not shaped like a proof is left to `admission`.
+   Not the browser's own Ed25519: what it takes and what ours takes differ at the edges, and two devices must never disagree about one signature. */
+export const proveEarly = (log, e) => {
+  const b = e && e.body; if (!b) return;
+  if (e.kind === 'signature' && HEX(64)(b.key) && HEX(128)(b.sig) && strs(b.ids, 5000) && b.ids.length) I.verifyBytes(b.key, enc8.encode(`pharos-sig/1\n${log}\n${[...b.ids].sort().join('\n')}`), b.sig);
+  else if (e.kind === 'capability' && HEX(64)(b.grantedBy) && HEX(128)(b.sig) && strs(b.scope, 64) && strs(b.rights, 3)) capTrue(log, b);
+};
 /** `addrOf(kind, body, address)`: is that an address this kind makes from this body? (only asked of what is written under a grant for a part of the space) */
 export function admission(inner, h, keptFn, roots = {}, addrOf = null, isItem = () => false) {
   const shaped = (e) => {
@@ -502,6 +516,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   // (`space`). Where it is stored on this device (`name`) is the caller's choice, so joining a space called "Work" never collides with a local "Work".
   // A link made before the name was carried has no `space`: the guest falls back to its own name, as before.
   const logName = (guest && share.space) || (share && share.logName) || name;   // logName: the founder's own keys on another of their devices (adopt)
+  await aheadOfStore(store);
   const h = core.open(logName, { writer, store, frame: !guest && !adopting });
   const first = !guest && !core.entries(h).some((e) => e.kind === 'capability');
   if (!guest && !adopting) {
@@ -1029,11 +1044,13 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const lineShare = makeLineShare({ beats: beatsShuffleNull, someone: () => personHere(), frame: () => frameIs });   // how the connection feels, from these same looks: large files give way by it (hyphae/line-share.mjs)
   const track = (uri, c) => { const mark = (ok, err) => { if (err && err.status === 409) return;   // "that name is taken" is an answer, not a place that is down
     if (err && err.status === 403 && boxedBase(uri) !== null) needsKey.add(uri); if (routeHealth.get(uri)?.ok !== ok) stir++; routeHealth.set(uri, { ok, error: ok ? null : String(err && err.message || err), ...(!ok && err && err.code === 'signed-out' ? { signedOut: true } : {}), at: Date.now() }); };
-    return { ...(c.verify === false ? { verify: false } : {}), version: (n) => (c.version ? c.version(n) : undefined), list: async () => { const t0 = shadow ? tnow() : 0, t1 = performance.now(), large = lineShare.moving; try { const r = await c.list(); lineShare.heard(uri, performance.now() - t1, large); mark(true); if (listFailed.delete(uri)) clearWaits(uri); if (shadow) shadow.listed(uri, r, tnow() - t0); if (pacer) pacer.listed(uri, Array.isArray(r) ? r.length : 0); if (ladder) ladder.listed(uri, Array.isArray(r) ? r : []); return r; } catch (e) { mark(false, e); listFailed.add(uri); if (shadow) shadow.failed(uri, e); throw e; } }, get: async (n) => { try { const r = await c.get(n); mark(true); if (r) saw(uri, n, r); if (shadow) shadow.answered(uri); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); throw e; } }, putNew: async (n, b) => { try { const r = await c.putNew(n, b); needsKey.delete(uri); mark(true); if (shadow) { shadow.answered(uri); shadow.pushed(uri, n); } if (pacer) pacer.put(uri, n); if (ladder) ladder.pushed(uri, n); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); if (ladder && e && e.status === 409) ladder.pushed(uri, n); /* the route holds another version under this name and does not list it: a send that did not show */ throw e; } } }; };
+    return { ...(c.verify === false ? { verify: false } : {}), version: (n) => (c.version ? c.version(n) : undefined), list: async () => { const t0 = shadow ? tnow() : 0, t1 = performance.now(), large = lineShare.moving; try { const r = await c.list(); lineShare.heard(uri, performance.now() - t1, large); mark(true); if (listFailed.delete(uri)) clearWaits(uri); if (shadow) shadow.listed(uri, r, tnow() - t0); if (pacer) pacer.listed(uri, Array.isArray(r) ? r.length : 0); if (ladder) ladder.listed(uri, Array.isArray(r) ? r : []); return r; } catch (e) { mark(false, e); listFailed.add(uri); if (shadow) shadow.failed(uri, e); throw e; } }, get: async (n) => { try { const r = await c.get(n); mark(true); if (r && C.parseName(n)) { const ids = []; await hashAhead(r, { each: (e) => { ids.push(startOf(e.id)); proveEarly(h.name, e); } }); if (share) readAs.set(n, { key: keyId(share.key), ids }); saw(uri, n, r); } if (shadow) shadow.answered(uri); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); throw e; } }, putNew: async (n, b) => { try { const r = await c.putNew(n, b); needsKey.delete(uri); mark(true); if (shadow) { shadow.answered(uri); shadow.pushed(uri, n); } if (pacer) pacer.put(uri, n); if (ladder) ladder.pushed(uri, n); return r; } catch (e) { mark(false, e); if (shadow) shadow.failed(uri, e); if (ladder && e && e.status === 409) ladder.pushed(uri, n); /* the route holds another version under this name and does not list it: a send that did not show */ throw e; } } }; };
   // the same carrier with its calls counted, for the connections that are not guarded (a device connected straight, a phone beside this one)
   const watched = (uri, c) => { const w = Object.create(c); for (const k of ['list', 'get', 'putNew']) if (typeof c[k] === 'function') w[k] = (...a) => activity.run(uri, k, () => c[k](...a)); return w; };
   const resetKeys = () => { cutKey = null; spaceKey = null; spaceKeyHex = null; nameKey = null; blobNames.clear(); if (hub) hub.reset(); for (const uri of [...made.keys()]) if (keyed(uri)) made.delete(uri); };   // a new key opens a new box, and connected devices meet again under it
   let blobApiRef = null, cutKey = null, cutGear = null;
+  const readAs = new Map();   // a piece's name -> the key it was read under, and the entries it held (the start of each id)
+  let readTimer = null;
   const syncState = { timer: null, busy: false, last: null, error: null, quarantined: 0, known: new Set(), policy: null };
   const made = new Map();
   let liveSeen = [], behind = []; const told = new Set();
@@ -1412,6 +1429,16 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
   const fleeting = new Set();   // segment names seen only on a connected device
   try { const v = await store.getSecret('segments'); if (v) for (const [n, ids] of JSON.parse(td.decode(v))) segmentIds.set(n, ids); } catch (e) { /* only a cache: read them again */ }
   let segmentsSaved = segmentIds.size;
+  /* WHAT WAS READ WHOLE IS NOT FETCHED AGAIN. `known` began empty at every open, so a phone fetched and checked its whole history each time it was opened. The pieces read whole are kept with what each held, and one
+     counts as known at the next open only if the log here has all of it: a piece that waits for its grant, or whose entries this device lost, is fetched again as before. Under the key in use only. */
+  let readSaved = 0;
+  try { const v = share && await store.getSecret('read-whole'); if (v && v.length) for (const [n, x] of stillWhole(JSON.parse(td.decode(v)), keyId(share.key), core.trail(h))) { syncState.known.add(n); readAs.set(n, x); } readSaved = readAs.size; } catch (e) { /* only a cache: fetched again */ }
+  const keepRead = async () => {
+    readTimer = null; if (shut || !share) return;
+    const keep = toKeep(readAs, syncState.known, keyId(share.key)); if (keep.read.length === readSaved) return;
+    try { await store.putSecret('read-whole', te.encode(JSON.stringify(keep))); readSaved = keep.read.length; } catch (e) { /* only a cache */ }
+  };
+  const readSoon = () => { if (!readTimer && !shut) { readTimer = setTimeout(keepRead, 3000); readTimer.unref?.(); } };   // typed gap: 3 s, so that a run of arrivals is written once
   const witness = await openWitness({ get: () => store.getSecret('witness'), put: (b) => store.putSecret('witness', b), label: placeName, writer: h.writer, entries: () => core.entries(h), sign: () => signNow(), remember: async (n, ids, r) => { segmentIds.set(n, ids); if (r.carrier.verify !== false) await note(r, n); },
     weave: (op, body) => { mustWrite(); const [kind, cell] = OPS[op]; return core.weave(h, { cell, kind, addr: K.addr(op, body), body }); } });   // witness.mjs: what this device has READ of each writer's log, kept with its other small state; and its newest head (what it says of its own lane), made there, not woken for
   // What came here by hand, or straight from another device, may not be on any server: this device passes it on as if it were its own.
@@ -1889,6 +1916,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
       const reading = witness.watch(ringed.length ? T.union([...rs.filter((r) => !r.direct).map((r) => r.carrier), ...ringed], { minOk: 1 }) : all, syncState.known);
       const got = await C.fetch(h, reading.carrier, { policy: syncState.policy, known: reading.known });   // read under every epoch; only the current one is written to
       if (laneBegan === laneTook) for (const [k, n] of laneRead.splice(0)) if (k === share.key) reading.known.add(n);   // what the lane read before this pass counts as read; if it took anything during the pass, this pass's lists are older than the log, and the next one judges
+      readSoon();
       const places = placesNow();
       await witness.after({ epoch: keyId(share.key), full: rs.length === everyRs.length && laneBegan === laneTook, asked: places.length, answered: places.filter((r) => r.ok === true && !listFailed.has(r.uri)).length });
       // then from connected browsers, by the same check. What only they had is passed on from here to the routes that keep things.
@@ -2018,7 +2046,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     if (autosync && quick && !pacer && !ladder && !idler && !lane) { lane = makeLane({ routes: lanePlaces, work: laneWork, rests: (uri) => !!memory.state(uri)?.retryIn || quietPushed(uri) || Date.now() - (lastList.get(uri)?.at || 0) < syncState.base / 4 }); laneTimer = setTimeout(beat, 0); laneTimer.unref?.(); }
     arm(ms);
   };
-  const abandon = () => { shut = true; lane?.close(); clearTimeout(laneTimer); if (pulse) pulse.stop(); clearInterval(syncState.timer); hangUp(); stopListen(); store.close(); blobStore.close(); };   // an open that fails must not leave channels and timers running
+  const abandon = () => { shut = true; lane?.close(); clearTimeout(laneTimer); clearTimeout(readTimer); if (pulse) pulse.stop(); clearInterval(syncState.timer); hangUp(); stopListen(); store.close(); blobStore.close(); };   // an open that fails must not leave channels and timers running
   try {
   if (guest && core.entries(h).some((e) => e.kind === 'frame') && core.fold(h).entries.some((e) => e.kind === 'capability' && e.body && e.body.subject === dev.pub)) {
     setTimeout(() => { syncOnce(); }, 0);
@@ -3964,7 +3992,7 @@ export async function openSpace({ name = 'eodb', backend, blobBackend, cells, ta
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
     /** signing or saving progressed (flags and counts changed, the data did not) */
     onStatus(f) { statusListeners.add(f); return () => statusListeners.delete(f); },
-    close() { shut = true; lane?.close(); clearTimeout(laneTimer); big.close(); space.bigFolders.close(); if (pulse) pulse.stop(); clearTimeout(timer); clearInterval(syncState.timer); syncState.timer = null; hangUp(); for (const r of nostrPool.values()) r.close(); nostrPool.clear(); for (const s of nostrShelves.values()) s.close(); nostrShelves.clear(); stopListen(); store.close(); blobStore.close(); },
+    close() { shut = true; lane?.close(); clearTimeout(laneTimer); clearTimeout(readTimer); big.close(); space.bigFolders.close(); if (pulse) pulse.stop(); clearTimeout(timer); clearInterval(syncState.timer); syncState.timer = null; hangUp(); for (const r of nostrPool.values()) r.close(); nostrPool.clear(); for (const s of nostrShelves.values()) s.close(); nostrShelves.clear(); stopListen(); store.close(); blobStore.close(); },
     _handle: h, _store: store, _kept: keptAll, _peerReluctance: peerReluctance,
   };
   /** who let each of `list` (space.devices()) in. A device's grant leads back, key by key, to a link the founder made (a link's holder may make links from it, so there can be several steps); that link

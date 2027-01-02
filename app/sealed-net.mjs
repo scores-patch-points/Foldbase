@@ -84,7 +84,7 @@ const REST_MS = 5 * 60_000;   // typed in: how long a second relay that did not 
 let entry = null, now = null; const missed = new Map();   // now: the turn of the session at work
 /** the copy web sites are read with, and through which second relay: { lib, turn }, without a turn where there is one pipe. From the list, the second is drawn again for each page and kept for it */
 async function siteLib({ home = true } = {}) {
-  const w = globalThis.window, way = home && homeOf(w); if (way) return { lib: await homeLib(way), home: true };
+  const w = globalThis.window, way = home && homeOf(w, home === 'asked'); if (way) return { lib: await homeLib(way), home: true };
   const list = choice(w);
   if (!list && !w.EODB_PIPE_SECOND) { if (!relayHop(pipeAddress(w.EODB_PIPE_WIDE))) throw new Error(NOT_OURS); return { lib: await carrier() }; }
   let first = pipeAddress(w.EODB_PIPE_WIDE), turn;
@@ -100,12 +100,12 @@ async function siteLib({ home = true } = {}) {
 }
 /** the person's own computer as the way out (home-line.mjs), where they chose it on this device: window.EODB_HOME = { acct, home, me, own: [keys], sign(text) }, set by the page from
  * their account. Only a device of that account, and only through our relay. Off when this page is on that computer, or the relay is not ours */
-export function homeOf(w = globalThis.window) {
-  const h = w?.EODB_HOME, wide = pipeAddress(w?.EODB_PIPE_WIDE); if (!h || !wide || here(wide) || !relayHop(wide)) return null;
+export function homeOf(w = globalThis.window, asked = false) {   // `ask`: a computer the page found by itself (own-home.mjs) carries only what the person sends through it
+  const h = w?.EODB_HOME, wide = pipeAddress(w?.EODB_PIPE_WIDE); if (!h || (h.ask && !asked) || !wide || here(wide) || !relayHop(wide)) return null;
   const own = typeof h.own === 'function' ? h.own : () => h.own || [];
   return ownHop(h.home, own(), h.me) && typeof h.sign === 'function' ? { relay: wide, acct: h.acct, home: h.home, me: h.me, sign: h.sign, own } : null;
 }
-export const homeWay = (w = globalThis.window) => !!homeOf(w);
+export const homeWay = (w = globalThis.window, asked = false) => !!homeOf(w, asked);
 let homeCopy = null, homeDown = 0, homeWhy = 'off';
 async function homeLib(way) {
   homeCopy ||= copy(() => import(new URL('./vendor/pipe/libcurl.mjs?home', import.meta.url).href)).catch((e) => { homeCopy = null; throw e; });
@@ -136,7 +136,7 @@ function quit(s, tries = 0) {
   if (s.requests_list.length && tries < 50) { for (const r of tries ? [...s.requests_list] : []) s.remove_request_now(r); setTimeout(() => quit(s, tries + 1), 20); return; }
   clearInterval(s.event_loop); s.event_loop = null; s.close();
 }
-/** a session of its own for one web page: get(url, { signal, accept }) -> Response, redirects not followed; close(). Its cookies live in memory and end with it */
+/** a session of its own for one web page (`home`: 'asked' where the person pressed for their own computer): get(url, { signal, accept }) -> Response, redirects not followed; close(). Its cookies live in memory and end with it */
 export async function siteSession({ home = true } = {}) {
   const by = await siteLib({ home }), { turn } = by, s = sessionOf(by, { enable_cookies: true }); s.set_connections(8, 6, 2);
   return {

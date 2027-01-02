@@ -31,3 +31,10 @@ test('a site that allows a frame is still read over the line, until the person a
 test('a tab opened again after a restart stays on the line if it was on it', async () => {
   const w = world((url) => ({ how: 'page', url })); w.host.open({ id: 'a', url: 'https://site.example/x', sealed: true }); await w.wait(); assert.deepEqual(w.asked, ['https://site.example/x']);
 });
+test('a page that does not open is offered through the person\u2019s own computer, goes that way only when pressed, and its links with it', async () => {
+  const ways = [], w = world((url, o) => { o.session(); if (ways.at(-1) !== 'asked') throw new Error('It could not be reached.'); return { how: 'page', url }; }, { homeWay: (_w, asked) => !!asked, siteSession: ({ home }) => { ways.push(home); } });
+  w.host.open({ id: 'a', url: 'https://site.example/' }); await w.wait(); assert.deepEqual([ways, w.tab().way, w.tab().canHome], [[false], 'failed', true]);
+  w.host.throughHome('a', true); await w.wait(); assert.deepEqual([ways, w.tab().way, w.tab().error, w.tab().canHome], [[false, 'asked'], 'readinghome', null, false]);
+  w.host.navigate('a', 'https://site.example/two'); await w.wait(); assert.equal(ways.at(-1), 'asked'); assert.deepEqual(w.went(), [], 'and never straight');
+  w.host.open({ id: 'b', url: 'https://other.example/' }); await w.wait(); assert.equal(ways.at(-1), false, 'another tab is not taken along');
+});

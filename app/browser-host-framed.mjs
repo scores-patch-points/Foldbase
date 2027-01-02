@@ -44,26 +44,26 @@ export function framedHost({ line = ownLine, doc = globalThis.document, origin =
   async function read(id, t, url) {
     const stop = t.stop = new AbortController(), mine = () => tabs.get(id) === t && t.stop === stop && !stop.signal.aborted;
     t.reading = true; swap(id, t, '');
-    patch(id, { url, title: new URL(url).host, loading: true, error: null, way: 'opening', say: null, framable: false, ...nav(id) });
+    patch(id, { url, title: new URL(url).host, loading: true, error: null, canHome: false, way: 'opening', say: null, framable: false, ...nav(id) });
     let L = null;
     try {
       L = await line(); if (!mine()) return; if (!L) throw new Error('The relay\u2019s address is not one.');
-      const home = !t.noHome && !!L.homeWay?.(); t.noHome = false;   // "Use our relay" is for this page only
+      const can = !!L.homeWay?.(undefined, true), home = !t.noHome && (t.byHome && can ? 'asked' : !!L.homeWay?.()); t.noHome = false; t.canHome = can && !home;   // "Use our relay" is for this page only
       const page = await L.open(url, { session: () => L.siteSession({ home }), signal: stop.signal }); if (!mine()) return;
       if (over.has(url)) over.add(page.url); t.trail[t.at] = page.url;
       if (new URL(page.url).origin === origin) { leave(t); return patch(id, { url: page.url, loading: false, way: null, error: OWN }); }   // a site that sends us here
-      if (page.how === 'no') { leave(t); return patch(id, { url: page.url, loading: false, way: 'no', say: page.why }); }
+      if (page.how === 'no') { leave(t); return patch(id, { url: page.url, loading: false, way: 'no', say: page.why, canHome: t.canHome }); }
       const way = home ? 'readinghome' : L.pipes() === 2 ? 'reading2' : L.ownPipe() ? 'readingown' : 'reading';
       patch(id, { url: page.url, title: new URL(page.url).host, way, say: null, framable: !!page.framable });
       await L.show(swap(id, t, ''), page, (m) => {
         if (!mine()) return;
-        if ('title' in m) patch(id, { title: m.title || new URL(page.url).host, say: page.status === 401 || page.status === 403 || page.status === 429 || page.status === 503 ? `The site turned this away (${page.status}).` : m.empty ? 'This page needs scripts.' : m.secret ? 'You cannot sign in here.' : page.cut ? 'Only the start: the page is too long.' : null });
+        if ('title' in m) patch(id, { canHome: !!t.canHome && [401, 403, 429, 503].includes(page.status), title: m.title || new URL(page.url).host, say: page.status === 401 || page.status === 403 || page.status === 429 || page.status === 503 ? `The site turned this away (${page.status}).` : m.empty ? 'This page needs scripts.' : m.secret ? 'You cannot sign in here.' : page.cut ? 'Only the start: the page is too long.' : null });
         else if (m.drawn) patch(id, { loading: false });
         else if (m.post) patch(id, { say: 'This form does not work here.' });
         else if (m.go && classify(m.go).kind === 'web') {   // a link from a reading page stays on the line: it is never followed the other way unasked
           const to = httpsFirst(m.go).url; over.add(to); if (m.fresh) emit({ t: 'open', url: to, from: id, background: true }); else api.navigate(id, to); }
       }, view);
-    } catch (e) { if (mine()) { leave(t); patch(id, { loading: false, error: e?.message || 'It could not be reached.', way: 'failed', homeOff: Object.values(L?.HOME_WORDS || {}).includes(e?.message) }); } }
+    } catch (e) { if (mine()) { leave(t); patch(id, { loading: false, error: e?.message || 'It could not be reached.', way: 'failed', canHome: !!t.canHome, homeOff: Object.values(L?.HOME_WORDS || {}).includes(e?.message) }); } }
   }
   function direct(id, t, url) {
     leave(t); if (sealed) swap(id, t); t.asked = true; t.whole = url; t.frame.src = url;
@@ -128,6 +128,8 @@ export function framedHost({ line = ownLine, doc = globalThis.document, origin =
       else if (what === 'seal' || what === 'whole') { if (here(t)) load(id, here(t), { straight: what === 'whole' }); }   // this page only: the next address is asked for over the line again
       else if (what === 'stop') { leave(t); if (sealed) swap(id, t); t.frame.src = 'about:blank'; patch(id, { loading: false, ...(sealed ? { way: 'no', say: 'Stopped.' } : {}) }); }
     },
+    /** this tab through the person's own computer, because they pressed for it; its links go on that way */
+    throughHome(id, on) { const t = tabs.get(id); if (!t || !here(t)) return; t.byHome = !!on; load(id, here(t)); },
     external(id) { const t = tabs.get(id); if (t && here(t)) openWindow(here(t)); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     dispose() { for (const t of tabs.values()) leave(t); },

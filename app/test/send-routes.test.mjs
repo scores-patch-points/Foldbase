@@ -9,17 +9,18 @@ import { openSpace } from '../engine.mjs';
 import { startRelay } from '../relay.mjs';
 import * as B from '../vendor/pharos/browser-store.mjs';
 import { makeConnect } from '../connect.mjs';
+import { NEAR } from '../route-trails.mjs';
 
 install();
 const cells = JSON.parse(fs.readFileSync(new URL('../vendor/pharos/cells.json', import.meta.url), 'utf8'));
 
 /** a relay behind a front that can be made 'ok', 'full' (no large puts), 'slow' or 'silent' */
 async function fronted() {
-  const relay = await startRelay({ port: 0 }), at = new URL(relay.url), front = { mode: 'ok', refused: 0 };
+  const relay = await startRelay({ port: 0 }), at = new URL(relay.url), front = { mode: 'ok', refused: [] };
   const server = http.createServer((req, res) => {
     if (front.mode === 'silent') return;
     const pass = () => { const up = http.request({ host: at.hostname, port: at.port, path: req.url, method: req.method, headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }); up.on('error', () => res.destroy()); req.pipe(up); };
-    if (front.mode === 'full' && req.method === 'PUT' && Number(req.headers['content-length']) > 100_000) { front.refused++; req.resume(); res.writeHead(507, { 'access-control-allow-origin': '*' }); return res.end('it has no more room for files of this Foldbase'); }
+    if (front.mode === 'full' && req.method === 'PUT' && Number(req.headers['content-length']) > 100_000) { front.refused.push(Number(req.headers['content-length'])); req.resume(); res.writeHead(507, { 'access-control-allow-origin': '*' }); return res.end('it has no more room for files of this Foldbase'); }
     if (front.mode === 'slow') return setTimeout(pass, 2500);
     pass();
   });
@@ -47,10 +48,11 @@ test('a send is done when one relay has it: full, slow and silent ones hold up n
     assert.ok(Date.now() - from < 4500, `the first send waited on a bad relay: ${Date.now() - from} ms`);
     let got = null; for (let i = 0; i < 40 && !got?.file; i++) { got = await b.C.receive(theirs.id, sent.src); if (!got) await new Promise((r) => setTimeout(r, 250)); }
     assert.equal(got?.file, one.hash, 'the other end finds it');
-    const refused = full.refused; assert.ok(refused > 0, 'the full relay was asked');
+    const refused = full.refused.slice(); assert.ok(refused.length > 0, 'the full relay was asked');
     const two = await file(1_800_000); from = Date.now(); await a.C.give(mine.id, { file: two.id });
     assert.ok(Date.now() - from < 4500, `the second send waited: ${Date.now() - from} ms`);
     await new Promise((r) => setTimeout(r, 1500));
-    assert.equal(full.refused, refused, 'a relay that just said it is full is not sent the next file');
+    // where a file is cut is by chance; a piece under a quarter of what was refused may still be tried (route-trails.mjs)
+    const again = full.refused.slice(refused.length).filter((n) => n >= Math.min(...refused) / NEAR); assert.deepEqual(again, [], 'a relay that just said it is full is not sent the next file');
   } finally { for (const C of made) C.close(); for (const s of opened) s.close(); await Promise.all([full, slow, silent, good].map((f) => f.close())); }
 });

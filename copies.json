@@ -189,7 +189,7 @@
     "app/vendor/pharos/core.mjs": "lib/core.mjs",
     "app/vendor/pharos/gate.mjs": "lib/gate.mjs"
    },
-   "hold": "Foldbase keeps its own: twelve patches on a pharos from before its files were rearranged (app/vendor/README.txt)"
+   "hold": "Foldbase keeps its own: thirteen patches on a pharos from before its files were rearranged (app/vendor/README.txt)"
   }
  ]
 }
