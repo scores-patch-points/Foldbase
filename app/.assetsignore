@@ -13,6 +13,8 @@ objects/
 .dev.vars*
 .DS_Store
 *.log
+# what Python leaves beside a program it ran
+__pycache__/
 
 # the bundled OpenCode copy: it runs on this machine, it is never downloaded from here
 vendor/opencode/bin/
