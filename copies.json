@@ -190,6 +190,23 @@
     "app/vendor/pharos/gate.mjs": "lib/gate.mjs"
    },
    "hold": "Foldbase keeps its own: thirteen patches on a pharos from before its files were rearranged (app/vendor/README.txt)"
+  },
+  {
+   "from": "heimdall",
+   "at": "65ecad78fb7c483d185754e0b3cdb7b55714f548",
+   "files": {
+    "app/hyphae/load.mjs": "share/load.mjs",
+    "app/hyphae/worth.mjs": "share/worth.mjs",
+    "app/hyphae/left.mjs": "share/left.mjs",
+    "app/hyphae/line-share.mjs": "share/line-share.mjs",
+    "app/hyphae/mover.mjs": "share/mover.mjs",
+    "app/hyphae/test/worth.test.mjs": "share/test/worth.test.mjs",
+    "app/hyphae/test/left.test.mjs": "share/test/left.test.mjs",
+    "app/hyphae/test/line-share.test.mjs": "share/test/line-share.test.mjs",
+    "app/hyphae/test/mover.test.mjs": "share/test/mover.test.mjs",
+    "app/hyphae/test/load.test.mjs": "share/test-timed/load.test.mjs"
+   },
+   "test": "node --test app/hyphae/test/worth.test.mjs app/hyphae/test/left.test.mjs app/hyphae/test/line-share.test.mjs app/hyphae/test/mover.test.mjs && node --check app/hyphae/load.mjs"
   }
  ]
 }
