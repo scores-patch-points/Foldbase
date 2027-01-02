@@ -142,6 +142,15 @@ const GOLDEN = {
    "thin": "dm-invite:v_id:set"
   }
  },
+ "box-key=": {
+  "kind": "box-key-set",
+  "cell": "DEF·Figure",
+  "addr": {
+   "full": "box-key:v_id:set",
+   "empty": "box-key:undefined:set",
+   "thin": "box-key:v_id:set"
+  }
+ },
  "dm-find=": {
   "kind": "dm-find-set",
   "cell": "DEF·Figure",
@@ -1399,7 +1408,7 @@ test('4. Hyphae writes twenty kinds of its own (the sealed list of own devices a
   assert.deepEqual(HYPHAE_KINDS.map((k) => k.op).sort(), ['acct-ai+', 'acct-ask+', 'acct-join+', 'acct-journal+', 'acct-pair+', 'acct-rec+', 'acct-way+', 'dev=', 'head=', 'keep=', 'lock=', 'own=', 'retract', 'rule=', 'sinv+', 'space=', 'splice+', 'splice-key+', 'step+', 'tomb+'].sort());
   const app = new Set(APP_KINDS.map((k) => k.op));
   for (const k of HYPHAE_KINDS) assert.equal(app.has(k.op), false, k.op);
-  assert.equal(HYPHAE_KINDS.length + APP_KINDS.length, 150);
+  assert.equal(HYPHAE_KINDS.length + APP_KINDS.length, 151);
 });
 
 test('5. a table refuses what would make two entries mean one thing', () => {

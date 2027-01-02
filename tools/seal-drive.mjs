@@ -391,7 +391,7 @@ export async function restore(out, into, passphrase, { only = '', keepFree = 0, 
 }
 
 /** the drive's files as a disk at `at`. What is changed there is kept, and what was there before stays in the past. `asOf` (ms): as it was then, read-only. -> { close, ... } */
-export async function show(out, at, passphrase, { mounting = mount, quiet = QUIET, asOf = null, flux = false, title = path.basename(at), diskless = false, live: how = {}, soon = false, owners = null, look = (at) => fs.promises.readdir(at), tell = console.error, ...opts } = {}) {
+export async function show(out, at, passphrase, { mounting = mount, quiet = QUIET, asOf = null, flux = false, title = path.basename(at), diskless = false, live: how = {}, soon = false, owners = null, port = 0, look = (at) => fs.promises.readdir(at), tell = console.error, ...opts } = {}) {
   if (!fs.existsSync(path.join(out, 'log'))) throw new Error('there is no Hyphae folder there');
   await clearDead(at); fs.mkdirSync(at, { recursive: true });
   if (fs.readdirSync(at).length) throw final(new Error('open it on an empty folder'));
@@ -406,7 +406,7 @@ export async function show(out, at, passphrase, { mounting = mount, quiet = QUIE
     const living = { room: () => disk().free, touch: () => { last = Date.now(); unchecked = true; }, saw, tell, inStore: turns(), ...(soon && asOf === null ? { journal: makeSoon(path.join(out, 'soon'), store.state.soon?.secret || crypto.randomBytes(32).toString('hex')) } : {}), ...how }, live = asOf !== null ? null : makeLive(store, living);
     const note = async () => { if (seen.length) { store.say(['at', new Date().toISOString(), store.state.live]); store.say(['read', seen]); seen = []; } await store.flush(); }, alone = live ? live.alone : (go) => go();
     const bytesOf = async (m, from, to) => { const parts = []; for await (const b of store.bytes(m, from, to, saw)) parts.push(b); return parts.length === 1 ? parts[0] : Buffer.concat(parts); };
-    served = await serve([...(asOf === null ? store.state.made : store.state.asOf(asOf).made)], async (m, from, to) => { return bytesOf(m, from, to); }, { name: path.basename(at), live, disk, owners }); if (living.journal) await live.redo(served.redo);
+    served = await serve([...(asOf === null ? store.state.made : store.state.asOf(asOf).made)], async (m, from, to) => { return bytesOf(m, from, to); }, { name: path.basename(at), live, disk, owners, port }); if (living.journal) await live.redo(served.redo);
     let mounted = true; try { await mounting(served, at, { write: !!live }); } catch (e) { if (!diskless) throw e; mounted = false; tell(`no disk here (${e.message}): the window alone`); }
     // macOS asks once for each app whether it may open files on a "network volume", and holds the first look until someone answers: say so, and wait
     const held = setTimeout(() => tell('Waiting to open the drive. If macOS asks to let this app open files on a network volume, that is this drive: choose Allow.'), 3000);

@@ -49,7 +49,7 @@ function treeOf(entries) {
   return { nodes, root, add };
 }
 
-export async function serve(entries, read, { name = 'drive', live = null, disk = null, owners = null } = {}) {
+export async function serve(entries, read, { name = 'drive', live = null, disk = null, owners = null, port: at0 = 0 } = {}) {
   const { nodes, root, add } = treeOf(entries), secret = crypto.randomBytes(16); let dir = null;
   const total = entries.reduce((n, [, m]) => n + m.size, 0), uid = owners?.uid ?? process.getuid?.() ?? 0, gid = owners?.gid ?? process.getgid?.() ?? 0, RIGHTS = owners ? 0o7777 : 0o777, KIND = { d: 2, l: 5, s: 6, p: 7 };
   const handle = (n) => { const b = Buffer.alloc(24); secret.copy(b); b.writeBigUInt64BE(BigInt(n.id), 16); return b; };
@@ -79,7 +79,7 @@ export async function serve(entries, read, { name = 'drive', live = null, disk =
     const n = had.up, over = m.kids.get(to.normalize('NFC')), other = over && over !== had ? over : null; live.renamed(pathOf(had), m.up ? `${pathOf(m)}/${to}` : to, other, isDir(had)); if (other) away(other);
     take(had); put(m, to, had); had.ctime = Date.now(); if (!had.known) live.mark(had); stirred(n); if (m !== n) stirred(m);
   };
-  const find = (p) => { let n = root; for (const s of p.split('/')) n = n?.kids?.get(s.normalize('NFC')); return n; };
+  const find = (p) => { let n = root; for (const s of p ? p.split('/') : []) n = n?.kids?.get(s.normalize('NFC')); return n; };
   /** one thing the journal holds (app/hyphae/live.mjs), done again */
   const redo = async ([what, p, x, y], bytes) => {
     const cut = (q) => { const i = q.lastIndexOf('/'); return [i < 0 ? root : find(q.slice(0, i)), q.slice(i + 1)]; };
@@ -243,9 +243,9 @@ export async function serve(entries, read, { name = 'drive', live = null, disk =
       }
     });
   });
-  await new Promise((ok, no) => { server.once('error', no); server.listen(0, '127.0.0.1', ok); });
+  const hear = (p) => new Promise((ok, no) => { server.once('error', no); server.listen(p, '127.0.0.1', () => { server.off('error', no); ok(); }); }); await hear(at0).catch((e) => { if (!at0) throw e; return hear(0); });   // the port it had before, if it is free
   dir = `/${crypto.randomBytes(16).toString('hex')}/${server.address().port}/${name}`;   // the port is in it, so that anyone who sees the disk can ask whether its program still runs
-  return { port: server.address().port, dir, become, redo, find, close: () => new Promise((ok) => { server.close(ok); for (const s of open) s.destroy(); }) };
+  return { port: server.address().port, dir, become, redo, find, read: async (n, from, to) => (live && n.w && await live.read(n, from, to)) || read(n.m, from, to), close: () => new Promise((ok) => { server.close(ok); for (const s of open) s.destroy(); }) };
 }
 
 /** soft: if this program dies, readers get an error and not a hang */
