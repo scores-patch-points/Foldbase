@@ -59,16 +59,18 @@ Darwin)
   held() { inside /usr/bin/sandbox-exec -p "$P" "$@"; }
   ;;
 Linux)
-  command -v bwrap >/dev/null || no 'nothing was run: this needs bubblewrap. Somebody with the password runs: sudo apt install bubblewrap (or dnf, pacman)'
+  # by its whole name: the box has programs of its own, and one called bwrap would be run out here
+  BW=$(command -v bwrap) || no 'nothing was run: this needs bubblewrap. Somebody with the password runs: sudo apt install bubblewrap (or dnf, pacman)'
+  case "$BW" in "$IN"/*) no 'that bwrap is from the box' ;; /*) ;; *) no 'bwrap is not a program here' ;; esac
   set -- "$#" "$@"; n=$1; shift; word=${1:-}
   set -- --unshare-all --share-net --die-with-parent --cap-drop ALL --hostname box --ro-bind /usr /usr --proc /proc --dev /dev --tmpfs /tmp
   for p in /bin /sbin /lib /lib32 /lib64; do if [ -L $p ]; then set -- "$@" --symlink "$(readlink $p)" $p; elif [ -d $p ]; then set -- "$@" --ro-bind $p $p; fi; done
   for p in ssl pki ca-certificates hosts resolv.conf nsswitch.conf passwd group alternatives ld.so.cache ld.so.conf ld.so.conf.d localtime protocols services; do [ ! -e /etc/$p ] || set -- "$@" --ro-bind "$(readlink -f /etc/$p)" /etc/$p; done
-  set -- "$@" --bind "$IN" "$IN" --chdir "$IN"
+  set -- "$@" --bind "$IN" "$IN" --remount-ro / --chdir "$IN"   # what is written anywhere else is refused, not lost without a word
   # a program that shares this terminal could type into it once it is done. Where the system still allows that, the box gets a terminal of its own
   own=; [ "$(cat /proc/sys/dev/tty/legacy_tiocsti 2>/dev/null || echo 1)" = 0 ] || own=1
-  if [ -n "$own" ]; then set -- "$@" --new-session; if [ -t 0 ]; then command -v script >/dev/null || no 'nothing was run: this needs the program "script" (util-linux)'; if [ "$n" = 0 ]; then inside bwrap "$@" script -qec "$SH $plain -i" /dev/null; else inside WORD="$word" bwrap "$@" script -qec "$SH $plain -c \"\$WORD\"" /dev/null; fi; exit; fi; fi
-  if [ "$n" = 0 ]; then inside bwrap "$@" "$SH" $plain; else inside bwrap "$@" "$SH" $plain -c "$word"; fi; exit
+  if [ -n "$own" ]; then set -- "$@" --new-session; if [ -t 0 ]; then command -v script >/dev/null || no 'nothing was run: this needs the program "script" (util-linux)'; if [ "$n" = 0 ]; then inside "$BW" "$@" script -qec "$SH $plain -i" /dev/null; else inside WORD="$word" "$BW" "$@" script -qec "$SH $plain -c \"\$WORD\"" /dev/null; fi; exit; fi; fi
+  if [ "$n" = 0 ]; then inside "$BW" "$@" "$SH" $plain; else inside "$BW" "$@" "$SH" $plain -c "$word"; fi; exit
   ;;
 *) no 'this system has no box yet, so nothing was run' ;;
 esac

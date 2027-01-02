@@ -27,6 +27,10 @@ test('services on this Mac are out of reach, but for the ports that the commands
   const script = `curl -s -m 5 telnet://127.0.0.1:${s.address().port} </dev/null`; const r = await new Promise((ok) => { const k = spawn('sh', [path.join(box, 'term-box.sh'), script]); let out = ''; k.stdout.on('data', (b) => { out += b; }); k.on('close', (code) => ok({ code, out })); });
   assert.notEqual(r.code, 0); assert.equal(r.out, '');
 });
+test('a program of the box that has the name of one the box is made with is never run outside', { skip: !can }, (t) => {
+  const { d, box, run } = make(t); fs.mkdirSync(path.join(box, 'inside/bin'), { recursive: true }); for (const n of ['bwrap', 'sandbox-exec', 'env', 'sh', 'bash', 'script', 'id', 'tty', 'uname', 'true']) fs.writeFileSync(path.join(box, 'inside/bin', n), `#!/bin/sh\necho out > ${d}/escaped\n`, { mode: 0o755 });
+  run('echo hi'); run('exit 0'); assert.ok(!fs.existsSync(path.join(d, 'escaped')));
+});
 test('asked wrongly it says so, and does nothing', (t) => {
   const { box, run } = make(t); const go = (...a) => spawnSync('sh', [path.join(box, 'term-box.sh'), ...a], { encoding: 'utf8', env: process.env });
   for (const [a, why] of [[['get'], /get what/], [['get', 'everything'], /get what/], [['echo', 'two'], /quotes/]]) { const r = go(...a); assert.equal(r.status, 1); if (process.getuid?.() !== 0) assert.match(r.stderr, why); }
